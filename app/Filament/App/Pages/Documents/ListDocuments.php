@@ -76,7 +76,7 @@ class ListDocuments extends Page implements HasTable
             return [];
         }
 
-        return DocType::query()->orderBy('module')->orderBy('id')->get()
+        return DocType::query()->where('is_child', false)->orderBy('module')->orderBy('id')->get()
             ->map(fn (DocType $docType) => NavigationItem::make($docType->displayLabel())
                 ->group((string) str($docType->module)->headline())
                 ->icon('heroicon-o-document-text')

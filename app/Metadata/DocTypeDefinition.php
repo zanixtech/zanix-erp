@@ -25,6 +25,13 @@ final class DocTypeDefinition
 
     private bool $companyScoped = false;
 
+    private bool $child = false;
+
+    private bool $submittable = false;
+
+    /** @var class-string<DocumentController>|null */
+    private ?string $controller = null;
+
     private bool $allowCustomFields = true;
 
     /** @var list<FieldDefinition> */
@@ -98,6 +105,41 @@ final class DocTypeDefinition
         return $this;
     }
 
+    /**
+     * Rows inside other documents. The table needs parent_type, parent_id,
+     * parent_field and idx columns.
+     */
+    public function child(bool $child = true): self
+    {
+        $this->child = $child;
+
+        return $this;
+    }
+
+    /**
+     * Draft → Submitted → Cancelled → Amended (spec §4.12). The table needs
+     * docstatus and amended_from columns, and the doc type a number (name).
+     */
+    public function submittable(bool $submittable = true): self
+    {
+        $this->submittable = $submittable;
+
+        return $this;
+    }
+
+    /** @param class-string<DocumentController> $controller */
+    public function controller(string $controller): self
+    {
+        $this->controller = $controller;
+
+        return $this;
+    }
+
+    public function isChild(): bool
+    {
+        return $this->child;
+    }
+
     public function allowCustomFields(bool $allow = true): self
     {
         $this->allowCustomFields = $allow;
@@ -133,6 +175,9 @@ final class DocTypeDefinition
             'enabled_field' => $this->enabledField,
             'date_field' => $this->dateField,
             'is_company_scoped' => $this->companyScoped,
+            'is_child' => $this->child,
+            'is_submittable' => $this->submittable,
+            'controller' => $this->controller,
             'allow_custom_fields' => $this->allowCustomFields,
         ];
     }

@@ -23,9 +23,13 @@ class MetadataSync
     public function sync(): void
     {
         DB::transaction(function () {
-            foreach ($this->registry->all() as $definition) {
+            $definitions = $this->registry->all();
+
+            foreach ($definitions as $definition) {
                 $this->syncDocType($definition);
             }
+
+            $this->checkTableFields($definitions);
         });
     }
 
@@ -34,6 +38,8 @@ class MetadataSync
         if (! Schema::hasTable($definition->table)) {
             throw new RuntimeException("Doc type \"{$definition->name}\" needs table \"{$definition->table}\", which does not exist. Add a tenant migration that creates it.");
         }
+
+        $this->checkLifecycleColumns($definition);
 
         $docType = DocType::query()->updateOrCreate(['name' => $definition->name], $this->mergeLabel(
             DocType::query()->where('name', $definition->name)->first(),
@@ -74,6 +80,53 @@ class MetadataSync
 
         foreach ($order as $position => $fieldname) {
             $docType->fields()->where('fieldname', $fieldname)->where('position', '!=', $position + 1)->update(['position' => $position + 1]);
+        }
+    }
+
+    private function checkLifecycleColumns(DocTypeDefinition $definition): void
+    {
+        $attributes = $definition->toAttributes();
+        $required = [];
+
+        if ($attributes['is_child']) {
+            $required = ['parent_type', 'parent_id', 'parent_field', 'idx'];
+            if (! $this->hasIndexOn($definition->table, 'parent_id') && ! $this->hasIndexOn($definition->table, 'parent_type')) {
+                throw new RuntimeException("Child doc type \"{$definition->name}\" needs an index on (parent_type, parent_id) in \"{$definition->table}\".");
+            }
+        }
+
+        if ($attributes['is_submittable']) {
+            if ($attributes['naming_rule'] === NamingRule::None) {
+                throw new RuntimeException("Submittable doc type \"{$definition->name}\" needs a document number: use NamingRule::Series or ManualOrSeries.");
+            }
+            $required = [...$required, 'name', 'docstatus', 'amended_from'];
+        }
+
+        foreach ($required as $column) {
+            if (! Schema::hasColumn($definition->table, $column)) {
+                throw new RuntimeException("Doc type \"{$definition->name}\" needs column \"{$column}\" in table \"{$definition->table}\". Add it in a tenant migration.");
+            }
+        }
+
+        if ($attributes['controller'] && ! is_subclass_of($attributes['controller'], DocumentController::class)) {
+            throw new RuntimeException("Controller of doc type \"{$definition->name}\" must extend ".DocumentController::class.'.');
+        }
+    }
+
+    /** @param array<string, DocTypeDefinition> $definitions */
+    private function checkTableFields(array $definitions): void
+    {
+        foreach ($definitions as $definition) {
+            foreach ($definition->getFields() as $field) {
+                if ($field->type !== FieldType::Table) {
+                    continue;
+                }
+
+                $child = $definitions[$field->toAttributes()['options']] ?? null;
+                if (! $child || ! $child->isChild()) {
+                    throw new RuntimeException("Table field \"{$definition->name}.{$field->fieldname}\" must point at a child doc type (DocTypeDefinition::child()).");
+                }
+            }
         }
     }
 

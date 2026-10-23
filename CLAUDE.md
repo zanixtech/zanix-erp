@@ -12,8 +12,16 @@ Laravel 13, Filament 5 (default theme, Zanix Red primary), Livewire 4, PostgreSQ
 - Provisioning: `App\Tenancy\TenantProvisioner` (also `php artisan zanix:tenant:create`).
 - Brand files: `brand/`. Loader kit: `resources/zanix/` (registered as Filament assets).
 
+## Metadata core (read before adding a doc type)
+- Every document type is declared in code with `DocTypeDefinition` (see `app/Metadata/DocTypes/CoreDocTypes.php`) and registered in `MetadataServiceProvider`. Its table comes from a normal tenant migration. `zanix:metadata:sync` writes definitions into each tenant and fails if a column or a required index is missing.
+- Never hand-write a Filament form or list per doc type: the generic pages (`/d/{doctype}`) build them from metadata.
+- Child rows: a `child()` doc type (columns `parent_type`, `parent_id`, `parent_field`, `idx`) used through `FieldDefinition::table()`.
+- Lifecycle: `submittable()` doc types need `name`, `docstatus`, `amended_from`. Business rules go in a `DocumentController` subclass (`prepare`, `beforeSubmit`, `onSubmit`, `beforeCancel`, `onCancel`), named with `->controller()`. Posting happens in `onSubmit`, reversal in `onCancel`; never delete.
+- All writes go through `App\Metadata\DocumentService`, so the UI, imports and API share validation and messages.
+
 ## Hard rules (from the spec)
 - Every change through a PR with tests; CI (Pint + PHPUnit on PostgreSQL) must pass.
+- Commits and PRs carry only Aga's name: no Claude co-author or "Generated with" lines.
 - Never hard-code the domain: `config('zanix.domain')`.
 - Digits are normalised to 0-9 everywhere (`App\Support\Digits`, `NormalizeDigits` middleware, `resources/zanix/zanix-erp.js`).
 - Errors say what failed, why and how to fix it; unexpected errors show a reference code (`App\Support\ErrorReference`).

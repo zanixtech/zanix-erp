@@ -10,6 +10,9 @@ use App\Models\DocType;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Field;
+use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -50,6 +53,9 @@ class DocumentForm
                 FieldType::TabBreak => $tabs[] = [$field->displayLabel(), [[null, [[]]]]],
                 FieldType::SectionBreak => $tabs[$tab][1][] = [$field->displayLabel(), [[]]],
                 FieldType::ColumnBreak => $tabs[$tab][1][$section][1][] = [],
+                FieldType::Table => self::isVisible($field, $hiddenForUser)
+                    ? $tabs[$tab][1][$section][1][array_key_last($tabs[$tab][1][$section][1])][] = self::table($docType, $field)
+                    : null,
                 default => self::isVisible($field, $hiddenForUser)
                     ? $tabs[$tab][1][$section][1][array_key_last($tabs[$tab][1][$section][1])][] = self::field($field)
                     : null,
@@ -105,6 +111,27 @@ class DocumentForm
             ->markAsRequired($field->is_required)
             ->disabled($field->is_read_only)
             ->dehydrated(! $field->is_read_only);
+    }
+
+    /** Child rows as an editable table; columns come from the child doc type. */
+    private static function table(DocType $docType, DocField $field): Repeater
+    {
+        $child = $docType->childDocType($field);
+        $columns = $child->dataFields()->reject(fn (DocField $f) => $f->is_hidden)->values();
+
+        return Repeater::make($field->fieldname)
+            ->label($field->displayLabel())
+            ->helperText($field->displayDescription())
+            ->markAsRequired($field->is_required)
+            ->table($columns->map(fn (DocField $f) => TableColumn::make($f->displayLabel())->markAsRequired($f->is_required))->all())
+            ->schema([
+                Hidden::make('id'),
+                ...$columns->map(fn (DocField $f) => self::field($f)->hiddenLabel()->helperText(null))->all(),
+            ])
+            ->defaultItems(0)
+            ->addActionLabel(__('Add row'))
+            ->reorderable()
+            ->columnSpanFull();
     }
 
     private static function link(DocField $field): Select

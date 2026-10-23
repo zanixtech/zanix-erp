@@ -34,10 +34,25 @@ trait InteractsWithDocType
     {
         $messages = [];
         foreach ($e->errors() as $key => $errors) {
-            $messages["{$statePath}.{$key}"] = $errors;
+            $messages["{$statePath}.{$this->formKey($key, $statePath)}"] = $errors;
         }
 
         throw ValidationException::withMessages($messages);
+    }
+
+    /**
+     * Row errors come back as "items.1.qty"; the repeater keys its rows by
+     * random ids, so the row number is swapped for the row's key.
+     */
+    private function formKey(string $key, string $statePath): string
+    {
+        if ($statePath !== 'data' || ! preg_match('/^([a-z0-9_]+)\.(\d+)\.(.+)$/', $key, $m) || ! is_array($this->data[$m[1]] ?? null)) {
+            return $key;
+        }
+
+        $rowKey = array_keys($this->data[$m[1]])[(int) $m[2]] ?? $m[2];
+
+        return "{$m[1]}.{$rowKey}.{$m[3]}";
     }
 
     /** Routes with constraints, so "new" is never read as a record id. */

@@ -25,6 +25,9 @@ enum FieldType: string
     case Email = 'email';
     case Phone = 'phone';
 
+    // Rows of a child doc type (options = child doc type name); no column on the parent.
+    case Table = 'table';
+
     // Layout only: no column.
     case SectionBreak = 'section_break';
     case ColumnBreak = 'column_break';
@@ -45,6 +48,7 @@ enum FieldType: string
             self::Link => __('Link to another record'),
             self::Email => __('Email address'),
             self::Phone => __('Phone number'),
+            self::Table => __('Table of rows'),
             self::SectionBreak => __('Section'),
             self::ColumnBreak => __('Column'),
             self::TabBreak => __('Tab'),
@@ -58,7 +62,7 @@ enum FieldType: string
 
     public function hasColumn(): bool
     {
-        return ! $this->isLayout();
+        return ! $this->isLayout() && $this !== self::Table;
     }
 
     /** Types that make sense to index for filtering and sorting. */
@@ -128,11 +132,15 @@ enum FieldType: string
         };
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, string> types a customer can choose for a custom field */
     public static function dataTypeOptions(): array
     {
         $options = [];
         foreach (self::cases() as $type) {
+            if ($type === self::Table) {
+                continue; // needs a child doc type, which only modules define
+            }
+
             $options[$type->value] = $type->label();
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Documents;
 
+use App\Metadata\DocStatus;
 use App\Metadata\FieldType;
 use App\Metadata\LinkOptions;
 use App\Models\DocField;
@@ -77,6 +78,12 @@ class DocumentTable
             $columns[] = self::text('name', __('ID'), $table, searchable: true, sortable: true)->weight('medium');
         }
 
+        if ($docType->is_submittable) {
+            $columns[] = TextColumn::make('docstatus')->label(__('Status'))->badge()
+                ->formatStateUsing(fn (DocStatus $state) => $state->label())
+                ->color(fn (DocStatus $state) => $state->color());
+        }
+
         foreach ($listed as $field) {
             $qualified = "{$table}.{$field->fieldname}";
             $sortable = $field->is_indexed;
@@ -109,6 +116,12 @@ class DocumentTable
     {
         $table = $docType->table_name;
         $filters = [];
+
+        if ($docType->is_submittable) {
+            $filters[] = SelectFilter::make('docstatus')->label(__('Status'))
+                ->options(collect(DocStatus::cases())->mapWithKeys(fn (DocStatus $s) => [$s->value => $s->label()])->all())
+                ->query(fn (Builder $query, array $data) => $query->when(isset($data['value']) && $data['value'] !== '', fn ($q) => $q->where("{$table}.docstatus", (int) $data['value'])));
+        }
 
         foreach ($docType->dataFields()->where('in_filter', true) as $field) {
             $name = $field->fieldname;

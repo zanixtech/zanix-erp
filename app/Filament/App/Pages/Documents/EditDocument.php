@@ -3,6 +3,7 @@
 namespace App\Filament\App\Pages\Documents;
 
 use App\Filament\App\Documents\DocumentForm;
+use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Metadata\UserFormPreferences;
 use App\Models\Document;
@@ -14,11 +15,12 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Schema;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
-/** Edit a record of any doc type, e.g. /d/company/1. */
+/** Edit a record of any doc type, e.g. /d/company/1, and move it through its lifecycle. */
 class EditDocument extends Page
 {
     use InteractsWithDocType;
@@ -41,7 +43,7 @@ class EditDocument extends Page
         $this->doctype = $doctype;
         $this->id = $id;
 
-        $this->form->fill($this->document()->attributesToArray());
+        $this->fillForm();
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -54,9 +56,31 @@ class EditDocument extends Page
         return $this->document ??= Document::for($this->docType())->newQuery()->findOrFail($this->id);
     }
 
+    /** Drafts (and documents without a lifecycle) can be changed; submitted and cancelled ones can't. */
+    public function isEditable(): bool
+    {
+        return ! $this->docType()->is_submittable || $this->document()->docstatus === DocStatus::Draft;
+    }
+
     public function getTitle(): string|Htmlable
     {
         return $this->document()->title();
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        if (! $this->docType()->is_submittable) {
+            return null;
+        }
+
+        $status = $this->document()->docstatus;
+        $line = __('Status: :status', ['status' => $status->label()]);
+
+        if ($from = $this->document()->amended_from) {
+            $line .= ' · '.__('Amended from :name', ['name' => Document::for($this->docType())->newQuery()->whereKey($from)->value('name')]);
+        }
+
+        return $line;
     }
 
     public function getBreadcrumbs(): array
@@ -72,6 +96,7 @@ class EditDocument extends Page
                 'edit',
                 app(UserFormPreferences::class)->hiddenFields($this->user(), $this->docType()),
             ))
+            ->disabled(fn () => ! $this->isEditable())
             ->statePath('data');
     }
 
@@ -82,7 +107,8 @@ class EditDocument extends Page
                 ->id('form')
                 ->livewireSubmitHandler('save')
                 ->footer([Actions::make([
-                    Action::make('save')->label(__('Save changes'))->submit('save')->keyBindings(['mod+s']),
+                    Action::make('save')->label(__('Save changes'))->submit('save')->keyBindings(['mod+s'])
+                        ->visible(fn () => $this->isEditable()),
                     Action::make('back')->label(__('Back to list'))->color('gray')->url(ListDocuments::getUrl(['doctype' => $this->doctype])),
                 ])]),
         ]);
@@ -90,19 +116,100 @@ class EditDocument extends Page
 
     public function save(): void
     {
-        try {
-            $this->document = app(DocumentService::class)->update($this->document(), $this->form->getState());
-        } catch (ValidationException $e) {
-            $this->rethrowForForm($e);
-        }
-
-        $this->form->fill($this->document->attributesToArray());
+        $this->saveDraft();
 
         Notification::make()->success()->title(__('Changes saved.'))->send();
     }
 
     protected function getHeaderActions(): array
     {
-        return [$this->myFormAction()];
+        $what = fn () => ['doctype' => $this->docType()->displayLabel(), 'name' => $this->document()->title()];
+
+        return [
+            Action::make('submit')
+                ->label(__('Submit'))
+                ->icon('heroicon-o-check-badge')
+                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Draft)
+                ->requiresConfirmation()
+                ->modalHeading(fn () => __('Submit :doctype :name?', $what()))
+                ->modalDescription(__('After submitting, it can\'t be changed. To correct it later, you cancel it and amend it.'))
+                ->action(function () {
+                    $this->saveDraft();
+                    $this->lifecycle(fn (DocumentService $s) => $s->submit($this->document()), __('Submitted.'));
+                }),
+            Action::make('cancelDocument')
+                ->label(__('Cancel'))
+                ->icon('heroicon-o-x-circle')
+                ->color('danger')
+                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Submitted)
+                ->requiresConfirmation()
+                ->modalHeading(fn () => __('Cancel :doctype :name?', $what()))
+                ->modalDescription(__('Cancelling reverses what this document posted. The document is kept, marked as cancelled, and can be amended into a corrected copy.'))
+                ->modalSubmitActionLabel(__('Yes, cancel it'))
+                ->action(fn () => $this->lifecycle(fn (DocumentService $s) => $s->cancel($this->document()), __('Cancelled.'))),
+            Action::make('amend')
+                ->label(__('Amend'))
+                ->icon('heroicon-o-document-duplicate')
+                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Cancelled)
+                ->action(function () {
+                    $copy = $this->lifecycle(fn (DocumentService $s) => $s->amend($this->document()), __('Amended copy created as a draft.'));
+                    $this->redirect(static::getUrl(['doctype' => $this->doctype, 'id' => $copy->getKey()]), navigate: true);
+                }),
+            Action::make('delete')
+                ->label(__('Delete'))
+                ->icon('heroicon-o-trash')
+                ->color('danger')
+                ->visible(fn () => $this->isEditable())
+                ->requiresConfirmation()
+                ->modalHeading(fn () => __('Delete :doctype :name?', $what()))
+                ->action(function () {
+                    $this->lifecycle(fn (DocumentService $s) => $s->delete($this->document()), __('Deleted.'));
+                    $this->redirect(ListDocuments::getUrl(['doctype' => $this->doctype]), navigate: true);
+                }),
+            $this->myFormAction(),
+        ];
+    }
+
+    private function saveDraft(): void
+    {
+        try {
+            $this->document = app(DocumentService::class)->update($this->document(), $this->form->getState());
+        } catch (ValidationException $e) {
+            $this->rethrowForForm($e);
+        }
+
+        $this->fillForm();
+    }
+
+    /** Runs a lifecycle step; a refusal (e.g. "already submitted") is shown as a notification. */
+    private function lifecycle(callable $step, string $success): ?Document
+    {
+        try {
+            $result = $step(app(DocumentService::class));
+        } catch (ValidationException $e) {
+            Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->persistent()->send();
+            throw new Halt;
+        }
+
+        Notification::make()->success()->title($success)->send();
+
+        if ($result instanceof Document && $result->getKey() === $this->id) {
+            $this->document = $result;
+            $this->fillForm();
+        }
+
+        return $result instanceof Document ? $result : null;
+    }
+
+    private function fillForm(): void
+    {
+        $data = $this->document()->attributesToArray();
+
+        foreach ($this->docType()->tableFields() as $table) {
+            $data[$table->fieldname] = app(DocumentService::class)->rows($this->document(), $table->fieldname)
+                ->map->attributesToArray()->all();
+        }
+
+        $this->form->fill($data);
     }
 }

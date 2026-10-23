@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Metadata\DocStatus;
+use App\Metadata\DocumentController;
+use App\Metadata\FieldType;
 use App\Metadata\NamingRule;
 use App\Support\Translatable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -22,16 +25,21 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $enabled_field
  * @property string|null $date_field
  * @property bool $is_company_scoped
+ * @property bool $is_child
+ * @property bool $is_submittable
+ * @property class-string<DocumentController>|null $controller
  * @property bool $allow_custom_fields
  * @property-read Collection<int, DocField> $fields
  */
-#[Fillable(['name', 'table_name', 'module', 'label', 'naming_rule', 'title_field', 'subtitle_field', 'enabled_field', 'date_field', 'is_company_scoped', 'allow_custom_fields'])]
+#[Fillable(['name', 'table_name', 'module', 'label', 'naming_rule', 'title_field', 'subtitle_field', 'enabled_field', 'date_field', 'is_company_scoped', 'is_child', 'is_submittable', 'controller', 'allow_custom_fields'])]
 class DocType extends Model
 {
     protected $casts = [
         'label' => 'array',
         'naming_rule' => NamingRule::class,
         'is_company_scoped' => 'boolean',
+        'is_child' => 'boolean',
+        'is_submittable' => 'boolean',
         'allow_custom_fields' => 'boolean',
     ];
 
@@ -63,6 +71,23 @@ class DocType extends Model
         return $this->fields->filter(fn (DocField $f) => $f->fieldtype->hasColumn() && ! $f->is_archived)->values();
     }
 
+    /** @return Collection<int, DocField> table fields (child rows) */
+    public function tableFields(): Collection
+    {
+        return $this->fields->filter(fn (DocField $f) => $f->fieldtype === FieldType::Table && ! $f->is_archived)->values();
+    }
+
+    public function childDocType(DocField $tableField): self
+    {
+        return static::named((string) $tableField->options);
+    }
+
+    /** The doc type's business rules, or a controller that does nothing. */
+    public function controllerInstance(): DocumentController
+    {
+        return $this->controller ? app($this->controller) : new class extends DocumentController {};
+    }
+
     public function field(string $fieldname): ?DocField
     {
         return $this->fields->firstWhere('fieldname', $fieldname);
@@ -71,10 +96,16 @@ class DocType extends Model
     /** @return array<string, string> Eloquent casts for documents of this type */
     public function casts(): array
     {
-        return $this->dataFields()
+        $casts = $this->dataFields()
             ->mapWithKeys(fn (DocField $f) => [$f->fieldname => $f->fieldtype->cast()])
             ->filter()
             ->all();
+
+        if ($this->is_submittable) {
+            $casts['docstatus'] = DocStatus::class;
+        }
+
+        return $casts;
     }
 
     public function hasNameColumn(): bool

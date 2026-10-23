@@ -47,8 +47,8 @@ abstract class MetadataTestCase extends TenantTestCase
 
     /**
      * A test-only doc type using every kind of field: "test_order", numbered
-     * by series, company-scoped, with a link, select, date, money, check, text
-     * and a section break.
+     * by series, company-scoped, submittable, with a link, select, date,
+     * money, check, text, a section break and child rows ("items").
      */
     protected function createTestOrderDocType(): DocType
     {
@@ -62,8 +62,35 @@ abstract class MetadataTestCase extends TenantTestCase
             $table->decimal('amount', 21, 3)->nullable();
             $table->boolean('is_paid')->default(false);
             $table->text('notes')->nullable();
+            $table->unsignedSmallInteger('docstatus')->default(0)->index();
+            $table->foreignId('amended_from')->nullable()->index();
             $table->timestamps();
         });
+
+        Schema::create('test_order_items', function (Blueprint $table) {
+            $table->id();
+            $table->string('parent_type', 64);
+            $table->unsignedBigInteger('parent_id');
+            $table->string('parent_field', 64);
+            $table->unsignedInteger('idx');
+            $table->string('item_name', 140)->nullable();
+            $table->decimal('qty', 21, 9)->nullable();
+            $table->decimal('rate', 21, 3)->nullable();
+            $table->decimal('amount', 21, 3)->nullable();
+            $table->timestamps();
+            $table->index(['parent_type', 'parent_id']);
+        });
+
+        app(DocTypeRegistry::class)->register('test_order_item', fn () => DocTypeDefinition::make('test_order_item', 'test_order_items')
+            ->module('testing')
+            ->label('Test Order Item')
+            ->child()
+            ->fields([
+                Field::data('item_name')->required(),
+                Field::make('qty', FieldType::Float, 'Qty')->required(),
+                Field::make('rate', FieldType::Currency)->required(),
+                Field::make('amount', FieldType::Currency)->readOnly(),
+            ]));
 
         app(DocTypeRegistry::class)->register('test_order', fn () => DocTypeDefinition::make('test_order', 'test_orders')
             ->module('testing')
@@ -72,6 +99,8 @@ abstract class MetadataTestCase extends TenantTestCase
             ->titleField('customer_name')
             ->dateField('posting_date')
             ->companyScoped()
+            ->submittable()
+            ->controller(TestOrderController::class)
             ->fields([
                 Field::link('company_id', 'company', 'Company')->required()->inFilter(),
                 Field::data('customer_name')->required()->inListView()->inSearch(),
@@ -80,6 +109,7 @@ abstract class MetadataTestCase extends TenantTestCase
                 Field::section('totals_section', 'Totals'),
                 Field::make('amount', FieldType::Currency)->required()->inListView(),
                 Field::make('is_paid', FieldType::Check),
+                Field::table('items', 'test_order_item'),
                 Field::make('notes', FieldType::Text),
             ]));
 

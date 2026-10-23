@@ -7,17 +7,24 @@ use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Creates and updates documents of any doc type from metadata: input
- * cleaning, defaults, validation with field-level messages (spec §4.10) and
- * numbering. Used by the generic Filament pages and, later, the API.
+ * Creates, changes and moves documents of any doc type through their
+ * lifecycle, from metadata: input cleaning, defaults, child rows, validation
+ * with field-level messages (spec §4.10), numbering, and the controller's
+ * business rules. Used by the generic Filament pages and, later, the API.
+ *
+ * Lifecycle (spec §4.12): a draft can be edited or deleted; a submitted
+ * document can't be edited or deleted, only cancelled; a cancelled one can
+ * be amended into a new draft. Cancelled documents are never deleted.
  */
 class DocumentService
 {
@@ -26,16 +33,12 @@ class DocumentService
         private readonly FieldDefaults $defaults,
     ) {}
 
-    /** @param array<string, mixed> $input */
+    /** @param array<string, mixed> $input parent fields, plus a list of rows under each table field */
     public function create(DocType $docType, array $input, ?User $user = null, ?string $namingPattern = null): Document
     {
         $company = $this->companyFor($docType, $input, $user);
-        $data = array_merge(
-            $this->defaults->for($docType, $user, $company),
-            $this->writable($docType, $input),
-        );
-
-        $data = $this->validate($docType, $data, null);
+        $data = array_merge($this->defaults->for($docType, $user, $company), $this->writable($docType, $input));
+        $data = $this->validate($docType, $docType->controllerInstance()->prepare($data), null);
 
         return DB::transaction(function () use ($docType, $data, $company, $namingPattern) {
             if ($docType->naming_rule === NamingRule::ManualOrSeries && blank($data['name'] ?? null)
@@ -53,8 +56,13 @@ class DocumentService
                 $data['name'] = $this->naming->next($docType, $company, $date, $namingPattern);
             }
 
+            if ($docType->is_submittable) {
+                $data['docstatus'] = DocStatus::Draft;
+            }
+
             $document = Document::for($docType);
-            $document->fill($data)->save();
+            $document->fill($this->parentOnly($docType, $data))->save();
+            $this->saveRows($document, $data);
 
             return $document->refresh();
         });
@@ -64,6 +72,8 @@ class DocumentService
     public function update(Document $document, array $input): Document
     {
         $docType = $document->docType();
+        $this->ensureDraft($document, 'change');
+
         $changes = $this->writable($docType, $input);
 
         // The document number of a series doc type never changes after creation.
@@ -71,13 +81,127 @@ class DocumentService
             unset($changes['name']);
         }
 
-        $data = $this->validate($docType, array_merge($document->attributesToArray(), $changes), $document->getKey());
+        $current = $document->attributesToArray();
+        foreach ($docType->tableFields() as $table) {
+            $current[$table->fieldname] = $this->rows($document, $table->fieldname)->map->attributesToArray()->all();
+        }
 
-        return DB::transaction(function () use ($document, $data, $changes) {
-            $document->fill(Arr::only($data, array_keys($changes)))->save();
+        $data = $docType->controllerInstance()->prepare(array_merge($current, $changes));
+        $data = $this->validate($docType, $data, $document->getKey());
+
+        return DB::transaction(function () use ($document, $docType, $data) {
+            $document->fill($this->parentOnly($docType, $data))->save();
+            $this->saveRows($document, $data);
 
             return $document->refresh();
         });
+    }
+
+    public function submit(Document $document): Document
+    {
+        $docType = $this->ensureSubmittable($document);
+
+        return DB::transaction(function () use ($document, $docType) {
+            $document = $this->lock($document);
+            $this->ensureDraft($document, 'submit');
+
+            // Validate everything again: defaults or metadata may have changed since the draft was saved.
+            $data = $document->attributesToArray();
+            foreach ($docType->tableFields() as $table) {
+                $data[$table->fieldname] = $this->rows($document, $table->fieldname)->map->attributesToArray()->all();
+            }
+            $this->validate($docType, $data, $document->getKey());
+
+            $controller = $docType->controllerInstance();
+            $controller->beforeSubmit($document);
+            $document->forceFill(['docstatus' => DocStatus::Submitted])->save();
+            $controller->onSubmit($document);
+
+            return $document->refresh();
+        });
+    }
+
+    public function cancel(Document $document): Document
+    {
+        $docType = $this->ensureSubmittable($document);
+
+        return DB::transaction(function () use ($document, $docType) {
+            $document = $this->lock($document);
+
+            if ($document->docstatus !== DocStatus::Submitted) {
+                throw ValidationException::withMessages(['docstatus' => __(':doctype :name is :status. Only submitted documents can be cancelled.', [
+                    'doctype' => $docType->displayLabel(), 'name' => $document->name, 'status' => strtolower($document->docstatus->label()),
+                ])]);
+            }
+
+            $controller = $docType->controllerInstance();
+            $controller->beforeCancel($document);
+            $document->forceFill(['docstatus' => DocStatus::Cancelled])->save();
+            $controller->onCancel($document);
+
+            return $document->refresh();
+        });
+    }
+
+    /**
+     * A new draft copied from a cancelled document, numbered after it
+     * (INV-0001 → INV-0001-1 → INV-0001-2), like ERPNext.
+     */
+    public function amend(Document $document): Document
+    {
+        $docType = $this->ensureSubmittable($document);
+
+        if ($document->docstatus !== DocStatus::Cancelled) {
+            throw ValidationException::withMessages(['docstatus' => __('Only cancelled documents can be amended. Cancel :name first.', ['name' => $document->name])]);
+        }
+
+        return DB::transaction(function () use ($document, $docType) {
+            $copy = Document::for($docType);
+            $copy->fill(Arr::except($document->getAttributes(), ['id', 'name', 'docstatus', 'amended_from', 'created_at', 'updated_at']));
+            $copy->forceFill([
+                'name' => $this->amendedName($docType, $document),
+                'docstatus' => DocStatus::Draft,
+                'amended_from' => $document->getKey(),
+            ])->save();
+
+            foreach ($docType->tableFields() as $table) {
+                $rows = $this->rows($document, $table->fieldname)
+                    ->map(fn (Document $row) => Arr::except($row->getAttributes(), ['id', 'parent_id', 'created_at', 'updated_at']))
+                    ->all();
+                $this->saveRows($copy, [$table->fieldname => $rows]);
+            }
+
+            return $copy->refresh();
+        });
+    }
+
+    /** Deletes a draft and its rows. Submitted and cancelled documents are never deleted (spec §6.1). */
+    public function delete(Document $document): void
+    {
+        $this->ensureDraft($document, 'delete');
+
+        try {
+            DB::transaction(function () use ($document) {
+                foreach ($document->docType()->tableFields() as $table) {
+                    $this->rowQuery($document, $table->fieldname)->delete();
+                }
+                $document->delete();
+            });
+        } catch (QueryException $e) {
+            if ($e->getCode() !== '23503') { // foreign key violation
+                throw $e;
+            }
+
+            throw ValidationException::withMessages(['id' => __(':doctype :title is used by other records, so it can\'t be deleted. Remove those references first, or keep it.', [
+                'doctype' => $document->docType()->displayLabel(), 'title' => $document->title(),
+            ])]);
+        }
+    }
+
+    /** @return Collection<int, Document> rows of one table field, in order */
+    public function rows(Document $document, string $tableField): Collection
+    {
+        return $this->rowQuery($document, $tableField)->orderBy('idx')->get();
     }
 
     /**
@@ -86,12 +210,38 @@ class DocumentService
      */
     public function validate(DocType $docType, array $data, mixed $ignoreId): array
     {
-        $rules = $attributes = $messages = [];
+        [$rules, $messages, $attributes] = $this->rulesFor($docType, $ignoreId);
+
+        foreach ($docType->tableFields() as $table) {
+            $name = $table->fieldname;
+            $attributes[$name] = $table->displayLabel();
+            $rules[$name] = [$table->is_required ? 'required' : 'nullable', 'array'];
+            $messages["{$name}.required"] = __(':attribute needs at least one row. Click "Add row".');
+
+            [$childRules, $childMessages, $childAttributes] = $this->rulesFor($docType->childDocType($table), null);
+            foreach ($childRules as $field => $fieldRules) {
+                $rules["{$name}.*.{$field}"] = $fieldRules;
+                // e.g. "Qty in row 2 of Items is required."
+                $attributes["{$name}.*.{$field}"] = __(':field in row :position of :table', ['field' => $childAttributes[$field], 'table' => $table->displayLabel()]);
+            }
+            foreach ($childMessages as $key => $message) {
+                $messages["{$name}.*.{$key}"] = $message;
+            }
+            $rules["{$name}.*.id"] = ['nullable', 'integer'];
+        }
+
+        return Validator::make($data, $rules, $messages + $this->messages(), $attributes)->validate();
+    }
+
+    /** @return array{0: array<string, list<mixed>>, 1: array<string, string>, 2: array<string, string>} */
+    private function rulesFor(DocType $docType, mixed $ignoreId): array
+    {
+        $rules = $messages = $attributes = [];
 
         foreach ($docType->dataFields() as $field) {
             $name = $field->fieldname;
             $attributes[$name] = $field->displayLabel();
-            $rules[$name] = $this->rulesFor($docType, $field, $ignoreId, $messages);
+            $rules[$name] = $this->fieldRules($docType, $field, $ignoreId, $messages);
         }
 
         if ($docType->naming_rule === NamingRule::ManualOrSeries) {
@@ -99,11 +249,11 @@ class DocumentService
             $attributes['name'] ??= __('ID');
         }
 
-        return Validator::make($data, $rules, $messages + $this->messages(), $attributes)->validate();
+        return [$rules, $messages, $attributes];
     }
 
     /** @return list<mixed> */
-    private function rulesFor(DocType $docType, DocField $field, mixed $ignoreId, array &$messages): array
+    private function fieldRules(DocType $docType, DocField $field, mixed $ignoreId, array &$messages): array
     {
         $name = $field->fieldname;
         $rules = [$field->is_required ? 'required' : 'nullable', ...$field->fieldtype->rules($field->length)];
@@ -151,7 +301,57 @@ class DocumentService
             'date_format' => __(':attribute must be a date in the form YYYY-MM-DD, for example 2026-03-21.'),
             'date' => __(':attribute must be a valid date and time.'),
             'boolean' => __(':attribute must be Yes or No.'),
+            'array' => __(':attribute must be a list of rows.'),
         ];
+    }
+
+    /** Saves child rows: rows with an id of this document are updated, new rows inserted, missing rows deleted. */
+    private function saveRows(Document $parent, array $data): void
+    {
+        $docType = $parent->docType();
+
+        foreach ($docType->tableFields() as $table) {
+            if (! array_key_exists($table->fieldname, $data)) {
+                continue;
+            }
+
+            $childType = $docType->childDocType($table);
+            $columns = $childType->dataFields()->pluck('fieldname')->all();
+            $existing = $this->rowQuery($parent, $table->fieldname)->get()->keyBy('id');
+            $kept = [];
+
+            foreach (array_values($data[$table->fieldname] ?? []) as $i => $row) {
+                $values = Arr::only($row, $columns) + [
+                    'parent_type' => $docType->name,
+                    'parent_id' => $parent->getKey(),
+                    'parent_field' => $table->fieldname,
+                    'idx' => $i + 1,
+                ];
+
+                $model = isset($row['id']) && $existing->has($row['id']) ? $existing->get($row['id']) : Document::for($childType);
+                $model->forceFill($values)->save();
+                $kept[] = $model->getKey();
+            }
+
+            $this->rowQuery($parent, $table->fieldname)->whereNotIn('id', $kept)->delete();
+        }
+    }
+
+    private function rowQuery(Document $parent, string $tableField)
+    {
+        $docType = $parent->docType();
+        $childType = $docType->childDocType($docType->field($tableField));
+
+        return Document::for($childType)->newQuery()
+            ->where('parent_type', $docType->name)
+            ->where('parent_id', $parent->getKey())
+            ->where('parent_field', $tableField);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function parentOnly(DocType $docType, array $data): array
+    {
+        return Arr::except($data, $docType->tableFields()->pluck('fieldname')->all());
     }
 
     /** @param array<string, mixed> $input */
@@ -163,7 +363,67 @@ class DocumentService
             $writable[] = 'name';
         }
 
-        return Arr::only($input, $writable);
+        $data = Arr::only($input, $writable);
+
+        foreach ($docType->tableFields() as $table) {
+            if (! array_key_exists($table->fieldname, $input)) {
+                continue;
+            }
+
+            $childType = $docType->childDocType($table);
+            $childWritable = [...$childType->dataFields()->reject(fn (DocField $f) => $f->is_read_only)->pluck('fieldname')->all(), 'id'];
+            $data[$table->fieldname] = array_map(fn ($row) => Arr::only((array) $row, $childWritable), array_values((array) $input[$table->fieldname]));
+        }
+
+        return $data;
+    }
+
+    private function ensureDraft(Document $document, string $action): void
+    {
+        $docType = $document->docType();
+
+        if (! $docType->is_submittable || $document->docstatus === DocStatus::Draft) {
+            return;
+        }
+
+        $what = ['doctype' => $docType->displayLabel(), 'name' => $document->name];
+
+        throw ValidationException::withMessages(['docstatus' => match (true) {
+            $document->docstatus === DocStatus::Submitted && $action === 'delete' => __(':doctype :name is submitted, so it can\'t be deleted. Cancel it instead; cancelling reverses its entries.', $what),
+            $document->docstatus === DocStatus::Submitted && $action === 'submit' => __(':doctype :name is already submitted.', $what),
+            $document->docstatus === DocStatus::Submitted => __(':doctype :name is submitted, so it can\'t be changed. To correct it, cancel it and then amend it.', $what),
+            $action === 'delete' => __(':doctype :name is cancelled. Cancelled documents are kept for the record and can\'t be deleted.', $what),
+            default => __(':doctype :name is cancelled, so it can\'t be changed. Amend it to make a corrected copy.', $what),
+        }]);
+    }
+
+    private function ensureSubmittable(Document $document): DocType
+    {
+        $docType = $document->docType();
+
+        if (! $docType->is_submittable) {
+            throw new \LogicException("Doc type {$docType->name} is not submittable.");
+        }
+
+        return $docType;
+    }
+
+    /** Re-reads the document with a row lock, so two people can't submit or cancel it at once. */
+    private function lock(Document $document): Document
+    {
+        return Document::for($document->docType())->newQuery()->lockForUpdate()->findOrFail($document->getKey());
+    }
+
+    private function amendedName(DocType $docType, Document $document): string
+    {
+        $base = $document->amended_from && preg_match('/^(.*)-(\d+)$/', $document->name, $m) ? $m[1] : $document->name;
+        $n = $document->amended_from && isset($m[2]) ? (int) $m[2] : 0;
+
+        do {
+            $name = $base.'-'.++$n;
+        } while (Document::for($docType)->newQuery()->where('name', $name)->exists());
+
+        return $name;
     }
 
     private function needsGeneratedName(DocType $docType, array $data): bool

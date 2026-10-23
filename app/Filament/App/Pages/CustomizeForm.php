@@ -139,7 +139,7 @@ class CustomizeForm extends Page implements HasTable
                 Textarea::make('options')->label(__('Choices (one per line)'))->rows(4)
                     ->visible(fn (Get $get) => $get('fieldtype') === FieldType::Select->value),
                 Select::make('options')->label(__('Links to'))
-                    ->options(fn () => DocType::query()->get()->mapWithKeys(fn (DocType $d) => [$d->name => $d->displayLabel()]))
+                    ->options(fn () => DocType::query()->where('is_child', false)->get()->mapWithKeys(fn (DocType $d) => [$d->name => $d->displayLabel()]))
                     ->visible(fn (Get $get) => $get('fieldtype') === FieldType::Link->value),
                 Select::make('insert_after')->label(__('Place after'))
                     ->options(fn () => $this->docType()->fields()->where('is_archived', false)->get()

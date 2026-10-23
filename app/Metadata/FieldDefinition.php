@@ -49,6 +49,12 @@ final class FieldDefinition
         return (new self($fieldname, FieldType::Link, $label))->options($docType);
     }
 
+    /** Rows of a child doc type, e.g. Field::table('items', 'sales_invoice_item'). */
+    public static function table(string $fieldname, string $childDocType, ?string $label = null): self
+    {
+        return (new self($fieldname, FieldType::Table, $label))->options($childDocType);
+    }
+
     /** @param list<string> $choices */
     public static function select(string $fieldname, array $choices, ?string $label = null): self
     {

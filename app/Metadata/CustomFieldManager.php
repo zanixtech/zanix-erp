@@ -36,7 +36,7 @@ class CustomFieldManager
 
         $data = Validator::make($input, [
             'label' => ['required', 'string', 'max:140'],
-            'fieldtype' => ['required', Rule::enum(FieldType::class)],
+            'fieldtype' => ['required', Rule::enum(FieldType::class)->except([FieldType::Table])],
             'options' => ['nullable', 'string', 'max:5000'],
             'description' => ['nullable', 'string', 'max:500'],
             'default_value' => ['nullable', 'string', 'max:500'],
@@ -219,7 +219,7 @@ class CustomFieldManager
             ]);
         }
 
-        if ($type === FieldType::Link && ! DocType::query()->where('name', trim((string) $options))->exists()) {
+        if ($type === FieldType::Link && ! DocType::query()->where('name', trim((string) $options))->where('is_child', false)->exists()) {
             throw ValidationException::withMessages([
                 'options' => __('Choose which kind of record this field links to (for example Company).'),
             ]);
