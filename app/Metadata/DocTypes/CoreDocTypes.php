@@ -5,12 +5,31 @@ namespace App\Metadata\DocTypes;
 use App\Metadata\DocTypeDefinition;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\FieldDefinition as Field;
+use App\Metadata\FieldType;
 
 /** Doc types of the core platform. */
 final class CoreDocTypes
 {
     public static function register(DocTypeRegistry $registry): void
     {
+        $registry->register('currency', fn () => DocTypeDefinition::make('currency', 'currencies')
+            ->module('setup')
+            ->label('Currency')
+            ->titleField('code')
+            ->subtitleField('currency_name')
+            ->enabledField('is_enabled')
+            ->fields([
+                Field::data('code', 'Currency Code')->length(3)->required()->unique()->inListView()->inSearch()
+                    ->description('Three-letter ISO code, for example IQD or USD.'),
+                Field::data('currency_name')->required()->inListView()->inSearch(),
+                Field::data('symbol')->length(10)->inListView(),
+                Field::column('column_break_1'),
+                Field::make('fraction_digits', FieldType::Int, 'Decimals Shown')->required()
+                    ->description('Decimals shown on screen and in print, for example 0 for IQD and 2 for USD. Amounts are always stored to 3 decimals.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->inListView()->inFilter()
+                    ->description('Only enabled currencies can be chosen on companies and documents.'),
+            ]));
+
         $registry->register('company', fn () => DocTypeDefinition::make('company', 'companies')
             ->module('setup')
             ->label('Company')
@@ -20,8 +39,7 @@ final class CoreDocTypes
                 Field::data('abbreviation')->length(10)->required()->unique()->inListView()
                     ->description('Short code used in document numbers, for example ZT.'),
                 Field::column('column_break_1'),
-                Field::data('default_currency')->length(3)->required()->inListView()->inFilter()
-                    ->description('Three-letter currency code, for example IQD or USD.'),
+                Field::link('default_currency_id', 'currency', 'Default Currency')->required()->inListView()->inFilter(),
                 Field::data('tax_id', 'Tax ID')->inSearch()
                     ->description('The unified tax number issued by the tax office. Printed on invoices.'),
             ]));

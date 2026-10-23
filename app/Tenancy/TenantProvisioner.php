@@ -5,9 +5,11 @@ namespace App\Tenancy;
 use App\Enums\TenantStatus;
 use App\Metadata\MetadataSync;
 use App\Models\Company;
+use App\Models\Currency;
 use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\CurrencyCatalog;
 use App\Support\Digits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -44,10 +46,13 @@ class TenantProvisioner
                 Setting::put(Setting::APP_VERSION, config('zanix.version'));
                 app(MetadataSync::class)->sync();
 
+                $currency = Currency::query()->where('code', $data->currency)->firstOrFail();
+                $currency->update(['is_enabled' => true]);
+
                 $company = Company::create([
                     'name' => $data->companyName,
                     'abbreviation' => $this->abbreviation($data->companyName),
-                    'default_currency' => $data->currency,
+                    'default_currency_id' => $currency->id,
                 ]);
 
                 User::create([
@@ -105,11 +110,12 @@ class TenantProvisioner
             'adminName' => ['required', 'max:140'],
             'adminEmail' => ['required', 'email', 'max:190'],
             'adminPassword' => ['required', 'min:10'],
-            'currency' => ['required', 'size:3'],
+            'currency' => ['required', Rule::in(CurrencyCatalog::activeCodes())],
             'locale' => ['required', 'max:10'],
         ], [
             'subdomain.regex' => __('The subdomain may only contain lowercase letters (a-z), digits and hyphens, and cannot start or end with a hyphen. Example: "zanix-trading".'),
             'subdomain.not_in' => __('The subdomain ":input" is reserved by Zanix. Choose another one, for example your company name.'),
+            'currency.in' => __('":input" is not a currency code in use today. Use a three-letter ISO code, for example IQD or USD.'),
             'subdomain.unique' => __('The subdomain ":input" is already used by another company. Choose another one.'),
         ])->validate();
 

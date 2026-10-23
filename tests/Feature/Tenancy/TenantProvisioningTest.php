@@ -4,6 +4,7 @@ namespace Tests\Feature\Tenancy;
 
 use App\Enums\TenantStatus;
 use App\Models\Company;
+use App\Models\Currency;
 use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
@@ -35,7 +36,8 @@ class TenantProvisioningTest extends TenantTestCase
             $company = Company::sole();
             $this->assertSame('Acme Trading', $company->name);
             $this->assertSame('AT', $company->abbreviation);
-            $this->assertSame('IQD', $company->default_currency);
+            $this->assertSame('IQD', $company->defaultCurrency->code);
+            $this->assertEqualsCanonicalizing(['IQD', 'USD'], Currency::query()->where('is_enabled', true)->pluck('code')->all());
 
             $this->assertSame(config('zanix.version'), Setting::get(Setting::APP_VERSION));
         });

@@ -9,6 +9,7 @@ use App\Metadata\FieldType;
 use App\Metadata\MetadataSync;
 use App\Metadata\NamingRule;
 use App\Models\Company;
+use App\Models\Currency;
 use App\Models\DocType;
 use App\Models\Tenant;
 use App\Models\User;
@@ -37,6 +38,11 @@ abstract class MetadataTestCase extends TenantTestCase
         $this->admin = User::query()->firstOrFail();
         $this->company = Company::query()->firstOrFail();
         $this->actingAs($this->admin);
+    }
+
+    protected function currencyId(string $code): int
+    {
+        return Currency::query()->where('code', $code)->value('id');
     }
 
     /**

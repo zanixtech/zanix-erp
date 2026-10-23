@@ -20,7 +20,7 @@ class DocumentPagesTest extends MetadataTestCase
 {
     public function test_the_list_page_shows_records_of_any_doc_type(): void
     {
-        Company::query()->create(['name' => 'Second Co', 'abbreviation' => 'SC', 'default_currency' => 'USD']);
+        Company::query()->create(['name' => 'Second Co', 'abbreviation' => 'SC', 'default_currency_id' => $this->currencyId('USD')]);
 
         Livewire::test(ListDocuments::class, ['doctype' => 'company'])
             ->assertOk()
@@ -34,7 +34,7 @@ class DocumentPagesTest extends MetadataTestCase
     {
         Livewire::test(CreateDocument::class, ['doctype' => 'company'])
             ->assertOk()
-            ->fillForm(['name' => 'Jaff Home', 'abbreviation' => 'JH', 'default_currency' => 'IQD'])
+            ->fillForm(['name' => 'Jaff Home', 'abbreviation' => 'JH', 'default_currency_id' => $this->currencyId('IQD')])
             ->call('create')
             ->assertHasNoFormErrors()
             ->assertRedirect();
@@ -45,7 +45,7 @@ class DocumentPagesTest extends MetadataTestCase
     public function test_validation_errors_appear_at_the_field(): void
     {
         Livewire::test(CreateDocument::class, ['doctype' => 'company'])
-            ->fillForm(['name' => 'Acme Trading', 'abbreviation' => '', 'default_currency' => 'IQD'])
+            ->fillForm(['name' => 'Acme Trading', 'abbreviation' => '', 'default_currency_id' => $this->currencyId('IQD')])
             ->call('create')
             ->assertHasFormErrors([
                 'name' => 'Company Name "Acme Trading" is already used by another Company. Enter a different value.',
@@ -116,11 +116,11 @@ class DocumentPagesTest extends MetadataTestCase
     public function test_the_my_form_action_saves_hidden_fields_and_my_defaults(): void
     {
         Livewire::test(CreateDocument::class, ['doctype' => 'company'])
-            ->callAction('myForm', ['hidden' => ['tax_id'], 'defaults' => ['default_currency' => 'USD']])
+            ->callAction('myForm', ['hidden' => ['tax_id'], 'defaults' => ['default_currency_id' => $this->currencyId('USD')]])
             ->assertHasNoActionErrors();
 
         $this->assertSame(['tax_id'], app(UserFormPreferences::class)->hiddenFields($this->admin, DocType::named('company')));
-        Livewire::test(CreateDocument::class, ['doctype' => 'company'])->assertSchemaStateSet(['default_currency' => 'USD']);
+        Livewire::test(CreateDocument::class, ['doctype' => 'company'])->assertSchemaStateSet(['default_currency_id' => $this->currencyId('USD')]);
     }
 
     public function test_custom_fields_show_up_in_the_form_and_the_list(): void

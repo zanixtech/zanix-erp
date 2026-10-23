@@ -39,7 +39,7 @@ class NamingSeriesTest extends MetadataTestCase
     public function test_each_company_can_have_its_own_series(): void
     {
         $docType = $this->createTestOrderDocType();
-        $other = Company::query()->create(['name' => 'Second Co', 'abbreviation' => 'SC', 'default_currency' => 'USD']);
+        $other = Company::query()->create(['name' => 'Second Co', 'abbreviation' => 'SC', 'default_currency_id' => $this->currencyId('USD')]);
         NamingSeries::query()->create(['doc_type_id' => $docType->id, 'pattern' => 'ORD-.####']);
         NamingSeries::query()->create(['doc_type_id' => $docType->id, 'company_id' => $other->id, 'pattern' => '.ABBR.-ORD-.####', 'is_default' => true]);
 

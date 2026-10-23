@@ -17,6 +17,10 @@ final class DocTypeDefinition
 
     private ?string $titleField = null;
 
+    private ?string $subtitleField = null;
+
+    private ?string $enabledField = null;
+
     private ?string $dateField = null;
 
     private bool $companyScoped = false;
@@ -60,6 +64,22 @@ final class DocTypeDefinition
     public function titleField(string $fieldname): self
     {
         $this->titleField = $fieldname;
+
+        return $this;
+    }
+
+    /** Shown after the title when choosing this record in a link, e.g. "IQD · Iraqi Dinar". */
+    public function subtitleField(string $fieldname): self
+    {
+        $this->subtitleField = $fieldname;
+
+        return $this;
+    }
+
+    /** A yes/no field: only records where it is on are offered in links. */
+    public function enabledField(string $fieldname): self
+    {
+        $this->enabledField = $fieldname;
 
         return $this;
     }
@@ -109,6 +129,8 @@ final class DocTypeDefinition
             'label' => ['en' => $this->label],
             'naming_rule' => $this->namingRule,
             'title_field' => $this->titleField,
+            'subtitle_field' => $this->subtitleField,
+            'enabled_field' => $this->enabledField,
             'date_field' => $this->dateField,
             'is_company_scoped' => $this->companyScoped,
             'allow_custom_fields' => $this->allowCustomFields,

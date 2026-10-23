@@ -18,12 +18,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, string> $label
  * @property NamingRule $naming_rule
  * @property string|null $title_field
+ * @property string|null $subtitle_field
+ * @property string|null $enabled_field
  * @property string|null $date_field
  * @property bool $is_company_scoped
  * @property bool $allow_custom_fields
  * @property-read Collection<int, DocField> $fields
  */
-#[Fillable(['name', 'table_name', 'module', 'label', 'naming_rule', 'title_field', 'date_field', 'is_company_scoped', 'allow_custom_fields'])]
+#[Fillable(['name', 'table_name', 'module', 'label', 'naming_rule', 'title_field', 'subtitle_field', 'enabled_field', 'date_field', 'is_company_scoped', 'allow_custom_fields'])]
 class DocType extends Model
 {
     protected $casts = [

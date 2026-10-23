@@ -101,7 +101,7 @@ class CustomFieldTest extends MetadataTestCase
     public function test_reordering_remembers_the_customer_order(): void
     {
         $company = DocType::named('company');
-        $this->manager->reorder($company, ['tax_id', 'name', 'abbreviation', 'column_break_1', 'default_currency']);
+        $this->manager->reorder($company, ['tax_id', 'name', 'abbreviation', 'column_break_1', 'default_currency_id']);
 
         $company = DocType::named('company');
         $this->assertSame('tax_id', $company->fields->first()->fieldname);

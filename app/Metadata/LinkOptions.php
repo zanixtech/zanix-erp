@@ -16,7 +16,11 @@ class LinkOptions
         $docType = DocType::named($target);
         $query = Document::for($docType)->newQuery();
         $title = $docType->titleColumn();
-        $columns = array_unique(array_filter([$title, $docType->hasNameColumn() ? 'name' : null]));
+        $columns = array_unique(array_filter([$title, $docType->hasNameColumn() ? 'name' : null, $docType->subtitle_field]));
+
+        if ($docType->enabled_field) {
+            $query->where($docType->enabled_field, true);
+        }
 
         if (filled($search)) {
             $query->where(function ($q) use ($columns, $search) {
@@ -45,6 +49,10 @@ class LinkOptions
     private function labelFor(DocType $docType, Document $document): string
     {
         $title = $document->title();
+
+        if ($docType->subtitle_field && filled($subtitle = $document->getAttribute($docType->subtitle_field))) {
+            $title .= " · {$subtitle}";
+        }
 
         return $docType->hasNameColumn() && $docType->title_field && $document->name !== $title
             ? "{$document->name}: {$title}"

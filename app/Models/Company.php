@@ -4,7 +4,15 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** A company inside a tenant; one tenant can hold several (spec §4.1). */
-#[Fillable(['name', 'abbreviation', 'default_currency', 'tax_id'])]
-class Company extends Model {}
+#[Fillable(['name', 'abbreviation', 'default_currency_id', 'tax_id'])]
+class Company extends Model
+{
+    /** @return BelongsTo<Currency, $this> */
+    public function defaultCurrency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class, 'default_currency_id');
+    }
+}

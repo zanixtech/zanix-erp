@@ -41,7 +41,7 @@ class DocumentServiceTest extends MetadataTestCase
     public function test_unique_fields_say_which_value_is_taken(): void
     {
         try {
-            app(DocumentService::class)->create(DocType::named('company'), ['name' => 'Acme Trading', 'abbreviation' => 'X', 'default_currency' => 'USD']);
+            app(DocumentService::class)->create(DocType::named('company'), ['name' => 'Acme Trading', 'abbreviation' => 'X', 'default_currency_id' => $this->currencyId('USD')]);
             $this->fail('Expected a validation error.');
         } catch (ValidationException $e) {
             $this->assertSame('Company Name "Acme Trading" is already used by another Company. Enter a different value.', $e->errors()['name'][0]);
@@ -112,7 +112,7 @@ class DocumentServiceTest extends MetadataTestCase
 
     public function test_a_second_company_gets_its_own_documents(): void
     {
-        $other = Company::query()->create(['name' => 'Second Co', 'abbreviation' => 'SC', 'default_currency' => 'USD']);
+        $other = Company::query()->create(['name' => 'Second Co', 'abbreviation' => 'SC', 'default_currency_id' => $this->currencyId('USD')]);
 
         $order = app(DocumentService::class)->create($this->orders, ['customer_name' => 'A', 'amount' => '1', 'company_id' => $other->id], $this->admin);
 
