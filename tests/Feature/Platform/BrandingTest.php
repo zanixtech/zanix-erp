@@ -32,4 +32,13 @@ class BrandingTest extends TestCase
             ->assertSee('zanix-loader', false)
             ->assertSee('zanix-erp', false);
     }
+
+    public function test_spa_navigations_do_not_ship_the_first_paint_loader(): void
+    {
+        // The kit hides the first-paint loader on window "load", which never fires
+        // on a Livewire SPA navigation, so that markup would stay on screen.
+        $this->get('http://zanix.test/owner/login', ['X-Livewire-Navigate' => '1'])
+            ->assertOk()
+            ->assertDontSee('id="zx-page"', false);
+    }
 }
