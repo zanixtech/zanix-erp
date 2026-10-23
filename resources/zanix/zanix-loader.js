@@ -243,7 +243,9 @@
         if (o && o.until && typeof o.until.then === 'function') o.until.then(page.hide, page.hide);
       },
       hide: function (o) {
-        el = el || document.getElementById('zx-page');
+        // Zanix ERP change: look the element up again. After a Livewire SPA
+        // navigation the cached element is detached and the visible one is new.
+        el = document.getElementById('zx-page') || el;
         if (!el) return;
         var target = el;
         var min = (o && o.minVisible) || 2200; // lets the build-in finish
