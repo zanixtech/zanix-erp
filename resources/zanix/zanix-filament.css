@@ -1,0 +1,31 @@
+/* Fit the loader kit into Filament's default theme (spec §4.14). */
+
+/* The Zanix spinner replaces Filament's: Filament sizes it, we only drop the
+   kit's text spacing. */
+.fi-loading-indicator.zx-btn-spin {
+  margin-inline-end: 0;
+  vertical-align: middle;
+}
+
+/* Follow Filament's dark mode (class "dark" on <html>). */
+html.dark .zx { 
+  --zx-line: #FFFFFF;
+  --zx-orbit: #6A5D60;
+  --zx-core-fill: #1C1517;
+  --zx-text: #B8ACAF;
+  --zx-bg: #1C1517;
+  --zx-scrim: rgba(28, 21, 23, .82);
+  --zx-modal-scrim: rgba(0, 0, 0, .6);
+  --zx-card: #262022;
+  --zx-card-text: #FFFFFF;
+}
+
+/* Brand logo: Zanix mark + product name (vector wordmark files are not
+   available yet, spec §4.14). */
+.zx-brand { display: inline-flex; align-items: center; gap: .5rem; height: 100%; }
+.zx-brand-mark { width: 2rem; height: 2rem; }
+.zx-brand-name { font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; color: var(--gray-950, #1C1517); white-space: nowrap; }
+.zx-brand-dark { display: none; }
+html.dark .zx-brand-light { display: none; }
+html.dark .zx-brand-dark { display: inline; }
+html.dark .zx-brand-name { color: #fff; }

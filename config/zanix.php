@@ -1,0 +1,47 @@
+<?php
+
+return [
+
+    /*
+    | The main domain. Tenants are served on "<subdomain>.<domain>"; the
+    | marketing website and the owner portal on the domain itself.
+    | Never hard-code it (spec §11.3).
+    */
+    'domain' => env('ZANIX_DOMAIN', 'zanix.test'),
+
+    // URL scheme used when building tenant URLs (https in production).
+    'scheme' => env('ZANIX_SCHEME', 'https'),
+
+    // Path of the owner portal on the main domain.
+    'owner_path' => env('ZANIX_OWNER_PATH', 'owner'),
+
+    // The application version this code base runs. Recorded in every
+    // tenant database (spec §4.1, §4.8).
+    'version' => trim((string) @file_get_contents(base_path('VERSION'))) ?: '0.0.0',
+
+    // Subdomains a customer can never take.
+    'reserved_subdomains' => [
+        'www', 'app', 'api', 'admin', 'owner', 'mail', 'smtp', 'imap', 'pop', 'ftp',
+        'demo', 'staging', 'status', 'help', 'docs', 'learn', 'support', 'static',
+        'assets', 'cdn', 'billing', 'portal', 'dev', 'test',
+    ],
+
+    // Languages written right to left (spec §4.3). Language records move to
+    // the database with the translation editor.
+    'rtl_locales' => ['ckb', 'ar', 'fa', 'bdi'],
+
+    // Trial length in days for new tenants (spec §8.3).
+    'trial_days' => 14,
+
+    // Brand colours (spec §4.14). Source of truth: brand/zanix-brand-assets/brand-colors.css
+    'colors' => [
+        'red' => '#C8102E',
+        'deep_red' => '#7A0E1E',
+        'ink' => '#1C1517',
+        'graphite' => '#5E5457',
+        'orbit' => '#CDBFC2',
+        'blush' => '#F6C9CF',
+        'paper' => '#FAF8F7',
+    ],
+
+];
