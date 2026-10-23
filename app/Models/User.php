@@ -8,11 +8,12 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 /** A user of one tenant. Stored in the tenant's own database. */
-#[Fillable(['name', 'email', 'password', 'locale', 'is_admin', 'is_active'])]
+#[Fillable(['name', 'email', 'password', 'locale', 'default_company_id', 'is_admin', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
 {
@@ -27,6 +28,29 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /** @return BelongsTo<Company, $this> */
+    public function defaultCompany(): BelongsTo
+    {
+        return $this->belongsTo(Company::class, 'default_company_id');
+    }
+
+    /** The company new documents belong to unless the user picks another. */
+    public function currentCompany(): ?Company
+    {
+        return $this->defaultCompany ?? Company::query()->orderBy('id')->first();
+    }
+
+    /**
+     * Role ids, used for per-role field defaults (spec §4.2).
+     * Roles arrive with users and permissions (spec §4.11); until then, none.
+     *
+     * @return list<int>
+     */
+    public function roleIds(): array
+    {
+        return [];
     }
 
     public function canAccessPanel(Panel $panel): bool

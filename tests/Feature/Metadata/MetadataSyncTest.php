@@ -1,0 +1,110 @@
+<?php
+
+namespace Tests\Feature\Metadata;
+
+use App\Metadata\CustomFieldManager;
+use App\Metadata\DocTypeDefinition;
+use App\Metadata\DocTypeRegistry;
+use App\Metadata\FieldDefinition as Field;
+use App\Metadata\MetadataSync;
+use App\Models\DocType;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+use RuntimeException;
+
+class MetadataSyncTest extends MetadataTestCase
+{
+    public function test_core_doc_types_are_synced_when_a_tenant_is_provisioned(): void
+    {
+        $company = DocType::named('company');
+
+        $this->assertSame('companies', $company->table_name);
+        $this->assertSame(['name', 'abbreviation', 'column_break_1', 'default_currency', 'tax_id'], $company->fields->pluck('fieldname')->all());
+        $this->assertSame([1, 2, 3, 4, 5], $company->fields->pluck('position')->all());
+        $this->assertTrue($company->field('name')->is_required);
+        $this->assertTrue($company->field('name')->is_indexed);
+    }
+
+    public function test_syncing_again_changes_nothing(): void
+    {
+        $before = DocType::named('company')->fields->map->only(['id', 'fieldname', 'position', 'label'])->all();
+
+        app(MetadataSync::class)->sync();
+
+        $this->assertSame($before, DocType::named('company')->fields->map->only(['id', 'fieldname', 'position', 'label'])->all());
+    }
+
+    public function test_customer_changes_and_custom_fields_survive_a_sync(): void
+    {
+        $company = DocType::named('company');
+        $manager = app(CustomFieldManager::class);
+
+        $manager->update($company->field('tax_id'), ['label' => 'VAT number', 'is_required' => true]);
+        $manager->add($company, ['label' => 'Region', 'fieldtype' => 'data', 'insert_after' => 'name']);
+        $company->field('name')->update(['label' => ['en' => 'Company Name', 'ar' => 'اسم الشركة']]);
+
+        app(MetadataSync::class)->sync();
+        $company = DocType::named('company');
+
+        $this->assertSame('VAT number', $company->field('tax_id')->displayLabel());
+        $this->assertTrue($company->field('tax_id')->is_required);
+        $this->assertSame('اسم الشركة', $company->field('name')->label['ar'], 'Human translations are kept');
+        $this->assertSame(['name', 'custom_region', 'abbreviation', 'column_break_1', 'default_currency', 'tax_id'], $company->fields->pluck('fieldname')->all());
+    }
+
+    public function test_a_new_standard_field_lands_after_the_field_it_follows_in_code(): void
+    {
+        $company = DocType::named('company');
+        app(CustomFieldManager::class)->reorder($company, ['tax_id', 'name', 'abbreviation', 'column_break_1', 'default_currency']);
+        Schema::table('companies', fn (Blueprint $t) => $t->string('website')->nullable());
+
+        $this->redefineCompany(fn (array $fields) => [...array_slice($fields, 0, 2), Field::data('website'), ...array_slice($fields, 2)]);
+        app(MetadataSync::class)->sync();
+
+        $this->assertSame(
+            ['tax_id', 'name', 'abbreviation', 'website', 'column_break_1', 'default_currency'],
+            DocType::named('company')->fields->pluck('fieldname')->all(),
+        );
+    }
+
+    public function test_a_standard_field_removed_from_code_is_archived_not_dropped(): void
+    {
+        $this->redefineCompany(fn (array $fields) => array_values(array_filter($fields, fn (Field $f) => $f->fieldname !== 'tax_id')));
+        app(MetadataSync::class)->sync();
+
+        $this->assertTrue(DocType::named('company')->field('tax_id')->is_archived);
+        $this->assertTrue(Schema::hasColumn('companies', 'tax_id'));
+    }
+
+    public function test_a_field_without_a_column_is_reported_to_the_developer(): void
+    {
+        $this->redefineCompany(fn (array $fields) => [...$fields, Field::data('missing_column')]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Field "company.missing_column" has no column in table "companies"');
+
+        app(MetadataSync::class)->sync();
+    }
+
+    public function test_a_filterable_field_without_an_index_is_reported_to_the_developer(): void
+    {
+        Schema::table('companies', fn (Blueprint $t) => $t->string('city')->nullable());
+        $this->redefineCompany(fn (array $fields) => [...$fields, Field::data('city')->inFilter()]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('so it must be indexed');
+
+        app(MetadataSync::class)->sync();
+    }
+
+    /** @param callable(list<Field>): list<Field> $change */
+    private function redefineCompany(callable $change): void
+    {
+        $registry = app(DocTypeRegistry::class);
+        $original = $registry->all()['company'];
+
+        $registry->register('company', fn () => DocTypeDefinition::make('company', 'companies')
+            ->module('setup')->label('Company')->titleField('name')
+            ->fields($change($original->getFields())));
+    }
+}

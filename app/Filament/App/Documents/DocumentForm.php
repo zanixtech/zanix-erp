@@ -1,0 +1,169 @@
+<?php
+
+namespace App\Filament\App\Documents;
+
+use App\Metadata\FieldType;
+use App\Metadata\LinkOptions;
+use App\Metadata\NamingRule;
+use App\Models\DocField;
+use App\Models\DocType;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Field;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
+
+/**
+ * Builds the Filament form of any doc type from its metadata (spec §4.2):
+ * tab, section and column breaks become the layout, data fields become
+ * inputs. Validation runs in DocumentService, so its messages are the same
+ * for the UI, imports and the API; fields here only mark "required".
+ */
+class DocumentForm
+{
+    /**
+     * @param  list<string>  $hiddenForUser  optional fields the user hid for themselves
+     * @param  list<string>  $namingPatterns  numbering patterns the user can choose from (create only)
+     * @return list<Component>
+     */
+    public static function components(DocType $docType, string $operation, array $hiddenForUser = [], array $namingPatterns = []): array
+    {
+        $tabs = [[null, [[null, [[]]]]]]; // [tabLabel, [[sectionLabel, [column, ...]]]]
+
+        foreach ($docType->fields as $field) {
+            if ($field->is_archived) {
+                continue;
+            }
+
+            $tab = array_key_last($tabs);
+            $section = array_key_last($tabs[$tab][1]);
+
+            match ($field->fieldtype) {
+                FieldType::TabBreak => $tabs[] = [$field->displayLabel(), [[null, [[]]]]],
+                FieldType::SectionBreak => $tabs[$tab][1][] = [$field->displayLabel(), [[]]],
+                FieldType::ColumnBreak => $tabs[$tab][1][$section][1][] = [],
+                default => self::isVisible($field, $hiddenForUser)
+                    ? $tabs[$tab][1][$section][1][array_key_last($tabs[$tab][1][$section][1])][] = self::field($field)
+                    : null,
+            };
+        }
+
+        if ($identity = self::identityField($docType, $operation, $namingPatterns)) {
+            array_unshift($tabs[0][1][0][1][0], $identity);
+        }
+
+        $built = array_values(array_filter(array_map(
+            fn (array $tab) => [$tab[0], self::sections($tab[1])],
+            $tabs,
+        ), fn (array $tab) => $tab[1] !== []));
+
+        if (count($built) <= 1) {
+            return $built[0][1] ?? [];
+        }
+
+        return [
+            Tabs::make('tabs')
+                ->tabs(array_map(fn (array $tab) => Tab::make($tab[0] ?? __('Details'))->schema($tab[1]), $built))
+                ->persistTabInQueryString(),
+        ];
+    }
+
+    /** One input for a data field. Also used for default values in "My form". */
+    public static function field(DocField $field): Field
+    {
+        $name = $field->fieldname;
+
+        $component = match ($field->fieldtype) {
+            FieldType::Text => Textarea::make($name)->rows(3),
+            FieldType::Int => TextInput::make($name)->inputMode('numeric'),
+            FieldType::Float, FieldType::Currency => TextInput::make($name)->inputMode('decimal'),
+            FieldType::Check => Toggle::make($name),
+            FieldType::Date => DatePicker::make($name),
+            FieldType::Datetime => DateTimePicker::make($name)->seconds(false),
+            FieldType::Select => Select::make($name)->options(array_combine($field->selectOptions(), $field->selectOptions()) ?: []),
+            FieldType::Link => self::link($field),
+            FieldType::Email => TextInput::make($name)->email(),
+            FieldType::Phone => TextInput::make($name)->tel(),
+            default => TextInput::make($name),
+        };
+
+        if ($component instanceof TextInput && $length = $field->length ?? $field->fieldtype->defaultLength()) {
+            $component->extraInputAttributes(['maxlength' => $length]);
+        }
+
+        return $component
+            ->label($field->displayLabel())
+            ->helperText($field->displayDescription())
+            ->markAsRequired($field->is_required)
+            ->disabled($field->is_read_only)
+            ->dehydrated(! $field->is_read_only);
+    }
+
+    private static function link(DocField $field): Select
+    {
+        $target = $field->linkTarget();
+
+        return Select::make($field->fieldname)
+            ->searchable()
+            ->options(fn () => app(LinkOptions::class)->search($target, null))
+            ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search($target, $search))
+            ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label($target, $value));
+    }
+
+    /** Required fields are always shown; optional ones can be hidden globally or by the user. */
+    private static function isVisible(DocField $field, array $hiddenForUser): bool
+    {
+        return $field->is_required || (! $field->is_hidden && ! in_array($field->fieldname, $hiddenForUser, true));
+    }
+
+    /** The document number / ID field, depending on the naming rule. */
+    private static function identityField(DocType $docType, string $operation, array $namingPatterns): ?Field
+    {
+        return match (true) {
+            $docType->naming_rule === NamingRule::ManualOrSeries => TextInput::make('name')
+                ->label(__('ID'))
+                ->disabled($operation === 'edit')
+                ->dehydrated($operation === 'create')
+                ->helperText($operation === 'create' && $namingPatterns ? __('Leave empty to number it automatically.') : null),
+            $docType->naming_rule === NamingRule::Series && $operation === 'edit' => TextInput::make('name')
+                ->label(__('Number'))->disabled()->dehydrated(false),
+            $docType->naming_rule === NamingRule::Series && count($namingPatterns) > 1 => Select::make('naming_pattern')
+                ->label(__('Numbering'))
+                ->options(array_combine($namingPatterns, $namingPatterns))
+                ->default($namingPatterns[0])
+                ->selectablePlaceholder(false),
+            default => null,
+        };
+    }
+
+    /**
+     * @param  list<array{0: ?string, 1: list<list<Field>>}>  $sections
+     * @return list<Section>
+     */
+    private static function sections(array $sections): array
+    {
+        $built = [];
+
+        foreach ($sections as [$label, $columns]) {
+            $columns = array_values(array_filter($columns));
+            if ($columns === []) {
+                continue;
+            }
+
+            $built[] = Section::make($label)->schema([
+                Grid::make(['default' => 1, 'md' => count($columns)])
+                    ->schema(array_map(fn (array $fields) => Group::make($fields), $columns)),
+            ]);
+        }
+
+        return $built;
+    }
+}

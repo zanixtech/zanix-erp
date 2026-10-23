@@ -1,0 +1,20 @@
+<?php
+
+namespace App\Providers;
+
+use App\Metadata\DocTypeRegistry;
+use App\Metadata\DocTypes\CoreDocTypes;
+use Illuminate\Support\ServiceProvider;
+
+class MetadataServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->singleton(DocTypeRegistry::class, function () {
+            $registry = new DocTypeRegistry;
+            CoreDocTypes::register($registry);
+
+            return $registry;
+        });
+    }
+}

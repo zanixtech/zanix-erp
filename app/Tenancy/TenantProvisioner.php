@@ -3,6 +3,7 @@
 namespace App\Tenancy;
 
 use App\Enums\TenantStatus;
+use App\Metadata\MetadataSync;
 use App\Models\Company;
 use App\Models\Setting;
 use App\Models\Tenant;
@@ -41,8 +42,9 @@ class TenantProvisioner
 
             $tenant->run(function () use ($data) {
                 Setting::put(Setting::APP_VERSION, config('zanix.version'));
+                app(MetadataSync::class)->sync();
 
-                Company::create([
+                $company = Company::create([
                     'name' => $data->companyName,
                     'abbreviation' => $this->abbreviation($data->companyName),
                     'default_currency' => $data->currency,
@@ -53,6 +55,7 @@ class TenantProvisioner
                     'email' => $data->adminEmail,
                     'password' => $data->adminPassword,
                     'locale' => $data->locale,
+                    'default_company_id' => $company->id,
                     'is_admin' => true,
                     'email_verified_at' => now(),
                 ]);

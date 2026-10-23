@@ -39,6 +39,7 @@ ln -s "$ROOT/shared/.env" .env
 "$PHP" "$COMPOSER" install --no-dev --no-interaction --prefer-dist --optimize-autoloader --quiet
 "$PHP" artisan migrate --force
 "$PHP" artisan tenants:migrate --force
+"$PHP" artisan zanix:metadata:sync
 "$PHP" artisan filament:assets
 "$PHP" artisan optimize
 

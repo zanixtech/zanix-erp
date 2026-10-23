@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Models;
+
+use App\Metadata\NamingRule;
+use App\Support\Translatable;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * @property int $id
+ * @property string $name
+ * @property string $table_name
+ * @property string $module
+ * @property array<string, string> $label
+ * @property NamingRule $naming_rule
+ * @property string|null $title_field
+ * @property string|null $date_field
+ * @property bool $is_company_scoped
+ * @property bool $allow_custom_fields
+ * @property-read Collection<int, DocField> $fields
+ */
+#[Fillable(['name', 'table_name', 'module', 'label', 'naming_rule', 'title_field', 'date_field', 'is_company_scoped', 'allow_custom_fields'])]
+class DocType extends Model
+{
+    protected $casts = [
+        'label' => 'array',
+        'naming_rule' => NamingRule::class,
+        'is_company_scoped' => 'boolean',
+        'allow_custom_fields' => 'boolean',
+    ];
+
+    public static function named(string $name): self
+    {
+        return static::query()->with('fields')->where('name', $name)->firstOrFail();
+    }
+
+    /** @return HasMany<DocField, $this> */
+    public function fields(): HasMany
+    {
+        return $this->hasMany(DocField::class)->orderBy('position');
+    }
+
+    /** @return HasMany<NamingSeries, $this> */
+    public function namingSeries(): HasMany
+    {
+        return $this->hasMany(NamingSeries::class);
+    }
+
+    public function displayLabel(): string
+    {
+        return Translatable::pick($this->label) ?? (string) str($this->name)->headline();
+    }
+
+    /** @return Collection<int, DocField> fields that hold data (no layout fields, no archived fields) */
+    public function dataFields(): Collection
+    {
+        return $this->fields->filter(fn (DocField $f) => $f->fieldtype->hasColumn() && ! $f->is_archived)->values();
+    }
+
+    public function field(string $fieldname): ?DocField
+    {
+        return $this->fields->firstWhere('fieldname', $fieldname);
+    }
+
+    /** @return array<string, string> Eloquent casts for documents of this type */
+    public function casts(): array
+    {
+        return $this->dataFields()
+            ->mapWithKeys(fn (DocField $f) => [$f->fieldname => $f->fieldtype->cast()])
+            ->filter()
+            ->all();
+    }
+
+    public function hasNameColumn(): bool
+    {
+        return $this->naming_rule !== NamingRule::None;
+    }
+
+    public function titleColumn(): string
+    {
+        return $this->title_field ?? ($this->hasNameColumn() ? 'name' : 'id');
+    }
+
+    /** A new, empty query on this doc type's table. */
+    public function newDocumentQuery(): Builder
+    {
+        return Document::for($this)->newQuery();
+    }
+}
