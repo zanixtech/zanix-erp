@@ -1,0 +1,456 @@
+# Zanix ERP: Product and Engineering Specification
+
+> **Handover document for Claude Code.** Version 1.6, written 2026-10-01 from the planning conversation between Aga (owner) and Claude; updated 2026-10-17 with Aga's answers to the 11 gaps found while drawing the Zanix ERP Map, again on 2026-10-17 with Aga's answers to the 24 gaps from the spec audit, and again on 2026-10-17 with Aga's answers to the 16 gaps found by comparing Zanix with ERPs used in Iraq and Kurdistan, and again on 2026-10-17 with Aga's choice of UI framework (Filament v5), and again on 2026-10-19 with Aga's brand assets and loader kit (§4.14), and again on 2026-10-23 with Aga's answers for the first new client (partner shares, variants, bundles, item code, referral codes).
+>
+> **How to read this file**
+> - Everything here was **decided by Aga** unless it is tagged **[PROPOSAL]** (Claude suggested it and Aga did not explicitly confirm or reject it) or **[OPEN]** (not decided yet).
+> - Do not add features that are not in this document. If something is ambiguous, pick the simplest option consistent with this spec, note the assumption in the PR description, and ask Aga or Hunar in review.
+> - Treat the "Rules" sections as hard requirements that apply to every module.
+
+---
+
+## 1. Product summary
+
+**Zanix ERP** is a multi-tenant SaaS ERP in the spirit of ERPNext, but **more advanced and more dynamic**: forms, fields and workflows are configurable at runtime by customers without code.
+
+- **Customers:** businesses in all industries (retail, wholesale, garages, restaurants, factories and others), mainly in Iraq/Kurdistan. Currencies IQD and USD are central.
+- **Delivery model:** each customer signs up on the marketing website and gets their own system at `company.<main-domain>` with its **own separate database**.
+- **Scale target:** 100K to 500K+ records per table must stay fast.
+- **Languages:** Kurdish Sorani, English and Arabic at launch (RTL and LTR), with more languages addable as data.
+- **Launch scope:** **nothing is published until everything in this document is built.** Then the whole product launches. The timeline is long, and Aga accepts that.
+- **First real users:** Aga has a few existing customers running ERPNext. They will be migrated to Zanix ERP once it is ready (see §9.4). They are the first real testers.
+
+## 2. Team and workflow
+
+- **Team:** Aga (owner, product decisions), Hunar (Aga's business partner and co-developer), and Claude (Claude Code, developer).
+- **Every change goes through a pull request.** No direct pushes to the main branch.
+- **Automated tests are mandatory.** Every feature ships with tests. Nothing merges unless all tests pass in CI (GitHub Actions).
+- **Human review:** one other person (Aga or Hunar) reviews and approves each PR before merge.
+- **Documentation rule:** Claude writes each module's Learning Hub / wiki page **in English only**, shipped in the same work as the module. Humans write the Kurdish and Arabic versions and make the videos. **Claude must never machine-translate documentation.**
+- **Language of UI strings:** Claude adds English UI strings (as translation keys/data); Kurdish and Arabic translations are filled in by humans through the translation editor (§4.3).
+
+## 3. Stack and hosting
+
+| Area | Decision |
+|---|---|
+| Backend framework | **Laravel** |
+| UI | **Filament v5** (MIT, free) with its **default theme**, on **Livewire 4**. Source: https://github.com/filamentphp/filament/tree/5.x. Paid plugins (e.g. Blueprint) are not required. |
+| Database | **PostgreSQL** |
+| API | Clean, documented API from day one for every feature (a Flutter mobile app comes later, and an open API is a product feature) |
+| Server | **Hostinger VPS KVM 2** (already bought), Linux |
+| Staging | Starts on the same server; split onto its own server later if needed |
+| Edge | **Cloudflare** in front (DDoS protection, WAF), HTTPS everywhere |
+| Code hosting | GitHub, **[OPEN]** repository not created/attached yet |
+| Main domain | **[OPEN]** to be decided by Aga |
+| Brand colours | **Decided (2026-10-19):** see §4.14. Primary colour Zanix Red `#C8102E` |
+| Mobile app | Later, in **Flutter**, consuming the same API |
+
+**Performance requirements** (from the 100K to 500K+ records target):
+- Indexes on every column used for filtering, sorting and joining.
+- Pagination everywhere; no screen or API loads unbounded record sets.
+- No N+1 queries (eager loading).
+- Queues for heavy work: reports, imports, stock recalculation, exports, backups, emails.
+- Custom field storage must be indexable and fast at scale. Do not use an unindexed EAV/JSON design (see §4.2).
+
+**Backups:** in addition to on-server backups, backups must be **copied off the server** (daily), so one server failure cannot lose customer data. Backups are encrypted.
+
+## 4. Architecture
+
+### 4.1 Multi-tenancy
+
+- **One PostgreSQL database per customer (tenant).** A central/landlord database holds tenants, plans, subscriptions, releases and owner-portal data.
+- Each tenant is served on its own **subdomain**: `company.<main-domain>`.
+- **Signup auto-provisions** a tenant: create the database, run migrations, create the admin user and company, activate the subdomain, then start the setup wizard (§5.1).
+- Each tenant database records **which application version it runs** (needed for per-tenant updates, §4.8).
+- **Multi-company:** one tenant can contain multiple companies. Branches and warehouses exist within companies.
+- **Modules are installable/uninstallable per tenant.** Uninstall means **turn off and hide**; data is kept and comes back if the module is turned on again. A module cannot be turned off while other enabled modules depend on it (for example Accounting).
+- **Plan limits** are enforced per tenant: number of users, companies, storage, and which modules are available (§8.1).
+
+### 4.2 Metadata core (the "dynamic" layer). Build this first.
+
+This is what makes Zanix "more dynamic than ERPNext". Every module's forms, lists and documents are drawn from this core, so features here work everywhere without per-module code.
+
+Requirements:
+- **Custom fields** on any document type, added by the customer at runtime.
+- **Forms**: configurable form layouts.
+- **Workflows / approvals**: configurable approval workflows per company (for example purchase orders needing manager approval).
+- **Naming series**: configurable document numbering per company (for example `INV-2026-0001`).
+- **Per-user hidden fields**: each user can hide **optional** fields on any form for themselves only. **Required fields can never be hidden.**
+- **Per-user default values**: each user can set a default value for any field, filled in on new records.
+  - Admins can also set defaults **per role or per company** (for example the default warehouse for all cashiers). The user's own default wins.
+- **Data model should map cleanly from ERPNext doctypes** (to support migration, §9.4).
+- Custom field values must be stored so they can be indexed, filtered and sorted at 500K+ rows.
+- **UI rule (Filament):** forms and lists are **generated from metadata at runtime** as Filament schemas by one generic document page/resource. Do not hand-write a separate Filament form per document type; module-specific behaviour hooks into the generic page.
+
+### 4.3 Internationalisation (i18n) and RTL
+
+- Launch languages: **Kurdish Sorani, English, Arabic.** Future examples: Kurdish Badini, Kurdish Kurmanji, Persian, Turkish, Spanish, French, Chinese.
+- **Adding a language must not need code.** Translations are stored as **data** in the database with a **translation editor screen**.
+- **Per-user language**: each user chooses their own UI language.
+- **RTL and LTR**: every screen and every printed document must flip correctly for RTL languages (Sorani, Arabic, Persian, Badini).
+- **Translatable data:** names such as item names or custom field labels can have a value per language (for example an Arabic invoice prints the item's Arabic name).
+- **Calendar: Gregorian only.**
+- Filament switches to RTL automatically for RTL locales. Filament's own built-in strings must also be translatable; check its Kurdish Sorani coverage and add missing strings through the translation editor.
+
+### 4.4 Digit normalisation (hard rule)
+
+All **Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩)** and **Persian/Extended digits (۰۱۲۳۴۵۶۷۸۹)** are converted to Western digits **0–9** on all input, to prevent data corruption.
+- **Client side:** converted as the user types, so they see 0–9 immediately.
+- **Server side:** normalised again before saving. This also covers imports, the API, and pasted text.
+- Data is always stored with 0–9.
+
+### 4.5 Audit trail
+
+- Every document shows its **full activity log at the bottom of the document itself**, like ERPNext: who created, changed (field-level before/after), submitted, cancelled, printed or emailed it, and when.
+- Separate **security log** (§4.9) for logins, failed attempts and permission changes.
+
+### 4.6 Printing
+
+- **Any document can be printed in any enabled language**, independent of the user's screen language (for example an English screen printing an Arabic invoice).
+- **Print templates are user-editable** (a print designer, like ERPNext's print formats).
+- Printed output must handle RTL correctly.
+- **Barcode and price labels** can be printed (§6.2).
+- POS receipts print to any printer the OS can print to (§6.4).
+- **Total in words:** invoices, payments and cheques can show the total in words in the print language (for example "Two million five hundred thousand Iraqi dinars only"). Kurdish and Arabic number wording is written by humans as language data, never machine-translated.
+- **Second currency for reference:** a print option shows the document total in a second currency at the document's exchange rate (for example an IQD invoice also showing "about $850 at 1,470"). It is display only and never changes the saved amounts.
+- **Tax numbers** of the company and of the customer or supplier print on invoices (§6.1).
+
+### 4.7 Notifications and messaging
+
+Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).**
+
+- **Outgoing email** is sent from **each customer's own email account**, configured per customer.
+  - The **platform's email is used only if the customer explicitly selects it.**
+  - **No automatic fallback.** If neither is configured, nothing is sent and the user gets a clear message telling them to set up email.
+- **Telegram** notifications are supported through **one Zanix Telegram bot** for the whole platform. Each user links their own Telegram account to it with a one-time code shown in Zanix.
+- **WhatsApp: no WhatsApp Business API and no links.** A "Send via WhatsApp" button **downloads the document PDF** and **opens WhatsApp** (desktop) with the contact's number and a prepared message. The user attaches the PDF and presses send.
+  - **On phones and tablets**, use the device's **share menu** instead: the PDF is passed straight to WhatsApp through the system share sheet, with the prepared message.
+
+### 4.8 Updates and release pipeline
+
+**Release pipeline:**
+1. Code lives on GitHub. A version is released as a GitHub release (for example `v1.4`) with release notes.
+2. **GitHub Actions** runs all tests. If any fail, nothing ships.
+3. It deploys to **staging** (sample tenants) first.
+4. It deploys to the **live server alongside the current version**. No tenant is moved yet.
+5. The release appears in the **owner portal**. Aga marks it **mandatory or optional**, edits the notes, and presses **publish**. Only then do tenants see it.
+
+**Per-tenant self-update:**
+1. Current and new versions run side by side on the server; each tenant DB records its version.
+2. After sign-in, the tenant admin sees a **popup with release notes**, marked mandatory or optional.
+3. Clicking update takes an **automatic full backup** of that tenant first.
+4. The tenant is briefly paused, its **migrations run**, and it switches to the new version. Other tenants are not affected.
+5. A **health check** runs. If anything fails, it **auto-restores the backup and rolls back** to the old version.
+6. **Mandatory updates auto-apply after a deadline** Aga sets.
+
+**Migration safety rule:** migrations are **additive and safe**. A release never deletes or renames existing columns/tables/data in the same step as introducing the replacement (expand, then contract in a later release).
+
+### 4.9 Security
+
+- **Network:** Cloudflare DDoS protection and WAF; HTTPS everywhere.
+- **Isolation:** separate database per tenant.
+- **Encryption:** sensitive fields encrypted at rest in the database; **backups encrypted**.
+- **Login protection:** rate limiting on login, temporary lockout after failed attempts, **alerts on sign-in from a new device**.
+- **Two-factor authentication:** authenticator app (Google Authenticator or similar) **or** a code by email. Each company can **enforce** 2FA for some roles or everyone. **2FA is ON by default for admin users.**
+- **Session management:** users see where they are signed in and can sign out other devices.
+- **Device limit:** each user can be signed in on **at most 2 devices at once** (stops several staff sharing one login). Signing in on a third device asks the user to sign out one of the others.
+- **Idle logout:** automatic sign-out after inactivity, timeout configurable per company.
+- **Security log:** every login, failed attempt and permission change is recorded.
+- **Support access** (Aga's team logging into a tenant): the **customer must grant access first**; it is **time-limited**, every action is **logged and visible** to the customer, it is **revocable** at any time, and **support staff must use 2FA**.
+- Follow **OWASP** practices; keep dependencies updated.
+- **Login is by email** (not username or phone).
+
+### 4.10 Error handling (hard rule for every module)
+
+- **Never silent, never generic.** No "something went wrong".
+- Every error says **what failed, why, and how to fix it.** Example: "Not enough stock: Item A has 5 in Main Warehouse, you entered 8."
+- Errors are shown **at the exact field or row**, highlighted, not only as a banner.
+- Errors are shown **in the user's language.**
+- **Unexpected errors** show a friendly message with a **reference code**; full technical details are logged for admins and Aga's team.
+
+### 4.11 Permissions
+
+- Must be **clear to understand and easy to use.**
+- Based on **roles**, plus restriction by **branch** and **warehouse** (who sees which data).
+- Permission changes are recorded in the security log.
+
+### 4.12 Document lifecycle and dates
+
+- Posting documents follow the **ERPNext lifecycle: Draft → Submitted → Cancelled → Amended.** A draft can be edited or deleted freely. A submitted document **cannot be edited**; to fix it, the user cancels it (which reverses its postings) and creates an amended copy.
+- **Backdating:** entering a document dated in the past is allowed **only for users with that permission**. When a backdated stock document changes the cost of later transactions, stock values and cost of goods sold are **recalculated in the background** (queued).
+
+### 4.13 Platform features used by all modules
+
+- **Attachments** (files and images) on records, with a **storage limit configurable per customer**.
+- **Global search** across the system and **keyboard shortcuts**.
+- **Reports:** all needed fixed reports per module, **plus a user report builder**.
+- **Data import** (for example from Excel).
+- **Open API and webhooks** for third-party developers.
+- **Home dashboards per role** with charts and to-dos; **users can rearrange them**.
+- **Branding:** light mode, dark mode, company logo, themes.
+- **Fully responsive UI:** phones, tablets/iPads, laptops, PCs and big monitors.
+- **Backups:** customers can create and restore their own backups; a **safety backup is taken automatically before any restore.**
+- **Recurring documents:** auto-repeat invoices, expenses and similar (for example monthly rent).
+- **AI features:** not in scope. Future versions only.
+
+### 4.14 Branding (Zanix brand, decided 2026-10-19)
+
+Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
+- `zanix-brand-assets.zip`, unpacked to `zanix-brand-assets/` (read its `README.txt` first).
+- `zanix-loader-kit-preview.html`: the loader kit for the ERP, with a live demo of every variant and the full CSS and script.
+
+**Colours** (source of truth: `zanix-brand-assets/brand-colors.css`):
+
+| Name | Hex | CSS variable | Use |
+|---|---|---|---|
+| Zanix Red | `#C8102E` | `--zanix-red` | Primary colour; browser `theme-color` |
+| Deep Red | `#7A0E1E` | `--zanix-deep-red` | Darker red (hover, pressed, emphasis) |
+| Ink | `#1C1517` | `--zanix-ink` | Main text; dark-mode background |
+| Graphite | `#5E5457` | `--zanix-graphite` | Muted text |
+| Orbit Grey | `#CDBFC2` | `--zanix-orbit` | Lines, borders, the mark's orbits |
+| Blush | `#F6C9CF` | `--zanix-blush` | Light red tint |
+| Paper | `#FAF8F7` | `--zanix-paper` | Light background |
+
+- In Filament, register Zanix Red as the **primary** colour of every panel. Keep the default Filament theme otherwise (§3).
+- Light and dark mode both stay (§4.13). The loader kit's dark values are Ink `#1C1517` background, white lines, `#6A5D60` orbits, `#B8ACAF` text and `#262022` cards.
+- **Fonts:** the loader kit's labels use **IBM Plex Mono**. In RTL (Kurdish, Arabic) the labels switch to the UI font, with no letter spacing or upper-casing. The Zanix **wordmark** is set in Space Grotesk; vector wordmark files are **[OPEN]** (not in the zip yet, see its README).
+
+**Logo, favicon and icons** (all in `zanix-brand-assets/`):
+- `mark/svg/`: the mark in full colour, on dark, on red, mono black and mono white, plus a simplified `small` mark for sizes under 64 px. PNG renders are in `mark/png/`. Prefer SVG.
+- `favicon/`: copy to the web root of the ERP, the owner portal and the website, with the `<head>` tags listed in the README (`theme-color` `#C8102E`).
+- `app-icon/`: for the PWA now and the Flutter app later (§9.3).
+- `social/`: profile pictures for social accounts.
+- Product name in the UI stays **Zanix ERP**. Each customer's own company logo still appears on their printed documents and their branding settings (§4.13); the Zanix brand is the product's.
+
+**Loader kit (required for every loading state):**
+- No dependencies; the CSS and the `ZanixLoader` script are in `zanix-loader-kit-preview.html`. A simpler standalone page loader is in `zanix-brand-assets/loader/zanix-loader.html`.
+- Variants, and when to use each:
+  - **page:** first load and big route changes. `ZanixLoader.page.show()` / `.hide()`.
+  - **modal:** blocking pop-up for actions the user must wait for (posting, importing). `ZanixLoader.modal({ title, message })`.
+  - **cover:** over a table, form or card that stays in place while it refreshes or saves. `ZanixLoader.cover(el)`.
+  - **inline:** an empty card or panel waiting for data (dashboards, charts, tabs). `ZanixLoader.inline(el)`.
+  - **row:** one-line compact status for toolbars, footers and side panels. `ZanixLoader.row(el, { label })`.
+  - **button:** spinner inside a button; reacts at once, keeps the button's width and blocks double clicks. `ZanixLoader.button(btn, { label })`.
+- Every call returns a handle with `.done()` and also accepts `{ until: promise }`. Inline, row, cover and modal wait 250 ms before appearing and stay at least 450 ms, so fast requests don't flash.
+- **Light and dark:** `theme` option `null` (light), `'dark'`, or `'auto'` (follows the system). Wire it to the user's light/dark setting.
+- **RTL:** `dir: 'rtl'` for Kurdish and Arabic labels. Labels are translated text from the translation system (§4.3), never hard-coded English.
+- Respects the user's **reduce motion** setting, and uses `role="status"`, `aria-live` and `aria-busy` for screen readers. Keep these.
+- Integrate it with Livewire's loading states (for example `wire:loading` and navigation events) so every Filament page, table, form and action uses it instead of the default spinners.
+
+## 5. Onboarding
+
+### 5.1 Setup wizard
+- Runs after signup.
+- A **default chart of accounts is applied automatically** (editable later). The wizard asks the user for everything else (company details, currency and so on).
+- **Owners / partners:** the wizard asks how many owners the business has and each one's share (for example two owners at 50/50). It creates each partner's capital and withdrawal accounts (§6.1) and saves the shares on a partner record that can be changed later.
+- **Optional sample data** (example items and customers to try things out), which can be deleted later.
+
+## 6. Modules
+
+Each module below ships with its tests and its English Learning Hub page.
+
+### 6.1 Accounting (core; cannot be uninstalled while others depend on it)
+- **Chart of accounts:** a default COA applied at setup; users can **edit it or design their own easily**.
+- **Multi-currency like ERPNext**, with **daily exchange rates** (IQD and USD are the main pair).
+- **Rounding: none.** Totals are **never rounded** (no IQD rounding to 250 or similar).
+- **Decimals:** all amounts are **stored exactly to 3 decimal places**. Each currency is **displayed** with its usual decimals (IQD 0, USD 2), but display never changes the saved value or totals.
+- **Exchange rates:** each company **types its own daily rate** (the Iraqi market rate differs from the central bank rate). If nobody enters a rate for today, **yesterday's rate is used and a reminder is shown**.
+- **Prices in another currency:** an item can be priced in one currency (for example USD) and sold in another (IQD); it converts automatically at today's rate.
+- **Mixed-currency payments:** one payment can be made in two currencies (for example $100 plus 50,000 IQD), both in POS and in the Payment document.
+- **Cancelled documents are reversed, never deleted.**
+- **Default chart of accounts:** the **Iraqi unified accounting system** (النظام المحاسبي الموحد) by default, with a **simple international chart** as a choice in the setup wizard.
+- **Closing the year:** an admin closes a fiscal year with a **closing entry that moves the year's profit or loss to retained earnings** (like ERPNext's Period Closing Voucher). Zanix **reminds the admin when it is time to close the year**.
+- **No cancelling documents dated in a closed fiscal year.** Example: in March 2027 nobody can cancel an invoice dated December 2026 once 2026 is closed. This is **not** period locking: new entries (including corrections dated in the open year) are still allowed.
+- **Period locking: NOT wanted.** Do not build closing/locking of past periods.
+- **Taxes:** configurable tax setup, **enable/disable per company**.
+  - **Tax per item or item group** (Iraqi sales tax applies only to some goods, for example 20% on recharge cards, 15% on cars and travel tickets, 10% at deluxe restaurants and hotels). Prices can be entered **including or excluding tax**.
+  - **Withholding tax** on both sides, like ERPNext's Tax Withholding Category: deducted from supplier invoices/payments, and tracked when a customer withholds from what they pay (for example an oil company paying 10M IQD minus 3.3%).
+  - **Tax numbers:** each company, customer and supplier stores its tax identification number (the unified number Iraq's tax office issues), printed on invoices.
+  - **E-invoicing:** Iraq has no rule yet that software must send invoices to the tax office. Build nothing for it now; Claude watches for news and raises it if a rule appears.
+- **Official financial statements:** balance sheet and income statement in the **Iraqi unified accounting system format**, printable in Arabic, and convertible to **IQD** for a company whose main currency is USD (annual statements must be in Arabic and IQD).
+- **Cost centres and budgets** (spending per branch or project, with budget limits).
+- **Recurring documents.**
+- **Petty cash** (small cash boxes per employee or branch).
+- **Cheques:** post-dated cheques **received and issued**, with **due-date reminders**.
+- **Bank reconciliation:** match bank statements against entries (payments are matched through the Payment document).
+- **Payments (money in and out):** both of the following.
+  - A **Payment document**, like ERPNext's Payment Entry, for receiving from customers and paying suppliers. One payment can cover **several invoices**, **part of an invoice**, or be an **advance** before any invoice exists. Cheques, bank transfers and **currency exchange differences** go through it, and bank reconciliation matches against it.
+  - A **"paid now" option** on sales/purchase invoices and in POS that **automatically creates the Payment document** in the background, so shops get a one-step flow and the accounting stays the same.
+- **Payment terms and due dates** (for example "pay within 30 days") on invoices, with an **aging report** showing who is overdue and by how long.
+- **Customer who is also a supplier:** the two can be **linked** so the user sees **one net balance**.
+- **Fixed assets** (cars, machines, buildings) with **automatic depreciation**.
+- **Payment methods:** each company lists its own methods (for example cash, FIB, ZainCash, FastPay, Qi Card, bank card, bank transfer), **each linked to its own account** in the chart of accounts. POS shift close shows each method separately. This only records how money came in; there is no link to the wallet apps.
+- **Exchange offices / money transfers:** exchange offices work like bank accounts in the Payment document, with a **transfer fee** that posts to an expense account (for example paying a Turkish supplier $20,000 through an Erbil exchange office for a $60 fee).
+- **Partners:** each partner has their own **capital and withdrawal accounts in the chart of accounts**. Withdrawals during the year post to the partner's withdrawal account, and a **year-end profit split** (for example 60/40) posts each partner's share to their capital account. Each partner's **share % is stored on a partner record** (editable later; shares must add up to 100%), and the split uses it. Set up in the wizard (§5.1).
+- Fiscal year handling as needed for the above.
+
+### 6.2 Inventory / Stock
+- Items and warehouses.
+- **Item code and item name are separate.** The item code is unique and can be typed by hand or auto-numbered by a naming series (each company chooses). The item name is translatable (§4.3). Items can be searched by code, name or barcode. **Barcodes are separate** from the code, and an item can have several. Matches ERPNext's `item_code` / `item_name` (§9.4).
+- **Stock costing method chosen per company** (for example FIFO or moving average).
+- **Negative stock: configurable per company.**
+- **Batch and serial numbers with expiry dates.**
+- **Multiple units of measure**, and users can add new UoMs (for example buy in cartons, sell in pieces).
+- **Item variants:** users create their own **attributes** (for example colour, size, material, style) and their values. An item template can use **several attributes at once**, and the system generates the combinations (for example Red / L / Cotton / Slim). Each variant has its **own item code, barcode, price and stock**. Reports can show each variant or add them up by template.
+- **Product bundles** (ERPNext Product Bundle style): several items sold as one product. A bundle has **no stock of its own**. Selling it takes its **component items** out of stock, and its cost is the components' cost.
+- **Barcode and price label printing.**
+- **Landed costs** (shipping, customs added to item cost).
+- **Stock counts** that adjust stock automatically.
+- **Stock transfers** between warehouses and branches (for example 50 boxes from the Erbil warehouse to the Sulaymaniyah shop). Goods on the road show as **"in transit"** until the receiving side confirms they arrived, so nothing is counted twice or lost.
+
+### 6.3 Selling and Buying
+
+**Document chain (confirmed):**
+- Selling: **Quotation → Sales Order → Delivery Note → Sales Invoice → Return**
+- Buying: **Purchase Request → Purchase Order → Purchase Receipt → Purchase Invoice** (and returns)
+
+Rules:
+- Each company **configures which steps it uses**.
+- Each document is created from the previous one **with one click**; nothing is typed twice. Documents stay linked, and status shows progress (for example "half delivered, not yet invoiced").
+- When a step is skipped, **the next document does the skipped step's job** (for example a shop's Invoice also removes stock).
+- **Stock and accounting are always posted exactly once**, whichever path is used.
+- **Which document posts what (ERPNext style, confirmed):** the **Delivery Note** removes the stock and posts its cost (cost of goods sold); the **Sales Invoice** posts the sale and the customer receivable. On the buying side, the **Purchase Receipt** adds the stock and its value; the **Purchase Invoice** posts the supplier payable. When the delivery or receipt step is skipped, the invoice does both.
+- Examples: a shop goes straight to Invoice; a wholesaler uses Order → Delivery → Invoice; a contractor uses Quotation → Invoice.
+
+Also:
+- **Price lists and discounts** (for example wholesale and retail prices, discounts per customer).
+- **Pricing rules / promotions** like ERPNext (for example buy 2 get 1 free, or 10% off one brand this week).
+- **Discount and refund controls:** a **maximum discount per role**; **refunds need a manager PIN**; a **warning when selling below cost**.
+- **Returns:** the user chooses a **cash refund** or **credit kept on the customer's account**.
+- **Customer credit limits:** per customer, either a number or unlimited; **sales over the limit are blocked**, unless a **manager approves the sale** (the override is logged).
+- **Instalment sales:** a sale can be paid by instalment plan with a **down payment**, a **monthly schedule**, **reminders before each due date**, and a **list of late payers** (for example a 1.2M IQD fridge with 200K now and 10 monthly payments of 100K). Built on payment terms (§6.1).
+- **Van sales:** each sales van is a **warehouse**, and its sales rep can sell from it and **collect payments**. Routes, visit plans and GPS tracking come later with the mobile app.
+- **Sales commission** for salespeople.
+- **Loyalty points** for retail customers.
+- **Referral codes:** a customer can give a code at sale time (in the invoice or POS) that came from a person, a partner or an ad campaign.
+  - Each code has: the code, its **source** (a person/customer, a partner, or a campaign), a **discount on the whole invoice** (% or fixed amount), valid dates, and an optional usage limit.
+  - **Stacks with other discounts** (price lists, pricing rules, manual discounts). The referral discount is applied after the others. *[Assumption: it is still subject to the maximum discount per role and the below-cost warning.]*
+  - **Optional reward for the code's owner**, set per code: none; a **product**; **money as a fixed amount**; **money as a % of the referred sales**; or **amount decided later** (the reward is recorded as pending and a manager sets the amount and settles it). Money rewards post as an expense and are owed to the code's owner until paid. Product rewards go out of stock like a free issue.
+  - Report: sales, discount given and rewards owed/paid **per code and per source**.
+- **Customer portal:** a customer's own clients can log in to see their invoices. **No online payment in the portal for now** (that money would go to the shop's own account, not to Zanix).
+
+### 6.4 Point of Sale (POS)
+- **Cashier shifts:** open and close a shift with a **cash count**; differences are reported.
+- **Offline mode.**
+- **Offline conflict rule:** if two offline tills sell the same last stock, **the earliest sale wins**; the later sale still goes through but is **flagged for a manager to review**, never lost.
+  - This applies **even when the company blocks negative stock**: the later offline sale may take stock below zero, and is flagged.
+- **Offline stays POS only** (decided 2026-10-17 after considering Iraq's exam-day internet shutdowns: not all providers go down, so restaurants and other screens need internet).
+- **Offline sales are cash only.** Credit limits cannot be checked offline, so sales on credit are not allowed until the till is back online.
+- **Hardware: standard only.** Keyboard-emulating barcode scanners and any printer the OS can print to. Specific hardware integrations are out of scope for now.
+
+### 6.5 Restaurants
+- Tables, **kitchen order screen**, **split bills**.
+
+### 6.6 Garages
+- **Job cards, vehicles, service history.** Reuse ideas from Aga's existing `garage_system` project (ask Aga for access when this module starts).
+
+### 6.7 CRM
+- **Leads pipeline**, **follow-up reminders**, **convert lead to customer.**
+
+### 6.8 HR and Payroll
+- **Attendance:** manual entry **and** fingerprint/face devices. **ZKTeco devices are supported first.**
+- **Salaries in IQD, USD, or both.**
+- **Advances and loans** deducted from salary.
+- **Salary components are configurable** (allowances, deductions). No built-in Iraqi tax or social-security rules; customers set these up as components.
+  - Components support **formulas and band (bracket) tables**, so customers can set up banded salary tax and percentage social security themselves (for example 0% up to 250K IQD a month, then rising bands).
+- **Holidays and weekends:** a **holiday list per company or branch**, filled in by the admin each year (most Iraqi holidays follow the Hijri calendar and move; Kurdistan has its own, such as Nowruz), plus **weekend days set per company**. Attendance and leave counts use them. The calendar stays Gregorian.
+- **Leave requests with approvals.**
+
+### 6.9 Projects
+- Included in the build order. Details to be settled with Aga when the module starts.
+
+### 6.10 Manufacturing
+- Included in the build order. Details to be settled with Aga when the module starts.
+
+## 7. Industries
+
+Target is **all industries**. Industry-specific features decided so far: restaurants (§6.5), garages (§6.6). Others use the general modules.
+
+## 8. Owner portal (Aga's admin, central/landlord side)
+
+### 8.1 Plans and pricing
+- **Multiple plans**, created and priced from the owner portal.
+- Plan limits: **users, companies, storage, modules.**
+- Plans are billed **monthly and yearly, priced in USD.** Aga can **change any plan's prices from the owner portal**.
+- **Unpaid renewal:** if a paid subscription ends without payment, the customer gets **1 day of grace**, then the tenant becomes **read-only** (like after the trial).
+- **Downgrading to a smaller plan:** if the customer is over the new plan's limits (for example 10 users on a 5-user plan), they **choose which users to keep** (5 of the 10) and the downgrade then goes ahead. The other users are **disabled, not deleted**: their history stays and they can be re-enabled later.
+
+### 8.2 Dashboard and customer management
+- Dashboard: **revenue, signups, trials ending, active customers.**
+- Actions: **create, suspend, delete customers** (and other needed actions).
+  - **Suspend** locks the tenant and is **reversible**.
+  - **Delete** requires **typing the customer's name to confirm** and keeps a **final backup**.
+
+### 8.3 Trials and cancellations
+- **14-day free trial.** After it ends, the tenant becomes **read-only (view mode)**.
+- **Cancellation:** data is kept for **30 days**, then **automatically deleted**. Customers can do a **full data export**.
+- **Backup copies** of a deleted customer (including the final backup taken on delete, §8.2) are **deleted after 90 days**.
+
+### 8.4 Subscription payments
+- **Launch: cash only**, recorded manually by Aga's team in the owner portal.
+- **Later:** cards, FIB, FastPay, ZainCash, AsiaPay, NassPay. Build payments as **pluggable gateways** so these can be added without changes elsewhere.
+
+### 8.5 Releases
+- Lists GitHub releases deployed to the server; Aga marks each **mandatory/optional**, edits notes, sets the deadline for mandatory updates, and **publishes** (§4.8).
+
+### 8.6 Monitoring
+- **Telegram alerts** to Aga when the server is **down, slow, or low on disk.**
+
+### 8.7 Owner portal roles
+- The owner portal has its own roles: **owner, support, finance.** For example, support staff cannot see revenue.
+
+### 8.8 Explicitly NOT wanted
+- **Support tickets inside the ERP: no.**
+- **Resellers / partner commission: no.**
+- **Online store / e-commerce website for customers: not for now** (the open API makes it possible later).
+
+## 9. Website, demo, Learning Hub, migration
+
+### 9.1 Marketing website
+- Public website for Zanix ERP with a **"Try demo"** option.
+- The demo is a **shared sample company**. It does **not** reset automatically; **Aga resets it from the owner portal** whenever needed.
+- **Signup form** for real customers (full admin name, company and other required details) that **auto-provisions** the tenant on its subdomain (§4.1).
+- **Legal pages:** Terms of Service and Privacy Policy. **[OPEN]** Claude will draft them and Aga reviews and approves, but Aga has not asked for the drafts yet.
+
+### 9.2 Learning Hub (from day one)
+- Each module is explained **in writing and on video**.
+- Available **inside the ERP and on the public website**, from one source.
+- Claude writes **English only**; humans write Kurdish and Arabic and make the videos.
+- Each screen has a **help button** that opens its own Learning Hub page and video.
+- Each page shows **which languages are done or out of date**, so the team sees what needs re-translating when English changes.
+
+### 9.3 Mobile app
+- Later, in **Flutter**. Not part of the initial build, but every feature must be usable through the API.
+
+### 9.4 ERPNext → Zanix migration tool (required)
+- Moves existing ERPNext customers onto Zanix: **masters** (customers, suppliers, items, chart of accounts and so on), **opening balances**, **open documents** (for example unpaid invoices), and **history**.
+- The data model must map cleanly from ERPNext doctypes.
+- Must support **ERPNext versions 15 and 16** (the versions Aga's customers run).
+- Test against a real copy of one customer's ERPNext data (Aga will provide it when ready) before any real switch.
+
+## 10. Build order
+
+1. **Core platform:** multi-tenancy (DB per tenant, subdomains, provisioning), metadata core (custom fields, forms, workflows, naming series, per-user hidden fields and defaults), users and permissions, security (2FA, sessions, logs), i18n and RTL with translation editor, digit normalisation, audit trail, print engine, attachments, notifications, error handling, API foundation.
+2. **Accounting**
+3. **Inventory / Stock**
+4. **Selling and Buying** (with document chain and payments)
+5. **POS, Restaurants and Garages** (they depend on selling and stock)
+6. **CRM**
+7. **HR and Payroll**
+8. **Projects**
+9. **Manufacturing**
+
+**Alongside, before launch:** owner portal (plans, customers, releases, monitoring), marketing website with demo and signup, Learning Hub, update system, ERPNext migration tool.
+
+**Launch only when everything above is built.**
+
+## 11. First steps (read before writing code)
+
+1. **The UI must use Filament v5 with its default theme** (chosen by Aga, 2026-10-17). Do not choose or invent another UI style, CSS framework or component library. Forms and lists come from the metadata core (§4.2).
+2. **GitHub repository: [OPEN].** Aga will create it and attach it. All work goes through PRs with passing tests and review by Aga or Hunar (§2).
+3. **Main domain: [OPEN].** Make the domain a configuration value; never hard-code it.
+4. **Branding is decided (§4.14).** Use the files in `/mnt/project-files/brand/`: set Filament's primary colour to Zanix Red `#C8102E`, use the supplied favicon and logo files, and use the Zanix loader kit for every loading state. Keep colours in theme configuration, not hard-coded.
+5. **Every module ships with its English Learning Hub page** in the same work. No machine-translated Kurdish or Arabic.
+6. **Every feature ships with automated tests.**
+7. Start with **§10 step 1 (core platform)**, beginning with multi-tenancy and the metadata core, because every module depends on them.
+8. When a module's details are not in this document (for example Projects and Manufacturing), ask Aga before designing it rather than inventing features.

@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zanix loader kit</title>
+<style>
+/* =====================================================================
+   Zanix loader kit · v1
+   Variants: page · modal (pop-up) · cover (over a table/card/form)
+             inline (inside an empty area) · row (compact) · button
+   Use with zanix-loader.js, or copy the markup by hand.
+   ===================================================================== */
+
+.zx {
+  --zx-red: #C8102E;
+  --zx-line: #1C1517;
+  --zx-orbit: #CDBFC2;
+  --zx-core-fill: #FFFFFF;
+  --zx-text: #5E5457;
+  --zx-bg: #FFFFFF;
+  --zx-scrim: rgba(255, 255, 255, .82);
+  --zx-modal-scrim: rgba(28, 21, 23, .45);
+  --zx-card: #FFFFFF;
+  --zx-card-text: #1C1517;
+  --zx-font: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --zx-ui-font: inherit;
+  --zx-loop-delay: 0s;
+}
+.zx.zx-dark,
+.zx-dark .zx {
+  --zx-line: #FFFFFF;
+  --zx-orbit: #6A5D60;
+  --zx-core-fill: #1C1517;
+  --zx-text: #B8ACAF;
+  --zx-bg: #1C1517;
+  --zx-scrim: rgba(28, 21, 23, .82);
+  --zx-modal-scrim: rgba(0, 0, 0, .6);
+  --zx-card: #262022;
+  --zx-card-text: #FFFFFF;
+}
+@media (prefers-color-scheme: dark) {
+  .zx.zx-auto {
+    --zx-line: #FFFFFF;
+    --zx-orbit: #6A5D60;
+    --zx-core-fill: #1C1517;
+    --zx-text: #B8ACAF;
+    --zx-bg: #1C1517;
+    --zx-scrim: rgba(28, 21, 23, .82);
+    --zx-modal-scrim: rgba(0, 0, 0, .6);
+    --zx-card: #262022;
+    --zx-card-text: #FFFFFF;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   The animated mark
+   --------------------------------------------------------------------- */
+.zx-mark {
+  width: var(--zx-mark-size, 56px);
+  height: var(--zx-mark-size, 56px);
+  overflow: visible;
+  flex: none;
+  display: block;
+}
+.zx-mark .zx-arm { stroke: var(--zx-line); stroke-width: 4.2; }
+.zx-mark .zx-node {
+  fill: var(--zx-red);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: zx-pulse 2.6s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+.zx-mark .zx-core {
+  fill: var(--zx-core-fill);
+  stroke: var(--zx-red);
+  stroke-width: 4.6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: zx-breathe 2.6s ease-in-out var(--zx-loop-delay) infinite;
+}
+.zx-mark .zx-ring {
+  fill: none;
+  stroke: var(--zx-orbit);
+  stroke-width: .8;
+  stroke-dasharray: 1.2 1.6;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: zx-spin 24s linear infinite;
+}
+.zx-mark .zx-wave {
+  fill: none;
+  stroke: var(--zx-red);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  animation: zx-wave 2.6s cubic-bezier(.2, .6, .35, 1) var(--zx-loop-delay) infinite;
+}
+.zx-mark .zx-r1 { animation-duration: 20s; }
+.zx-mark .zx-r2 { animation-duration: 28s; animation-direction: reverse; }
+.zx-mark .zx-r3 { animation-duration: 36s; }
+.zx-mark .zx-r4 { animation-duration: 46s; animation-direction: reverse; }
+/* each node pulses as the wave reaches it (closest first) */
+.zx-mark .zx-n1 { animation-delay: calc(var(--zx-loop-delay) + .35s); }
+.zx-mark .zx-n3 { animation-delay: calc(var(--zx-loop-delay) + .42s); }
+.zx-mark .zx-n4 { animation-delay: calc(var(--zx-loop-delay) + .51s); }
+.zx-mark .zx-n2 { animation-delay: calc(var(--zx-loop-delay) + .61s); }
+
+/* Build-in (used by the page loader and pop-up): core → arms → nodes → orbits */
+.zx-mark.zx-intro { --zx-loop-delay: 1.6s; }
+.zx-mark.zx-intro .zx-arm {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: zx-draw .55s cubic-bezier(.65, 0, .35, 1) forwards;
+}
+.zx-mark.zx-intro .zx-a1 { animation-delay: .25s; }
+.zx-mark.zx-intro .zx-a3 { animation-delay: .33s; }
+.zx-mark.zx-intro .zx-a4 { animation-delay: .41s; }
+.zx-mark.zx-intro .zx-a2 { animation-delay: .49s; }
+.zx-mark.zx-intro .zx-node {
+  transform: scale(0);
+  animation-name: zx-pop, zx-pulse;
+  animation-duration: .5s, 2.6s;
+  animation-timing-function: cubic-bezier(.34, 1.56, .64, 1), cubic-bezier(.4, 0, .2, 1);
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, none;
+}
+.zx-mark.zx-intro .zx-n1 { animation-delay: .70s, calc(var(--zx-loop-delay) + .35s); }
+.zx-mark.zx-intro .zx-n3 { animation-delay: .78s, calc(var(--zx-loop-delay) + .42s); }
+.zx-mark.zx-intro .zx-n4 { animation-delay: .86s, calc(var(--zx-loop-delay) + .51s); }
+.zx-mark.zx-intro .zx-n2 { animation-delay: .94s, calc(var(--zx-loop-delay) + .61s); }
+.zx-mark.zx-intro .zx-core {
+  transform: scale(0);
+  animation: zx-pop .55s cubic-bezier(.34, 1.56, .64, 1) .05s forwards,
+             zx-breathe 2.6s ease-in-out var(--zx-loop-delay) infinite;
+}
+.zx-mark.zx-intro .zx-ring {
+  opacity: 0;
+  animation-name: zx-fade, zx-spin;
+  animation-timing-function: ease-out, linear;
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, none;
+}
+.zx-mark.zx-intro .zx-r1 { animation-duration: .9s, 20s; animation-delay: .55s, 0s; }
+.zx-mark.zx-intro .zx-r2 { animation-duration: .9s, 28s; animation-delay: .65s, 0s; animation-direction: normal, reverse; }
+.zx-mark.zx-intro .zx-r3 { animation-duration: .9s, 36s; animation-delay: .75s, 0s; }
+.zx-mark.zx-intro .zx-r4 { animation-duration: .9s, 46s; animation-delay: .85s, 0s; animation-direction: normal, reverse; }
+
+/* ---------------------------------------------------------------------
+   Label  ("Loading...")
+   --------------------------------------------------------------------- */
+.zx-label {
+  position: relative;
+  margin: 0;
+  padding-inline-start: .24em; /* balances letter-spacing so the word stays centred */
+  font: 500 12px/1.2 var(--zx-font);
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: var(--zx-text);
+  white-space: nowrap;
+}
+.zx-label[dir="rtl"], [dir="rtl"] .zx-label { letter-spacing: 0; padding-inline-start: 0; text-transform: none; font-family: var(--zx-ui-font); font-size: 13px; }
+.zx-dots { position: absolute; inset-inline-start: 100%; top: 0; }
+.zx-dots i { font-style: normal; opacity: .2; animation: zx-dot 1.4s ease-in-out infinite; }
+.zx-dots i:nth-child(2) { animation-delay: .2s; }
+.zx-dots i:nth-child(3) { animation-delay: .4s; }
+.zx-intro-label { opacity: 0; animation: zx-fade .6s ease-out .9s forwards; }
+
+/* ---------------------------------------------------------------------
+   Layouts
+   --------------------------------------------------------------------- */
+.zx-stack { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+
+/* Full page: first load, route changes */
+.zx-page {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: var(--zx-bg);
+  transition: opacity .6s cubic-bezier(.4, 0, .2, 1), visibility 0s linear .6s;
+}
+.zx-page .zx-stack { gap: 22px; transition: transform .6s cubic-bezier(.4, 0, .2, 1); }
+.zx-page.zx-out { opacity: 0; visibility: hidden; }
+.zx-page.zx-out .zx-stack { transform: scale(1.04); }
+
+/* Inline: inside an empty card, panel, chart or tab while its data loads */
+.zx-inline { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px 16px; min-height: 120px; box-sizing: border-box; }
+.zx-inline .zx-label { font-size: 11px; }
+
+/* Row: compact, for toolbars, table footers, side panels ("Syncing...") */
+.zx-row { display: inline-flex; align-items: center; gap: 10px; vertical-align: middle; }
+.zx-row .zx-label { font-size: 11px; letter-spacing: .16em; padding-inline-start: 0; }
+.zx-row .zx-mark .zx-ring:not(.zx-r4) { display: none; }
+.zx-row .zx-dots { position: static; }
+
+/* Cover: over an existing table, form or card that is refreshing or saving */
+.zx-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: var(--zx-scrim);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity .2s ease-out;
+}
+.zx-cover.zx-in { opacity: 1; }
+.zx-cover .zx-inline { min-height: 0; padding: 16px; }
+
+/* Modal / pop-up: blocking actions (posting, closing a period, importing) */
+.zx-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--zx-modal-scrim);
+  opacity: 0;
+  transition: opacity .2s ease-out;
+}
+.zx-modal.zx-in { opacity: 1; }
+.zx-modal-card {
+  width: min(360px, 100%);
+  box-sizing: border-box;
+  padding: 32px 28px 28px;
+  border-radius: 16px;
+  background: var(--zx-card);
+  color: var(--zx-card-text);
+  box-shadow: 0 20px 50px rgba(28, 21, 23, .25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  text-align: center;
+  font-family: var(--zx-ui-font);
+  transform: translateY(8px) scale(.98);
+  transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+  outline: none;
+}
+.zx-modal.zx-in .zx-modal-card { transform: none; }
+.zx-modal-title { margin: 4px 0 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.zx-modal-message { margin: -10px 0 0; font-size: 14px; line-height: 1.5; color: var(--zx-text); }
+
+/* Button: spinner in place of (or before) the button text */
+.zx-btn-spin {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  margin-inline-end: .5em;
+  overflow: visible;
+}
+.zx-btn-spin .zx-b-ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7;
+  stroke-dasharray: 14 10;
+  stroke-opacity: .45;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: zx-spin 1.6s linear infinite;
+}
+.zx-btn-spin .zx-b-arm { stroke: currentColor; stroke-width: 9; }
+.zx-btn-spin .zx-b-node { fill: currentColor; animation: zx-blink 1.2s ease-in-out infinite; }
+.zx-btn-spin .zx-b-n3 { animation-delay: .15s; }
+.zx-btn-spin .zx-b-n4 { animation-delay: .3s; }
+.zx-btn-spin .zx-b-n2 { animation-delay: .45s; }
+.zx-btn-spin .zx-b-core { fill: currentColor; }
+.zx-btn-only .zx-btn-spin { margin-inline-end: 0; }
+.zx-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+[data-zx-busy] { cursor: progress; }
+a[data-zx-busy] { pointer-events: none; }
+
+/* ---------------------------------------------------------------------
+   Keyframes
+   --------------------------------------------------------------------- */
+@keyframes zx-draw { to { stroke-dashoffset: 0; } }
+@keyframes zx-pop { to { transform: scale(1); } }
+@keyframes zx-fade { to { opacity: 1; } }
+@keyframes zx-spin { to { rotate: 360deg; } }
+@keyframes zx-breathe { 0%, 100% { scale: 1; } 12% { scale: 1.08; } 30% { scale: 1; } }
+@keyframes zx-pulse { 0%, 100% { scale: 1; } 10% { scale: 1.32; } 24% { scale: 1; } }
+@keyframes zx-wave {
+  0% { transform: scale(.22); opacity: .45; }
+  70% { opacity: .08; }
+  100% { transform: scale(1.04); opacity: 0; }
+}
+@keyframes zx-dot { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+@keyframes zx-blink { 0%, 100% { opacity: .35; } 35% { opacity: 1; } }
+
+/* ---------------------------------------------------------------------
+   Reduced motion: keep it calm, still clearly "busy"
+   --------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .zx-mark .zx-ring, .zx-mark .zx-node, .zx-mark .zx-core,
+  .zx-mark.zx-intro .zx-ring, .zx-mark.zx-intro .zx-node, .zx-mark.zx-intro .zx-core { animation: none; opacity: 1; transform: none; }
+  .zx-mark.zx-intro .zx-arm { animation: none; stroke-dashoffset: 0; }
+  .zx-mark .zx-wave { display: none; }
+  .zx-mark { animation: zx-soft 2s ease-in-out infinite; }
+  .zx-intro-label { animation: none; opacity: 1; }
+  .zx-btn-spin .zx-b-ring { animation: none; }
+  .zx-modal-card, .zx-page .zx-stack { transition: none; }
+}
+@keyframes zx-soft { 50% { opacity: .55; } }
+
+</style>
+<style>
+  :root {
+    --bg: #FAF8F7; --card: #FFFFFF; --text: #1C1517; --muted: #5E5457; --line: #ECE4E5; --soft: #F5F1F2;
+    --red: #C8102E; --red-deep: #7A0E1E; --focus: #1C1517;
+  }
+  body.dark { --bg: #141012; --card: #1F1A1C; --text: #FFFFFF; --muted: #B8ACAF; --line: #3A3033; --soft: #2A2326; --focus: #FFFFFF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 17px; font-weight: 600; }
+  header h1 span { color: var(--muted); font-weight: 400; }
+  .toggles { display: flex; gap: 8px; flex-wrap: wrap; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .card h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .card p.note { margin: -8px 0 0; color: var(--muted); font-size: 13.5px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn { min-height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0; }
+  .btn:hover { background: var(--soft); }
+  .btn.primary { background: var(--red); border-color: var(--red); color: #FFFFFF; }
+  .btn.primary:hover { background: var(--red-deep); border-color: var(--red-deep); }
+  .btn.danger { color: var(--red); border-color: var(--red); }
+  .btn.icon { width: 40px; padding: 0; }
+  .btn:disabled { cursor: progress; }
+  .btn.primary:disabled { opacity: .85; }
+  .btn:focus-visible, .seg button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button { min-height: 36px; padding: 0 12px; border: 0; background: var(--card); color: var(--muted); font: inherit; font-size: 13.5px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--card); }
+  .panel { border: 1px solid var(--line); border-radius: 10px; min-height: 170px; background: var(--card); }
+  .panel .content { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .bar { height: 10px; border-radius: 5px; background: var(--soft); }
+  .bar.red { background: var(--red); opacity: .8; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: start; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+  td.num, th.num { text-align: end; font-variant-numeric: tabular-nums; }
+  .table-wrap { border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; min-height: 48px; }
+  code { display: block; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft); border-radius: 8px; padding: 10px 12px; color: var(--text); white-space: pre-wrap; word-break: break-word; direction: ltr; text-align: left; }
+  .wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<!-- Page loader in the HTML so it shows on the very first paint.
+     zanix-loader.js hides it automatically when the page has loaded. -->
+<div class="zx zx-page" id="zx-page" role="status" aria-live="polite">
+  <div class="zx-stack">
+    <svg class="zx-mark zx-intro" style="--zx-mark-size:140px" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle class="zx-ring zx-r1" cx="50" cy="50" r="24"/><circle class="zx-ring zx-r2" cx="50" cy="50" r="29"/><circle class="zx-ring zx-r3" cx="50" cy="50" r="35"/><circle class="zx-ring zx-r4" cx="50" cy="50" r="42"/><circle class="zx-wave" cx="50" cy="50" r="42"/><line class="zx-arm zx-a1" x1="50" y1="50" x2="33.03" y2="33.03" pathLength="1"/><line class="zx-arm zx-a2" x1="50" y1="50" x2="79.7" y2="20.3" pathLength="1"/><line class="zx-arm zx-a3" x1="50" y1="50" x2="70.5" y2="70.5" pathLength="1"/><line class="zx-arm zx-a4" x1="50" y1="50" x2="25.25" y2="74.75" pathLength="1"/><circle class="zx-node zx-n1" cx="33.03" cy="33.03" r="5.2"/><circle class="zx-node zx-n2" cx="79.7" cy="20.3" r="5.2"/><circle class="zx-node zx-n3" cx="70.5" cy="70.5" r="5.2"/><circle class="zx-node zx-n4" cx="25.25" cy="74.75" r="5.2"/><circle class="zx-core" cx="50" cy="50" r="9.2"/></svg>
+    <p class="zx-label zx-intro-label">Loading<span class="zx-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
+  </div>
+</div>
+
+<header>
+  <h1>Zanix loader kit <span>· for the ERP</span></h1>
+  <div class="toggles">
+    <div class="seg" role="group" aria-label="Theme">
+      <button type="button" id="t-light" aria-pressed="true">Light</button>
+      <button type="button" id="t-dark" aria-pressed="false">Dark</button>
+    </div>
+    <div class="seg" role="group" aria-label="Language">
+      <button type="button" id="l-en" aria-pressed="true">English</button>
+      <button type="button" id="l-ku" aria-pressed="false">کوردی</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Buttons</h2>
+    <p class="note">Reacts instantly, keeps the button's width and blocks double clicks.</p>
+    <div class="actions">
+      <button type="button" class="btn primary" data-demo="btn" data-label-en="Saving" data-label-ku="پاشەکەوت دەکرێت">Save</button>
+      <button type="button" class="btn" data-demo="btn" data-label-en="Exporting" data-label-ku="هەناردە دەکرێت">Export</button>
+      <button type="button" class="btn danger" data-demo="btn" data-label-en="Deleting" data-label-ku="دەسڕدرێتەوە">Delete</button>
+      <button type="button" class="btn icon" data-demo="btn-icon" aria-label="Refresh"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg></button>
+    </div>
+    <code>const h = ZanixLoader.button(btn, { label: 'Saving' });
+await save(); h.done();</code>
+  </section>
+
+  <section class="card">
+    <h2>Inside a card or panel</h2>
+    <p class="note">For an empty area waiting for its data: dashboards, charts, tabs.</p>
+    <div class="panel" id="panel"><div class="content"><div class="bar red" style="width: 72%"></div><div class="bar" style="width: 90%"></div><div class="bar" style="width: 54%"></div><div class="bar" style="width: 80%"></div></div></div>
+    <div class="actions"><button type="button" class="btn" id="reload-panel">Reload</button></div>
+    <code>ZanixLoader.inline(panel, { until: fetchSales() });</code>
+  </section>
+
+  <section class="card wide">
+    <h2>Over a table, form or card</h2>
+    <p class="note">The content stays in place underneath while it refreshes or saves.</p>
+    <div class="table-wrap" id="table">
+      <table>
+        <thead><tr><th>Document</th><th>Customer</th><th>Date</th><th class="num">Amount</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>INV-0001</td><td>[Customer]</td><td>[Date]</td><td class="num">[0.00]</td><td>Paid</td></tr>
+          <tr><td>INV-0002</td><td>[Customer]</td><td>[Date]</td><td class="num">[0.00]</td><td>Unpaid</td></tr>
+          <tr><td>INV-0003</td><td>[Customer]</td><td>[Date]</td><td class="num">[0.00]</td><td>Draft</td></tr>
+          <tr><td>INV-0004</td><td>[Customer]</td><td>[Date]</td><td class="num">[0.00]</td><td>Paid</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="actions"><button type="button" class="btn" id="refresh-table">Refresh table</button></div>
+    <code>ZanixLoader.cover(tableWrap, { until: reloadList() });</code>
+  </section>
+
+  <section class="card">
+    <h2>Compact status</h2>
+    <p class="note">One line, for toolbars, footers and side panels.</p>
+    <div class="toolbar" id="toolbar"><span style="font-size: 13.5px; color: var(--muted)">Last sync · [time]</span><span id="sync-slot"></span></div>
+    <div class="actions"><button type="button" class="btn" id="sync">Sync now</button></div>
+    <code>ZanixLoader.row(slot, { label: 'Syncing', until: sync() });</code>
+  </section>
+
+  <section class="card">
+    <h2>Pop-up (blocking)</h2>
+    <p class="note">For actions the user must wait for: posting, closing a period, importing.</p>
+    <div class="actions"><button type="button" class="btn primary" id="post">Post journal entries</button></div>
+    <code>ZanixLoader.modal({
+  title: 'Posting journal entries',
+  message: 'This can take a few seconds.',
+  until: postEntries()
+});</code>
+  </section>
+
+  <section class="card">
+    <h2>Full page</h2>
+    <p class="note">First load and big route changes. Builds in, then fades out.</p>
+    <div class="actions"><button type="button" class="btn" id="page">Show page loader</button></div>
+    <code>ZanixLoader.page.show({ until: loadApp() });</code>
+  </section>
+</main>
+
+<script>
+/* =====================================================================
+   Zanix loader kit · v1  (no dependencies, works with any framework)
+
+   ZanixLoader.button(buttonEl, { label })          -> handle
+   ZanixLoader.inline(containerEl, { label, size }) -> handle
+   ZanixLoader.row(containerEl, { label })          -> handle
+   ZanixLoader.cover(containerEl, { label })        -> handle
+   ZanixLoader.modal({ title, message })            -> handle
+   ZanixLoader.page.show({ label }) / .hide()
+
+   Every handle has .done(). Every call also accepts { until: promise }
+   to finish automatically when the promise settles.
+
+   Fast requests do not flash: inline, row, cover and modal wait
+   `delay` ms before appearing, and once visible stay at least
+   `minVisible` ms. Buttons react immediately (and block double clicks).
+   ===================================================================== */
+(function (global) {
+  'use strict';
+
+  var defaults = {
+    label: 'Loading',
+    dir: null,          // 'rtl' for Kurdish / Arabic labels
+    theme: null,        // null (light) | 'dark' | 'auto' (follows the system)
+    delay: 250,
+    minVisible: 450
+  };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function markSVG(size, intro) {
+    return '<svg class="zx-mark' + (intro ? ' zx-intro' : '') + '" style="--zx-mark-size:' + size + 'px" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
+      '<circle class="zx-ring zx-r1" cx="50" cy="50" r="24"/>' +
+      '<circle class="zx-ring zx-r2" cx="50" cy="50" r="29"/>' +
+      '<circle class="zx-ring zx-r3" cx="50" cy="50" r="35"/>' +
+      '<circle class="zx-ring zx-r4" cx="50" cy="50" r="42"/>' +
+      '<circle class="zx-wave" cx="50" cy="50" r="42"/>' +
+      '<line class="zx-arm zx-a1" x1="50" y1="50" x2="33.03" y2="33.03" pathLength="1"/>' +
+      '<line class="zx-arm zx-a2" x1="50" y1="50" x2="79.7" y2="20.3" pathLength="1"/>' +
+      '<line class="zx-arm zx-a3" x1="50" y1="50" x2="70.5" y2="70.5" pathLength="1"/>' +
+      '<line class="zx-arm zx-a4" x1="50" y1="50" x2="25.25" y2="74.75" pathLength="1"/>' +
+      '<circle class="zx-node zx-n1" cx="33.03" cy="33.03" r="5.2"/>' +
+      '<circle class="zx-node zx-n2" cx="79.7" cy="20.3" r="5.2"/>' +
+      '<circle class="zx-node zx-n3" cx="70.5" cy="70.5" r="5.2"/>' +
+      '<circle class="zx-node zx-n4" cx="25.25" cy="74.75" r="5.2"/>' +
+      '<circle class="zx-core" cx="50" cy="50" r="9.2"/>' +
+      '</svg>';
+  }
+
+  var BTN_SVG =
+    '<svg class="zx-btn-spin" viewBox="0 0 100 100" aria-hidden="true" focusable="false">' +
+    '<circle class="zx-b-ring" cx="50" cy="50" r="44"/>' +
+    '<line class="zx-b-arm" x1="33.03" y1="33.03" x2="70.5" y2="70.5"/>' +
+    '<line class="zx-b-arm" x1="79.7" y1="20.3" x2="25.25" y2="74.75"/>' +
+    '<circle class="zx-b-node zx-b-n1" cx="33.03" cy="33.03" r="9"/>' +
+    '<circle class="zx-b-node zx-b-n2" cx="79.7" cy="20.3" r="9"/>' +
+    '<circle class="zx-b-node zx-b-n3" cx="70.5" cy="70.5" r="9"/>' +
+    '<circle class="zx-b-node zx-b-n4" cx="25.25" cy="74.75" r="9"/>' +
+    '<circle class="zx-b-core" cx="50" cy="50" r="13"/>' +
+    '</svg>';
+
+  function labelHTML(text, dir, extraClass) {
+    if (text === false || text === '') return '';
+    return '<p class="zx-label' + (extraClass ? ' ' + extraClass : '') + '"' + (dir ? ' dir="' + dir + '"' : '') + '>' +
+      esc(text) + '<span class="zx-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>';
+  }
+
+  function opt(o, k) { return o && o[k] !== undefined ? o[k] : defaults[k]; }
+
+  function themeClass(o) {
+    var t = opt(o, 'theme');
+    return t === 'dark' ? ' zx-dark' : t === 'auto' ? ' zx-auto' : '';
+  }
+
+  // show after `delay`, keep for at least `minVisible`
+  function scheduled(show, hide, o) {
+    var delay = opt(o, 'delay'), minVisible = opt(o, 'minVisible');
+    var shownAt = null, finished = false;
+    var timer = setTimeout(function () { shownAt = Date.now(); show(); }, delay);
+    var handle = {
+      done: function () {
+        if (finished) return;
+        finished = true;
+        if (shownAt === null) { clearTimeout(timer); return; }
+        setTimeout(hide, Math.max(0, minVisible - (Date.now() - shownAt)));
+      }
+    };
+    if (o && o.until && typeof o.until.then === 'function') {
+      o.until.then(handle.done, handle.done);
+    }
+    return handle;
+  }
+
+  function fadeOutRemove(el) {
+    el.classList.remove('zx-in');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
+  }
+
+  /* ---------- inline: inside an empty area ---------- */
+  function inline(container, o) {
+    var el = document.createElement('div');
+    el.className = 'zx zx-inline' + themeClass(o);
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML = markSVG((o && o.size) || 56, false) + labelHTML(opt(o, 'label'), opt(o, 'dir'));
+    return scheduled(
+      function () { container.setAttribute('aria-busy', 'true'); container.appendChild(el); },
+      function () { container.removeAttribute('aria-busy'); if (el.parentNode) el.parentNode.removeChild(el); },
+      o
+    );
+  }
+
+  /* ---------- row: compact one-line status ---------- */
+  function row(container, o) {
+    var el = document.createElement('span');
+    el.className = 'zx zx-row' + themeClass(o);
+    el.setAttribute('role', 'status');
+    el.innerHTML = markSVG((o && o.size) || 24, false) + labelHTML(opt(o, 'label'), opt(o, 'dir'));
+    return scheduled(
+      function () { container.appendChild(el); },
+      function () { if (el.parentNode) el.parentNode.removeChild(el); },
+      o
+    );
+  }
+
+  /* ---------- cover: over a table / form / card ---------- */
+  function cover(container, o) {
+    var el = document.createElement('div');
+    el.className = 'zx zx-cover' + themeClass(o);
+    el.innerHTML = '<div class="zx-inline" role="status" aria-live="polite">' +
+      markSVG((o && o.size) || 56, false) + labelHTML(opt(o, 'label'), opt(o, 'dir')) + '</div>';
+    var restorePos = null;
+    return scheduled(
+      function () {
+        if (getComputedStyle(container).position === 'static') {
+          restorePos = container.style.position;
+          container.style.position = 'relative';
+        }
+        container.setAttribute('aria-busy', 'true');
+        container.appendChild(el);
+        requestAnimationFrame(function () { el.classList.add('zx-in'); });
+      },
+      function () {
+        container.removeAttribute('aria-busy');
+        fadeOutRemove(el);
+        if (restorePos !== null) setTimeout(function () { container.style.position = restorePos; }, 230);
+      },
+      o
+    );
+  }
+
+  /* ---------- modal: blocking pop-up ---------- */
+  var modalCount = 0;
+  function modal(o) {
+    var id = 'zx-modal-title-' + (++modalCount);
+    var dir = opt(o, 'dir');
+    var title = (o && o.title) || 'Please wait';
+    var el = document.createElement('div');
+    el.className = 'zx zx-modal' + themeClass(o);
+    el.innerHTML =
+      '<div class="zx-modal-card" role="alertdialog" aria-modal="true" aria-busy="true" aria-labelledby="' + id + '" tabindex="-1"' + (dir ? ' dir="' + dir + '"' : '') + '>' +
+      markSVG((o && o.size) || 76, true) +
+      '<p class="zx-modal-title" id="' + id + '">' + esc(title) + '</p>' +
+      (o && o.message ? '<p class="zx-modal-message">' + esc(o.message) + '</p>' : '') +
+      '</div>';
+    var lastFocus = null, prevOverflow = '';
+    var blockKeys = function (e) { if (e.key === 'Escape' || e.key === 'Tab') e.preventDefault(); };
+    return scheduled(
+      function () {
+        lastFocus = document.activeElement;
+        prevOverflow = document.documentElement.style.overflow;
+        document.documentElement.style.overflow = 'hidden';
+        document.body.appendChild(el);
+        document.addEventListener('keydown', blockKeys, true);
+        requestAnimationFrame(function () { el.classList.add('zx-in'); el.firstChild.focus(); });
+      },
+      function () {
+        document.removeEventListener('keydown', blockKeys, true);
+        document.documentElement.style.overflow = prevOverflow;
+        fadeOutRemove(el);
+        if (lastFocus && lastFocus.focus) lastFocus.focus();
+      },
+      Object.assign({ minVisible: 900 }, o)
+    );
+  }
+
+  /* ---------- button: immediate, blocks double submit ---------- */
+  function button(btn, o) {
+    if (btn.hasAttribute('data-zx-busy')) return { done: function () {} };
+    var html = btn.innerHTML;
+    var text = (o && o.label) || btn.textContent.trim();
+    var iconOnly = !!(o && o.iconOnly);
+    var prevMin = btn.style.minWidth;
+    btn.style.minWidth = btn.getBoundingClientRect().width + 'px';
+    btn.setAttribute('data-zx-busy', '');
+    btn.setAttribute('aria-busy', 'true');
+    if ('disabled' in btn) btn.disabled = true; else btn.setAttribute('aria-disabled', 'true');
+    if (iconOnly) btn.classList.add('zx-btn-only');
+    btn.innerHTML = BTN_SVG + (iconOnly ? '<span class="zx-sr">' + esc(text) + '</span>' : '<span>' + esc(text) + '</span>');
+    var finished = false;
+    var handle = {
+      done: function () {
+        if (finished) return;
+        finished = true;
+        btn.innerHTML = html;
+        btn.style.minWidth = prevMin;
+        btn.removeAttribute('data-zx-busy');
+        btn.removeAttribute('aria-busy');
+        btn.classList.remove('zx-btn-only');
+        if ('disabled' in btn) btn.disabled = false; else btn.removeAttribute('aria-disabled');
+      }
+    };
+    if (o && o.until && typeof o.until.then === 'function') o.until.then(handle.done, handle.done);
+    return handle;
+  }
+
+  /* ---------- page: full screen ---------- */
+  var page = (function () {
+    var el = null, shownAt = 0, timers = [];
+    function clear() { timers.forEach(clearTimeout); timers = []; }
+    function build(o) {
+      var n = document.createElement('div');
+      n.className = 'zx zx-page' + themeClass(o);
+      n.id = 'zx-page';
+      n.setAttribute('role', 'status');
+      n.setAttribute('aria-live', 'polite');
+      n.innerHTML = '<div class="zx-stack">' + markSVG((o && o.size) || 140, true) +
+        labelHTML(opt(o, 'label'), opt(o, 'dir'), 'zx-intro-label') + '</div>';
+      return n;
+    }
+    return {
+      show: function (o) {
+        clear();
+        var fresh = build(o);
+        var existing = document.getElementById('zx-page');
+        if (existing) existing.parentNode.replaceChild(fresh, existing); else document.body.appendChild(fresh);
+        el = fresh;
+        shownAt = Date.now();
+        if (o && o.until && typeof o.until.then === 'function') o.until.then(page.hide, page.hide);
+      },
+      hide: function (o) {
+        el = el || document.getElementById('zx-page');
+        if (!el) return;
+        var target = el;
+        var min = (o && o.minVisible) || 2200; // lets the build-in finish
+        if (!shownAt) shownAt = (global.performance && performance.timeOrigin) ? Math.round(performance.timeOrigin) : Date.now();
+        timers.push(setTimeout(function () {
+          target.classList.add('zx-out');
+          timers.push(setTimeout(function () { target.style.display = 'none'; }, 700));
+        }, Math.max(0, min - (Date.now() - shownAt))));
+      }
+    };
+  })();
+
+  var api = {
+    defaults: defaults,
+    button: button,
+    inline: inline,
+    row: row,
+    cover: cover,
+    modal: modal,
+    page: page,
+    markHTML: function (size, intro) { return markSVG(size || 56, !!intro); }
+  };
+  global.ZanixLoader = api;
+
+  // Page loader written in the HTML (for the very first paint): hide it once the page has loaded.
+  function autoHide() { if (document.getElementById('zx-page')) page.hide(); }
+  if (document.readyState === 'complete') autoHide();
+  else global.addEventListener('load', autoHide, { once: true });
+})(window);
+
+</script>
+<script>
+  // ---- demo wiring only ----
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var lang = 'en';
+  var T = {
+    en: { loading: 'Loading', syncing: 'Syncing', refreshing: 'Refreshing', title: 'Posting journal entries', msg: 'This can take a few seconds. Please keep this window open.', dir: null },
+    ku: { loading: 'چاوەڕێ بکە', syncing: 'هاوکات دەکرێت', refreshing: 'نوێ دەکرێتەوە', title: 'تۆمارکردنی ژمێریاری', msg: 'لەوانەیە چەند چرکەیەک بخایەنێت.', dir: 'rtl' }
+  };
+  function setLang(l) {
+    lang = l;
+    ZanixLoader.defaults.label = T[l].loading;
+    ZanixLoader.defaults.dir = T[l].dir;
+    document.getElementById('l-en').setAttribute('aria-pressed', String(l === 'en'));
+    document.getElementById('l-ku').setAttribute('aria-pressed', String(l === 'ku'));
+  }
+  function setTheme(dark) {
+    document.body.classList.toggle('dark', dark);
+    ZanixLoader.defaults.theme = dark ? 'dark' : null;
+    document.getElementById('t-light').setAttribute('aria-pressed', String(!dark));
+    document.getElementById('t-dark').setAttribute('aria-pressed', String(dark));
+  }
+  document.getElementById('t-light').onclick = function () { setTheme(false); };
+  document.getElementById('t-dark').onclick = function () { setTheme(true); };
+  document.getElementById('l-en').onclick = function () { setLang('en'); };
+  document.getElementById('l-ku').onclick = function () { setLang('ku'); };
+
+  document.querySelectorAll('[data-demo="btn"]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      ZanixLoader.button(b, { label: b.getAttribute('data-label-' + lang), until: wait(2200) });
+    });
+  });
+  document.querySelectorAll('[data-demo="btn-icon"]').forEach(function (b) {
+    b.addEventListener('click', function () { ZanixLoader.button(b, { iconOnly: true, label: 'Refreshing', until: wait(1800) }); });
+  });
+
+  var panel = document.getElementById('panel');
+  var panelHTML = panel.innerHTML;
+  document.getElementById('reload-panel').onclick = function () {
+    panel.innerHTML = '';
+    var job = wait(2000);
+    ZanixLoader.inline(panel, { until: job });
+    job.then(function () { setTimeout(function () { panel.innerHTML = panelHTML; }, 460); });
+  };
+  document.getElementById('refresh-table').onclick = function () {
+    ZanixLoader.cover(document.getElementById('table'), { label: T[lang].refreshing, until: wait(2000) });
+  };
+  document.getElementById('sync').onclick = function () {
+    ZanixLoader.row(document.getElementById('sync-slot'), { label: T[lang].syncing, until: wait(2500) });
+  };
+  document.getElementById('post').onclick = function () {
+    ZanixLoader.modal({ title: T[lang].title, message: T[lang].msg, until: wait(3000) });
+  };
+  document.getElementById('page').onclick = function () {
+    ZanixLoader.page.show();
+    ZanixLoader.page.hide();
+  };
+</script>
+</body>
+</html>

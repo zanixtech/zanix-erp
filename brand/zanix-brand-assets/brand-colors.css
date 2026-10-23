@@ -1,0 +1,10 @@
+/* Zanix Technologies brand colours */
+:root {
+  --zanix-red: #C8102E;      /* RGB 200 16 46   · CMYK 0 92 77 22 */
+  --zanix-deep-red: #7A0E1E; /* RGB 122 14 30   · CMYK 0 89 75 52 */
+  --zanix-ink: #1C1517;      /* RGB 28 21 23    · CMYK 0 25 18 89 */
+  --zanix-graphite: #5E5457; /* RGB 94 84 87    · CMYK 0 11 7 63 */
+  --zanix-orbit: #CDBFC2;    /* RGB 205 191 194 · CMYK 0 7 5 20 */
+  --zanix-blush: #F6C9CF;    /* RGB 246 201 207 · CMYK 0 18 16 4 */
+  --zanix-paper: #FAF8F7;    /* RGB 250 248 247 · CMYK 0 1 1 2 */
+}
