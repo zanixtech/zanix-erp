@@ -29,3 +29,9 @@ html.dark .zx {
 html.dark .zx-brand-light { display: none; }
 html.dark .zx-brand-dark { display: inline; }
 html.dark .zx-brand-name { color: #fff; }
+
+/* Device lists (Where you're signed in, device limit). */
+.zx-device-list { display: grid; gap: 1rem; }
+.zx-device-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.zx-device-name { font-weight: 600; display: flex; align-items: center; gap: .5rem; }
+.zx-device-meta { font-size: .875rem; color: var(--gray-500, #5E5457); margin-top: .25rem; }

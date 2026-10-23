@@ -28,14 +28,32 @@ class SecurityLog
 
     public const USER_PASSWORD_SET = 'user.password_set';
 
-    /** @param array<string, mixed> $details */
-    public function record(string $event, array $details = [], ?User $subject = null): SecurityEvent
+    public const LOGIN_SUCCEEDED = 'login.succeeded';
+
+    public const LOGIN_FAILED = 'login.failed';
+
+    public const LOGIN_LOCKED = 'login.locked';
+
+    public const LOGIN_NEW_DEVICE = 'login.new_device';
+
+    public const LOGOUT = 'logout';
+
+    public const SESSION_ENDED = 'session.ended';
+
+    public const SECURITY_SETTINGS_CHANGED = 'settings.security_changed';
+
+    /**
+     * @param  array<string, mixed>  $details
+     * @param  User|null  $actor  who did it; defaults to the signed-in user
+     */
+    public function record(string $event, array $details = [], ?User $subject = null, ?User $actor = null): SecurityEvent
     {
-        $request = app()->runningInConsole() ? null : request();
+        $request = app()->runningInConsole() && ! app()->runningUnitTests() ? null : request();
+        $signedIn = auth()->guard('web')->user();
 
         return SecurityEvent::query()->create([
             'event' => $event,
-            'user_id' => auth()->id(),
+            'user_id' => $actor?->id ?? ($signedIn instanceof User ? $signedIn->id : null),
             'subject_user_id' => $subject?->id,
             'ip_address' => $request?->ip(),
             'user_agent' => $request ? mb_substr((string) $request->userAgent(), 0, 500) : null,
@@ -56,6 +74,13 @@ class SecurityLog
             self::USER_ADMIN_CHANGED => __('Administrator access changed'),
             self::USER_ACTIVE_CHANGED => __('User enabled or disabled'),
             self::USER_PASSWORD_SET => __('Password set by an administrator'),
+            self::LOGIN_SUCCEEDED => __('Signed in'),
+            self::LOGIN_FAILED => __('Failed sign-in'),
+            self::LOGIN_LOCKED => __('Account locked after failed sign-ins'),
+            self::LOGIN_NEW_DEVICE => __('Signed in from a new device'),
+            self::LOGOUT => __('Signed out'),
+            self::SESSION_ENDED => __('Device signed out'),
+            self::SECURITY_SETTINGS_CHANGED => __('Security settings changed'),
             default => $event,
         };
     }

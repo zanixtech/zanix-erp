@@ -64,3 +64,40 @@
     });
   });
 })();
+
+/* ---------- Idle sign-out and activity heartbeat (spec §4.9) ----------
+   The server signs out a session after the company's idle timeout. Typing in
+   a form doesn't reach the server, so while the person is active we send a
+   heartbeat every few minutes; when they really are away, we reload once the
+   timeout has passed and the server shows the sign-in page with a message. */
+(function () {
+  'use strict';
+  var cfg = window.Zanix || {};
+  if (!cfg.idleMinutes || !cfg.heartbeatUrl) return;
+
+  var idleMs = cfg.idleMinutes * 60 * 1000;
+  var lastActivity = Date.now();
+  var lastBeat = Date.now();
+  var BEAT_EVERY = Math.min(5 * 60 * 1000, idleMs / 2);
+
+  ['keydown', 'mousedown', 'mousemove', 'touchstart', 'scroll', 'wheel'].forEach(function (type) {
+    document.addEventListener(type, function () { lastActivity = Date.now(); }, { passive: true, capture: true });
+  });
+
+  setInterval(function () {
+    var now = Date.now();
+    if (now - lastActivity >= idleMs + 5000) {
+      window.location.reload();
+      return;
+    }
+    if (lastActivity > lastBeat && now - lastBeat >= BEAT_EVERY) {
+      lastBeat = now;
+      var token = document.querySelector('meta[name="csrf-token"]');
+      fetch(cfg.heartbeatUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-CSRF-TOKEN': token ? token.content : '', 'Accept': 'application/json' }
+      }).then(function (r) { if (r.status === 401 || r.status === 419) window.location.reload(); }).catch(function () {});
+    }
+  }, 15000);
+})();

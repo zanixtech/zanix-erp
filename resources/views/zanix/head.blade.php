@@ -7,5 +7,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&display=swap">
 <script>
-    window.Zanix = { loadingLabel: @js(__('Loading')) };
+    window.Zanix = {
+        loadingLabel: @js(__('Loading')),
+        @if (tenancy()->initialized && auth('web')->check())
+            idleMinutes: @js(\App\Security\SecuritySettings::current()->idleTimeoutMinutes),
+            heartbeatUrl: @js(route('zanix.heartbeat')),
+        @endif
+    };
 </script>

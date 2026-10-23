@@ -34,6 +34,7 @@ final class ZanixPanel
             ])
             ->darkMode()
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('zanix.head'))
+            ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE, fn () => view('zanix.signed-out-message'))
             // First-paint loader only on full page loads; SPA navigations
             // (X-Livewire-Navigate) show the loader from zanix-erp.js instead.
             ->renderHook(PanelsRenderHook::BODY_START, fn () => request()->hasHeader('X-Livewire-Navigate') ? '' : view('zanix.page-loader'))

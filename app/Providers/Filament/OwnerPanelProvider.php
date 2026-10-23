@@ -2,7 +2,9 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
@@ -20,7 +22,10 @@ class OwnerPanelProvider extends PanelProvider
             ->domain(config('zanix.domain'))
             ->authGuard('owner')
             ->authPasswordBroker('owner_users')
-            ->login()
+            ->login(Login::class)
+            // All Zanix staff must use 2FA (spec §4.9: support staff must use 2FA).
+            ->multiFactorAuthentication([AppAuthentication::make()->recoverable()->brandName('Zanix Owner Portal')], isRequired: true)
+            ->profile(isSimple: false)
             ->spa()
             ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\Filament\Owner\Resources')
             ->discoverPages(in: app_path('Filament/Owner/Pages'), for: 'App\Filament\Owner\Pages')

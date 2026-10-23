@@ -13,6 +13,7 @@ use App\Models\Currency;
 use App\Models\DocType;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Security\SecuritySettings;
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -34,6 +35,9 @@ abstract class MetadataTestCase extends TenantTestCase
         $this->tenant = $this->provisionTenant('acme');
         tenancy()->initialize($this->tenant);
         Filament::setCurrentPanel('app');
+
+        // Two-factor for admins (on by default) is covered by the security tests.
+        (new SecuritySettings(twoFactorForAdmins: false))->save();
 
         $this->admin = User::query()->firstOrFail();
         $this->company = Company::query()->firstOrFail();

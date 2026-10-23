@@ -3,10 +3,12 @@
 namespace App\Providers;
 
 use App\Filament\ZanixLoadingIndicator;
+use App\Security\SecurityEventSubscriber;
 use Filament\Support\Assets\Css;
 use Filament\Support\Assets\Js;
 use Filament\Support\Contracts\LoadingIndicator;
 use Filament\Support\Facades\FilamentAsset;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +21,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->app->bind(LoadingIndicator::class, ZanixLoadingIndicator::class);
+
+        Event::subscribe(SecurityEventSubscriber::class);
 
         // Zanix loader kit + glue (digit normalisation, Livewire loading states).
         FilamentAsset::register([

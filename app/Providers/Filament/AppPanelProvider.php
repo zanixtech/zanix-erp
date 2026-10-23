@@ -2,7 +2,13 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\App\Pages\Security\MySessions;
+use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
+use App\Http\Middleware\EnforceSessionSecurity;
+use App\Http\Middleware\RequireTwoFactorByPolicy;
+use Filament\Actions\Action;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
@@ -21,8 +27,17 @@ class AppPanelProvider extends PanelProvider
             ->id('app')
             ->path('')
             ->domain('{subdomain}.'.config('zanix.domain'))
-            ->login()
+            ->login(Login::class)
             ->profile(isSimple: false)
+            // Who must use 2FA is decided per user by RequireTwoFactorByPolicy (spec §4.9).
+            ->multiFactorAuthentication([AppAuthentication::make()->recoverable()->brandName('Zanix ERP')], isRequired: true)
+            ->multiFactorAuthenticationRequiredMiddlewareName(RequireTwoFactorByPolicy::class)
+            ->databaseNotifications()
+            ->userMenuItems([
+                Action::make('mySessions')->label(fn () => __('Where you\'re signed in'))
+                    ->icon('heroicon-o-computer-desktop')
+                    ->url(fn () => MySessions::getUrl()),
+            ])
             ->spa()
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\Filament\App\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\Filament\App\Pages')
@@ -39,6 +54,7 @@ class AppPanelProvider extends PanelProvider
             ], isPersistent: true)
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+                EnforceSessionSecurity::class,
+            ], isPersistent: true);
     }
 }
