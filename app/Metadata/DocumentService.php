@@ -7,6 +7,8 @@ use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -31,14 +33,26 @@ class DocumentService
     public function __construct(
         private readonly NamingSeriesGenerator $naming,
         private readonly FieldDefaults $defaults,
+        private readonly Permissions $permissions,
     ) {}
 
-    /** @param array<string, mixed> $input parent fields, plus a list of rows under each table field */
+    /**
+     * $user is the person acting: their permissions, restrictions and
+     * defaults apply. Pass null only for system work (provisioning, imports
+     * run by Zanix itself).
+     *
+     * @param  array<string, mixed>  $input  parent fields, plus a list of rows under each table field
+     */
     public function create(DocType $docType, array $input, ?User $user = null, ?string $namingPattern = null): Document
     {
+        if ($user) {
+            $this->permissions->authorize($user, $docType, PermissionType::Create);
+        }
+
         $company = $this->companyFor($docType, $input, $user);
         $data = array_merge($this->defaults->for($docType, $user, $company), $this->writable($docType, $input));
         $data = $this->validate($docType, $docType->controllerInstance()->prepare($data), null);
+        $this->checkAccess($docType, $data, $user, null);
 
         return DB::transaction(function () use ($docType, $data, $company, $namingPattern) {
             if ($docType->naming_rule === NamingRule::ManualOrSeries && blank($data['name'] ?? null)
@@ -69,10 +83,14 @@ class DocumentService
     }
 
     /** @param array<string, mixed> $input */
-    public function update(Document $document, array $input): Document
+    public function update(Document $document, array $input, ?User $user = null): Document
     {
         $docType = $document->docType();
         $this->ensureDraft($document, 'change');
+
+        if ($user) {
+            $this->permissions->authorize($user, $docType, PermissionType::Write);
+        }
 
         $changes = $this->writable($docType, $input);
 
@@ -88,6 +106,7 @@ class DocumentService
 
         $data = $docType->controllerInstance()->prepare(array_merge($current, $changes));
         $data = $this->validate($docType, $data, $document->getKey());
+        $this->checkAccess($docType, $data, $user, $current);
 
         return DB::transaction(function () use ($document, $docType, $data) {
             $document->fill($this->parentOnly($docType, $data))->save();
@@ -97,9 +116,10 @@ class DocumentService
         });
     }
 
-    public function submit(Document $document): Document
+    public function submit(Document $document, ?User $user = null): Document
     {
         $docType = $this->ensureSubmittable($document);
+        $user && $this->permissions->authorize($user, $docType, PermissionType::Submit);
 
         return DB::transaction(function () use ($document, $docType) {
             $document = $this->lock($document);
@@ -121,9 +141,10 @@ class DocumentService
         });
     }
 
-    public function cancel(Document $document): Document
+    public function cancel(Document $document, ?User $user = null): Document
     {
         $docType = $this->ensureSubmittable($document);
+        $user && $this->permissions->authorize($user, $docType, PermissionType::Cancel);
 
         return DB::transaction(function () use ($document, $docType) {
             $document = $this->lock($document);
@@ -147,9 +168,10 @@ class DocumentService
      * A new draft copied from a cancelled document, numbered after it
      * (INV-0001 → INV-0001-1 → INV-0001-2), like ERPNext.
      */
-    public function amend(Document $document): Document
+    public function amend(Document $document, ?User $user = null): Document
     {
         $docType = $this->ensureSubmittable($document);
+        $user && $this->permissions->authorize($user, $docType, PermissionType::Create);
 
         if ($document->docstatus !== DocStatus::Cancelled) {
             throw ValidationException::withMessages(['docstatus' => __('Only cancelled documents can be amended. Cancel :name first.', ['name' => $document->name])]);
@@ -176,9 +198,10 @@ class DocumentService
     }
 
     /** Deletes a draft and its rows. Submitted and cancelled documents are never deleted (spec §6.1). */
-    public function delete(Document $document): void
+    public function delete(Document $document, ?User $user = null): void
     {
         $this->ensureDraft($document, 'delete');
+        $user && $this->permissions->authorize($user, $document->docType(), PermissionType::Delete);
 
         try {
             DB::transaction(function () use ($document) {
@@ -376,6 +399,39 @@ class DocumentService
         }
 
         return $data;
+    }
+
+    /**
+     * Restrictions (only allowed branches etc.) and backdating (spec §4.12):
+     * a date in the past needs the "Use past dates" permission. On updates
+     * the date is checked only when it changed.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>|null  $before
+     */
+    private function checkAccess(DocType $docType, array $data, ?User $user, ?array $before): void
+    {
+        if (! $user) {
+            return;
+        }
+
+        $this->permissions->checkValues($docType, $data, $user);
+
+        $dateField = $docType->date_field;
+        if (! $dateField || blank($data[$dateField] ?? null)) {
+            return;
+        }
+
+        $date = Carbon::parse($data[$dateField])->startOfDay();
+        $changed = $before === null || ! Carbon::parse($before[$dateField] ?? now())->startOfDay()->equalTo($date);
+
+        if ($changed && $date->lt(today()) && ! $this->permissions->can($user, $docType, PermissionType::Backdate)) {
+            throw ValidationException::withMessages([$dateField => __(':field is in the past (:date). You can only use today or a later date; ask an administrator for the "Use past dates" permission on :doctype if you need to enter older documents.', [
+                'field' => $docType->field($dateField)?->displayLabel() ?? $dateField,
+                'date' => $date->toDateString(),
+                'doctype' => $docType->displayLabel(),
+            ])]);
+        }
     }
 
     private function ensureDraft(Document $document, string $action): void

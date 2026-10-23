@@ -7,6 +7,8 @@ use App\Metadata\DocumentService;
 use App\Metadata\FieldDefaults;
 use App\Metadata\NamingSeriesGenerator;
 use App\Metadata\UserFormPreferences;
+use App\Permissions\PermissionDenied;
+use App\Permissions\PermissionType;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -34,6 +36,7 @@ class CreateDocument extends Page
     public function mount(string $doctype): void
     {
         $this->doctype = $doctype;
+        $this->authorizeAccess(PermissionType::Create);
         $company = $this->user()->currentCompany();
 
         $this->form->fill(app(FieldDefaults::class)->for($this->docType(), $this->user(), $company));
@@ -91,6 +94,10 @@ class CreateDocument extends Page
             $document = app(DocumentService::class)->create($this->docType(), $state, $this->user(), $pattern);
         } catch (ValidationException $e) {
             $this->rethrowForForm($e);
+        } catch (PermissionDenied $e) {
+            Notification::make()->danger()->title($e->getMessage())->persistent()->send();
+
+            return;
         }
 
         Notification::make()->success()

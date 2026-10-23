@@ -4,6 +4,9 @@ namespace App\Filament\App\Pages\Documents;
 
 use App\Models\DocType;
 use App\Models\User;
+use App\Permissions\PermissionDenied;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
 use Filament\Pages\PageConfiguration;
 use Filament\Panel;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +30,21 @@ trait InteractsWithDocType
     {
         /** @var User */
         return auth()->user();
+    }
+
+    protected function can(PermissionType $permission): bool
+    {
+        return app(Permissions::class)->can($this->user(), $this->docType(), $permission);
+    }
+
+    /** Stops the page with the reason the user lacks access (spec §4.10). */
+    protected function authorizeAccess(PermissionType $permission): void
+    {
+        try {
+            app(Permissions::class)->authorize($this->user(), $this->docType(), $permission);
+        } catch (PermissionDenied $e) {
+            abort(403, $e->getMessage());
+        }
     }
 
     /** Validation errors from DocumentService, shown at the field (spec §4.10). */

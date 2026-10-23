@@ -30,6 +30,16 @@ final class CoreDocTypes
                     ->description('Only enabled currencies can be chosen on companies and documents.'),
             ]));
 
+        $registry->register('branch', fn () => DocTypeDefinition::make('branch', 'branches')
+            ->module('setup')
+            ->label('Branch')
+            ->titleField('branch_name')
+            ->companyScoped()
+            ->fields([
+                Field::data('branch_name')->required()->unique()->inListView()->inSearch(),
+                Field::link('company_id', 'company', 'Company')->required()->inListView()->inFilter(),
+            ]));
+
         $registry->register('company', fn () => DocTypeDefinition::make('company', 'companies')
             ->module('setup')
             ->label('Company')

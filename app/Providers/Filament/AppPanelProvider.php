@@ -22,6 +22,7 @@ class AppPanelProvider extends PanelProvider
             ->path('')
             ->domain('{subdomain}.'.config('zanix.domain'))
             ->login()
+            ->profile(isSimple: false)
             ->spa()
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\Filament\App\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\Filament\App\Pages')

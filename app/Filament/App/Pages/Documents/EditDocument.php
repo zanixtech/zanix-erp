@@ -7,6 +7,9 @@ use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Metadata\UserFormPreferences;
 use App\Models\Document;
+use App\Permissions\PermissionDenied;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -42,6 +45,10 @@ class EditDocument extends Page
     {
         $this->doctype = $doctype;
         $this->id = $id;
+        $this->authorizeAccess(PermissionType::Read);
+
+        // A record outside the user's restrictions doesn't exist for them.
+        abort_unless(app(Permissions::class)->canSee($this->user(), $this->docType(), $id), 404);
 
         $this->fillForm();
     }
@@ -58,6 +65,11 @@ class EditDocument extends Page
 
     /** Drafts (and documents without a lifecycle) can be changed; submitted and cancelled ones can't. */
     public function isEditable(): bool
+    {
+        return $this->can(PermissionType::Write) && $this->isDraft();
+    }
+
+    private function isDraft(): bool
     {
         return ! $this->docType()->is_submittable || $this->document()->docstatus === DocStatus::Draft;
     }
@@ -129,41 +141,43 @@ class EditDocument extends Page
             Action::make('submit')
                 ->label(__('Submit'))
                 ->icon('heroicon-o-check-badge')
-                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Draft)
+                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Draft && $this->can(PermissionType::Submit))
                 ->requiresConfirmation()
                 ->modalHeading(fn () => __('Submit :doctype :name?', $what()))
                 ->modalDescription(__('After submitting, it can\'t be changed. To correct it later, you cancel it and amend it.'))
                 ->action(function () {
-                    $this->saveDraft();
-                    $this->lifecycle(fn (DocumentService $s) => $s->submit($this->document()), __('Submitted.'));
+                    if ($this->can(PermissionType::Write)) {
+                        $this->saveDraft();
+                    }
+                    $this->lifecycle(fn (DocumentService $s) => $s->submit($this->document(), $this->user()), __('Submitted.'));
                 }),
             Action::make('cancelDocument')
                 ->label(__('Cancel'))
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
-                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Submitted)
+                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Submitted && $this->can(PermissionType::Cancel))
                 ->requiresConfirmation()
                 ->modalHeading(fn () => __('Cancel :doctype :name?', $what()))
                 ->modalDescription(__('Cancelling reverses what this document posted. The document is kept, marked as cancelled, and can be amended into a corrected copy.'))
                 ->modalSubmitActionLabel(__('Yes, cancel it'))
-                ->action(fn () => $this->lifecycle(fn (DocumentService $s) => $s->cancel($this->document()), __('Cancelled.'))),
+                ->action(fn () => $this->lifecycle(fn (DocumentService $s) => $s->cancel($this->document(), $this->user()), __('Cancelled.'))),
             Action::make('amend')
                 ->label(__('Amend'))
                 ->icon('heroicon-o-document-duplicate')
-                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Cancelled)
+                ->visible(fn () => $this->docType()->is_submittable && $this->document()->docstatus === DocStatus::Cancelled && $this->can(PermissionType::Create))
                 ->action(function () {
-                    $copy = $this->lifecycle(fn (DocumentService $s) => $s->amend($this->document()), __('Amended copy created as a draft.'));
+                    $copy = $this->lifecycle(fn (DocumentService $s) => $s->amend($this->document(), $this->user()), __('Amended copy created as a draft.'));
                     $this->redirect(static::getUrl(['doctype' => $this->doctype, 'id' => $copy->getKey()]), navigate: true);
                 }),
             Action::make('delete')
                 ->label(__('Delete'))
                 ->icon('heroicon-o-trash')
                 ->color('danger')
-                ->visible(fn () => $this->isEditable())
+                ->visible(fn () => $this->isDraft() && $this->can(PermissionType::Delete))
                 ->requiresConfirmation()
                 ->modalHeading(fn () => __('Delete :doctype :name?', $what()))
                 ->action(function () {
-                    $this->lifecycle(fn (DocumentService $s) => $s->delete($this->document()), __('Deleted.'));
+                    $this->lifecycle(fn (DocumentService $s) => $s->delete($this->document(), $this->user()), __('Deleted.'));
                     $this->redirect(ListDocuments::getUrl(['doctype' => $this->doctype]), navigate: true);
                 }),
             $this->myFormAction(),
@@ -173,9 +187,13 @@ class EditDocument extends Page
     private function saveDraft(): void
     {
         try {
-            $this->document = app(DocumentService::class)->update($this->document(), $this->form->getState());
+            $this->document = app(DocumentService::class)->update($this->document(), $this->form->getState(), $this->user());
         } catch (ValidationException $e) {
             $this->rethrowForForm($e);
+        } catch (PermissionDenied $e) {
+            Notification::make()->danger()->title($e->getMessage())->persistent()->send();
+
+            throw new Halt;
         }
 
         $this->fillForm();
@@ -188,6 +206,9 @@ class EditDocument extends Page
             $result = $step(app(DocumentService::class));
         } catch (ValidationException $e) {
             Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->persistent()->send();
+            throw new Halt;
+        } catch (PermissionDenied $e) {
+            Notification::make()->danger()->title($e->getMessage())->persistent()->send();
             throw new Halt;
         }
 

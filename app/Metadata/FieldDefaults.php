@@ -7,6 +7,7 @@ use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\FieldDefault;
 use App\Models\User;
+use App\Permissions\Permissions;
 
 /**
  * Default values for new documents (spec §4.2). Precedence, highest first:
@@ -53,6 +54,18 @@ class FieldDefaults
 
         if ($docType->is_company_scoped && $company && ! isset($values['company_id'])) {
             $values['company_id'] = $company->id;
+        }
+
+        // A user restricted to exactly one branch (company, warehouse ...) gets it filled in.
+        if ($user) {
+            foreach ($docType->dataFields()->where('fieldtype', FieldType::Link) as $field) {
+                $target = DocType::query()->where('name', $field->linkTarget())->first();
+                $allowed = $target ? app(Permissions::class)->allowedIds($user, $target) : null;
+
+                if ($allowed !== null && count($allowed) === 1 && ! in_array($values[$field->fieldname] ?? null, $allowed)) {
+                    $values[$field->fieldname] = $allowed[0];
+                }
+            }
         }
 
         return $values;

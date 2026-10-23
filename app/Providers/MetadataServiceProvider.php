@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\DocTypes\CoreDocTypes;
+use App\Permissions\Permissions;
 use Illuminate\Support\ServiceProvider;
 
 class MetadataServiceProvider extends ServiceProvider
@@ -16,5 +17,8 @@ class MetadataServiceProvider extends ServiceProvider
 
             return $registry;
         });
+
+        // Permission results are cached for one request or job.
+        $this->app->scoped(Permissions::class);
     }
 }

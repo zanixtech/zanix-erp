@@ -8,6 +8,8 @@ use App\Metadata\LinkOptions;
 use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Models\User;
+use App\Permissions\Permissions;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -27,12 +29,12 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class DocumentTable
 {
-    public static function configure(Table $table, DocType $docType): Table
+    public static function configure(Table $table, DocType $docType, User $user): Table
     {
         $listed = self::listedFields($docType);
 
         return $table
-            ->query(fn () => self::query($docType, $listed))
+            ->query(fn () => app(Permissions::class)->scope(self::query($docType, $listed), $docType, $user))
             ->columns(self::columns($docType, $listed))
             ->filters(self::filters($docType))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc($docType->table_name.'.id'))

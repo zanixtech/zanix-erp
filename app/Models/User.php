@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -42,15 +43,20 @@ class User extends Authenticatable implements FilamentUser
         return $this->defaultCompany ?? Company::query()->orderBy('id')->first();
     }
 
+    /** @return BelongsToMany<Role, $this> */
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class);
+    }
+
     /**
-     * Role ids, used for per-role field defaults (spec §4.2).
-     * Roles arrive with users and permissions (spec §4.11); until then, none.
+     * Role ids, for permissions (spec §4.11) and per-role field defaults (spec §4.2).
      *
      * @return list<int>
      */
     public function roleIds(): array
     {
-        return [];
+        return $this->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->all();
     }
 
     public function canAccessPanel(Panel $panel): bool

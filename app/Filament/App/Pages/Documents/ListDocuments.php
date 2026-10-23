@@ -6,6 +6,8 @@ use App\Filament\App\Documents\DocumentTable;
 use App\Filament\App\Pages\CustomizeForm;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
 use Filament\Actions\Action;
 use Filament\Navigation\NavigationItem;
 use Filament\Pages\Page;
@@ -28,7 +30,7 @@ class ListDocuments extends Page implements HasTable
     public function mount(string $doctype): void
     {
         $this->doctype = $doctype;
-        $this->docType();
+        $this->authorizeAccess(PermissionType::Read);
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -43,7 +45,7 @@ class ListDocuments extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        return DocumentTable::configure($table, $this->docType())
+        return DocumentTable::configure($table, $this->docType(), $this->user())
             ->recordUrl(fn (Document $record) => EditDocument::getUrl(['doctype' => $this->doctype, 'id' => $record->getKey()]));
     }
 
@@ -65,6 +67,7 @@ class ListDocuments extends Page implements HasTable
                 ->label(__('New :doctype', ['doctype' => $this->docType()->displayLabel()]))
                 ->icon('heroicon-o-plus')
                 ->keyBindings(['mod+shift+n'])
+                ->visible(fn () => $this->can(PermissionType::Create))
                 ->url(fn () => CreateDocument::getUrl(['doctype' => $this->doctype])),
         ];
     }
@@ -76,12 +79,15 @@ class ListDocuments extends Page implements HasTable
             return [];
         }
 
+        $user = auth()->user();
+
         return DocType::query()->where('is_child', false)->orderBy('module')->orderBy('id')->get()
+            ->filter(fn (DocType $docType) => $user && app(Permissions::class)->can($user, $docType, PermissionType::Read))
             ->map(fn (DocType $docType) => NavigationItem::make($docType->displayLabel())
                 ->group((string) str($docType->module)->headline())
                 ->icon('heroicon-o-document-text')
                 ->url(static::getUrl(['doctype' => $docType->name]))
                 ->isActiveWhen(fn () => request()->route('doctype') === $docType->name))
-            ->all();
+            ->values()->all();
     }
 }

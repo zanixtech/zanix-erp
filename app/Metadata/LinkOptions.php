@@ -4,6 +4,8 @@ namespace App\Metadata;
 
 use App\Models\DocType;
 use App\Models\Document;
+use App\Models\User;
+use App\Permissions\Permissions;
 
 /** Search and labels for Link fields, always bounded (spec §3: no unbounded lists). */
 class LinkOptions
@@ -20,6 +22,11 @@ class LinkOptions
 
         if ($docType->enabled_field) {
             $query->where($docType->enabled_field, true);
+        }
+
+        // Users restricted to some branches (companies, warehouses ...) only get those.
+        if (($user = auth()->user()) instanceof User && ($allowed = app(Permissions::class)->allowedIds($user, $docType)) !== null) {
+            $query->whereKey($allowed);
         }
 
         if (filled($search)) {

@@ -11,7 +11,9 @@ class BrandingTest extends TestCase
     public function test_every_panel_uses_zanix_red_as_primary(): void
     {
         foreach (Filament::getPanels() as $panel) {
-            $this->assertSame(Color::hex('#C8102E'), $panel->getColors()['primary'], $panel->getId());
+            $primary = $panel->getColors()['primary'];
+            $this->assertSame(Color::convertToOklch('#C8102E'), $primary[600], "{$panel->getId()}: buttons use Zanix Red");
+            $this->assertSame(Color::convertToOklch('#7A0E1E'), $primary[800], "{$panel->getId()}: Deep Red for emphasis");
         }
     }
 

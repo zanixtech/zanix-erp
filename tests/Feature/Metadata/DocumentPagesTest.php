@@ -14,6 +14,7 @@ use App\Models\DocType;
 use App\Models\Document;
 use App\Models\NamingSeries;
 use App\Models\User;
+use App\Permissions\RoleManager;
 use Livewire\Livewire;
 
 class DocumentPagesTest extends MetadataTestCase
@@ -109,7 +110,12 @@ class DocumentPagesTest extends MetadataTestCase
             ->assertSchemaComponentDoesNotExist('tax_id')
             ->assertSchemaComponentExists('name');
 
-        $this->actingAs(User::query()->create(['name' => 'Other', 'email' => 'other@acme.test', 'password' => 'secret-secret']));
+        $other = User::query()->create(['name' => 'Other', 'email' => 'other@acme.test', 'password' => 'secret-secret']);
+        $role = app(RoleManager::class)->create('Clerk');
+        app(RoleManager::class)->setPermissions($role, [DocType::named('company')->id => ['create']]);
+        $other->roles()->attach($role);
+
+        $this->actingAs($other);
         Livewire::test(CreateDocument::class, ['doctype' => 'company'])->assertSchemaComponentExists('tax_id');
     }
 

@@ -30,7 +30,7 @@ final class ZanixPanel
             ->brandLogoHeight('2rem')
             ->favicon(asset('favicon.svg'))
             ->colors([
-                'primary' => Color::hex(config('zanix.colors.red')),
+                'primary' => self::primaryPalette(),
             ])
             ->darkMode()
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('zanix.head'))
@@ -38,6 +38,26 @@ final class ZanixPanel
             // (X-Livewire-Navigate) show the loader from zanix-erp.js instead.
             ->renderHook(PanelsRenderHook::BODY_START, fn () => request()->hasHeader('X-Livewire-Navigate') ? '' : view('zanix.page-loader'))
             ->middleware(self::webMiddleware());
+    }
+
+    /**
+     * Filament's generated palette uses fixed lightness per shade, so its 600
+     * (buttons) would be lighter than Zanix Red and fail the white-text
+     * contrast check (button hover uses 500, so it must pass too). Pin 600
+     * to Zanix Red and 800 to Deep Red; the other
+     * shades keep Filament's scale in the brand hue.
+     *
+     * @return array<int, string>
+     */
+    public static function primaryPalette(): array
+    {
+        $palette = Color::hex(config('zanix.colors.red'));
+        $palette[500] = 'oklch(0.575 0.2 22.3)'; // button hover: lighter, still passes white-text contrast
+        $palette[600] = Color::convertToOklch(config('zanix.colors.red'));
+        $palette[700] = 'oklch(0.47 0.18 22.3)';
+        $palette[800] = Color::convertToOklch(config('zanix.colors.deep_red'));
+
+        return $palette;
     }
 
     /** @return array<class-string> */
