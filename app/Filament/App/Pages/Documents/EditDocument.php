@@ -12,6 +12,7 @@ use App\Messaging\EmailNotConfigured;
 use App\Messaging\EmailSettings;
 use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
+use App\Metadata\DocumentAction;
 use App\Metadata\DocumentService;
 use App\Metadata\FieldType;
 use App\Metadata\UserFormPreferences;
@@ -274,12 +275,28 @@ class EditDocument extends Page
                     $this->lifecycle(fn (DocumentService $s) => $s->delete($this->document(), $this->user()), __('Deleted.'));
                     $this->redirect(ListDocuments::getUrl(['doctype' => $this->doctype]), navigate: true);
                 }),
+            ...$this->docTypeActions(),
             $this->repeatAction(),
             ActionGroup::make([$this->emailAction(), $this->whatsAppAction()])
                 ->label(__('Send'))->icon('heroicon-o-paper-airplane')->color('gray')->button(),
             $this->printAction(),
             $this->myFormAction(),
         ];
+    }
+
+    /** @return list<Action> buttons the doc type adds, e.g. "Receive" on a transfer in transit */
+    private function docTypeActions(): array
+    {
+        return array_map(fn (DocumentAction $custom) => Action::make($custom->name)
+            ->label($custom->label)
+            ->icon($custom->icon)
+            ->visible(fn () => ($custom->visible)($this->document(), $this->user()))
+            ->action(function () use ($custom) {
+                $next = $this->lifecycle(fn () => ($custom->handler)($this->document(), $this->user()), $custom->success ?: __('Done.'));
+                if ($next && $next->getKey() !== $this->id) {
+                    $this->redirect(static::getUrl(['doctype' => $next->docType()->name, 'id' => $next->getKey()]), navigate: true);
+                }
+            }), $this->docType()->controllerInstance()->actions());
     }
 
     /** Opens a new recurring document that copies this one, e.g. monthly rent (spec §4.13). */

@@ -123,6 +123,9 @@ final class InventoryDocTypes
                     ->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
                     ->description('The other side of the entry for receipts and issues; empty uses the company\'s stock adjustment account.'),
                 Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::link('final_warehouse_id', 'warehouse', 'Final Warehouse')->readOnly()
+                    ->description('Where goods sent through transit are going.'),
+                Field::make('received_qty', FieldType::Float, 'Received')->readOnly(),
             ]));
 
         $registry->register('stock_entry', fn () => DocTypeDefinition::make('stock_entry', 'stock_entries')
@@ -140,6 +143,13 @@ final class InventoryDocTypes
                     ->description('Used for rows that leave it empty.'),
                 Field::link('to_warehouse_id', 'warehouse', 'Default To Warehouse')
                     ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('add_to_transit', FieldType::Check, 'Send Through Transit')
+                    ->description('Transfers only: the goods wait in the in-transit warehouse until the receiving side confirms they arrived.'),
+                Field::link('transit_warehouse_id', 'warehouse', 'Transit Warehouse')
+                    ->linkFilters(['is_transit' => true, 'company_id' => '$company_id'])
+                    ->description('Empty: the company\'s in-transit warehouse.'),
+                Field::link('outgoing_stock_entry_id', 'stock_entry', 'Receives')->readOnly()->inFilter(),
+                Field::data('transit_status', 'Transit Status')->length(20)->readOnly()->inListView()->inFilter(),
                 Field::section('items_section', 'Items'),
                 Field::table('items', 'stock_entry_detail', 'Items')->required(),
                 Field::make('total_value', FieldType::Currency, 'Total Value')->readOnly()->inListView(),

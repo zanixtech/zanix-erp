@@ -48,4 +48,10 @@ abstract class DocumentController
 
     /** After cancel: reverse what onSubmit posted. Never delete (spec §6.1). */
     public function onCancel(Document $document): void {}
+
+    /** @return list<DocumentAction> extra buttons on the document page */
+    public function actions(): array
+    {
+        return [];
+    }
 }

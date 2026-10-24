@@ -6,11 +6,17 @@ use App\Accounting\GeneralLedger;
 use App\Inventory\InventoryDocTypes as T;
 use App\Inventory\StockLedger;
 use App\Inventory\Valuation;
+use App\Metadata\DocStatus;
+use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\Company;
+use App\Models\DocType;
 use App\Models\Document;
+use App\Models\User;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -36,10 +42,28 @@ class StockEntryController extends DocumentController
         $items = DB::table('items')->whereIn('id', array_filter(array_column($data['items'] ?? [], 'item_id')))->get()->keyBy('id');
         $total = '0';
 
+        $transit = null;
+        if ($type === T::TRANSFER && ! empty($data['add_to_transit'])) {
+            $transit = ($data['transit_warehouse_id'] ?? null) ?: DB::table('warehouses')->where(['company_id' => $data['company_id'] ?? 0, 'is_transit' => true, 'is_enabled' => true])->orderBy('id')->value('id');
+            $data['transit_warehouse_id'] = $transit;
+        } else {
+            $data['add_to_transit'] = false;
+            $data['transit_warehouse_id'] = null;
+        }
+
         foreach ($data['items'] ?? [] as $i => $row) {
             $item = $items->get($row['item_id'] ?? null);
             $row['s_warehouse_id'] = $type === T::RECEIPT ? null : ($row['s_warehouse_id'] ?? null ?: ($data['from_warehouse_id'] ?? null));
             $row['t_warehouse_id'] = $type === T::ISSUE ? null : ($row['t_warehouse_id'] ?? null ?: ($data['to_warehouse_id'] ?? null));
+            // Sent through transit: the goods go to the transit warehouse; the row remembers where they are going.
+            if ($transit) {
+                if ((int) ($row['t_warehouse_id'] ?? 0) !== (int) $transit) {
+                    $row['final_warehouse_id'] = $row['t_warehouse_id'];
+                }
+                $row['t_warehouse_id'] = $transit;
+            } else {
+                $row['final_warehouse_id'] = null;
+            }
             $row['uom_id'] = ($row['uom_id'] ?? null) ?: $item?->stock_uom_id;
             $row['conversion_factor'] = $item ? $this->factor($item, (int) $row['uom_id']) : '1';
             $qty = is_numeric($row['qty'] ?? null) ? (string) $row['qty'] : '0';
@@ -115,9 +139,57 @@ class StockEntryController extends DocumentController
             }
         }
 
+        $errors += $this->transitErrors($data, $existing, $warehouses);
+
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /** Sending through transit, and receiving what was sent. */
+    private function transitErrors(array $data, ?Document $existing, $warehouses): array
+    {
+        $errors = [];
+        $companyId = (int) $data['company_id'];
+
+        if (! empty($data['add_to_transit'])) {
+            $transit = DB::table('warehouses')->find($data['transit_warehouse_id'] ?? null);
+            if (! $transit || ! $transit->is_transit || (int) $transit->company_id !== $companyId) {
+                return ['transit_warehouse_id' => __('This company has no in-transit warehouse. Add one (Stock → Warehouse, tick In Transit) or choose it here.')];
+            }
+            foreach ($data['items'] ?? [] as $i => $row) {
+                $final = DB::table('warehouses')->find($row['final_warehouse_id'] ?? null);
+                if (! $final || $final->is_transit || $final->is_group || (int) $final->company_id !== $companyId) {
+                    $errors["items.{$i}.t_warehouse_id"] = __('Row :n: choose the warehouse the goods are going to (not an in-transit one).', ['n' => $i + 1]);
+                } elseif ((int) $final->id === (int) ($row['s_warehouse_id'] ?? 0)) {
+                    $errors["items.{$i}.t_warehouse_id"] = __('Row :n: the two warehouses are the same. Choose where the stock goes.', ['n' => $i + 1]);
+                }
+            }
+        }
+
+        $outgoing = filled($data['outgoing_stock_entry_id'] ?? null) ? DB::table('stock_entries')->find($data['outgoing_stock_entry_id']) : null;
+        if ($outgoing) {
+            foreach ($data['items'] ?? [] as $i => $row) {
+                $against = $row['against_detail_id'] ?? (isset($row['id']) ? DB::table('stock_entry_details')->where('id', $row['id'])->value('against_detail_id') : null);
+                $sent = $against ? DB::table('stock_entry_details')->where(['id' => $against, 'parent_type' => 'stock_entry', 'parent_id' => $outgoing->id])->first() : null;
+                if (! $sent) {
+                    $errors["items.{$i}.item_id"] = __('Row :n: this receipt can only hold goods sent with :name. Use the Receive button on that transfer.', ['n' => $i + 1, 'name' => $outgoing->name]);
+
+                    continue;
+                }
+                if ((int) $row['item_id'] !== (int) $sent->item_id || (int) ($row['s_warehouse_id'] ?? 0) !== (int) $outgoing->transit_warehouse_id) {
+                    $errors["items.{$i}.item_id"] = __('Row :n: it must take the same item out of the transit warehouse it was sent to.', ['n' => $i + 1]);
+
+                    continue;
+                }
+                $left = bcsub((string) $sent->transfer_qty, (string) $sent->received_qty, 6);
+                if (bccomp((string) ($row['transfer_qty'] ?? '0'), $left, 6) > 0) {
+                    $errors["items.{$i}.qty"] = __('Row :n: only :left :uom of this item are still on the road.', ['n' => $i + 1, 'left' => rtrim(rtrim($left, '0'), '.'), 'uom' => DB::table('uoms')->join('items', 'items.stock_uom_id', '=', 'uoms.id')->where('items.id', $sent->item_id)->value('uom_name')]);
+                }
+            }
+        }
+
+        return $errors;
     }
 
     public function beforeSubmit(Document $document): void
@@ -179,12 +251,98 @@ class StockEntryController extends DocumentController
         if ($lines) {
             $this->ledger->post($document, $company->id, $date, $lines, auth()->user());
         }
+
+        if ($document->add_to_transit) {
+            DB::table('stock_entries')->where('id', $document->getKey())->update(['transit_status' => 'In Transit']);
+        }
+        $this->receive($document, 1);
+    }
+
+    public function beforeCancel(Document $document): void
+    {
+        if ($document->add_to_transit) {
+            $receipts = DB::table('stock_entries')->where(['outgoing_stock_entry_id' => $document->getKey(), 'docstatus' => 1])->pluck('name');
+            if ($receipts->isNotEmpty()) {
+                throw ValidationException::withMessages(['docstatus' => __('Goods from this transfer were already received (:names). Cancel those receipts first.', ['names' => $receipts->join(', ')])]);
+            }
+        }
     }
 
     public function onCancel(Document $document): void
     {
         $this->stock->cancel($document);
         $this->ledger->reverse($document, auth()->user());
+        $this->receive($document, -1);
+    }
+
+    /** A receipt from transit adds (or, cancelled, removes) what arrived on the sending rows, and updates their status. */
+    private function receive(Document $document, int $sign): void
+    {
+        if (! $document->outgoing_stock_entry_id) {
+            return;
+        }
+
+        foreach ($this->documents->rows($document, 'items') as $row) {
+            $against = DB::table('stock_entry_details')->where('id', $row->getKey())->value('against_detail_id');
+            if ($against) {
+                $sent = DB::table('stock_entry_details')->where('id', $against)->lockForUpdate()->first();
+                $received = bcadd((string) $sent->received_qty, bcmul((string) $row->transfer_qty, (string) $sign, 6), 6);
+                if (bccomp($received, (string) $sent->transfer_qty, 6) > 0) {
+                    throw ValidationException::withMessages(['items' => __('More would be received than was sent. Someone else may have received these goods already; reload and check.')]);
+                }
+                DB::table('stock_entry_details')->where('id', $against)->update(['received_qty' => $received]);
+            }
+        }
+
+        $rows = DB::table('stock_entry_details')->where(['parent_type' => 'stock_entry', 'parent_id' => $document->outgoing_stock_entry_id])->get();
+        $sent = $rows->reduce(fn (string $s, $r) => bcadd($s, (string) $r->transfer_qty, 6), '0');
+        $received = $rows->reduce(fn (string $s, $r) => bcadd($s, (string) $r->received_qty, 6), '0');
+        DB::table('stock_entries')->where('id', $document->outgoing_stock_entry_id)->update(['transit_status' => match (true) {
+            bccomp($received, '0', 6) === 0 => 'In Transit',
+            bccomp($received, $sent, 6) >= 0 => 'Received',
+            default => 'Partly Received',
+        }]);
+    }
+
+    public function actions(): array
+    {
+        return [new DocumentAction(
+            name: 'receive',
+            label: __('Receive'),
+            icon: 'heroicon-o-inbox-arrow-down',
+            visible: fn (Document $d, User $user) => $d->docstatus === DocStatus::Submitted && $d->add_to_transit
+                && in_array($d->transit_status, ['In Transit', 'Partly Received'], true)
+                && app(Permissions::class)->can($user, DocType::named('stock_entry'), PermissionType::Create),
+            handler: fn (Document $d, User $user) => $this->makeReceipt($d, $user),
+            success: __('Receipt created as a draft. Check the quantities that arrived, then submit it.'),
+        )];
+    }
+
+    /** A draft transfer from transit to each row's final warehouse, for what is still on the road. */
+    public function makeReceipt(Document $sent, User $user): Document
+    {
+        return DB::transaction(function () use ($sent, $user) {
+            $rows = DB::table('stock_entry_details')->where(['parent_type' => 'stock_entry', 'parent_id' => $sent->getKey()])->orderBy('idx')->get()
+                ->filter(fn ($r) => bccomp((string) $r->transfer_qty, (string) $r->received_qty, 6) > 0)->values();
+            $items = DB::table('items')->whereIn('id', $rows->pluck('item_id'))->get()->keyBy('id');
+
+            $receipt = $this->documents->create(DocType::named('stock_entry'), [
+                'stock_entry_type' => T::TRANSFER, 'company_id' => $sent->company_id, 'posting_date' => now()->toDateString(),
+                'from_warehouse_id' => $sent->transit_warehouse_id,
+                'remarks' => __('Goods received from :name', ['name' => $sent->name]),
+                'items' => $rows->map(fn ($r) => [
+                    'item_id' => $r->item_id, 's_warehouse_id' => $sent->transit_warehouse_id, 't_warehouse_id' => $r->final_warehouse_id,
+                    'qty' => bcsub((string) $r->transfer_qty, (string) $r->received_qty, 6), 'uom_id' => $items->get($r->item_id)->stock_uom_id,
+                ])->all(),
+            ], $user);
+
+            DB::table('stock_entries')->where('id', $receipt->getKey())->update(['outgoing_stock_entry_id' => $sent->getKey()]);
+            foreach ($this->documents->rows($receipt, 'items')->values() as $i => $row) {
+                DB::table('stock_entry_details')->where('id', $row->getKey())->update(['against_detail_id' => $rows[$i]->id]);
+            }
+
+            return $receipt->refresh();
+        });
     }
 
     private function factor(object $item, int $uomId): string

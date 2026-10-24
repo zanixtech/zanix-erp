@@ -45,6 +45,14 @@ Under **Setup → Company → Stock**:
 - **Material Issue:** stock goes out, for example used in the office, damaged or given away. Zanix works out what it cost.
 - **Material Transfer:** from one warehouse to another, for example from *Main Store* to *Erbil Shop*. The stock keeps its cost.
 
+### Transfers on the road (in transit)
+
+When goods travel, for example 50 boxes from the Erbil warehouse to the Sulaymaniyah shop, tick **Send Through Transit** on the Material Transfer and choose the shop as the destination. When it is submitted, the goods leave Erbil and wait in the **Goods In Transit** warehouse: they are no longer in Erbil, not yet in the shop, and never counted twice. The transfer shows **In Transit**.
+
+When the goods arrive, open the transfer and click **Receive**. Zanix prepares a receipt for everything still on the road; change the quantities if only part arrived, then submit. The transfer shows **Partly Received** or **Received**, and the next **Receive** offers what is left. A receipt can't take more than is still on the road.
+
+A transfer can't be cancelled after goods from it were received; cancel the receipts first (that puts the goods back on the road). **Reports → Goods in Transit** lists everything still on the road, with how many days it has been travelling.
+
 You can enter quantities in any of the item's units (for example 2 Carton); Zanix converts them to the stock unit.
 
 **Accounting.** A receipt adds its value to the company's **stock account**; an issue takes its value out. The other side is the row's **Difference Account**, by default the company's **stock adjustment account** (choose, for example, an expense account for stock used in the office). Transfers don't change the accounts, because the stock stays on the same stock account. Cancelling an entry reverses the stock and the accounting.
@@ -65,4 +73,5 @@ Once an item has stock movements, its stock unit can't change and it must keep s
 ## Stock reports
 
 - **Stock Balance:** the quantity, valuation rate and value of each item in each warehouse on a date. Choose a warehouse group to include every warehouse inside it.
+- **Goods in Transit:** what was sent through transit and hasn't been received, with the days on the road.
 - **Stock Ledger:** every movement in a period with the quantity in or out, the balance after it, the value change and a link to the entry.
