@@ -4,6 +4,8 @@ namespace App\Printing;
 
 use App\Audit\Activity;
 use App\Audit\AuditTrail;
+use App\I18n\NumberWords;
+use App\Models\Currency;
 use App\Models\Document;
 use App\Models\Language;
 use App\Models\PrintFormat;
@@ -30,7 +32,7 @@ class PrintRenderer
 
     public const ALLOWED_FILTERS = ['escape', 'e', 'upper', 'lower', 'title', 'capitalize', 'default', 'length', 'join', 'nl2br', 'date', 'number_format', 'first', 'last', 'slice', 'trim', 'replace', 'format', 'abs', 'round', 'keys', 'batch', 'striptags'];
 
-    public const ALLOWED_FUNCTIONS = ['label', 'attribute', 'range', 'cycle'];
+    public const ALLOWED_FUNCTIONS = ['label', 'words', 'attribute', 'range', 'cycle'];
 
     public function __construct(private readonly PrintContext $context, private readonly AuditTrail $audit) {}
 
@@ -115,6 +117,12 @@ class PrintRenderer
         ]);
 
         $twig->addFunction(new TwigFunction('label', fn (array $context, string $field) => $context['labels'][$field] ?? $field, ['needs_context' => true]));
+        // {{ words(raw.grand_total) }} or {{ words(raw.paid_amount, 'USD') }}: the amount in words in the print language.
+        $twig->addFunction(new TwigFunction('words', function (array $context, mixed $amount, ?string $currency = null) {
+            $code = $currency ?? ($context['company']['currency'] ?? null);
+
+            return app(NumberWords::class)->spell((string) ($amount ?? '0'), $context['print']['language'] ?? 'en', $code ? Currency::query()->where('code', $code)->first() : null) ?? '';
+        }, ['needs_context' => true]));
         $twig->addExtension(new SandboxExtension(new SecurityPolicy(self::ALLOWED_TAGS, self::ALLOWED_FILTERS, [], [], self::ALLOWED_FUNCTIONS), true));
 
         return $twig;

@@ -24,6 +24,7 @@
         table.zx-rows { width: 100%; border-collapse: collapse; margin-bottom: 10pt; }
         table.zx-rows th { background: #FAF8F7; border-bottom: 1px solid #CDBFC2; text-align: start; padding: 4pt; font-size: 9pt; }
         table.zx-rows td { border-bottom: 1px solid #EEE7E8; padding: 4pt; }
+        .zx-in-words { margin: 8pt 0; font-weight: bold; }
         .zx-print-actions { position: fixed; top: 12px; inset-inline-end: 12px; }
         @media print { .zx-print-actions { display: none; } }
         {!! $css !!}

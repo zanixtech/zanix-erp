@@ -2,6 +2,7 @@
 
 namespace App\Printing;
 
+use App\I18n\NumberWords;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Metadata\FieldType;
@@ -20,7 +21,7 @@ use Carbon\CarbonInterface;
  */
 class PrintContext
 {
-    public function __construct(private readonly DocumentService $documents) {}
+    public function __construct(private readonly DocumentService $documents, private readonly NumberWords $words) {}
 
     /** @return array<string, mixed> */
     public function build(Document $document, string $locale): array
@@ -50,6 +51,11 @@ class PrintContext
                 })->all();
         }
 
+        // Total in words, in the print language (spec §4.6).
+        if ($docType->total_field && filled($raw[$docType->total_field] ?? null)) {
+            $doc['in_words'] = $this->words->spell((string) $raw[$docType->total_field], $locale, $currency);
+        }
+
         if ($docType->is_submittable && $document->docstatus instanceof DocStatus) {
             $doc['status'] = $document->docstatus->label();
             $doc['is_cancelled'] = $document->docstatus === DocStatus::Cancelled;
@@ -65,6 +71,7 @@ class PrintContext
                 'abbreviation' => $company?->abbreviation,
                 'tax_id' => $company?->tax_id,
                 'currency' => $currency?->code,
+                'currency_digits' => $currency?->fraction_digits,
             ],
             'print' => [
                 'doctype' => $docType->displayLabel(),

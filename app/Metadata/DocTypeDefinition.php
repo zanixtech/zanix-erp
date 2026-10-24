@@ -23,6 +23,8 @@ final class DocTypeDefinition
 
     private ?string $dateField = null;
 
+    private ?string $totalField = null;
+
     private bool $companyScoped = false;
 
     private bool $child = false;
@@ -94,6 +96,14 @@ final class DocTypeDefinition
     public function dateField(string $fieldname): self
     {
         $this->dateField = $fieldname;
+
+        return $this;
+    }
+
+    /** The amount printed "in words" (spec §4.6), e.g. grand_total. */
+    public function totalField(string $fieldname): self
+    {
+        $this->totalField = $fieldname;
 
         return $this;
     }
@@ -174,6 +184,7 @@ final class DocTypeDefinition
             'subtitle_field' => $this->subtitleField,
             'enabled_field' => $this->enabledField,
             'date_field' => $this->dateField,
+            'total_field' => $this->totalField,
             'is_company_scoped' => $this->companyScoped,
             'is_child' => $this->child,
             'is_submittable' => $this->submittable,

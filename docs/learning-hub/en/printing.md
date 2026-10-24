@@ -20,6 +20,8 @@ Then:
 
 Amounts are shown with the currency's usual decimals (IQD without decimals, USD with 2), but the stored amount never changes. A cancelled document prints with a **Cancelled** mark.
 
+Invoices, payments and cheques also print the **total in words** in the print language, for example *"two million five hundred thousand Iraqi dinars only"*. If a language's number words haven't been written yet, that line is simply left out.
+
 Every print and PDF is recorded in the document's **Activity**, with the format and language.
 
 ## Your own print formats (administrators)
@@ -44,7 +46,20 @@ Templates are HTML with a few simple placeholders:
 | `{{ print.doctype }}`, `{{ print.date }}` | the document type and today's date |
 | `{% for row in doc.items %} … {{ row.item_name }} … {% endfor %}` | each line of a table |
 | `{% if doc.notes %} … {% endif %}` | something only when a field is filled |
+| `{{ words(raw.grand_total) }}` | an amount in words, in the print language and the company's currency |
+| `{{ words(raw.paid_amount, 'USD') }}` | an amount in words in a given currency |
 
 You can also use filters such as `upper`, `lower`, `default('—')`, `date('Y-m-d')` and `nl2br`.
 
 For safety, templates can only use these simple features. They can't run code or include other files. If something isn't allowed, or the template has a typo, Zanix says which **line** has the problem when you save. If a saved format later can't be printed, the print page explains why, and you can still print with *Standard*.
+
+## For the Zanix team: amounts in words
+
+Owner portal → **Number words**. Choose a language and fill in:
+
+1. **Numbers:** the words for 0 to 19, the tens (20 … 90) and the hundreds (100 … 900), each written as it's said alone.
+2. **Joining words:** what goes between tens and ones (for example " و " or "-"), after hundreds, and between thousands and millions. Include the spaces. Switch off **Tens before ones** for languages that say the ones first (واحد وعشرون).
+3. **Thousand, million, billion:** the word for exactly 1 and for other counts. Languages like Arabic can also fill in the forms for exactly 2 and for 3 to 10 (ألف، ألفان، آلاف).
+4. **Amounts:** the whole sentence (`:amount only`, «فقط :amount لا غير»), the wording with fils or cents (`:major and :minor`), and the name of each currency in the same four forms.
+
+The **Preview** at the top shows sample numbers as you type. Click **Save**, and prints in that language show amounts in words from then on.

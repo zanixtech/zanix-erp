@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $subtitle_field
  * @property string|null $enabled_field
  * @property string|null $date_field
+ * @property string|null $total_field
  * @property bool $is_company_scoped
  * @property bool $is_child
  * @property bool $is_submittable
@@ -31,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $allow_custom_fields
  * @property-read Collection<int, DocField> $fields
  */
-#[Fillable(['name', 'table_name', 'module', 'label', 'naming_rule', 'title_field', 'subtitle_field', 'enabled_field', 'date_field', 'is_company_scoped', 'is_child', 'is_submittable', 'controller', 'allow_custom_fields'])]
+#[Fillable(['name', 'table_name', 'module', 'label', 'naming_rule', 'title_field', 'subtitle_field', 'enabled_field', 'date_field', 'total_field', 'is_company_scoped', 'is_child', 'is_submittable', 'controller', 'allow_custom_fields'])]
 class DocType extends Model
 {
     protected $casts = [

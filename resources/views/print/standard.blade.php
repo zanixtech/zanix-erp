@@ -55,4 +55,8 @@
     @endif
 @endforeach
 
+@if (! empty($doc['in_words']))
+    <p class="zx-in-words"><span class="zx-muted">{{ __('In words') }}:</span> {{ $doc['in_words'] }}</p>
+@endif
+
 <div class="zx-muted">{{ __('Printed on :date by :user', ['date' => $print['date'], 'user' => $print['user'] ?? '']) }}</div>
