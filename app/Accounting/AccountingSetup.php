@@ -32,7 +32,7 @@ class AccountingSetup
             $company->forceFill(['default_cost_center_id' => $main->id])->save();
         }
 
-        foreach (['journal_entry' => 'JV-.YYYY.-.#####', 'year_closing' => 'YC-.YYYY.-.###'] as $docType => $pattern) {
+        foreach (['journal_entry' => 'JV-.YYYY.-.#####', 'year_closing' => 'YC-.YYYY.-.###', 'budget' => 'BUD-.YYYY.-.###'] as $docType => $pattern) {
             if ($type = DocType::query()->where('name', $docType)->first()) {
                 NamingSeries::query()->firstOrCreate(
                     ['doc_type_id' => $type->id, 'company_id' => null, 'pattern' => $pattern],

@@ -11,8 +11,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The general ledger (spec §6.1). Postings must balance exactly in the
- * company's currency (no rounding, no round-off account); cancelling adds
- * mirror entries and marks both sides cancelled, never deleting anything.
+ * company's currency (no rounding, no round-off account) and stay within the
+ * cost centre's budget; cancelling adds mirror entries and marks both sides
+ * cancelled, never deleting anything.
  */
 class GeneralLedger
 {
@@ -40,6 +41,10 @@ class GeneralLedger
             throw ValidationException::withMessages(['accounts' => __('Debit (:debit) and credit (:credit) must be equal; they differ by :difference :currency. Amounts are never rounded, so adjust a line.', [
                 'debit' => $debit, 'credit' => $credit, 'difference' => ltrim(bcsub($debit, $credit, 3), '-'), 'currency' => $company->defaultCurrency?->code,
             ])]);
+        }
+
+        if ($voucher->docType()->name !== 'year_closing') {
+            app(Budgets::class)->check($companyId, $year, $lines);
         }
 
         foreach ($lines as $line) {

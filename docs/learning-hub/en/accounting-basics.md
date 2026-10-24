@@ -62,6 +62,17 @@ Zanix stops mistakes: an account can't be placed under a non-group, numbers can'
 
 Cost centers let you see spending per branch or project (**Accounting → Cost Center**). Leave a journal line's cost center empty to use the company's main one.
 
+## Budgets
+
+A budget limits what a **cost center** (a branch or department) may spend in a **fiscal year**. **Accounting → Budget → New**: choose the company, fiscal year and cost center, then add a row for each expense account with its amount. A **group** account (for example *Expenses*) covers every account inside it. Choose what happens **if exceeded**:
+
+- **Stop:** an entry that would take spending over the budget is refused, and the message says by how much.
+- **Warn:** the entry is saved and you are told it went over.
+
+The budget applies once it is **submitted**. To change amounts, cancel it and amend it. Each cost center has one budget per fiscal year. Refunds (credits) lower the spending, and the year-closing entry is not counted.
+
+**Reports → Budget vs Actual** shows each budget row with what was spent, what is left and the percentage used.
+
 ## Exchange rates
 
 Your company types its **own daily rate** (**Accounting → Currency Exchange → New**): the date, *from* currency, *to* currency, and the rate. For example 1 USD = 1470 IQD, your market rate rather than the central bank's. One rate per pair per day; the opposite direction is worked out automatically.

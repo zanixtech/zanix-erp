@@ -3,6 +3,7 @@
 namespace App\Accounting;
 
 use App\Accounting\Controllers\AccountController;
+use App\Accounting\Controllers\BudgetController;
 use App\Accounting\Controllers\CostCenterController;
 use App\Accounting\Controllers\CurrencyExchangeController;
 use App\Accounting\Controllers\FiscalYearController;
@@ -161,6 +162,34 @@ final class AccountingDocTypes
                 Field::make('net_profit', FieldType::Currency, 'Net Profit (Loss)')->readOnly()->inListView()
                     ->description('Income minus expenses for the year; a loss is negative. Worked out again when submitted.'),
                 Field::make('remarks', FieldType::Text, 'Remarks'),
+            ]));
+
+        $registry->register('budget_account', fn () => DocTypeDefinition::make('budget_account', 'budget_accounts')
+            ->module('accounting')->label('Budget Account')->child()
+            ->fields([
+                Field::link('account_id', 'account', 'Account')->required()->inListView()
+                    ->linkFilters(['root_type' => 'Expense', 'company_id' => '$company_id'])
+                    ->description('An expense account, or a group to cover every account inside it.'),
+                Field::make('budget_amount', FieldType::Currency, 'Budget Amount')->required()->inListView(),
+            ]));
+
+        $registry->register('budget', fn () => DocTypeDefinition::make('budget', 'budgets')
+            ->module('accounting')->label('Budget')->naming(NamingRule::Series)
+            ->totalField('total_budget')->companyScoped()->submittable()
+            ->controller(BudgetController::class)
+            ->fields([
+                Field::link('company_id', 'company', 'Company')->required()->inListView()->inFilter(),
+                Field::link('fiscal_year_id', 'fiscal_year', 'Fiscal Year')->required()->inListView()->inFilter()
+                    ->linkFilters(['company_id' => '$company_id']),
+                Field::column('column_break_1'),
+                Field::link('cost_center_id', 'cost_center', 'Cost Center')->required()->inListView()->inFilter()
+                    ->linkFilters(['company_id' => '$company_id'])
+                    ->description('The branch or department this budget limits.'),
+                Field::select('action_if_exceeded', ['Stop', 'Warn'], 'If Exceeded')->required()->default('Stop')->inListView()->inFilter()
+                    ->description('Stop: an entry that goes over the budget is refused. Warn: it is saved and the user is told.'),
+                Field::section('accounts_section', 'Accounts'),
+                Field::table('accounts', 'budget_account', 'Accounts')->required(),
+                Field::make('total_budget', FieldType::Currency, 'Total Budget')->readOnly()->inListView(),
             ]));
     }
 }

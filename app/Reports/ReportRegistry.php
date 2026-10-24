@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Reports\Accounting\BalanceSheetReport;
+use App\Reports\Accounting\BudgetVarianceReport;
 use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\Accounting\IncomeStatementReport;
 use App\Reports\Accounting\TrialBalanceReport;
@@ -20,6 +21,7 @@ final class ReportRegistry
         TrialBalanceReport::class,
         BalanceSheetReport::class,
         IncomeStatementReport::class,
+        BudgetVarianceReport::class,
     ];
 
     /** @return array<string, Report> key => report */
