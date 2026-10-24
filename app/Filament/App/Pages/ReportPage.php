@@ -2,12 +2,14 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Models\Language;
 use App\Models\User;
 use App\Reports\Report;
 use App\Reports\ReportExporter;
 use App\Reports\ReportRegistry;
 use App\Reports\ReportResult;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -80,26 +82,38 @@ class ReportPage extends Page
             Action::make('csv')->label(__('Export CSV'))->icon('heroicon-o-table-cells')->color('gray')
                 ->action(fn () => $this->download('csv')),
             Action::make('pdf')->label(__('Download PDF'))->icon('heroicon-o-arrow-down-tray')->color('gray')
-                ->action(fn () => $this->download('pdf')),
+                ->modalHeading(__('Download PDF'))->modalSubmitActionLabel(__('Download'))->modalWidth('sm')
+                ->schema([
+                    Select::make('locale')->label(__('Print language'))->required()->selectablePlaceholder(false)
+                        ->options(fn () => Language::enabled()->pluck('native_name', 'code')->all())->default(app()->getLocale())
+                        ->helperText(__('Headings print in this language; account names print as they are in the chart.')),
+                ])
+                ->action(fn (array $data) => $this->download('pdf', $data['locale'] ?? null)),
         ];
     }
 
-    public function download(string $format): ?StreamedResponse
+    /** Any report prints in any enabled language, whatever the screen language (spec §4.6). */
+    public function download(string $format, ?string $locale = null): ?StreamedResponse
     {
+        $screen = app()->getLocale();
+        $locale = $locale && Language::isEnabled($locale) ? $locale : $screen;
+        $exporter = app(ReportExporter::class);
+        $name = $this->report.'-'.now()->format('Ymd-His');
+
+        app()->setLocale($locale);
         try {
             $result = $this->definition()->export($this->form->getRawState(), $this->user());
+            $content = $format === 'pdf' ? $exporter->pdf($this->definition(), $result, $locale) : $exporter->csv($result);
         } catch (ValidationException $e) {
             Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();
 
             return null;
+        } finally {
+            app()->setLocale($screen);
         }
 
-        $exporter = app(ReportExporter::class);
-        $name = $this->report.'-'.now()->format('Ymd-His');
-
-        return $format === 'pdf'
-            ? response()->streamDownload(fn () => print ($exporter->pdf($this->definition(), $result, app()->getLocale())), "{$name}.pdf", ['Content-Type' => 'application/pdf'])
-            : response()->streamDownload(fn () => print ($exporter->csv($result)), "{$name}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return response()->streamDownload(fn () => print ($content), "{$name}.{$format}",
+            ['Content-Type' => $format === 'pdf' ? 'application/pdf' : 'text/csv; charset=UTF-8']);
     }
 
     /** @return list<NavigationItem> one item per report the user may open */

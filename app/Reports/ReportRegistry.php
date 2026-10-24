@@ -6,7 +6,9 @@ use App\Models\DocType;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Reports\Accounting\BalanceSheetReport;
 use App\Reports\Accounting\GeneralLedgerReport;
+use App\Reports\Accounting\IncomeStatementReport;
 use App\Reports\Accounting\TrialBalanceReport;
 
 /** The fixed reports, in menu order. */
@@ -16,6 +18,8 @@ final class ReportRegistry
     private const REPORTS = [
         GeneralLedgerReport::class,
         TrialBalanceReport::class,
+        BalanceSheetReport::class,
+        IncomeStatementReport::class,
     ];
 
     /** @return array<string, Report> key => report */

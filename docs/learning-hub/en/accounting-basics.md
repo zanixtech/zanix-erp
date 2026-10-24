@@ -95,3 +95,14 @@ Reports are in the **Reports** menu. Choose the filters at the top; the report u
   - Income and expense accounts **start each fiscal year at zero**. If an earlier year was not closed yet, its result is shown on a separate line, *Result of earlier years not yet closed*, until you close it.
   - For a closed year, the year-closing entry is left out by default so you can see the year's income and expenses; switch on **Include the year-closing entry** to see the balances after closing.
   - Accounts with no balance are hidden unless you switch on **Show accounts with no balance**.
+- **Balance Sheet:** what the company owns (assets) and owes plus its equity on a date. Both sides are always equal. A profit or loss that hasn't been closed into retained earnings yet is shown on its own line, *Profit or loss not yet closed*.
+- **Income Statement:** income, expenses and the **net profit (loss)** for a period. The year-closing entry is left out, so a closed year still shows what it earned and spent.
+
+Both statements follow your chart of accounts: a company on the Iraqi chart sees the Iraqi groups, codes and Arabic account names. You can also:
+
+- choose the **detail** level, from the main groups only (*Level 1*) to every account;
+- switch on **Compare with a year earlier** to add the same date (or period) one year before;
+- choose **Show in currency**, for example IQD for the official statements of a company that keeps its books in USD. Zanix uses your own exchange rate for the statement date (or the latest earlier one) and prints the rate on the statement; type a **conversion rate** to use a different one.
+
+**Print language.** **Download PDF** asks for the language to print in, whatever language your screen is in, for example Arabic for official statements. The headings print in that language; account names print as they are in the chart.
+
