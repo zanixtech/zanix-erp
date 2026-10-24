@@ -35,3 +35,11 @@ html.dark .zx-brand-name { color: #fff; }
 .zx-device-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .zx-device-name { font-weight: 600; display: flex; align-items: center; gap: .5rem; }
 .zx-device-meta { font-size: .875rem; color: var(--gray-500, #5E5457); margin-top: .25rem; }
+
+/* Document activity log (spec §4.5). */
+.zx-activity { list-style: none; margin: 0; padding: 0; display: grid; gap: .875rem; }
+.zx-activity-item { border-inline-start: 2px solid var(--gray-200, #CDBFC2); padding-inline-start: .875rem; }
+.zx-activity-main { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; font-size: .9rem; }
+.zx-activity-meta { font-size: .8rem; color: var(--gray-500, #5E5457); }
+.zx-activity-changes { margin: .25rem 0 0; padding-inline-start: 1.1rem; font-size: .85rem; color: var(--gray-700, #5E5457); list-style: disc; }
+.zx-activity-more { margin-top: .75rem; }

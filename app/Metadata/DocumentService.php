@@ -2,6 +2,8 @@
 
 namespace App\Metadata;
 
+use App\Audit\Activity;
+use App\Audit\AuditTrail;
 use App\Models\Company;
 use App\Models\DocField;
 use App\Models\DocType;
@@ -34,6 +36,7 @@ class DocumentService
         private readonly NamingSeriesGenerator $naming,
         private readonly FieldDefaults $defaults,
         private readonly Permissions $permissions,
+        private readonly AuditTrail $audit,
     ) {}
 
     /**
@@ -54,7 +57,7 @@ class DocumentService
         $data = $this->validate($docType, $docType->controllerInstance()->prepare($data), null);
         $this->checkAccess($docType, $data, $user, null);
 
-        return DB::transaction(function () use ($docType, $data, $company, $namingPattern) {
+        return DB::transaction(function () use ($docType, $data, $company, $namingPattern, $user) {
             if ($docType->naming_rule === NamingRule::ManualOrSeries && blank($data['name'] ?? null)
                 && ! $this->naming->seriesFor($docType, $company, $namingPattern)) {
                 throw ValidationException::withMessages([
@@ -77,6 +80,7 @@ class DocumentService
             $document = Document::for($docType);
             $document->fill($this->parentOnly($docType, $data))->save();
             $this->saveRows($document, $data);
+            $this->audit->record($document, Activity::Created, $user);
 
             return $document->refresh();
         });
@@ -108,11 +112,17 @@ class DocumentService
         $data = $this->validate($docType, $data, $document->getKey());
         $this->checkAccess($docType, $data, $user, $current);
 
-        return DB::transaction(function () use ($document, $docType, $data) {
+        return DB::transaction(function () use ($document, $docType, $data, $current, $user) {
             $document->fill($this->parentOnly($docType, $data))->save();
             $this->saveRows($document, $data);
+            $document->refresh();
 
-            return $document->refresh();
+            // Field-by-field log of what really changed (spec §4.5).
+            if ($changes = $this->audit->diff($docType, $current, $this->snapshot($document))) {
+                $this->audit->record($document, Activity::Updated, $user, $changes);
+            }
+
+            return $document;
         });
     }
 
@@ -121,7 +131,7 @@ class DocumentService
         $docType = $this->ensureSubmittable($document);
         $user && $this->permissions->authorize($user, $docType, PermissionType::Submit);
 
-        return DB::transaction(function () use ($document, $docType) {
+        return DB::transaction(function () use ($document, $docType, $user) {
             $document = $this->lock($document);
             $this->ensureDraft($document, 'submit');
 
@@ -136,6 +146,7 @@ class DocumentService
             $controller->beforeSubmit($document);
             $document->forceFill(['docstatus' => DocStatus::Submitted])->save();
             $controller->onSubmit($document);
+            $this->audit->record($document, Activity::Submitted, $user);
 
             return $document->refresh();
         });
@@ -146,7 +157,7 @@ class DocumentService
         $docType = $this->ensureSubmittable($document);
         $user && $this->permissions->authorize($user, $docType, PermissionType::Cancel);
 
-        return DB::transaction(function () use ($document, $docType) {
+        return DB::transaction(function () use ($document, $docType, $user) {
             $document = $this->lock($document);
 
             if ($document->docstatus !== DocStatus::Submitted) {
@@ -159,6 +170,7 @@ class DocumentService
             $controller->beforeCancel($document);
             $document->forceFill(['docstatus' => DocStatus::Cancelled])->save();
             $controller->onCancel($document);
+            $this->audit->record($document, Activity::Cancelled, $user);
 
             return $document->refresh();
         });
@@ -177,7 +189,7 @@ class DocumentService
             throw ValidationException::withMessages(['docstatus' => __('Only cancelled documents can be amended. Cancel :name first.', ['name' => $document->name])]);
         }
 
-        return DB::transaction(function () use ($document, $docType) {
+        return DB::transaction(function () use ($document, $docType, $user) {
             $copy = Document::for($docType);
             $copy->fill(Arr::except($document->getAttributes(), ['id', 'name', 'docstatus', 'amended_from', 'created_at', 'updated_at']));
             $copy->forceFill([
@@ -193,6 +205,8 @@ class DocumentService
                 $this->saveRows($copy, [$table->fieldname => $rows]);
             }
 
+            $this->audit->record($copy, Activity::Amended, $user, ['from' => $document->name, 'from_id' => $document->getKey()]);
+
             return $copy->refresh();
         });
     }
@@ -204,7 +218,8 @@ class DocumentService
         $user && $this->permissions->authorize($user, $document->docType(), PermissionType::Delete);
 
         try {
-            DB::transaction(function () use ($document) {
+            DB::transaction(function () use ($document, $user) {
+                $this->audit->record($document, Activity::Deleted, $user, ['title' => $document->title()]);
                 foreach ($document->docType()->tableFields() as $table) {
                     $this->rowQuery($document, $table->fieldname)->delete();
                 }
@@ -219,6 +234,18 @@ class DocumentService
                 'doctype' => $document->docType()->displayLabel(), 'title' => $document->title(),
             ])]);
         }
+    }
+
+    /** @return array<string, mixed> the document's values plus its rows, for comparing */
+    private function snapshot(Document $document): array
+    {
+        $data = $document->attributesToArray();
+
+        foreach ($document->docType()->tableFields() as $table) {
+            $data[$table->fieldname] = $this->rows($document, $table->fieldname)->map->attributesToArray()->all();
+        }
+
+        return $data;
     }
 
     /** @return Collection<int, Document> rows of one table field, in order */

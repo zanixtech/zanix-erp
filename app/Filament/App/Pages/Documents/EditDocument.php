@@ -2,6 +2,8 @@
 
 namespace App\Filament\App\Pages\Documents;
 
+use App\Audit\ActivityPresenter;
+use App\Audit\AuditTrail;
 use App\Filament\App\Documents\DocumentForm;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
@@ -17,6 +19,7 @@ use Filament\Panel;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Contracts\Support\Htmlable;
@@ -38,6 +41,8 @@ class EditDocument extends Page
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];
+
+    public int $activityLimit = 50;
 
     private ?Document $document = null;
 
@@ -123,7 +128,17 @@ class EditDocument extends Page
                         ->visible(fn () => $this->isEditable()),
                     Action::make('back')->label(__('Back to list'))->color('gray')->url(ListDocuments::getUrl(['doctype' => $this->doctype])),
                 ])]),
+            View::make('filament.app.documents.activity')->viewData(fn () => [
+                'activities' => ($activities = app(AuditTrail::class)->for($this->document(), $this->activityLimit + 1))->take($this->activityLimit),
+                'hasMore' => $activities->count() > $this->activityLimit,
+                'presenter' => app(ActivityPresenter::class),
+            ]),
         ]);
+    }
+
+    public function showMoreActivity(): void
+    {
+        $this->activityLimit += 50;
     }
 
     public function save(): void
