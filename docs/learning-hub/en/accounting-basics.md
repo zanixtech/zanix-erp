@@ -66,7 +66,7 @@ Cost centers let you see spending per branch or project (**Accounting → Cost C
 
 Your company types its **own daily rate** (**Accounting → Currency Exchange → New**): the date, *from* currency, *to* currency, and the rate. For example 1 USD = 1470 IQD, your market rate rather than the central bank's. One rate per pair per day; the opposite direction is worked out automatically.
 
-If nobody has entered today's rate, Zanix uses the most recent earlier rate.
+If nobody has entered today's rate, Zanix uses the most recent earlier rate and **reminds you on the dashboard**: for each company and each currency it works with (accounts kept in that currency, or rates entered in the last 30 days), it says which earlier rate is being used. **Enter today's rate** opens the form with the company, currencies and date already filled in. The reminder is shown to people who can enter rates, and disappears once today's rates are in.
 
 ## Payment methods
 

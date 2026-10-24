@@ -2,6 +2,7 @@
 
 namespace App\Accounting;
 
+use App\Models\Company;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -53,5 +54,46 @@ class ExchangeRates
         $sign = str_starts_with($raw, '-') ? '-' : '';
 
         return bcadd($raw, $sign.'0.0005', 3);
+    }
+
+    /**
+     * Foreign currencies a company works with: accounts kept in them, or
+     * rates entered in the last 30 days.
+     *
+     * @return list<int> currency ids
+     */
+    public function currenciesInUse(Company $company): array
+    {
+        $fromAccounts = DB::table('accounts')->where('company_id', $company->id)->whereNotNull('account_currency_id')->pluck('account_currency_id');
+        $fromRates = DB::table('currency_exchanges')->where('company_id', $company->id)->where('rate_date', '>=', now()->subDays(30)->toDateString())
+            ->get(['from_currency_id', 'to_currency_id'])->flatMap(fn ($r) => [$r->from_currency_id, $r->to_currency_id]);
+
+        return $fromAccounts->merge($fromRates)->map(fn ($id) => (int) $id)->unique()
+            ->reject(fn (int $id) => $id === $company->default_currency_id)->sort()->values()->all();
+    }
+
+    /**
+     * Today's missing rates (spec §6.1: yesterday's rate is used and a reminder
+     * is shown), each with the rate used instead, if any.
+     *
+     * @return list<array{currency_id: int, rate: ?string, date: ?string}>
+     */
+    public function missingToday(Company $company): array
+    {
+        $missing = [];
+        foreach ($this->currenciesInUse($company) as $currencyId) {
+            try {
+                $found = $this->rate($company->id, $currencyId, $company->default_currency_id, now());
+            } catch (ValidationException) {
+                $missing[] = ['currency_id' => $currencyId, 'rate' => null, 'date' => null];
+
+                continue;
+            }
+            if ($found['stale']) {
+                $missing[] = ['currency_id' => $currencyId, 'rate' => $found['rate'], 'date' => $found['date']];
+            }
+        }
+
+        return $missing;
     }
 }
