@@ -20,6 +20,15 @@ class WarehouseController extends DocumentController
             throw ValidationException::withMessages(['is_transit' => __('An in-transit warehouse holds goods, so it can\'t be a group.')]);
         }
 
+        if ($existing && DB::table('stock_ledger_entries')->where('warehouse_id', $existing->getKey())->exists()) {
+            if (! empty($data['is_group'])) {
+                throw ValidationException::withMessages(['is_group' => __('This warehouse has stock movements, so it can\'t become a group.')]);
+            }
+            if ((int) $data['company_id'] !== (int) $existing->company_id) {
+                throw ValidationException::withMessages(['company_id' => __('This warehouse has stock movements, so it stays with its company.')]);
+            }
+        }
+
         $duplicate = DB::table('warehouses')->where('company_id', $companyId)->whereRaw('lower(warehouse_name) = ?', [mb_strtolower(trim((string) $data['warehouse_name']))])
             ->when($existing, fn ($q) => $q->where('id', '<>', $existing->getKey()))->exists();
         if ($duplicate) {

@@ -32,6 +32,11 @@ class InventorySetup
             }
         }
 
+        if ($entries = DB::table('doc_types')->where('name', 'stock_entry')->value('id')) {
+            DB::table('naming_series')->where(['doc_type_id' => $entries, 'pattern' => 'MAT-STE-.YYYY.-.#####'])->exists()
+                || DB::table('naming_series')->insert(['doc_type_id' => $entries, 'company_id' => null, 'pattern' => 'MAT-STE-.YYYY.-.#####', 'is_default' => true, 'created_at' => $now, 'updated_at' => $now]);
+        }
+
         if (! DB::table('warehouses')->where('company_id', $company->id)->exists()) {
             $suffix = ' - '.$company->abbreviation;
             $root = DB::table('warehouses')->insertGetId(['warehouse_name' => __('All Warehouses').$suffix, 'company_id' => $company->id, 'is_group' => true, 'is_enabled' => true, 'created_at' => $now, 'updated_at' => $now]);

@@ -4,6 +4,7 @@ namespace App\Inventory;
 
 use App\Inventory\Controllers\ItemController;
 use App\Inventory\Controllers\ItemGroupController;
+use App\Inventory\Controllers\StockEntryController;
 use App\Inventory\Controllers\WarehouseController;
 use App\Metadata\DocTypeDefinition;
 use App\Metadata\DocTypeRegistry;
@@ -15,6 +16,12 @@ use App\Metadata\NamingRule;
 final class InventoryDocTypes
 {
     public const VALUATION_METHODS = ['FIFO', 'Moving Average'];
+
+    public const RECEIPT = 'Material Receipt';
+
+    public const ISSUE = 'Material Issue';
+
+    public const TRANSFER = 'Material Transfer';
 
     public static function register(DocTypeRegistry $registry): void
     {
@@ -95,6 +102,48 @@ final class InventoryDocTypes
                     ->description('Units you buy or sell in besides the stock unit, e.g. Carton = 24.'),
                 Field::section('description_section', 'Description'),
                 Field::make('description', FieldType::Text, 'Description'),
+            ]));
+
+        $registry->register('stock_entry_detail', fn () => DocTypeDefinition::make('stock_entry_detail', 'stock_entry_details')
+            ->module('stock')->label('Stock Entry Item')->child()
+            ->fields([
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true]),
+                Field::link('s_warehouse_id', 'warehouse', 'From Warehouse')->inListView()
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::link('t_warehouse_id', 'warehouse', 'To Warehouse')->inListView()
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView(),
+                Field::link('uom_id', 'uom', 'Unit')->inListView()->description('Empty: the item\'s stock unit.'),
+                Field::make('basic_rate', FieldType::Currency, 'Rate')->inListView()
+                    ->description('Cost per unit. Needed when receiving; worked out from stock when issuing or transferring.'),
+                Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
+                Field::make('transfer_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
+                Field::make('amount', FieldType::Currency, 'Amount')->readOnly(),
+                Field::link('expense_account_id', 'account', 'Difference Account')
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('The other side of the entry for receipts and issues; empty uses the company\'s stock adjustment account.'),
+                Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+            ]));
+
+        $registry->register('stock_entry', fn () => DocTypeDefinition::make('stock_entry', 'stock_entries')
+            ->module('stock')->label('Stock Entry')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('total_value')->companyScoped()->submittable()
+            ->controller(StockEntryController::class)
+            ->fields([
+                Field::select('stock_entry_type', [self::RECEIPT, self::ISSUE, self::TRANSFER], 'Type')->required()->default(self::RECEIPT)->inListView()->inFilter()
+                    ->description('Receipt: stock comes in. Issue: stock goes out (used, damaged, given away). Transfer: from one warehouse to another.'),
+                Field::make('posting_date', FieldType::Date, 'Posting Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::column('column_break_1'),
+                Field::link('from_warehouse_id', 'warehouse', 'Default From Warehouse')
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Used for rows that leave it empty.'),
+                Field::link('to_warehouse_id', 'warehouse', 'Default To Warehouse')
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::section('items_section', 'Items'),
+                Field::table('items', 'stock_entry_detail', 'Items')->required(),
+                Field::make('total_value', FieldType::Currency, 'Total Value')->readOnly()->inListView(),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
     }
 }

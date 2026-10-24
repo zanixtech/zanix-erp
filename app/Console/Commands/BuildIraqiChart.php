@@ -74,7 +74,10 @@ class BuildIraqiChart extends Command
             // A profit goes to 2631 الفائض المتراكم and a loss to 2632 العجز المتراكم; partners'
             // capital goes under 2611 رأس المال المدفوع. The chart has no group for partners'
             // withdrawals, so Zanix adds one under 26 حقوق الملكية when the first partner is created.
-            'roles' => ['retained_earnings' => '2631', 'accumulated_deficit' => '2632', 'partner_capital_group' => '2611', 'equity_root' => '26'],
+            // Stock: 13171 مخزون البضائع بغرض البيع, differences to 1326812 فروقات مخزنية لظروف عادية,
+            // cost of sales to 3641 كلف البضائع المباعة.
+            'roles' => ['retained_earnings' => '2631', 'accumulated_deficit' => '2632', 'partner_capital_group' => '2611', 'equity_root' => '26',
+                'inventory' => '13171', 'stock_adjustment' => '1326812', 'cogs' => '3641'],
             'accounts' => $accounts,
         ];
 

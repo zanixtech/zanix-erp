@@ -64,6 +64,15 @@ final class CoreDocTypes
                     ->description('How stock is valued: FIFO (first in, first out) or the moving average cost. An item can override it.'),
                 Field::make('allow_negative_stock', FieldType::Check, 'Allow Negative Stock')
                     ->description('Off: an issue or sale larger than the stock on hand is refused.'),
+                Field::link('default_inventory_account_id', 'account', 'Stock Account')
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Asset'])
+                    ->description('The value of stock in the warehouses is kept here.'),
+                Field::link('stock_adjustment_account_id', 'account', 'Stock Adjustment Account')
+                    ->linkFilters(['is_group' => false])
+                    ->description('The other side of stock receipts, issues and count differences, unless a row chooses another.'),
+                Field::link('default_cogs_account_id', 'account', 'Cost of Goods Sold Account')
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Expense'])
+                    ->description('What sold stock cost is posted here.'),
             ]));
 
         $registry->register('auto_repeat', fn () => DocTypeDefinition::make('auto_repeat', 'auto_repeats')

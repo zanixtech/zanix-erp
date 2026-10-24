@@ -52,6 +52,16 @@ class ItemController extends DocumentController
             }
         }
 
+        // Once stock has moved, its unit and whether it is counted can't change (the ledger is in that unit).
+        if ($existing && DB::table('stock_ledger_entries')->where('item_id', $existing->getKey())->exists()) {
+            if ((int) $data['stock_uom_id'] !== (int) $existing->stock_uom_id) {
+                $errors['stock_uom_id'] = __('This item already has stock movements in its stock unit, so the stock unit can\'t change. Add the new unit under Other Units instead.');
+            }
+            if (empty($data['is_stock_item'])) {
+                $errors['is_stock_item'] = __('This item already has stock movements, so it must keep stock.');
+            }
+        }
+
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }

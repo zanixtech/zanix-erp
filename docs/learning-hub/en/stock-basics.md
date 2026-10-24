@@ -36,3 +36,33 @@ Under **Setup → Company → Stock**:
 
 - **Costing Method:** how stock is valued, FIFO (first in, first out) or moving average cost.
 - **Allow Negative Stock:** off by default, so an issue or sale larger than the stock on hand is refused.
+
+## Moving stock: Stock Entry
+
+**Stock → Stock Entry → New**, choose the **Type**, then add the items. Defaults above the table fill the warehouse of each row that leaves it empty. **Save**, then **Submit**; stock only moves when the entry is submitted.
+
+- **Material Receipt:** stock comes in, for example opening stock or goods found. Enter the **rate** (cost per unit) for each row.
+- **Material Issue:** stock goes out, for example used in the office, damaged or given away. Zanix works out what it cost.
+- **Material Transfer:** from one warehouse to another, for example from *Main Store* to *Erbil Shop*. The stock keeps its cost.
+
+You can enter quantities in any of the item's units (for example 2 Carton); Zanix converts them to the stock unit.
+
+**Accounting.** A receipt adds its value to the company's **stock account**; an issue takes its value out. The other side is the row's **Difference Account**, by default the company's **stock adjustment account** (choose, for example, an expense account for stock used in the office). Transfers don't change the accounts, because the stock stays on the same stock account. Cancelling an entry reverses the stock and the accounting.
+
+## How stock is valued
+
+- **FIFO:** what came in first goes out first. Receive 10 at 1,000 then 10 at 1,200, and issuing 15 costs 10 × 1,000 + 5 × 1,200 = 16,000.
+- **Moving average:** each receipt updates the average cost, and issues go out at that average (15 × 1,100 = 16,500 in the same example).
+
+When an item's stock reaches zero, so does its value, with nothing left over from rounding.
+
+**Earlier dates.** You can date an entry before entries already made. Zanix then recalculates the later movements of that item and warehouse. If that changes what a later issue cost, Zanix posts a correction under that later entry (its remark says "Stock value recalculated after an earlier-dated entry"), so the accounts always match the stock. A change also flows through transfers to the receiving warehouse.
+
+**Negative stock.** Unless the company allows it, an entry is refused if it would take an item below zero at any point, including later dates; the message says which date and which entry. An item that has never been received with a cost can't be issued.
+
+Once an item has stock movements, its stock unit can't change and it must keep stock; a warehouse with movements can't become a group.
+
+## Stock reports
+
+- **Stock Balance:** the quantity, valuation rate and value of each item in each warehouse on a date. Choose a warehouse group to include every warehouse inside it.
+- **Stock Ledger:** every movement in a period with the quantity in or out, the balance after it, the value change and a link to the entry.
