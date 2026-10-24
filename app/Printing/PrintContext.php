@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Printing;
+
+use App\Metadata\DocStatus;
+use App\Metadata\DocumentService;
+use App\Metadata\FieldType;
+use App\Models\Company;
+use App\Models\Currency;
+use App\Models\DocField;
+use App\Models\DocType;
+use App\Models\Document;
+use App\Models\Language;
+use Carbon\CarbonInterface;
+
+/**
+ * What a print template sees: plain arrays only (no objects), so sandboxed
+ * templates can't reach application code. Built in the print language, so
+ * labels, Yes/No and dates are in that language (spec §4.6).
+ */
+class PrintContext
+{
+    public function __construct(private readonly DocumentService $documents) {}
+
+    /** @return array<string, mixed> */
+    public function build(Document $document, string $locale): array
+    {
+        $docType = $document->docType();
+        $company = $this->company($document);
+        $currency = $company?->defaultCurrency;
+
+        $doc = ['name' => $document->getAttribute('name'), 'title' => $document->title()];
+        $raw = [];
+        foreach ($docType->dataFields() as $field) {
+            $value = $document->getAttribute($field->fieldname);
+            $raw[$field->fieldname] = $this->raw($value);
+            $doc[$field->fieldname] = $this->display($field, $value, $currency);
+        }
+
+        foreach ($docType->tableFields() as $table) {
+            $child = $docType->childDocType($table);
+            $doc[$table->fieldname] = $this->documents->rows($document, $table->fieldname)
+                ->map(function (Document $row) use ($child, $currency) {
+                    $values = ['idx' => $row->getAttribute('idx')];
+                    foreach ($child->dataFields() as $field) {
+                        $values[$field->fieldname] = $this->display($field, $row->getAttribute($field->fieldname), $currency);
+                    }
+
+                    return $values;
+                })->all();
+        }
+
+        if ($docType->is_submittable && $document->docstatus instanceof DocStatus) {
+            $doc['status'] = $document->docstatus->label();
+            $doc['is_cancelled'] = $document->docstatus === DocStatus::Cancelled;
+        }
+
+        return [
+            'doc' => $doc,
+            'raw' => $raw,
+            'labels' => $this->labels($docType),
+            'layout' => $this->layout($docType),
+            'company' => [
+                'name' => $company?->name,
+                'abbreviation' => $company?->abbreviation,
+                'tax_id' => $company?->tax_id,
+                'currency' => $currency?->code,
+            ],
+            'print' => [
+                'doctype' => $docType->displayLabel(),
+                'language' => $locale,
+                'direction' => Language::directionOf($locale),
+                'date' => now()->toDateString(),
+                'user' => auth()->user()?->name,
+            ],
+        ];
+    }
+
+    /** @return array<string, string> fieldname => label, including child tables as "items.qty" */
+    private function labels(DocType $docType): array
+    {
+        $labels = [];
+        foreach ($docType->fields as $field) {
+            $labels[$field->fieldname] = $field->displayLabel();
+            if ($field->fieldtype === FieldType::Table && ! $field->is_archived) {
+                foreach ($docType->childDocType($field)->dataFields() as $childField) {
+                    $labels["{$field->fieldname}.{$childField->fieldname}"] = $childField->displayLabel();
+                }
+            }
+        }
+
+        return $labels;
+    }
+
+    /**
+     * Sections of the form for the standard format: [{label, fields: [names]}, ...]
+     * plus tables [{fieldname, label, columns: [names]}]. Hidden fields are left out.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function layout(DocType $docType): array
+    {
+        $sections = [['type' => 'section', 'label' => null, 'fields' => []]];
+
+        foreach ($docType->fields as $field) {
+            if ($field->is_archived || $field->is_hidden) {
+                continue;
+            }
+
+            match (true) {
+                in_array($field->fieldtype, [FieldType::SectionBreak, FieldType::TabBreak], true) => $sections[] = ['type' => 'section', 'label' => $field->displayLabel(), 'fields' => []],
+                $field->fieldtype === FieldType::ColumnBreak => null,
+                $field->fieldtype === FieldType::Table => array_push($sections,
+                    ['type' => 'table', 'fieldname' => $field->fieldname, 'label' => $field->displayLabel(),
+                        'columns' => $docType->childDocType($field)->dataFields()->reject(fn (DocField $f) => $f->is_hidden)->pluck('fieldname')->all()],
+                    ['type' => 'section', 'label' => null, 'fields' => []]),
+                default => $sections[array_key_last($sections)]['fields'][] = $field->fieldname,
+            };
+        }
+
+        return array_values(array_filter($sections, fn ($s) => $s['type'] === 'table' || $s['fields'] !== []));
+    }
+
+    /** Values as printed: link titles, Yes/No, dates, money with the currency's decimals (IQD 0, USD 2). */
+    private function display(DocField $field, mixed $value, ?Currency $currency): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        return match ($field->fieldtype) {
+            FieldType::Check => $value ? __('Yes') : __('No'),
+            FieldType::Link => $this->linkTitle($field, $value),
+            FieldType::Date => $value instanceof CarbonInterface ? $value->toDateString() : substr((string) $value, 0, 10),
+            FieldType::Datetime => $value instanceof CarbonInterface ? $value->format('Y-m-d H:i') : (string) $value,
+            FieldType::Currency => Money::format((string) $value, $currency?->fraction_digits ?? 2),
+            FieldType::Float => Money::format((string) $value, null),
+            FieldType::Int => number_format((int) $value),
+            default => (string) $value,
+        };
+    }
+
+    private function raw(mixed $value): mixed
+    {
+        return match (true) {
+            $value instanceof CarbonInterface => $value->toDateString(),
+            $value instanceof \BackedEnum => $value->value,
+            default => $value,
+        };
+    }
+
+    private function linkTitle(DocField $field, mixed $id): string
+    {
+        $target = DocType::query()->where('name', $field->linkTarget())->first();
+        $record = $target ? Document::for($target)->newQuery()->find($id) : null;
+
+        return $record ? $record->title() : '';
+    }
+
+    private function company(Document $document): ?Company
+    {
+        $id = $document->docType()->name === 'company' ? $document->getKey() : $document->getAttribute('company_id');
+
+        return ($id ? Company::query()->find($id) : null) ?? auth()->user()?->currentCompany();
+    }
+}

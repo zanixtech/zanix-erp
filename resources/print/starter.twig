@@ -1,0 +1,26 @@
+{# Your print format. Values: doc.<field> (as printed), raw.<field> (stored value),
+   label('<field>') for labels in the print language, company.name / company.tax_id,
+   print.doctype / print.date / print.direction. Lines: {% for row in doc.items %}...{% endfor %} #}
+<table class="zx-print-header"><tr>
+  <td>
+    <div class="zx-print-company">{{ company.name }}</div>
+    {% if company.tax_id %}<div class="zx-muted">{{ label('tax_id') }}: {{ company.tax_id }}</div>{% endif %}
+  </td>
+  <td class="zx-print-doc">
+    <h1>{{ print.doctype }}</h1>
+    <div>{{ doc.name|default(doc.title) }}</div>
+    {% if doc.is_cancelled %}<div class="zx-cancelled">{{ doc.status }}</div>{% endif %}
+  </td>
+</tr></table>
+
+<table class="zx-fields">
+{% for block in layout %}
+  {% if block.type == 'section' %}
+    {% for field in block.fields %}
+      {% if attribute(doc, field) is defined and attribute(doc, field) != '' %}
+      <tr><td class="zx-label">{{ label(field) }}</td><td>{{ attribute(doc, field) }}</td></tr>
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+{% endfor %}
+</table>

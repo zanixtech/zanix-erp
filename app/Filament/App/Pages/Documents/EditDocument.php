@@ -9,10 +9,13 @@ use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Metadata\UserFormPreferences;
 use App\Models\Document;
+use App\Models\Language;
+use App\Models\PrintFormat;
 use App\Permissions\PermissionDenied;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -195,8 +198,43 @@ class EditDocument extends Page
                     $this->lifecycle(fn (DocumentService $s) => $s->delete($this->document(), $this->user()), __('Deleted.'));
                     $this->redirect(ListDocuments::getUrl(['doctype' => $this->doctype]), navigate: true);
                 }),
+            $this->printAction(),
             $this->myFormAction(),
         ];
+    }
+
+    /** Print in any enabled language, standard or the company's own format (spec §4.6). */
+    private function printAction(): Action
+    {
+        $formats = fn () => PrintFormat::query()->where('doc_type_id', $this->docType()->id)->orderByDesc('is_default')->orderBy('name')->get();
+        $url = fn (array $data, bool $pdf) => route('zanix.print', array_filter([
+            'doctype' => $this->doctype, 'id' => $this->id,
+            'format' => $data['format'] ?? 'standard', 'lang' => $data['language'] ?? null, 'pdf' => $pdf ? 1 : null,
+        ]));
+
+        return Action::make('print')
+            ->label(__('Print'))
+            ->icon('heroicon-o-printer')
+            ->color('gray')
+            ->keyBindings(['mod+p'])
+            ->modalHeading(fn () => __('Print :name', ['name' => $this->document()->title()]))
+            ->modalWidth('md')
+            ->fillForm(fn () => [
+                'format' => $formats()->firstWhere('is_default', true)?->id ?? 'standard',
+                'language' => app()->getLocale(),
+            ])
+            ->schema(fn () => [
+                Select::make('format')->label(__('Print format'))->selectablePlaceholder(false)
+                    ->options(['standard' => __('Standard')] + $formats()->pluck('name', 'id')->all()),
+                Select::make('language')->label(__('Language'))->selectablePlaceholder(false)
+                    ->helperText(__('Any language, whatever your screen language is.'))
+                    ->options(Language::enabled()->pluck('native_name', 'code')->all()),
+            ])
+            ->modalSubmitActionLabel(__('Open print view'))
+            ->action(fn (array $data, array $arguments) => $this->js('window.open('.json_encode($url($data, (bool) ($arguments['pdf'] ?? false))).', "_blank")'))
+            ->extraModalFooterActions(fn (Action $action) => [
+                $action->makeModalSubmitAction('pdf', ['pdf' => true])->label(__('Download PDF'))->color('gray'),
+            ]);
     }
 
     private function saveDraft(): void

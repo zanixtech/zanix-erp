@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\PrintController;
 use App\Http\Middleware\EnforceSessionSecurity;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
@@ -13,9 +15,14 @@ Route::domain(config('zanix.domain'))->group(function () {
 
 // Tenant subdomains: small endpoints outside the panel.
 Route::domain('{subdomain}.'.config('zanix.domain'))
-    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, 'auth:web', EnforceSessionSecurity::class])
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, 'auth:web', EnforceSessionSecurity::class, SetLocale::class])
     ->group(function () {
         // Sent by the browser while the user is active (typing doesn't call the server),
         // so idle sign-out only happens when the person is really away (spec §4.9).
         Route::post('/zx/heartbeat', fn () => response()->noContent())->name('zanix.heartbeat');
+
+        // Print view or PDF of any document, in any enabled language (spec §4.6).
+        Route::get('/print/{doctype}/{id}', PrintController::class)
+            ->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])
+            ->name('zanix.print');
     });
