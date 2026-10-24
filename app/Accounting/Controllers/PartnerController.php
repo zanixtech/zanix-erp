@@ -31,7 +31,7 @@ class PartnerController extends DocumentController
 
         foreach (self::GROUPS as $field => [$role, $label]) {
             if (blank($document->{$field})) {
-                $missing[$field] = $this->createAccount($company, ChartOfAccounts::role($company, $role), __($label, ['name' => trim($document->partner_name)]));
+                $missing[$field] = $this->createAccount($company, ChartOfAccounts::partnerGroup($company, $role), __($label, ['name' => trim($document->partner_name)]));
             }
         }
 
@@ -53,7 +53,7 @@ class PartnerController extends DocumentController
         $company = Company::query()->findOrFail($companyId);
         foreach (['capital_account_id' => __('capital'), 'withdrawal_account_id' => __('withdrawal')] as $field => $kind) {
             $account = filled($data[$field] ?? null) ? Account::query()->find($data[$field]) : null;
-            if (! $account && ChartOfAccounts::role($company, self::GROUPS[$field][0])) {
+            if (! $account && ChartOfAccounts::partnerGroup($company, self::GROUPS[$field][0], create: false)) {
                 continue; // created after saving
             } elseif (! $account) {
                 $errors[$field] = __('Choose the partner\'s :kind account: an equity account that is not a group. This chart has no group to create it in.', ['kind' => $kind]);
@@ -92,39 +92,11 @@ class PartnerController extends DocumentController
 
         return $existing ?? app(DocumentService::class)->create(DocType::named('account'), [
             'account_name' => $name,
-            'account_number' => $this->nextNumber($company, $group),
+            'account_number' => ChartOfAccounts::nextNumber($company, $group),
             'parent_account_id' => $group->id,
             'root_type' => $group->root_type,
             'account_type' => 'Equity',
             'company_id' => $company->id,
         ])->getKey();
-    }
-
-    /** The next free number under a group: after its last child, or one level down (3100 → 3110, 2611 → 26111). */
-    private function nextNumber(Company $company, Account $group): ?string
-    {
-        if (! ctype_digit((string) $group->account_number)) {
-            return null;
-        }
-
-        $taken = Account::query()->where('company_id', $company->id)->pluck('account_number')->filter()->flip();
-        $last = Account::query()->where(['company_id' => $company->id, 'parent_account_id' => $group->id])->pluck('account_number')
-            ->filter(fn ($n) => ctype_digit((string) $n) && str_starts_with($n, rtrim($group->account_number, '0')))
-            ->sortBy(fn ($n) => [strlen($n), $n])->last();
-
-        if ($last) {
-            $next = bcadd($last, '1');
-        } else {
-            $stem = rtrim($group->account_number, '0');
-            $next = strlen($stem) < strlen($group->account_number)
-                ? str_pad($stem.'1', strlen($group->account_number), '0')
-                : $group->account_number.'1';
-        }
-
-        while ($taken->has($next)) {
-            $next = bcadd($next, '1');
-        }
-
-        return $next;
     }
 }

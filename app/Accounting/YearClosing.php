@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
  * Closing a fiscal year (spec §6.1, like ERPNext's Period Closing Voucher):
  * every income and expense account is brought to zero and the year's profit
  * or loss goes to retained earnings, or to the partners' capital accounts
- * by their shares.
+ * by their shares; partners' withdrawals are closed into their capital.
  */
 class YearClosing
 {
@@ -37,6 +37,51 @@ class YearClosing
     public function netProfit(FiscalYear $year): string
     {
         return bcmul($this->balances($year)->reduce(fn (string $sum, string $b) => bcadd($sum, $b, 3), '0'), '-1', 3);
+    }
+
+    /**
+     * Where the result goes when it isn't split: a loss goes to the chart's
+     * accumulated deficit account when it has one (Iraqi 2632), otherwise
+     * everything goes to retained earnings.
+     */
+    public function resultAccountId(Company $company, string $netProfit): ?int
+    {
+        if (bccomp($netProfit, '0', 3) < 0 && ($deficit = ChartOfAccounts::role($company, 'accumulated_deficit'))) {
+            return $deficit->id;
+        }
+
+        return $company->retained_earnings_account_id;
+    }
+
+    /** True when $accountId is one Zanix picks by itself, so it may be swapped when the result changes sign. */
+    public function isAutomatic(Company $company, ?int $accountId): bool
+    {
+        return $accountId === null || in_array($accountId, array_filter([$company->retained_earnings_account_id, ChartOfAccounts::role($company, 'accumulated_deficit')?->id]), true);
+    }
+
+    /**
+     * Each partner's withdrawals up to the year end, closed into their capital
+     * account (usual practice; decided 2026-10-24).
+     *
+     * @return array<int, array{0: int, 1: int, 2: string}> [withdrawal account, capital account, balance]
+     */
+    public function withdrawals(Company $company, FiscalYear $year): array
+    {
+        $rows = [];
+        foreach ($this->partners($company->id) as $partner) {
+            if (! $partner->withdrawal_account_id || ! $partner->capital_account_id) {
+                continue;
+            }
+            $balance = GlEntry::query()->where(['account_id' => $partner->withdrawal_account_id, 'is_cancelled' => false])
+                ->where('posting_date', '<=', $year->year_end_date->toDateString())
+                ->selectRaw('coalesce(sum(debit), 0) - coalesce(sum(credit), 0) as b')->value('b');
+            $balance = bcadd((string) $balance, '0', 3);
+            if (bccomp($balance, '0', 3) !== 0) {
+                $rows[] = [$partner->withdrawal_account_id, $partner->capital_account_id, $balance];
+            }
+        }
+
+        return $rows;
     }
 
     /** @return Collection<int, Partner> */
@@ -111,6 +156,11 @@ class YearClosing
             foreach ($this->receivers($company, $net, $split, $closingAccountId) as $account => $amount) {
                 $lines[] = $line($account, bcmul($amount, '-1', 3));
             }
+        }
+
+        foreach ($this->withdrawals($company, $year) as [$withdrawal, $capital, $balance]) {
+            $lines[] = $line($withdrawal, bcmul($balance, '-1', 3));
+            $lines[] = $line($capital, $balance);
         }
 
         return $lines;

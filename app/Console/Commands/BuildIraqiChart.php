@@ -71,9 +71,10 @@ class BuildIraqiChart extends Command
             'name' => 'النظام المحاسبي الموحد (IFRS 2026)',
             'description' => 'Iraqi Unified Accounting System, IFRS edition 2026. Codes and Arabic names as published.',
             'format' => 'flat',
-            // 2631 الفائض المتراكم takes the year's result; partners' capital goes under
-            // 2611 رأس المال المدفوع. The chart has no group for partners' withdrawals.
-            'roles' => ['retained_earnings' => '2631', 'partner_capital_group' => '2611'],
+            // A profit goes to 2631 الفائض المتراكم and a loss to 2632 العجز المتراكم; partners'
+            // capital goes under 2611 رأس المال المدفوع. The chart has no group for partners'
+            // withdrawals, so Zanix adds one under 26 حقوق الملكية when the first partner is created.
+            'roles' => ['retained_earnings' => '2631', 'accumulated_deficit' => '2632', 'partner_capital_group' => '2611', 'equity_root' => '26'],
             'accounts' => $accounts,
         ];
 

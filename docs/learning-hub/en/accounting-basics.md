@@ -29,7 +29,9 @@ When a fiscal year has ended, Zanix reminds the people who can close it (a notif
 2. Choose where the result goes: the **closing account** (the company's retained earnings account unless you choose another), or tick **Split Among Partners**.
 3. **Save**, then **Submit**.
 
-Submitting posts the closing entry: every income and expense account of the year goes back to zero, and the profit or loss goes to retained earnings or to the partners' capital accounts. The year is then closed. Years are closed in order: close 2025 before 2026.
+Submitting posts the closing entry: every income and expense account of the year goes back to zero, and the profit or loss goes to retained earnings or to the partners' capital accounts. Each partner's **withdrawals** for the year are moved into their capital account too, so withdrawals start the new year at zero. The year is then closed.
+
+With the Iraqi chart, a profit goes to **2631 الفائض المتراكم** and a loss to **2632 العجز المتراكم**; Zanix chooses from the actual result when you submit. Years are closed in order: close 2025 before 2026.
 
 **Reopening a year.** If a real mistake is found later inside a closed year, an administrator can reopen it on purpose by **cancelling its Year Closing**. The closing entry is reversed, the year is open again, and the reopening is written to the **Security Log**. Fix the mistake, then **Amend** the cancelled Year Closing and submit it again: a new closing entry is built from the corrected ledger. Years are reopened newest first.
 
@@ -37,7 +39,7 @@ Submitting posts the closing entry: every income and expense account of the year
 
 If the business has owners who share the profit, add each one under **Accounting → Partner** with their **share** (for example 60 and 40). The shares of a company's partners must add up to 100%.
 
-Each partner has a **capital account** (their share of the yearly profit or loss goes here when a year is closed with **Split Among Partners**) and a **withdrawal account** (money they take out during the year). Leave them empty and Zanix creates them in the chart, for example *Aga - Capital* under *Capital*. In the Iraqi chart, capital accounts go under 2611 رأس المال المدفوع; the Iraqi chart has no group for withdrawals, so choose that account yourself.
+Each partner has a **capital account** (their share of the yearly profit or loss goes here when a year is closed with **Split Among Partners**) and a **withdrawal account** (money they take out during the year). Leave them empty and Zanix creates them in the chart, for example *Aga - Capital* under *Capital*. In the Iraqi chart, capital accounts go under 2611 رأس المال المدفوع. The published chart has no place for withdrawals, so Zanix adds a *Partners' Withdrawals* group under 26 حقوق الملكية (code 265, the first free one) when the first partner is created; the published accounts themselves are never changed.
 
 The split is exact: shares are worked out to three decimals and the last partner receives what is left, so nothing is lost to rounding.
 

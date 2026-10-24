@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Accounting;
 
-use App\Accounting\ChartOfAccounts;
+use App\Accounting\AccountingSetup;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Models\Account;
@@ -140,13 +140,47 @@ class YearClosingTest extends AccountingTestCase
         $this->assertFalse($this->lastYear->refresh()->is_closed);
     }
 
-    public function test_an_iraqi_chart_partner_needs_a_chosen_withdrawal_account(): void
+    public function test_partners_withdrawals_are_closed_into_their_capital(): void
+    {
+        $aga = $this->partner('Aga', '100');
+        $this->postEntry([['1110', '2000000', '0'], ['4100', '0', '2000000']]);
+        $this->documents->submit($this->journal([['1110', '0', '300000'], [Account::query()->find($aga->withdrawal_account_id)->account_number, '300000', '0']],
+            ['posting_date' => $this->lastYear->year_start_date->copy()->addMonths(8)->toDateString()]), $this->admin);
+
+        $this->close(split: true);
+
+        $this->assertSame('0.000', $this->balanceOf($aga->withdrawal_account_id), 'Withdrawals start the next year at zero');
+        $this->assertSame('-1700000.000', $this->balanceOf($aga->capital_account_id), 'Capital = profit 2,000,000 minus withdrawals 300,000');
+    }
+
+    public function test_the_iraqi_chart_gets_a_withdrawals_group_and_losses_go_to_the_accumulated_deficit(): void
     {
         $iraqi = Company::query()->create(['name' => 'Jaff Iraq', 'abbreviation' => 'JI', 'default_currency_id' => $this->currencyId('IQD')]);
-        app(ChartOfAccounts::class)->install($iraqi, 'iraqi_unified');
+        app(AccountingSetup::class)->forCompany($iraqi, 'iraqi_unified');
+        $find = fn (string $n) => Account::query()->where(['company_id' => $iraqi->id, 'account_number' => $n])->sole();
+        $this->assertSame($find('2631')->id, $iraqi->refresh()->retained_earnings_account_id);
 
-        $this->assertSame('2631', Account::query()->find($iraqi->refresh()->retained_earnings_account_id)->account_number);
-        $this->assertRefused(fn () => $this->partner('Aga', '100', $iraqi), 'withdrawal_account_id', 'Choose the partner\'s withdrawal account: an equity account that is not a group. This chart has no group to create it in.');
+        $aga = $this->partner('Aga', '100', $iraqi);
+        $capital = Account::query()->find($aga->capital_account_id);
+        $withdrawals = Account::query()->find($aga->withdrawal_account_id);
+        $this->assertSame('26116', $capital->account_number, 'Capital goes after 26111…26115 under 2611');
+        $this->assertSame('265', $withdrawals->parent->account_number, 'A new group in the first free code under 26');
+        $this->assertSame('Partners\' Withdrawals', $withdrawals->parent->account_name);
+        $this->assertTrue($withdrawals->parent->is_group);
+        $this->assertSame('2651', $withdrawals->account_number);
+
+        $y = now()->year - 1;
+        $year = FiscalYear::query()->create(['company_id' => $iraqi->id, 'year_name' => (string) $y, 'year_start_date' => "{$y}-01-01", 'year_end_date' => "{$y}-12-31"]);
+        $rent = Account::query()->where(['company_id' => $iraqi->id, 'root_type' => 'Expense', 'is_group' => false])->orderBy('account_number')->first();
+        $entry = $this->documents->create(DocType::named('journal_entry'), ['posting_date' => "{$y}-05-01", 'title' => 'Loss', 'company_id' => $iraqi->id, 'accounts' => [
+            ['account_id' => $rent->id, 'debit_in_account_currency' => '400000'], ['account_id' => $find('1343')->id, 'credit_in_account_currency' => '400000'],
+        ]], $this->admin);
+        $this->documents->submit($entry, $this->admin);
+
+        $closing = $this->documents->submit($this->documents->create(DocType::named('year_closing'), ['company_id' => $iraqi->id, 'fiscal_year_id' => $year->id], $this->admin), $this->admin);
+
+        $this->assertSame($find('2632')->id, (int) $closing->closing_account_id, 'A loss goes to 2632 العجز المتراكم');
+        $this->assertSame('400000.000', $this->balanceOf($find('2632')->id));
     }
 
     public function test_the_admin_is_reminded_once_when_a_year_has_ended(): void

@@ -35,7 +35,7 @@ class YearClosingController extends DocumentController
             $data['net_profit'] = $this->closing->netProfit($year);
         }
         if (empty($data['split_among_partners']) && blank($data['closing_account_id'] ?? null) && filled($data['company_id'] ?? null)) {
-            $data['closing_account_id'] = Company::query()->whereKey($data['company_id'])->value('retained_earnings_account_id');
+            $data['closing_account_id'] = $this->closing->resultAccountId(Company::query()->findOrFail($data['company_id']), (string) ($data['net_profit'] ?? '0'));
         }
 
         return $data;
@@ -70,9 +70,14 @@ class YearClosingController extends DocumentController
             throw ValidationException::withMessages(['fiscal_year_id' => __('Fiscal year :earlier is still open. Years are closed in order, so close :earlier first.', ['earlier' => $earlier->year_name])]);
         }
 
-        // Check the receivers now, so a wrong setting is reported before anything is posted.
+        // Pick the result account again (the result may have changed sign since the draft was saved),
+        // then check the receivers, so a wrong setting is reported before anything is posted.
         $company = Company::query()->findOrFail($document->company_id);
-        $this->closing->receivers($company, $this->closing->netProfit($year), (bool) $document->split_among_partners, $document->closing_account_id ?: null);
+        $net = $this->closing->netProfit($year);
+        if (! $document->split_among_partners && $this->closing->isAutomatic($company, $document->closing_account_id ? (int) $document->closing_account_id : null)) {
+            $document->forceFill(['closing_account_id' => $this->closing->resultAccountId($company, $net)])->save();
+        }
+        $this->closing->receivers($company, $net, (bool) $document->split_among_partners, $document->closing_account_id ?: null);
     }
 
     public function onSubmit(Document $document): void

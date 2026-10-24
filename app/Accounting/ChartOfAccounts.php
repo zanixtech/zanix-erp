@@ -71,6 +71,65 @@ class ChartOfAccounts
     }
 
     /**
+     * The group partners' capital or withdrawal accounts go in. A chart without
+     * a withdrawals group (the Iraqi one) gets one under its equity root, so
+     * the published accounts are extended, never changed. With $create false
+     * it only says whether there is (or can be) one.
+     */
+    public static function partnerGroup(Company $company, string $role, bool $create = true): Account|bool|null
+    {
+        if ($group = self::role($company, $role)) {
+            return $create ? $group : true;
+        }
+        if ($role !== 'partner_withdrawals_group' || ! ($parent = self::role($company, 'equity_root'))) {
+            return $create ? null : false;
+        }
+        if (! $create) {
+            return true;
+        }
+
+        $name = __('Partners\' Withdrawals');
+
+        return Account::query()->where(['company_id' => $company->id, 'parent_account_id' => $parent->id, 'account_name' => $name])->first()
+            ?? Account::query()->create([
+                'company_id' => $company->id, 'account_number' => self::nextNumber($company, $parent), 'account_name' => $name,
+                'parent_account_id' => $parent->id, 'root_type' => $parent->root_type, 'is_group' => true, 'is_enabled' => true,
+            ]);
+    }
+
+    /**
+     * The next free number under a group, inside its code range: after its
+     * last child, else the first gap (26 with 261…264, 269 → 265), else one
+     * level down for an empty group (3100 → 3110, 2611 → 26111).
+     */
+    public static function nextNumber(Company $company, Account $group): ?string
+    {
+        $number = (string) $group->account_number;
+        if (! ctype_digit($number)) {
+            return null;
+        }
+
+        $stem = rtrim($number, '0') ?: $number;
+        $taken = Account::query()->where('company_id', $company->id)->pluck('account_number')->filter()->flip();
+        $children = Account::query()->where(['company_id' => $company->id, 'parent_account_id' => $group->id])->pluck('account_number')
+            ->filter(fn ($n) => ctype_digit((string) $n) && str_starts_with($n, $stem))->sortBy(fn ($n) => [strlen($n), $n]);
+
+        $length = $children->isNotEmpty() ? strlen($children->last()) : (strlen($stem) < strlen($number) ? strlen($number) : strlen($number) + 1);
+        $first = str_pad($stem.'1', $length, '0');
+        $fits = fn (string $n) => strlen($n) === $length && str_starts_with($n, $stem);
+
+        foreach (array_filter([$children->isNotEmpty() ? bcadd($children->last(), '1') : null, $first]) as $start) {
+            for ($n = $start; $fits($n); $n = bcadd($n, '1')) {
+                if (! $taken->has($n)) {
+                    return $n;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * A flat list with parent codes (e.g. the Iraqi chart's 1,176 accounts):
      * inserted in bulk, then parents linked by code.
      *
