@@ -3,8 +3,10 @@
 namespace App\Support;
 
 /**
- * Picks the value for the current language from a {locale: text} map, falling
- * back to English (spec §4.3: names and labels can have a value per language).
+ * Picks the value for the current language from a {locale: text} map
+ * (spec §4.3: names and labels can have a value per language). Without one,
+ * the English text goes through the product translations, so standard labels
+ * like "Company Name" are translated once for every tenant.
  */
 final class Translatable
 {
@@ -17,6 +19,12 @@ final class Translatable
 
         $locale ??= app()->getLocale();
 
-        return filled($values[$locale] ?? null) ? $values[$locale] : ($values['en'] ?? reset($values) ?: null);
+        if (filled($values[$locale] ?? null)) {
+            return $values[$locale];
+        }
+
+        $english = $values['en'] ?? reset($values) ?: null;
+
+        return $english === null ? null : __($english, [], $locale);
     }
 }

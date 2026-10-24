@@ -9,6 +9,7 @@ use App\Filament\App\Resources\Users\Pages\ListUsers;
 use App\Metadata\LinkOptions;
 use App\Models\Company;
 use App\Models\DocType;
+use App\Models\Language;
 use App\Models\Role;
 use App\Models\User;
 use App\Permissions\Permissions;
@@ -49,10 +50,10 @@ class UserResource extends Resource
         return __('Users');
     }
 
-    /** Languages offered until languages become data with the translation editor (spec §4.3). */
+    /** @return array<string, string> enabled languages, by their own name (spec §4.3) */
     public static function languages(): array
     {
-        return ['en' => 'English', 'ckb' => 'کوردی (سۆرانی)', 'ar' => 'العربية'];
+        return Language::enabled()->pluck('native_name', 'code')->all();
     }
 
     public static function form(Schema $schema): Schema

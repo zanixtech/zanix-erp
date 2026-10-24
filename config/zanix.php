@@ -26,10 +26,6 @@ return [
         'assets', 'cdn', 'billing', 'portal', 'dev', 'test',
     ],
 
-    // Languages written right to left (spec §4.3). Language records move to
-    // the database with the translation editor.
-    'rtl_locales' => ['ckb', 'ar', 'fa', 'bdi'],
-
     // Trial length in days for new tenants (spec §8.3).
     'trial_days' => 14,
 

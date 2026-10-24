@@ -7,8 +7,11 @@ use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\RequireTwoFactorByPolicy;
+use App\Models\Language;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
@@ -34,6 +37,21 @@ class AppPanelProvider extends PanelProvider
             ->multiFactorAuthenticationRequiredMiddlewareName(RequireTwoFactorByPolicy::class)
             ->databaseNotifications()
             ->userMenuItems([
+                // Each user picks their own language (spec §4.3).
+                Action::make('language')->label(fn () => __('Language: :language', ['language' => Language::enabled()->firstWhere('code', app()->getLocale())?->native_name ?? app()->getLocale()]))
+                    ->icon('heroicon-o-language')
+                    ->schema([
+                        Select::make('locale')->label(fn () => __('Language'))->required()->selectablePlaceholder(false)
+                            ->options(fn () => Language::enabled()->pluck('native_name', 'code')->all()),
+                    ])
+                    ->fillForm(fn () => ['locale' => app()->getLocale()])
+                    ->action(function (array $data) {
+                        if (Language::isEnabled($data['locale'])) {
+                            auth()->user()->update(['locale' => $data['locale']]);
+                        }
+
+                        return redirect(request()->header('Referer') ?? Filament::getUrl());
+                    }),
                 Action::make('mySessions')->label(fn () => __('Where you\'re signed in'))
                     ->icon('heroicon-o-computer-desktop')
                     ->url(fn () => MySessions::getUrl()),

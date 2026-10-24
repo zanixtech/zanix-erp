@@ -2,6 +2,7 @@
 
 namespace App\Filament;
 
+use App\Http\Middleware\SetLocale;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -38,7 +39,7 @@ final class ZanixPanel
             // First-paint loader only on full page loads; SPA navigations
             // (X-Livewire-Navigate) show the loader from zanix-erp.js instead.
             ->renderHook(PanelsRenderHook::BODY_START, fn () => request()->hasHeader('X-Livewire-Navigate') ? '' : view('zanix.page-loader'))
-            ->middleware(self::webMiddleware());
+            ->middleware([...self::webMiddleware(), SetLocale::class], isPersistent: true);
     }
 
     /**
