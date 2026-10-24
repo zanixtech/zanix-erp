@@ -13,7 +13,16 @@ class NewDeviceSignIn extends Notification
 
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return TelegramChannel::channelsFor($notifiable);
+    }
+
+    public function toTelegram(object $notifiable): string
+    {
+        return __('Zanix ERP: new sign-in to your account on :device (IP :ip) at :time. If this wasn\'t you, change your password and sign that device out.', [
+            'device' => $this->session->device_label,
+            'ip' => $this->session->ip_address ?? '—',
+            'time' => $this->session->created_at?->format('Y-m-d H:i'),
+        ]);
     }
 
     public function toDatabase(object $notifiable): array

@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\PrintController;
+use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\SetLocale;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
@@ -12,6 +14,11 @@ use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 Route::domain(config('zanix.domain'))->group(function () {
     // Placeholder until the marketing website is built (spec §9.1).
     Route::view('/', 'home')->name('home');
+
+    // Messages to the Zanix Telegram bot (spec §4.7); no CSRF, verified by Telegram's secret token.
+    Route::post('/telegram/webhook', TelegramWebhookController::class)
+        ->withoutMiddleware(PreventRequestForgery::class)
+        ->name('zanix.telegram.webhook');
 });
 
 // Tenant subdomains: small endpoints outside the panel.

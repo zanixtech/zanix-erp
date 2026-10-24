@@ -3,11 +3,16 @@
 namespace App\Filament\App\Pages\Documents;
 
 use App\Attachments\AttachmentService;
+use App\Audit\Activity;
 use App\Audit\ActivityPresenter;
 use App\Audit\AuditTrail;
 use App\Filament\App\Documents\DocumentForm;
+use App\Jobs\SendDocumentEmail;
+use App\Messaging\EmailNotConfigured;
+use App\Messaging\EmailSettings;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
+use App\Metadata\FieldType;
 use App\Metadata\UserFormPreferences;
 use App\Models\Attachment;
 use App\Models\Document;
@@ -16,19 +21,26 @@ use App\Models\PrintFormat;
 use App\Permissions\PermissionDenied;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Support\Digits;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
@@ -259,9 +271,107 @@ class EditDocument extends Page
                     $this->lifecycle(fn (DocumentService $s) => $s->delete($this->document(), $this->user()), __('Deleted.'));
                     $this->redirect(ListDocuments::getUrl(['doctype' => $this->doctype]), navigate: true);
                 }),
+            ActionGroup::make([$this->emailAction(), $this->whatsAppAction()])
+                ->label(__('Send'))->icon('heroicon-o-paper-airplane')->color('gray')->button(),
             $this->printAction(),
             $this->myFormAction(),
         ];
+    }
+
+    /** Email the document with its PDF, from the company's own account (spec §4.7). */
+    private function emailAction(): Action
+    {
+        return Action::make('email')
+            ->label(__('Email'))
+            ->icon('heroicon-o-envelope')
+            ->modalHeading(fn () => __('Email :name', ['name' => $this->document()->title()]))
+            ->fillForm(fn () => [
+                'to' => array_values(array_filter([$this->firstValueOf(FieldType::Email)])),
+                'subject' => __(':doctype :name from :company', [
+                    'doctype' => $this->docType()->displayLabel(),
+                    'name' => $this->document()->title(),
+                    'company' => $this->user()->currentCompany()?->name,
+                ]),
+                'message' => __("Hello,\n\nPlease find :doctype :name attached.\n\nKind regards,\n:user", [
+                    'doctype' => $this->docType()->displayLabel(), 'name' => $this->document()->title(), 'user' => $this->user()->name,
+                ]),
+                'format' => PrintFormat::query()->where('doc_type_id', $this->docType()->id)->where('is_default', true)->value('id') ?? 'standard',
+                'language' => app()->getLocale(),
+            ])
+            ->schema(fn () => [
+                TagsInput::make('to')->label(__('To'))->required()->nestedRecursiveRules(['email'])->placeholder(__('Type an address and press Enter')),
+                TagsInput::make('cc')->label(__('Cc'))->nestedRecursiveRules(['email']),
+                TextInput::make('subject')->label(__('Subject'))->required()->maxLength(200),
+                Textarea::make('message')->label(__('Message'))->rows(6)->required(),
+                Grid::make(2)->schema([
+                    Select::make('format')->label(__('Attached PDF format'))->selectablePlaceholder(false)
+                        ->options(['standard' => __('Standard')] + PrintFormat::query()->where('doc_type_id', $this->docType()->id)->pluck('name', 'id')->all()),
+                    Select::make('language')->label(__('PDF language'))->selectablePlaceholder(false)
+                        ->options(Language::enabled()->pluck('native_name', 'code')->all()),
+                ]),
+            ])
+            ->modalSubmitActionLabel(__('Send'))
+            ->action(function (array $data) {
+                if (! EmailSettings::current()->isConfigured()) {
+                    Notification::make()->warning()->persistent()->title((new EmailNotConfigured)->getMessage())->send();
+                    throw new Halt;
+                }
+
+                SendDocumentEmail::dispatch(
+                    $this->doctype, $this->id, array_values($data['to']), array_values($data['cc'] ?? []),
+                    $data['subject'], $data['message'], is_numeric($data['format']) ? (int) $data['format'] : null,
+                    $data['language'], $this->user()->id,
+                );
+
+                Notification::make()->success()->title(__('Sending… You\'ll get a notification when it has gone.'))->send();
+            });
+    }
+
+    /**
+     * "Send via WhatsApp" (spec §4.7): no WhatsApp API and no links to the document.
+     * The browser gets the PDF; phones and tablets pass it to WhatsApp through the
+     * share menu, computers download it and open WhatsApp with the number and message.
+     */
+    private function whatsAppAction(): Action
+    {
+        return Action::make('whatsapp')
+            ->label(__('WhatsApp'))
+            ->icon('heroicon-o-chat-bubble-left-right')
+            ->modalHeading(fn () => __('Send :name via WhatsApp', ['name' => $this->document()->title()]))
+            ->modalDescription(__('On a phone or tablet, choose WhatsApp in the share menu. On a computer, the PDF downloads and WhatsApp opens: attach the PDF and press send.'))
+            ->fillForm(fn () => [
+                'phone' => $this->firstValueOf(FieldType::Phone),
+                'message' => __(':doctype :name from :company', [
+                    'doctype' => $this->docType()->displayLabel(), 'name' => $this->document()->title(), 'company' => $this->user()->currentCompany()?->name,
+                ]),
+                'language' => app()->getLocale(),
+            ])
+            ->schema([
+                TextInput::make('phone')->label(__('Phone number (with country code)'))->tel()->required()->placeholder('+964 750 123 4567'),
+                Textarea::make('message')->label(__('Message'))->rows(3)->required(),
+                Select::make('language')->label(__('PDF language'))->selectablePlaceholder(false)->options(Language::enabled()->pluck('native_name', 'code')->all()),
+            ])
+            ->modalSubmitActionLabel(__('Send via WhatsApp'))
+            ->action(function (array $data) {
+                $pdfUrl = route('zanix.print', ['doctype' => $this->doctype, 'id' => $this->id, 'pdf' => 1, 'lang' => $data['language']]);
+                $phone = preg_replace('/\D+/', '', Digits::normalize((string) $data['phone']));
+                $file = Str::slug($this->docType()->displayLabel().' '.$this->document()->title()).'.pdf';
+
+                app(AuditTrail::class)->record($this->document(), Activity::SentWhatsApp, $this->user(), ['to' => '+'.$phone]);
+                $this->js('window.ZanixWhatsApp.send('.json_encode(['pdfUrl' => $pdfUrl, 'phone' => $phone, 'message' => $data['message'], 'fileName' => $file]).')');
+            });
+    }
+
+    /** The first filled value of a field type on this document (e.g. the customer's email). */
+    private function firstValueOf(FieldType $type): ?string
+    {
+        foreach ($this->docType()->dataFields()->where('fieldtype', $type) as $field) {
+            if (filled($value = $this->document()->getAttribute($field->fieldname))) {
+                return (string) $value;
+            }
+        }
+
+        return null;
     }
 
     /** Print in any enabled language, standard or the company's own format (spec §4.6). */

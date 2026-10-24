@@ -101,3 +101,28 @@
     }
   }, 15000);
 })();
+
+/* ---------- Send via WhatsApp (spec §4.7) ----------
+   No WhatsApp API and no links to the document: phones and tablets hand the
+   PDF to WhatsApp through the system share menu; computers download the PDF
+   and open WhatsApp with the number and message, and the user attaches it. */
+window.ZanixWhatsApp = {
+  send: function (o) {
+    fetch(o.pdfUrl, { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('PDF ' + r.status); return r.blob(); })
+      .then(function (blob) {
+        var file = new File([blob], o.fileName, { type: 'application/pdf' });
+        var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
+          return navigator.share({ files: [file], text: o.message });
+        }
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = o.fileName;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+        window.open('https://wa.me/' + o.phone + '?text=' + encodeURIComponent(o.message), '_blank', 'noopener');
+      })
+      .catch(function (e) { alert((window.Zanix && window.Zanix.whatsappError) || ('Could not prepare the PDF: ' + e.message)); });
+  }
+};

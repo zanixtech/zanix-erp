@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\App\Pages\Security\MySessions;
+use App\Filament\App\Pages\Security\TelegramPage;
 use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
 use App\Http\Middleware\EnforceSessionSecurity;
@@ -52,6 +53,9 @@ class AppPanelProvider extends PanelProvider
 
                         return redirect(request()->header('Referer') ?? Filament::getUrl());
                     }),
+                Action::make('telegram')->label(fn () => __('Telegram'))
+                    ->icon('heroicon-o-chat-bubble-oval-left-ellipsis')
+                    ->url(fn () => TelegramPage::getUrl()),
                 Action::make('mySessions')->label(fn () => __('Where you\'re signed in'))
                     ->icon('heroicon-o-computer-desktop')
                     ->url(fn () => MySessions::getUrl()),

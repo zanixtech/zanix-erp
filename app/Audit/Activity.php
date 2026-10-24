@@ -14,5 +14,6 @@ enum Activity: string
     case Printed = 'printed';
     case Emailed = 'emailed';
     case Attached = 'attached';
+    case SentWhatsApp = 'sent_whatsapp';
     case AttachmentRemoved = 'attachment_removed';
 }
