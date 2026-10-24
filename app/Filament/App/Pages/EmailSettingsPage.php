@@ -72,11 +72,12 @@ class EmailSettingsPage extends Page
 
         return $schema->statePath('data')->components([
             Section::make(__('How should this company send email?'))->schema([
-                Radio::make('mode')->hiddenLabel()->required()->live()->options([
+                Radio::make('mode')->hiddenLabel()->required()->live()->options(array_filter([
                     EmailSettings::OWN => __('From our own email account (recommended)'),
-                    EmailSettings::PLATFORM => __('From Zanix\'s email'),
+                    // Only offered when Zanix runs its own outgoing email (config zanix.platform_email).
+                    EmailSettings::PLATFORM => config('zanix.platform_email') ? __('From Zanix\'s email') : null,
                     EmailSettings::NONE => __('Don\'t send email'),
-                ])->descriptions([
+                ]))->descriptions([
                     EmailSettings::OWN => __('Invoices and messages come from your address, and replies reach you.'),
                     EmailSettings::PLATFORM => __('Sent by Zanix on your behalf. Replies don\'t reach you.'),
                     EmailSettings::NONE => __('Nothing is sent; people are told email isn\'t set up.'),

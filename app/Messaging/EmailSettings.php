@@ -63,7 +63,7 @@ final readonly class EmailSettings
 
     public function isConfigured(): bool
     {
-        return $this->mode === self::PLATFORM
+        return ($this->mode === self::PLATFORM && config('zanix.platform_email'))
             || ($this->mode === self::OWN && filled($this->host) && filled($this->fromAddress));
     }
 }

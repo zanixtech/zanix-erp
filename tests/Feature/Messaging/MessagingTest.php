@@ -48,6 +48,14 @@ class MessagingTest extends MetadataTestCase
     {
         (new EmailSettings(mode: EmailSettings::PLATFORM))->save();
 
+        try {
+            app(TenantMailer::class)->mailer();
+            $this->fail('Zanix email is switched off, so choosing it must not send.');
+        } catch (EmailNotConfigured) {
+        }
+
+        config(['zanix.platform_email' => true]);
+
         $this->assertSame(app('mail.manager')->mailer(config('mail.default')), app(TenantMailer::class)->mailer());
     }
 
@@ -65,6 +73,7 @@ class MessagingTest extends MetadataTestCase
 
     public function test_emailing_a_document_attaches_the_pdf_and_logs_it(): void
     {
+        config(['zanix.platform_email' => true]);
         (new EmailSettings(mode: EmailSettings::PLATFORM))->save();
         Mail::fake();
 
@@ -96,11 +105,17 @@ class MessagingTest extends MetadataTestCase
             ->assertNotified('Email isn\'t set up for this company, so nothing was sent. An administrator can set it up under Settings → Email.');
         Queue::assertNothingPushed();
 
+        config(['zanix.platform_email' => true]);
         (new EmailSettings(mode: EmailSettings::PLATFORM))->save();
         Livewire::test(EditDocument::class, ['doctype' => 'company', 'id' => $this->company->id])
             ->callAction('email', ['to' => ['jaff@example.com'], 'subject' => 'S', 'message' => 'M'])
             ->assertHasNoActionErrors();
         Queue::assertPushed(SendDocumentEmail::class, fn ($job) => $job->to === ['jaff@example.com'] && $job->userId === $this->admin->id);
+    }
+
+    public function test_zanix_email_is_not_offered_while_it_is_switched_off(): void
+    {
+        Livewire::test(EmailSettingsPage::class)->assertDontSee('From Zanix\'s email')->assertSee('From our own email account');
     }
 
     public function test_admins_save_email_settings(): void

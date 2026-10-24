@@ -8,6 +8,7 @@ use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\RequireTwoFactorByPolicy;
+use App\Messaging\TelegramBot;
 use App\Models\Language;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -55,6 +56,7 @@ class AppPanelProvider extends PanelProvider
                     }),
                 Action::make('telegram')->label(fn () => __('Telegram'))
                     ->icon('heroicon-o-chat-bubble-oval-left-ellipsis')
+                    ->visible(fn () => app(TelegramBot::class)->isAvailable()) // shown once the Zanix bot is set up
                     ->url(fn () => TelegramPage::getUrl()),
                 Action::make('mySessions')->label(fn () => __('Where you\'re signed in'))
                     ->icon('heroicon-o-computer-desktop')

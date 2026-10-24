@@ -26,6 +26,10 @@ return [
         'assets', 'cdn', 'billing', 'portal', 'dev', 'test',
     ],
 
+    // Zanix's own outgoing email as an option for companies (spec §4.7). Off for now
+    // (decided 2026-10-24): companies send from their own email account.
+    'platform_email' => (bool) env('ZANIX_PLATFORM_EMAIL', false),
+
     // Trial length in days for new tenants (spec §8.3).
     'trial_days' => 14,
 
