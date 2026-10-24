@@ -77,6 +77,10 @@ class StockEntryController extends DocumentController
             if ($type === T::RECEIPT && is_numeric($row['basic_rate'] ?? null)) {
                 $row['amount'] = Valuation::round(bcmul($qty, (string) $row['basic_rate'], 9));
                 $total = bcadd($total, $row['amount'], 3);
+            } elseif ($type !== T::RECEIPT) {
+                // What issued or transferred stock cost is worked out on submit (e.g. again after an amend).
+                $row['basic_rate'] = null;
+                $row['amount'] = null;
             }
             $data['items'][$i] = $row;
         }

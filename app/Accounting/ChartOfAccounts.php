@@ -50,7 +50,7 @@ class ChartOfAccounts
 
             $company->forceFill(['chart_template' => $template])->save();
             foreach (['retained_earnings_account_id' => 'retained_earnings', 'default_inventory_account_id' => 'inventory',
-                'stock_adjustment_account_id' => 'stock_adjustment', 'default_cogs_account_id' => 'cogs'] as $column => $role) {
+                'stock_adjustment_account_id' => 'stock_adjustment', 'default_cogs_account_id' => 'cogs', 'opening_stock_account_id' => 'opening_balance'] as $column => $role) {
                 if (! $company->{$column} && ($account = self::role($company, $role))) {
                     $company->forceFill([$column => $account->id])->save();
                 }

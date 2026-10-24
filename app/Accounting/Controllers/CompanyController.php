@@ -20,7 +20,7 @@ class CompanyController extends DocumentController
             throw ValidationException::withMessages(['retained_earnings_account_id' => __('Choose an equity account of this company that is not a group, for example Retained Earnings.')]);
         }
 
-        foreach (['default_inventory_account_id' => 'Asset', 'stock_adjustment_account_id' => null, 'default_cogs_account_id' => 'Expense'] as $field => $root) {
+        foreach (['default_inventory_account_id' => 'Asset', 'stock_adjustment_account_id' => null, 'default_cogs_account_id' => 'Expense', 'opening_stock_account_id' => null] as $field => $root) {
             $account = filled($data[$field] ?? null) ? Account::query()->find($data[$field]) : null;
             if ($account && (! $existing || $account->company_id !== $existing->getKey() || $account->is_group || ($root && $account->root_type !== $root))) {
                 throw ValidationException::withMessages([$field => $root

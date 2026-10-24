@@ -73,6 +73,9 @@ final class CoreDocTypes
                 Field::link('default_cogs_account_id', 'account', 'Cost of Goods Sold Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Expense'])
                     ->description('What sold stock cost is posted here.'),
+                Field::link('opening_stock_account_id', 'account', 'Opening Stock Account')
+                    ->linkFilters(['is_group' => false])
+                    ->description('The other side of opening stock entered with a stock count, usually Opening Balance Equity.'),
             ]));
 
         $registry->register('auto_repeat', fn () => DocTypeDefinition::make('auto_repeat', 'auto_repeats')

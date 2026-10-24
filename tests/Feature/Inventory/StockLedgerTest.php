@@ -187,6 +187,18 @@ class StockLedgerTest extends MetadataTestCase
         $this->assertInSync();
     }
 
+    public function test_a_cancelled_issue_can_be_amended_and_submitted_again(): void
+    {
+        $this->receive('03-01', '3', '1000.001');
+        $issue = $this->issue('03-02', '2');
+        $this->documents->cancel($issue->refresh(), $this->admin);
+
+        $again = $this->documents->submit($this->documents->amend($issue->refresh(), $this->admin), $this->admin);
+
+        $this->assertSame('2000.002', $again->refresh()->total_value, 'Its cost is worked out again, not copied');
+        $this->assertBin($this->main, '1', '1000.001');
+    }
+
     public function test_quantities_in_other_units_are_converted(): void
     {
         $receipt = $this->entry(T::RECEIPT, '03-01', [['qty' => '2', 'uom_id' => $this->uom('Carton'), 'basic_rate' => '24000', 't_warehouse_id' => $this->main]]);

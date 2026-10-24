@@ -25,8 +25,9 @@ class StockLedger
     public function __construct(private readonly GeneralLedger $ledger) {}
 
     /**
-     * @param  list<array{item_id: int, warehouse_id: int, qty: string, incoming_rate?: ?string, from_move?: int,
-     *     voucher_detail_id?: ?int, expense_account_id?: ?int, cost_center_id?: ?int}>  $moves  qty in the stock unit, negative = out
+     * @param  list<array{item_id: int, warehouse_id: int, qty: string, incoming_rate?: ?string, from_move?: int, reconcile_qty?: ?string,
+     *     reconcile_rate?: ?string, voucher_detail_id?: ?int, expense_account_id?: ?int, cost_center_id?: ?int}>  $moves
+     *     qty in the stock unit, negative = out; a count gives reconcile_qty (and optionally reconcile_rate) instead
      * @return array<int, string> move index => change in stock value
      */
     public function post(Document $voucher, int $companyId, string $postingDate, array $moves): array
@@ -41,6 +42,7 @@ class StockLedger
                 'company_id' => $companyId, 'item_id' => $move['item_id'], 'warehouse_id' => $move['warehouse_id'], 'posting_date' => $postingDate,
                 'voucher_type' => $type, 'voucher_id' => $voucher->getKey(), 'voucher_no' => (string) ($voucher->getAttribute('name') ?? $voucher->getKey()),
                 'voucher_detail_id' => $move['voucher_detail_id'] ?? null, 'actual_qty' => $move['qty'],
+                'reconcile_qty' => $move['reconcile_qty'] ?? null, 'reconcile_rate' => $move['reconcile_rate'] ?? null,
                 'incoming_rate' => bccomp($move['qty'], '0', 6) > 0 ? ($move['incoming_rate'] ?? null) : null,
                 'expense_account_id' => $move['expense_account_id'] ?? null, 'cost_center_id' => $move['cost_center_id'] ?? null,
                 'created_at' => now(), 'updated_at' => now(),
@@ -122,7 +124,22 @@ class StockLedger
                 ])]);
             }
 
-            $new = Valuation::apply($method, $state, $qty, $incoming);
+            if ($row->reconcile_qty !== null) {
+                // A count: the quantity (and value) on this date are what was counted, whatever came before.
+                $target = (string) $row->reconcile_qty;
+                $rate = $row->reconcile_rate !== null ? (string) $row->reconcile_rate : $state['rate'];
+                if (bccomp($target, '0', 6) > 0 && bccomp($rate, '0', 9) === 0) {
+                    throw ValidationException::withMessages(['items' => __(':item has no cost in :warehouse yet. Enter its valuation rate in the count.', [
+                        'item' => $item->name.' · '.$item->item_name, 'warehouse' => DB::table('warehouses')->where('id', $warehouseId)->value('warehouse_name'),
+                    ])]);
+                }
+                $qty = bcsub($target, $state['qty'], 6);
+                $value = Valuation::round(bcmul($target, $rate, 9));
+                $new = ['qty' => bcadd($target, '0', 6), 'value' => $value, 'rate' => $rate, 'queue' => bccomp($target, '0', 6) > 0 ? [[bcadd($target, '0', 6), $rate]] : []];
+                DB::table('stock_ledger_entries')->where('id', $row->id)->update(['actual_qty' => $qty]);
+            } else {
+                $new = Valuation::apply($method, $state, $qty, $incoming);
+            }
             $difference = bcsub($new['value'], $state['value'], 3);
 
             if (! $company->allow_negative_stock && bccomp($new['qty'], bcmul(self::EPSILON, '-1', 6), 6) < 0) {

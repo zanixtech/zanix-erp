@@ -5,6 +5,7 @@ namespace App\Inventory;
 use App\Inventory\Controllers\ItemController;
 use App\Inventory\Controllers\ItemGroupController;
 use App\Inventory\Controllers\StockEntryController;
+use App\Inventory\Controllers\StockReconciliationController;
 use App\Inventory\Controllers\WarehouseController;
 use App\Metadata\DocTypeDefinition;
 use App\Metadata\DocTypeRegistry;
@@ -153,6 +154,43 @@ final class InventoryDocTypes
                 Field::section('items_section', 'Items'),
                 Field::table('items', 'stock_entry_detail', 'Items')->required(),
                 Field::make('total_value', FieldType::Currency, 'Total Value')->readOnly()->inListView(),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
+            ]));
+
+        $registry->register('stock_reconciliation_item', fn () => DocTypeDefinition::make('stock_reconciliation_item', 'stock_reconciliation_items')
+            ->module('stock')->label('Stock Count Item')->child()
+            ->fields([
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true]),
+                Field::link('warehouse_id', 'warehouse', 'Warehouse')->inListView()
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('qty', FieldType::Float, 'Counted Quantity')->required()->inListView()
+                    ->description('In the item\'s stock unit.'),
+                Field::make('valuation_rate', FieldType::Currency, 'Valuation Rate')->inListView()
+                    ->description('Empty keeps the current cost. Needed for items with no cost yet.'),
+                Field::make('current_qty', FieldType::Float, 'Quantity in Books')->readOnly()->inListView(),
+                Field::make('current_valuation_rate', FieldType::Float, 'Current Rate')->readOnly(),
+                Field::make('amount_difference', FieldType::Currency, 'Value Difference')->readOnly()->inListView(),
+            ]));
+
+        $registry->register('stock_reconciliation', fn () => DocTypeDefinition::make('stock_reconciliation', 'stock_reconciliations')
+            ->module('stock')->label('Stock Count')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('difference_amount')->companyScoped()->submittable()
+            ->controller(StockReconciliationController::class)
+            ->fields([
+                Field::select('purpose', ['Stock Count', 'Opening Stock'], 'Purpose')->required()->default('Stock Count')->inListView()->inFilter()
+                    ->description('Opening Stock: what you had when you started using Zanix.'),
+                Field::make('posting_date', FieldType::Date, 'Count Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::column('column_break_1'),
+                Field::link('warehouse_id', 'warehouse', 'Warehouse')->inListView()
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Used for rows that leave it empty, and by "Fetch items".'),
+                Field::link('difference_account_id', 'account', 'Difference Account')
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Where the difference in value goes. Empty: the stock adjustment account (counts) or the opening stock account (opening stock).'),
+                Field::section('items_section', 'Items'),
+                Field::table('items', 'stock_reconciliation_item', 'Items')->required(),
+                Field::make('difference_amount', FieldType::Currency, 'Total Difference')->readOnly()->inListView(),
                 Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
     }

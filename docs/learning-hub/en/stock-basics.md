@@ -57,6 +57,17 @@ You can enter quantities in any of the item's units (for example 2 Carton); Zani
 
 **Accounting.** A receipt adds its value to the company's **stock account**; an issue takes its value out. The other side is the row's **Difference Account**, by default the company's **stock adjustment account** (choose, for example, an expense account for stock used in the office). Transfers don't change the accounts, because the stock stays on the same stock account. Cancelling an entry reverses the stock and the accounting.
 
+## Stock counts and opening stock
+
+**Stock → Stock Count → New.** Choose the **warehouse** and the **count date**, then click **Save** and **Fetch items**: every item with stock in that warehouse is added, with its **quantity in the books**. Type the **counted quantity** for each item (and remove or add rows as needed), then **Submit**.
+
+- Zanix sets each item's stock to what you counted on that date. The **value difference** (for example 3 lamps missing at 12,500 = 37,500) goes to the **difference account**, by default the company's stock adjustment account.
+- Leave **Valuation Rate** empty to keep the current cost; type a rate to revalue the stock (or to give a cost to items that have none yet).
+- A count is a fact about that date. If an entry dated before the count is added later, the count still holds, and its difference is recalculated and corrected.
+- Cancelling a count puts the books back as they were.
+
+**Opening stock.** When you start using Zanix, enter what you have with a Stock Count whose **Purpose** is **Opening Stock**, with each item's quantity and cost. The other side goes to the company's **opening stock account** (usually Opening Balance Equity).
+
 ## How stock is valued
 
 - **FIFO:** what came in first goes out first. Receive 10 at 1,000 then 10 at 1,200, and issuing 15 costs 10 × 1,000 + 5 × 1,200 = 16,000.
