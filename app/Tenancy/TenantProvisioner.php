@@ -2,6 +2,7 @@
 
 namespace App\Tenancy;
 
+use App\Accounting\AccountingSetup;
 use App\Enums\TenantStatus;
 use App\Metadata\MetadataSync;
 use App\Models\Company;
@@ -54,6 +55,8 @@ class TenantProvisioner
                     'abbreviation' => $this->abbreviation($data->companyName),
                     'default_currency_id' => $currency->id,
                 ]);
+
+                app(AccountingSetup::class)->forCompany($company);
 
                 User::create([
                     'name' => $data->adminName,

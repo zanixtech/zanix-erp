@@ -11,6 +11,9 @@ final class FieldDefinition
 
     private ?string $options = null;
 
+    /** @var array<string, mixed>|null */
+    private ?array $linkFilters = null;
+
     private ?int $length = null;
 
     private ?string $default = null;
@@ -90,6 +93,20 @@ final class FieldDefinition
         return $this;
     }
 
+    /**
+     * Limits what a link offers. Values are literal, or "$field" for a value of
+     * this document (in a line: of its parent), e.g.
+     * ['is_group' => false, 'company_id' => '$company_id'].
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function linkFilters(array $filters): self
+    {
+        $this->linkFilters = $filters;
+
+        return $this;
+    }
+
     public function length(int $length): self
     {
         $this->length = $length;
@@ -162,6 +179,7 @@ final class FieldDefinition
             'label' => ['en' => $this->label],
             'description' => $this->description === null ? null : ['en' => $this->description],
             'options' => $this->options,
+            'link_filters' => $this->linkFilters,
             'length' => $this->length,
             'default_value' => $this->default,
             'is_required' => $this->required,

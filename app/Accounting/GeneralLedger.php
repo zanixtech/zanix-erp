@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Accounting;
+
+use App\Models\Account;
+use App\Models\Company;
+use App\Models\Document;
+use App\Models\GlEntry;
+use App\Models\User;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The general ledger (spec §6.1). Postings must balance exactly in the
+ * company's currency (no rounding, no round-off account); cancelling adds
+ * mirror entries and marks both sides cancelled, never deleting anything.
+ */
+class GeneralLedger
+{
+    public function __construct(private readonly FiscalYears $fiscalYears) {}
+
+    /**
+     * @param  list<array{account_id: int, debit?: string, credit?: string, debit_in_account_currency?: string,
+     *     credit_in_account_currency?: string, exchange_rate?: string, cost_center_id?: ?int, remarks?: ?string, voucher_detail_id?: ?int}>  $lines
+     */
+    public function post(Document $voucher, int $companyId, string $postingDate, array $lines, ?User $user = null): void
+    {
+        $year = $this->fiscalYears->requireOpen($companyId, $postingDate);
+        $company = Company::query()->with('defaultCurrency')->findOrFail($companyId);
+        $accounts = Account::query()->whereIn('id', array_column($lines, 'account_id'))->get()->keyBy('id');
+
+        $debit = $credit = '0';
+        foreach ($lines as $line) {
+            $account = $accounts->get($line['account_id']);
+            $this->checkAccount($account, $companyId);
+            $debit = bcadd($debit, (string) ($line['debit'] ?? '0'), 3);
+            $credit = bcadd($credit, (string) ($line['credit'] ?? '0'), 3);
+        }
+
+        if (bccomp($debit, $credit, 3) !== 0) {
+            throw ValidationException::withMessages(['accounts' => __('Debit (:debit) and credit (:credit) must be equal; they differ by :difference :currency. Amounts are never rounded, so adjust a line.', [
+                'debit' => $debit, 'credit' => $credit, 'difference' => ltrim(bcsub($debit, $credit, 3), '-'), 'currency' => $company->defaultCurrency?->code,
+            ])]);
+        }
+
+        foreach ($lines as $line) {
+            $account = $accounts->get($line['account_id']);
+            GlEntry::query()->create([
+                'company_id' => $companyId,
+                'posting_date' => $postingDate,
+                'fiscal_year_id' => $year->id,
+                'account_id' => $account->id,
+                'cost_center_id' => $line['cost_center_id'] ?? null,
+                'debit' => $line['debit'] ?? '0',
+                'credit' => $line['credit'] ?? '0',
+                'account_currency_id' => $account->account_currency_id ?? $company->default_currency_id,
+                'debit_in_account_currency' => $line['debit_in_account_currency'] ?? $line['debit'] ?? '0',
+                'credit_in_account_currency' => $line['credit_in_account_currency'] ?? $line['credit'] ?? '0',
+                'exchange_rate' => $line['exchange_rate'] ?? '1',
+                'voucher_type' => $voucher->docType()->name,
+                'voucher_id' => $voucher->getKey(),
+                'voucher_no' => (string) ($voucher->getAttribute('name') ?? $voucher->getKey()),
+                'voucher_detail_id' => $line['voucher_detail_id'] ?? null,
+                'remarks' => $line['remarks'] ?? null,
+                'created_by' => $user?->id,
+            ]);
+        }
+    }
+
+    /** Reverses everything a document posted (spec §6.1: reversed, never deleted). */
+    public function reverse(Document $voucher, ?User $user = null): void
+    {
+        $entries = GlEntry::query()->where(['voucher_type' => $voucher->docType()->name, 'voucher_id' => $voucher->getKey(), 'is_cancelled' => false])->get();
+
+        if ($entries->isEmpty()) {
+            return;
+        }
+
+        $this->fiscalYears->requireOpen($entries->first()->company_id, $entries->first()->posting_date, cancelling: true);
+
+        foreach ($entries as $entry) {
+            GlEntry::query()->create([
+                ...$entry->only(['company_id', 'posting_date', 'fiscal_year_id', 'account_id', 'cost_center_id', 'account_currency_id', 'exchange_rate',
+                    'voucher_type', 'voucher_id', 'voucher_no', 'voucher_detail_id']),
+                'debit' => $entry->credit, 'credit' => $entry->debit,
+                'debit_in_account_currency' => $entry->credit_in_account_currency, 'credit_in_account_currency' => $entry->debit_in_account_currency,
+                'remarks' => __('Cancelled :name', ['name' => $entry->voucher_no]),
+                'is_cancelled' => true,
+                'created_by' => $user?->id,
+            ]);
+        }
+
+        GlEntry::query()->whereIn('id', $entries->pluck('id'))->update(['is_cancelled' => true]);
+    }
+
+    private function checkAccount(?Account $account, int $companyId): void
+    {
+        if (! $account || $account->company_id !== $companyId) {
+            throw ValidationException::withMessages(['accounts' => __('An account in this entry belongs to another company. Choose an account of this company.')]);
+        }
+        if ($account->is_group) {
+            throw ValidationException::withMessages(['accounts' => __(':account is a group account; entries go to the accounts inside it. Choose one of those.', ['account' => $account->label()])]);
+        }
+        if (! $account->is_enabled) {
+            throw ValidationException::withMessages(['accounts' => __(':account is disabled. Enable it, or choose another account.', ['account' => $account->label()])]);
+        }
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace App\Metadata\DocTypes;
 
+use App\Accounting\Controllers\CompanyController;
 use App\Metadata\DocTypeDefinition;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\FieldDefinition as Field;
@@ -44,6 +45,7 @@ final class CoreDocTypes
             ->module('setup')
             ->label('Company')
             ->titleField('name')
+            ->controller(CompanyController::class)
             ->fields([
                 Field::data('name', 'Company Name')->required()->unique()->inListView()->inSearch(),
                 Field::data('abbreviation')->length(10)->required()->unique()->inListView()

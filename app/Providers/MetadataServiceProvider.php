@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Accounting\AccountingDocTypes;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\DocTypes\CoreDocTypes;
 use App\Permissions\Permissions;
@@ -14,6 +15,7 @@ class MetadataServiceProvider extends ServiceProvider
         $this->app->singleton(DocTypeRegistry::class, function () {
             $registry = new DocTypeRegistry;
             CoreDocTypes::register($registry);
+            AccountingDocTypes::register($registry);
 
             return $registry;
         });

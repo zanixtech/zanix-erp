@@ -55,6 +55,7 @@ class DocumentService
         $company = $this->companyFor($docType, $input, $user);
         $data = array_merge($this->defaults->for($docType, $user, $company), $this->writable($docType, $input));
         $data = $this->validate($docType, $docType->controllerInstance()->prepare($data), null);
+        $docType->controllerInstance()->validate($data, null);
         $this->checkAccess($docType, $data, $user, null);
 
         return DB::transaction(function () use ($docType, $data, $company, $namingPattern, $user) {
@@ -80,6 +81,7 @@ class DocumentService
             $document = Document::for($docType);
             $document->fill($this->parentOnly($docType, $data))->save();
             $this->saveRows($document, $data);
+            $docType->controllerInstance()->afterSave($document, true);
             $this->audit->record($document, Activity::Created, $user);
 
             return $document->refresh();
@@ -110,11 +112,13 @@ class DocumentService
 
         $data = $docType->controllerInstance()->prepare(array_merge($current, $changes));
         $data = $this->validate($docType, $data, $document->getKey());
+        $docType->controllerInstance()->validate($data, $document);
         $this->checkAccess($docType, $data, $user, $current);
 
         return DB::transaction(function () use ($document, $docType, $data, $current, $user) {
             $document->fill($this->parentOnly($docType, $data))->save();
             $this->saveRows($document, $data);
+            $docType->controllerInstance()->afterSave($document, false);
             $document->refresh();
 
             // Field-by-field log of what really changed (spec §4.5).
@@ -143,6 +147,7 @@ class DocumentService
             $this->validate($docType, $data, $document->getKey());
 
             $controller = $docType->controllerInstance();
+            $controller->validate($data, $document);
             $controller->beforeSubmit($document);
             $document->forceFill(['docstatus' => DocStatus::Submitted])->save();
             $controller->onSubmit($document);
@@ -322,6 +327,8 @@ class DocumentService
         if ($field->fieldtype === FieldType::Link && $target = $field->linkTarget()) {
             $targetType = DocType::query()->where('name', $target)->first();
             if ($targetType) {
+                // Link filters shape what the form offers; the doc type's controller gives the
+                // precise message when an API or import sends something else.
                 $rules[] = Rule::exists($targetType->table_name, 'id');
                 $messages["{$name}.exists"] = __('The :target you chose for :attribute no longer exists. Choose another one from the list.', [
                     'target' => $targetType->displayLabel(),

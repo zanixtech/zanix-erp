@@ -23,6 +23,7 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 
 /**
  * Builds the Filament form of any doc type from its metadata (spec §4.2):
@@ -118,12 +119,23 @@ class DocumentForm
     {
         $child = $docType->childDocType($field);
         $columns = $child->dataFields()->reject(fn (DocField $f) => $f->is_hidden)->values();
+        // Like ERPNext's grid: when the line type marks "in list view" fields, the table shows those
+        // (other values, e.g. a computed rate, are filled in by the document's rules).
+        if ($columns->contains('in_list_view', true)) {
+            $columns = $columns->filter(fn (DocField $f) => $f->in_list_view || $f->is_required)->values();
+        }
 
         return Repeater::make($field->fieldname)
             ->label($field->displayLabel())
             ->helperText($field->displayDescription())
             ->markAsRequired($field->is_required)
-            ->table($columns->map(fn (DocField $f) => TableColumn::make($f->displayLabel())->markAsRequired($f->is_required))->all())
+            ->table($columns->map(fn (DocField $f) => TableColumn::make($f->displayLabel())->markAsRequired($f->is_required)
+                ->width(match ($f->fieldtype) {
+                    FieldType::Link => '18rem',
+                    FieldType::Currency, FieldType::Float, FieldType::Int => '10rem',
+                    FieldType::Check => '5rem',
+                    default => null,
+                }))->all())
             ->schema([
                 Hidden::make('id'),
                 ...$columns->map(fn (DocField $f) => self::field($f)->hiddenLabel()->helperText(null))->all(),
@@ -137,11 +149,13 @@ class DocumentForm
     private static function link(DocField $field): Select
     {
         $target = $field->linkTarget();
+        // "$company_id" in link filters: the document's value; in a line, the parent document's.
+        $filters = fn (Get $get) => $field->resolvedLinkFilters(fn (string $name) => $get($name) ?? $get("../../{$name}"));
 
         return Select::make($field->fieldname)
             ->searchable()
-            ->options(fn () => app(LinkOptions::class)->search($target, null))
-            ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search($target, $search))
+            ->options(fn (Get $get) => app(LinkOptions::class)->search($target, null, $filters($get)))
+            ->getSearchResultsUsing(fn (?string $search, Get $get) => app(LinkOptions::class)->search($target, $search, $filters($get)))
             ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label($target, $value));
     }
 

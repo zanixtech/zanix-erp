@@ -25,6 +25,18 @@ abstract class DocumentController
         return $data;
     }
 
+    /**
+     * After field validation on every save: rules across fields (a balanced
+     * journal entry, accounts of the right company ...). Throw a
+     * ValidationException keyed by field (rows as "items.1.qty").
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function validate(array $data, ?Document $existing): void {}
+
+    /** After a save, inside its transaction (e.g. a new company gets its chart of accounts). */
+    public function afterSave(Document $document, bool $created): void {}
+
     /** Before a draft becomes submitted: last checks (stock available, credit limit ...). */
     public function beforeSubmit(Document $document): void {}
 

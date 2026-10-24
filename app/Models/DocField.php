@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property list<string> $customized
  */
 #[Fillable([
-    'doc_type_id', 'fieldname', 'fieldtype', 'label', 'description', 'options', 'length', 'default_value',
+    'doc_type_id', 'fieldname', 'fieldtype', 'label', 'description', 'options', 'link_filters', 'length', 'default_value',
     'is_custom', 'is_required', 'is_unique', 'is_indexed', 'is_read_only', 'is_hidden', 'is_archived',
     'in_list_view', 'in_filter', 'in_search', 'position', 'customized',
 ])]
@@ -45,6 +45,7 @@ class DocField extends Model
         'fieldtype' => FieldType::class,
         'label' => 'array',
         'description' => 'array',
+        'link_filters' => 'array',
         'length' => 'integer',
         'is_custom' => 'boolean',
         'is_required' => 'boolean',
@@ -87,6 +88,25 @@ class DocField extends Model
     public function linkTarget(): ?string
     {
         return $this->fieldtype === FieldType::Link ? trim((string) $this->options) : null;
+    }
+
+    /**
+     * Link filters with "$field" values taken from the document.
+     *
+     * @param  callable(string): mixed  $valueOf
+     * @return array<string, mixed>
+     */
+    public function resolvedLinkFilters(callable $valueOf): array
+    {
+        $filters = [];
+        foreach ($this->link_filters ?? [] as $column => $value) {
+            $value = is_string($value) && str_starts_with($value, '$') ? $valueOf(substr($value, 1)) : $value;
+            if ($value !== null && $value !== '') {
+                $filters[$column] = $value;
+            }
+        }
+
+        return $filters;
     }
 
     /** Required fields are always shown; only optional ones can be hidden (spec §4.2). */
