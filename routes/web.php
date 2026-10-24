@@ -1,11 +1,13 @@
 <?php
 
+use App\Api\OpenApiBuilder;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
@@ -33,6 +35,10 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/attachments/{attachment}', AttachmentController::class)
             ->whereNumber('attachment')
             ->name('zanix.attachment');
+
+        // This company's OpenAPI description, for the docs page (signed-in users).
+        Route::get('/api-docs/openapi.json', fn (Request $request) => response()->json(app(OpenApiBuilder::class)->build($request->user())))
+            ->name('zanix.openapi');
 
         // Print view or PDF of any document, in any enabled language (spec §4.6).
         Route::get('/print/{doctype}/{id}', PrintController::class)

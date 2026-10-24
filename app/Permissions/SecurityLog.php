@@ -42,6 +42,10 @@ class SecurityLog
 
     public const SECURITY_SETTINGS_CHANGED = 'settings.security_changed';
 
+    public const API_TOKEN_CREATED = 'api.token_created';
+
+    public const API_TOKEN_REVOKED = 'api.token_revoked';
+
     /**
      * @param  array<string, mixed>  $details
      * @param  User|null  $actor  who did it; defaults to the signed-in user
@@ -81,6 +85,8 @@ class SecurityLog
             self::LOGOUT => __('Signed out'),
             self::SESSION_ENDED => __('Device signed out'),
             self::SECURITY_SETTINGS_CHANGED => __('Security settings changed'),
+            self::API_TOKEN_CREATED => __('API token created'),
+            self::API_TOKEN_REVOKED => __('API token revoked'),
             default => $event,
         };
     }

@@ -8,6 +8,7 @@ use App\Models\DocType;
 use App\Models\Document;
 use App\Models\DocumentActivity;
 use App\Models\User;
+use App\Webhooks\WebhookDispatcher;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -21,13 +22,18 @@ class AuditTrail
     /** @param array<string, mixed> $details */
     public function record(Document $document, Activity $action, ?User $user = null, array $details = []): DocumentActivity
     {
-        return DocumentActivity::query()->create([
+        $activity = DocumentActivity::query()->create([
             'doc_type_id' => $document->docType()->id,
             'document_id' => $document->getKey(),
             'action' => $action->value,
             'user_id' => $user?->id,
             'details' => $details ?: null,
         ]);
+
+        // Other systems hear about changes through webhooks (spec §4.13).
+        app(WebhookDispatcher::class)->dispatch($document, $activity);
+
+        return $activity;
     }
 
     /**

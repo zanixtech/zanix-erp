@@ -8,7 +8,10 @@ use Filament\Support\Assets\Css;
 use Filament\Support\Assets\Js;
 use Filament\Support\Contracts\LoadingIndicator;
 use Filament\Support\Facades\FilamentAsset;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -23,6 +26,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(LoadingIndicator::class, ZanixLoadingIndicator::class);
 
         Event::subscribe(SecurityEventSubscriber::class);
+
+        // API: 120 requests a minute per token (per IP before authentication).
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->currentAccessToken()?->id ?: $request->ip()));
 
         // Zanix loader kit + glue (digit normalisation, Livewire loading states).
         FilamentAsset::register([
