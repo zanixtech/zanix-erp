@@ -192,6 +192,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 - **Backups:** customers can create and restore their own backups; a **safety backup is taken automatically before any restore.**
 - **Recurring documents:** auto-repeat invoices, expenses and similar (for example monthly rent).
 - **AI features:** not in scope. Future versions only.
+  - **Future idea (Aga, 2026-10-24): AI chart-of-accounts assistant in the setup wizard.** An optional third choice next to "Iraqi" and "Standard": a short chat (Claude) asks about the business (trade, restaurant, services, manufacturing; Iraqi reporting; partners; stock, branches, foreign currency) and proposes a chart built **on the Iraqi or standard chart** plus fitting sub-accounts. The user sees the proposed tree, unticks or renames accounts and confirms before anything is created; writes go through the normal account rules. Official Iraqi accounts are never renamed or moved, only extended. Only answers about the business type are sent, no financial data.
 
 ### 4.14 Branding (Zanix brand, decided 2026-10-19)
 

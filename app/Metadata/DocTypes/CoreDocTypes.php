@@ -54,6 +54,10 @@ final class CoreDocTypes
                 Field::link('default_currency_id', 'currency', 'Default Currency')->required()->inListView()->inFilter(),
                 Field::data('tax_id', 'Tax ID')->inSearch()
                     ->description('The unified tax number issued by the tax office. Printed on invoices.'),
+                Field::section('accounting_section', 'Accounting'),
+                Field::link('retained_earnings_account_id', 'account', 'Retained Earnings Account')
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Equity'])
+                    ->description('Closing a fiscal year moves its profit or loss here, unless it is split among the partners.'),
             ]));
     }
 }

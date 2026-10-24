@@ -1,6 +1,7 @@
 {
   "name": "Standard (simple)",
   "description": "A simple chart for small and medium businesses.",
+  "roles": {"retained_earnings": "3300", "partner_capital_group": "3100", "partner_withdrawals_group": "3200"},
   "accounts": [
     {"number": "1000", "name": "Assets", "root_type": "Asset", "group": true, "children": [
       {"number": "1100", "name": "Current Assets", "group": true, "children": [

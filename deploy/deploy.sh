@@ -40,6 +40,7 @@ ln -s "$ROOT/shared/.env" .env
 "$PHP" artisan migrate --force
 "$PHP" artisan tenants:migrate --force
 "$PHP" artisan zanix:metadata:sync
+"$PHP" artisan zanix:accounting:setup --quiet
 "$PHP" artisan zanix:translations:scan
 "$PHP" artisan filament:assets
 "$PHP" artisan optimize

@@ -5,7 +5,7 @@ namespace App\Permissions;
 use App\Models\SecurityEvent;
 use App\Models\User;
 
-/** Writes the security log: logins and permission changes (spec §4.9, §4.11). */
+/** Writes the security log: logins, permission changes and reopened fiscal years (spec §4.9, §4.11, §6.1). */
 class SecurityLog
 {
     public const ROLE_CREATED = 'role.created';
@@ -45,6 +45,10 @@ class SecurityLog
     public const API_TOKEN_CREATED = 'api.token_created';
 
     public const API_TOKEN_REVOKED = 'api.token_revoked';
+
+    public const FISCAL_YEAR_CLOSED = 'accounting.year_closed';
+
+    public const FISCAL_YEAR_REOPENED = 'accounting.year_reopened';
 
     /**
      * @param  array<string, mixed>  $details
@@ -87,6 +91,8 @@ class SecurityLog
             self::SECURITY_SETTINGS_CHANGED => __('Security settings changed'),
             self::API_TOKEN_CREATED => __('API token created'),
             self::API_TOKEN_REVOKED => __('API token revoked'),
+            self::FISCAL_YEAR_CLOSED => __('Fiscal year closed'),
+            self::FISCAL_YEAR_REOPENED => __('Fiscal year reopened'),
             default => $event,
         };
     }

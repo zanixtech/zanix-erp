@@ -39,18 +39,35 @@ class ChartOfAccounts
 
         $data = json_decode(file_get_contents($path), true);
         $count = 0;
-        DB::transaction(function () use ($company, $data, &$count) {
+        DB::transaction(function () use ($company, $data, $template, &$count) {
             if (($data['format'] ?? 'tree') === 'flat') {
                 $count = $this->installFlat($company, $data['accounts']);
-
-                return;
+            } else {
+                foreach ($data['accounts'] as $root) {
+                    $count += $this->create($company, $root, null, $root['root_type']);
+                }
             }
-            foreach ($data['accounts'] as $root) {
-                $count += $this->create($company, $root, null, $root['root_type']);
+
+            $company->forceFill(['chart_template' => $template])->save();
+            if (! $company->retained_earnings_account_id && ($account = self::role($company, 'retained_earnings'))) {
+                $company->forceFill(['retained_earnings_account_id' => $account->id])->save();
             }
         });
 
         return $count;
+    }
+
+    /**
+     * The account a template names for a role (retained_earnings,
+     * partner_capital_group, partner_withdrawals_group), if the company
+     * still has it.
+     */
+    public static function role(Company $company, string $role): ?Account
+    {
+        $path = resource_path("charts/{$company->chart_template}.json");
+        $number = $company->chart_template && is_file($path) ? (json_decode(file_get_contents($path), true)['roles'][$role] ?? null) : null;
+
+        return $number ? Account::query()->where(['company_id' => $company->id, 'account_number' => $number])->first() : null;
     }
 
     /**

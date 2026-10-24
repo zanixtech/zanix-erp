@@ -32,9 +32,16 @@ class FiscalYears
         }
 
         if ($year->is_closed) {
-            throw ValidationException::withMessages([$field => $cancelling
-                ? __('Fiscal year :year is closed, so documents dated in it can\'t be cancelled. Correct it with a new entry dated in the open year instead.', ['year' => $year->year_name])
-                : __('Fiscal year :year is closed, so nothing can be posted on :date. Date the entry in the open year.', ['year' => $year->year_name, 'date' => Carbon::parse($date)->toDateString()])]);
+            $open = YearClosing::openYear($companyId);
+            $where = $open
+                ? __('Date the correction in the open year, :open (:from to :to).', ['open' => $open->year_name, 'from' => $open->year_start_date->toDateString(), 'to' => $open->year_end_date->toDateString()])
+                : __('No fiscal year is open; an administrator can add the next one under Accounting → Fiscal Year.');
+            $reopen = __('If the mistake must be fixed inside :year, an administrator can reopen the year by cancelling its Year Closing.', ['year' => $year->year_name]);
+
+            throw ValidationException::withMessages([$field => ($cancelling
+                ? __('Fiscal year :year is closed, so documents dated in it can\'t be cancelled.', ['year' => $year->year_name])
+                : __('Fiscal year :year is closed, so nothing can be posted on :date.', ['year' => $year->year_name, 'date' => Carbon::parse($date)->toDateString()])
+            ).' '.$where.' '.$reopen]);
         }
 
         return $year;

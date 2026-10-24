@@ -7,7 +7,9 @@ use App\Accounting\Controllers\CostCenterController;
 use App\Accounting\Controllers\CurrencyExchangeController;
 use App\Accounting\Controllers\FiscalYearController;
 use App\Accounting\Controllers\JournalEntryController;
+use App\Accounting\Controllers\PartnerController;
 use App\Accounting\Controllers\PaymentMethodController;
+use App\Accounting\Controllers\YearClosingController;
 use App\Metadata\DocTypeDefinition;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\FieldDefinition as Field;
@@ -120,6 +122,45 @@ final class AccountingDocTypes
                 Field::make('total_debit', FieldType::Currency, 'Total Debit')->readOnly()->inListView(),
                 Field::make('total_credit', FieldType::Currency, 'Total Credit')->readOnly(),
                 Field::make('user_remark', FieldType::Text, 'Remark'),
+            ]));
+
+        $registry->register('partner', fn () => DocTypeDefinition::make('partner', 'partners')
+            ->module('accounting')->label('Partner')->titleField('partner_name')->enabledField('is_enabled')
+            ->companyScoped()->controller(PartnerController::class)
+            ->fields([
+                Field::data('partner_name', 'Partner Name')->required()->inListView()->inSearch(),
+                Field::make('share_percent', FieldType::Float, 'Share (%)')->required()->inListView()
+                    ->description('This partner\'s share of the yearly profit or loss. The shares of a company\'s partners must add up to 100%.'),
+                Field::link('company_id', 'company', 'Company')->required()->inListView()->inFilter(),
+                Field::column('column_break_1'),
+                Field::link('capital_account_id', 'account', 'Capital Account')->inListView()
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Equity', 'company_id' => '$company_id'])
+                    ->description('Leave empty to create one in the chart. The year-end profit split is posted here.'),
+                Field::link('withdrawal_account_id', 'account', 'Withdrawal Account')
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Equity', 'company_id' => '$company_id'])
+                    ->description('Leave empty to create one in the chart. Money the partner takes out during the year is posted here.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('year_closing', fn () => DocTypeDefinition::make('year_closing', 'year_closings')
+            ->module('accounting')->label('Year Closing')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('net_profit')->companyScoped()->submittable()
+            ->controller(YearClosingController::class)
+            ->fields([
+                Field::link('company_id', 'company', 'Company')->required()->inListView()->inFilter(),
+                Field::link('fiscal_year_id', 'fiscal_year', 'Fiscal Year')->required()->inListView()->inFilter()
+                    ->linkFilters(['company_id' => '$company_id']),
+                Field::make('posting_date', FieldType::Date, 'Posting Date')->readOnly()->inListView()
+                    ->description('The last day of the fiscal year.'),
+                Field::column('column_break_1'),
+                Field::make('split_among_partners', FieldType::Check, 'Split Among Partners')
+                    ->description('Post each partner\'s share of the profit or loss to their capital account, using the shares on the partner records.'),
+                Field::link('closing_account_id', 'account', 'Closing Account')
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Equity', 'company_id' => '$company_id'])
+                    ->description('Where the profit or loss goes when it is not split among partners. Leave empty to use the company\'s retained earnings account.'),
+                Field::make('net_profit', FieldType::Currency, 'Net Profit (Loss)')->readOnly()->inListView()
+                    ->description('Income minus expenses for the year; a loss is negative. Worked out again when submitted.'),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
     }
 }

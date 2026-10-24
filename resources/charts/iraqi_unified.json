@@ -2,6 +2,10 @@
     "name": "النظام المحاسبي الموحد (IFRS 2026)",
     "description": "Iraqi Unified Accounting System, IFRS edition 2026. Codes and Arabic names as published.",
     "format": "flat",
+    "roles": {
+        "retained_earnings": "2631",
+        "partner_capital_group": "2611"
+    },
     "accounts": [
         {
             "number": "1",

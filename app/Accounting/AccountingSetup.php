@@ -11,7 +11,7 @@ use App\Models\NamingSeries;
 
 /**
  * What every new company gets (spec §5.1): the default chart of accounts,
- * a main cost centre, journal entry numbering and a fiscal year (the
+ * a main cost centre, journal entry and year closing numbering and a fiscal year (the
  * calendar year; each company can change it, decided by Aga).
  */
 class AccountingSetup
@@ -32,11 +32,13 @@ class AccountingSetup
             $company->forceFill(['default_cost_center_id' => $main->id])->save();
         }
 
-        if ($journal = DocType::query()->where('name', 'journal_entry')->first()) {
-            NamingSeries::query()->firstOrCreate(
-                ['doc_type_id' => $journal->id, 'company_id' => null, 'pattern' => 'JV-.YYYY.-.#####'],
-                ['is_default' => true],
-            );
+        foreach (['journal_entry' => 'JV-.YYYY.-.#####', 'year_closing' => 'YC-.YYYY.-.###'] as $docType => $pattern) {
+            if ($type = DocType::query()->where('name', $docType)->first()) {
+                NamingSeries::query()->firstOrCreate(
+                    ['doc_type_id' => $type->id, 'company_id' => null, 'pattern' => $pattern],
+                    ['is_default' => true],
+                );
+            }
         }
 
         if (! FiscalYear::query()->where('company_id', $company->id)->exists()) {

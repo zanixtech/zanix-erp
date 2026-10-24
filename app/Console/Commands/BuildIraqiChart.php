@@ -71,6 +71,9 @@ class BuildIraqiChart extends Command
             'name' => 'النظام المحاسبي الموحد (IFRS 2026)',
             'description' => 'Iraqi Unified Accounting System, IFRS edition 2026. Codes and Arabic names as published.',
             'format' => 'flat',
+            // 2631 الفائض المتراكم takes the year's result; partners' capital goes under
+            // 2611 رأس المال المدفوع. The chart has no group for partners' withdrawals.
+            'roles' => ['retained_earnings' => '2631', 'partner_capital_group' => '2611'],
             'accounts' => $accounts,
         ];
 
