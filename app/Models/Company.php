@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** A company inside a tenant; one tenant can hold several (spec §4.1). */
-#[Fillable(['name', 'abbreviation', 'default_currency_id', 'tax_id', 'default_cost_center_id', 'chart_template', 'retained_earnings_account_id'])]
+#[Fillable(['name', 'abbreviation', 'default_currency_id', 'tax_id', 'default_cost_center_id', 'chart_template', 'retained_earnings_account_id', 'stock_valuation_method', 'allow_negative_stock'])]
 class Company extends Model
 {
     /** @return BelongsTo<Currency, $this> */

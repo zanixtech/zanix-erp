@@ -7,6 +7,8 @@ use App\Metadata\LinkOptions;
 use App\Metadata\NamingRule;
 use App\Models\DocField;
 use App\Models\DocType;
+use App\Models\Language;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Field;
@@ -24,6 +26,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 
 /**
  * Builds the Filament form of any doc type from its metadata (spec §4.2):
@@ -66,6 +69,10 @@ class DocumentForm
         if ($identity = self::identityField($docType, $operation, $namingPatterns)) {
             array_unshift($tabs[0][1][0][1][0], $identity);
         }
+        if ($docType->dataFields()->contains('is_translatable', true)) {
+            // Values per language, edited with the translate button next to each translatable field.
+            array_unshift($tabs[0][1][0][1][0], Hidden::make('_translations')->default([]));
+        }
 
         $built = array_values(array_filter(array_map(
             fn (array $tab) => [$tab[0], self::sections($tab[1])],
@@ -105,6 +112,9 @@ class DocumentForm
         if ($component instanceof TextInput && $length = $field->length ?? $field->fieldtype->defaultLength()) {
             $component->extraInputAttributes(['maxlength' => $length]);
         }
+        if ($component instanceof TextInput && $field->is_translatable) {
+            $component->suffixAction(self::translateAction($field));
+        }
 
         return $component
             ->label($field->displayLabel())
@@ -112,6 +122,25 @@ class DocumentForm
             ->markAsRequired($field->is_required)
             ->disabled($field->is_read_only)
             ->dehydrated(! $field->is_read_only);
+    }
+
+    /** "Item Name in other languages": one input per enabled language (spec §4.3). */
+    private static function translateAction(DocField $field): Action
+    {
+        $path = '_translations.'.$field->fieldname;
+
+        return Action::make('translate_'.$field->fieldname)
+            ->icon('heroicon-o-language')
+            ->tooltip(__('In other languages'))
+            ->modalHeading(__(':label in other languages', ['label' => $field->displayLabel()]))
+            ->modalDescription(__('Prints and lists in a language use its value; empty ones use the main value.'))
+            ->modalWidth('md')
+            ->modalSubmitActionLabel(__('Done'))
+            ->fillForm(fn (Get $get) => (array) ($get($path) ?? []))
+            ->schema(fn () => Language::enabled()->map(fn (Language $language) => TextInput::make($language->code)
+                ->label($language->native_name)
+                ->extraInputAttributes(['dir' => $language->direction]))->all())
+            ->action(fn (array $data, Set $set) => $set($path, $data));
     }
 
     /** Child rows as an editable table; columns come from the child doc type. */

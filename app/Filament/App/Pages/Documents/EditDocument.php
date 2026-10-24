@@ -10,6 +10,7 @@ use App\Filament\App\Documents\DocumentForm;
 use App\Jobs\SendDocumentEmail;
 use App\Messaging\EmailNotConfigured;
 use App\Messaging\EmailSettings;
+use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Metadata\FieldType;
@@ -480,6 +481,7 @@ class EditDocument extends Page
             $data[$table->fieldname] = app(DocumentService::class)->rows($this->document(), $table->fieldname)
                 ->map->attributesToArray()->all();
         }
+        $data['_translations'] = app(DataTranslations::class)->for($this->docType(), $this->document()->getKey());
 
         $this->form->fill($data);
     }

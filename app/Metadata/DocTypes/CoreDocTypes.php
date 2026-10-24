@@ -59,6 +59,11 @@ final class CoreDocTypes
                 Field::link('retained_earnings_account_id', 'account', 'Retained Earnings Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Equity'])
                     ->description('Closing a fiscal year moves its profit or loss here, unless it is split among the partners.'),
+                Field::section('stock_section', 'Stock'),
+                Field::select('stock_valuation_method', ['FIFO', 'Moving Average'], 'Costing Method')->required()->default('FIFO')
+                    ->description('How stock is valued: FIFO (first in, first out) or the moving average cost. An item can override it.'),
+                Field::make('allow_negative_stock', FieldType::Check, 'Allow Negative Stock')
+                    ->description('Off: an issue or sale larger than the stock on hand is refused.'),
             ]));
 
         $registry->register('auto_repeat', fn () => DocTypeDefinition::make('auto_repeat', 'auto_repeats')

@@ -37,6 +37,7 @@ class DocumentService
         private readonly FieldDefaults $defaults,
         private readonly Permissions $permissions,
         private readonly AuditTrail $audit,
+        private readonly DataTranslations $translations,
     ) {}
 
     /**
@@ -53,12 +54,13 @@ class DocumentService
         }
 
         $company = $this->companyFor($docType, $input, $user);
+        $translations = is_array($input['_translations'] ?? null) ? $input['_translations'] : [];
         $data = array_merge($this->defaults->for($docType, $user, $company), $this->writable($docType, $input));
         $data = $this->validate($docType, $docType->controllerInstance()->prepare($data), null);
         $docType->controllerInstance()->validate($data, null);
         $this->checkAccess($docType, $data, $user, null);
 
-        return DB::transaction(function () use ($docType, $data, $company, $namingPattern, $user) {
+        return DB::transaction(function () use ($docType, $data, $company, $namingPattern, $user, $translations) {
             if ($docType->naming_rule === NamingRule::ManualOrSeries && blank($data['name'] ?? null)
                 && ! $this->naming->seriesFor($docType, $company, $namingPattern)) {
                 throw ValidationException::withMessages([
@@ -81,6 +83,7 @@ class DocumentService
             $document = Document::for($docType);
             $document->fill($this->parentOnly($docType, $data))->save();
             $this->saveRows($document, $data);
+            $this->translations->save($docType, $document->getKey(), $translations);
             $docType->controllerInstance()->afterSave($document, true);
             $this->audit->record($document, Activity::Created, $user);
 
@@ -99,6 +102,7 @@ class DocumentService
         }
 
         $changes = $this->writable($docType, $input);
+        $translations = is_array($input['_translations'] ?? null) ? $input['_translations'] : [];
 
         // The document number of a series doc type never changes after creation.
         if ($docType->naming_rule === NamingRule::Series) {
@@ -115,9 +119,10 @@ class DocumentService
         $docType->controllerInstance()->validate($data, $document);
         $this->checkAccess($docType, $data, $user, $current);
 
-        return DB::transaction(function () use ($document, $docType, $data, $current, $user) {
+        return DB::transaction(function () use ($document, $docType, $data, $current, $user, $translations) {
             $document->fill($this->parentOnly($docType, $data))->save();
             $this->saveRows($document, $data);
+            $this->translations->save($docType, $document->getKey(), $translations);
             $docType->controllerInstance()->afterSave($document, false);
             $document->refresh();
 
@@ -229,6 +234,7 @@ class DocumentService
                     $this->rowQuery($document, $table->fieldname)->delete();
                 }
                 $document->delete();
+                $this->translations->forget($document->docType(), $document->getKey());
             });
         } catch (QueryException $e) {
             if ($e->getCode() !== '23503') { // foreign key violation

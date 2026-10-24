@@ -35,3 +35,8 @@ All of Zanix's own words (screens, messages, buttons) are translated once, by pe
 - Strings marked **From Filament/Laravel** came translated with the software Zanix is built on. You can improve them; your version is kept when Zanix is updated.
 
 Adding a new language, for example Kurdish (Badini) or Persian, needs no programming: the Zanix team adds it with its direction (left-to-right or right-to-left), then translates it here.
+
+## Names in several languages
+
+Some names can have a value in each language, such as an **item's name**, a **unit** or a **warehouse**. These fields have a translate button at the end. Click it and type the name in Kurdish, Arabic and any other enabled language. Prints in a language use that name (an Arabic invoice shows the Arabic item name), pickers show it in your language, and searching in any language finds it. A language left empty uses the main name.
+

@@ -4,6 +4,7 @@ namespace App\Printing;
 
 use App\Attachments\AttachmentService;
 use App\I18n\NumberWords;
+use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Metadata\FieldType;
@@ -40,16 +41,18 @@ class PrintContext
         foreach ($docType->dataFields() as $field) {
             $value = $document->getAttribute($field->fieldname);
             $raw[$field->fieldname] = $this->raw($value);
-            $doc[$field->fieldname] = $this->display($field, $value, $currency);
+            $doc[$field->fieldname] = $field->is_translatable
+                ? (string) app(DataTranslations::class)->value($docType, $document, $field->fieldname, $locale)
+                : $this->display($field, $value, $currency, $locale);
         }
 
         foreach ($docType->tableFields() as $table) {
             $child = $docType->childDocType($table);
             $doc[$table->fieldname] = $this->documents->rows($document, $table->fieldname)
-                ->map(function (Document $row) use ($child, $currency) {
+                ->map(function (Document $row) use ($child, $currency, $locale) {
                     $values = ['idx' => $row->getAttribute('idx')];
                     foreach ($child->dataFields() as $field) {
-                        $values[$field->fieldname] = $this->display($field, $row->getAttribute($field->fieldname), $currency);
+                        $values[$field->fieldname] = $this->display($field, $row->getAttribute($field->fieldname), $currency, $locale);
                     }
 
                     return $values;
@@ -135,7 +138,7 @@ class PrintContext
     }
 
     /** Values as printed: link titles, Yes/No, dates, money with the currency's decimals (IQD 0, USD 2). */
-    private function display(DocField $field, mixed $value, ?Currency $currency): string
+    private function display(DocField $field, mixed $value, ?Currency $currency, ?string $locale = null): string
     {
         if ($value === null || $value === '') {
             return '';
@@ -143,7 +146,7 @@ class PrintContext
 
         return match ($field->fieldtype) {
             FieldType::Check => $value ? __('Yes') : __('No'),
-            FieldType::Link => $this->linkTitle($field, $value),
+            FieldType::Link => $this->linkTitle($field, $value, $locale),
             FieldType::Date => $value instanceof CarbonInterface ? $value->toDateString() : substr((string) $value, 0, 10),
             FieldType::Datetime => $value instanceof CarbonInterface ? $value->format('Y-m-d H:i') : (string) $value,
             FieldType::Currency => Money::format((string) $value, $currency?->fraction_digits ?? 2),
@@ -162,12 +165,18 @@ class PrintContext
         };
     }
 
-    private function linkTitle(DocField $field, mixed $id): string
+    /** The linked record's title, in the print language when it has one (e.g. the item's Arabic name). */
+    private function linkTitle(DocField $field, mixed $id, ?string $locale): string
     {
         $target = DocType::query()->where('name', $field->linkTarget())->first();
         $record = $target ? Document::for($target)->newQuery()->find($id) : null;
+        if (! $record) {
+            return '';
+        }
 
-        return $record ? $record->title() : '';
+        return $target->title_field && $target->field($target->title_field)?->is_translatable
+            ? (string) app(DataTranslations::class)->value($target, $record, $target->title_field, $locale)
+            : $record->title();
     }
 
     private function company(Document $document): ?Company

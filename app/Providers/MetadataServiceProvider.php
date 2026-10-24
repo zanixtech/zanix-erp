@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Accounting\AccountingDocTypes;
+use App\Inventory\InventoryDocTypes;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\DocTypes\CoreDocTypes;
 use App\Permissions\Permissions;
@@ -16,6 +17,7 @@ class MetadataServiceProvider extends ServiceProvider
             $registry = new DocTypeRegistry;
             CoreDocTypes::register($registry);
             AccountingDocTypes::register($registry);
+            InventoryDocTypes::register($registry);
 
             return $registry;
         });

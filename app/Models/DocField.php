@@ -28,13 +28,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $in_list_view
  * @property bool $in_filter
  * @property bool $in_search
+ * @property bool $is_translatable
  * @property int $position
  * @property list<string> $customized
  */
 #[Fillable([
     'doc_type_id', 'fieldname', 'fieldtype', 'label', 'description', 'options', 'link_filters', 'length', 'default_value',
     'is_custom', 'is_required', 'is_unique', 'is_indexed', 'is_read_only', 'is_hidden', 'is_archived',
-    'in_list_view', 'in_filter', 'in_search', 'position', 'customized',
+    'in_list_view', 'in_filter', 'in_search', 'is_translatable', 'position', 'customized',
 ])]
 class DocField extends Model
 {
@@ -57,6 +58,7 @@ class DocField extends Model
         'in_list_view' => 'boolean',
         'in_filter' => 'boolean',
         'in_search' => 'boolean',
+        'is_translatable' => 'boolean',
         'position' => 'integer',
         'customized' => 'array',
     ];

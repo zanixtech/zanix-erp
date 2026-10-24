@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Inventory;
+
+use App\Inventory\Controllers\ItemController;
+use App\Inventory\Controllers\ItemGroupController;
+use App\Inventory\Controllers\WarehouseController;
+use App\Metadata\DocTypeDefinition;
+use App\Metadata\DocTypeRegistry;
+use App\Metadata\FieldDefinition as Field;
+use App\Metadata\FieldType;
+use App\Metadata\NamingRule;
+
+/** Doc types of the Inventory module (spec §6.2). */
+final class InventoryDocTypes
+{
+    public const VALUATION_METHODS = ['FIFO', 'Moving Average'];
+
+    public static function register(DocTypeRegistry $registry): void
+    {
+        $registry->register('uom', fn () => DocTypeDefinition::make('uom', 'uoms')
+            ->module('stock')->label('Unit of Measure')->titleField('uom_name')->enabledField('is_enabled')
+            ->fields([
+                Field::data('uom_name', 'Unit')->required()->unique()->translatable()->inListView()->inSearch()
+                    ->description('For example Piece, Box, Carton, Kg.'),
+                Field::make('must_be_whole_number', FieldType::Check, 'Whole Numbers Only')->inListView()
+                    ->description('On: quantities in this unit can\'t have decimals (pieces). Off: they can (kilograms).'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('item_group', fn () => DocTypeDefinition::make('item_group', 'item_groups')
+            ->module('stock')->label('Item Group')->titleField('item_group_name')
+            ->controller(ItemGroupController::class)
+            ->fields([
+                Field::data('item_group_name', 'Item Group Name')->required()->unique()->translatable()->inListView()->inSearch(),
+                Field::link('parent_item_group_id', 'item_group', 'Parent Group')->inListView()->linkFilters(['is_group' => true]),
+                Field::make('is_group', FieldType::Check, 'Is Group')->inListView()->inFilter()
+                    ->description('Groups hold other groups; items go in any group.'),
+            ]));
+
+        $registry->register('warehouse', fn () => DocTypeDefinition::make('warehouse', 'warehouses')
+            ->module('stock')->label('Warehouse')->titleField('warehouse_name')->enabledField('is_enabled')
+            ->companyScoped()->controller(WarehouseController::class)
+            ->fields([
+                Field::data('warehouse_name', 'Warehouse Name')->required()->translatable()->inListView()->inSearch()
+                    ->description('For example Erbil Warehouse or Sulaymaniyah Shop.'),
+                Field::link('company_id', 'company', 'Company')->required()->inListView()->inFilter(),
+                Field::link('parent_warehouse_id', 'warehouse', 'Parent Warehouse')->inListView()
+                    ->linkFilters(['is_group' => true, 'company_id' => '$company_id']),
+                Field::column('column_break_1'),
+                Field::make('is_group', FieldType::Check, 'Is Group')->inFilter()
+                    ->description('Groups hold other warehouses; stock is kept in warehouses that are not groups.'),
+                Field::make('is_transit', FieldType::Check, 'In Transit')->inListView()->inFilter()
+                    ->description('Goods on the road between warehouses wait here until the receiving side confirms.'),
+                Field::link('branch_id', 'branch', 'Branch')->inFilter()->linkFilters(['company_id' => '$company_id']),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('item_barcode', fn () => DocTypeDefinition::make('item_barcode', 'item_barcodes')
+            ->module('stock')->label('Item Barcode')->child()
+            ->fields([
+                Field::data('barcode')->required()->inListView()->inSearch(), // unique in the database; ItemController names the item that has it
+                Field::select('barcode_type', ['EAN', 'UPC', 'Code 128', 'Other'], 'Type')->inListView(),
+            ]));
+
+        $registry->register('item_uom', fn () => DocTypeDefinition::make('item_uom', 'item_uoms')
+            ->module('stock')->label('Item Unit')->child()
+            ->fields([
+                Field::link('uom_id', 'uom', 'Unit')->required()->inListView(),
+                Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->required()->inListView()
+                    ->description('How many stock units are in one of this unit, e.g. 24 when a carton holds 24 pieces.'),
+            ]));
+
+        $registry->register('item', fn () => DocTypeDefinition::make('item', 'items')
+            ->module('stock')->label('Item')->naming(NamingRule::ManualOrSeries)->titleField('item_name')->enabledField('is_enabled')
+            ->controller(ItemController::class)
+            ->fields([
+                Field::data('item_name', 'Item Name')->required()->translatable()->inListView()->inSearch(),
+                Field::link('item_group_id', 'item_group', 'Item Group')->required()->inListView()->inFilter(),
+                Field::link('stock_uom_id', 'uom', 'Stock Unit')->required()->inListView()
+                    ->description('The unit stock is counted in, usually the smallest one you sell (e.g. Piece).'),
+                Field::column('column_break_1'),
+                Field::make('is_stock_item', FieldType::Check, 'Keep Stock')->default('1')->inFilter()
+                    ->description('Off for services and other things you don\'t count, e.g. delivery.'),
+                Field::select('valuation_method', self::VALUATION_METHODS, 'Costing Method')
+                    ->description('Leave empty to use the company\'s method.'),
+                Field::make('has_batch_no', FieldType::Check, 'Has Batch Numbers'),
+                Field::make('has_serial_no', FieldType::Check, 'Has Serial Numbers'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('barcodes_section', 'Barcodes'),
+                Field::table('barcodes', 'item_barcode', 'Barcodes')
+                    ->description('An item can have several barcodes, separate from its code.'),
+                Field::section('uoms_section', 'Other Units'),
+                Field::table('uoms', 'item_uom', 'Units')
+                    ->description('Units you buy or sell in besides the stock unit, e.g. Carton = 24.'),
+                Field::section('description_section', 'Description'),
+                Field::make('description', FieldType::Text, 'Description'),
+            ]));
+    }
+}

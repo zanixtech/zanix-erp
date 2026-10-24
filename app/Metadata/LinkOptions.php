@@ -38,9 +38,20 @@ class LinkOptions
 
         if (filled($search)) {
             $like = addcslashes($search, '%_\\');
-            $query->where(function ($q) use ($columns, $like) {
+            $translated = app(DataTranslations::class)->matching($docType, $search);
+            $query->where(function ($q) use ($columns, $like, $translated, $docType) {
                 foreach ($columns as $column) {
                     $q->orWhere($column, 'ilike', '%'.$like.'%');
+                }
+                // The name in another language (spec §4.3) finds it too.
+                $translated && $q->orWhereIn($q->getModel()->getKeyName(), $translated);
+                // So do searchable fields of its rows, e.g. an item's barcodes (spec §6.2).
+                foreach ($docType->tableFields() as $table) {
+                    $child = $docType->childDocType($table);
+                    foreach ($child->dataFields()->where('in_search', true) as $field) {
+                        $q->orWhereIn($q->getModel()->getKeyName(), fn ($sub) => $sub->select('parent_id')->from($child->table_name)
+                            ->where(['parent_type' => $docType->name, 'parent_field' => $table->fieldname])->where($field->fieldname, 'ilike', $like));
+                    }
                 }
             });
             // What starts with the search comes first ("Rent" before "Current Assets").
@@ -65,7 +76,9 @@ class LinkOptions
 
     private function labelFor(DocType $docType, Document $document): string
     {
-        $title = $document->title();
+        $title = $docType->title_field && $docType->field($docType->title_field)?->is_translatable
+            ? (string) app(DataTranslations::class)->value($docType, $document, $docType->title_field)
+            : $document->title();
 
         if ($docType->subtitle_field && filled($subtitle = $document->getAttribute($docType->subtitle_field))) {
             $title .= " · {$subtitle}";

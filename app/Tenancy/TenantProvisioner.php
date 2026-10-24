@@ -2,7 +2,6 @@
 
 namespace App\Tenancy;
 
-use App\Accounting\AccountingSetup;
 use App\Enums\TenantStatus;
 use App\Metadata\MetadataSync;
 use App\Models\Company;
@@ -10,6 +9,7 @@ use App\Models\Currency;
 use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Setup\CompanySetup;
 use App\Support\CurrencyCatalog;
 use App\Support\Digits;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +56,7 @@ class TenantProvisioner
                     'default_currency_id' => $currency->id,
                 ]);
 
-                app(AccountingSetup::class)->forCompany($company);
+                app(CompanySetup::class)->forCompany($company);
 
                 User::create([
                     'name' => $data->adminName,
