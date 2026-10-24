@@ -84,3 +84,14 @@ A journal entry records any transaction directly in the accounts (**Accounting â
 Lines in an account kept in another currency are converted at your daily rate. To correct a submitted entry, **cancel** it (which adds reversing entries; nothing is deleted) and **amend** it.
 
 *Reports (general ledger, trial balance, balance sheet, income statement) come next.*
+
+## Reports
+
+Reports are in the **Reports** menu. Choose the filters at the top; the report updates as you change them. **Export CSV** gives every row with exact amounts (it opens in Excel with Arabic and Kurdish intact); **Download PDF** gives a printable copy in your language. Cancelled documents never appear: they and the entries that reversed them cancel each other out.
+
+- **General Ledger:** every entry in a period, with the **opening balance**, a **running balance** and the **closing balance**. Filter by account (choosing a group, such as *Expenses*, includes every account inside it), cost center or document number, and click a document number to open it. The screen shows the first 1,000 entries; the totals and the exports always cover all of them.
+- **Trial Balance:** for every account, the opening balance, the period's debits and credits, and the closing balance, arranged like the chart (groups add up the accounts inside them). Total debits always equal total credits.
+  - Choosing a **fiscal year** fills in its dates.
+  - Income and expense accounts **start each fiscal year at zero**. If an earlier year was not closed yet, its result is shown on a separate line, *Result of earlier years not yet closed*, until you close it.
+  - For a closed year, the year-closing entry is left out by default so you can see the year's income and expenses; switch on **Include the year-closing entry** to see the balances after closing.
+  - Accounts with no balance are hidden unless you switch on **Show accounts with no balance**.

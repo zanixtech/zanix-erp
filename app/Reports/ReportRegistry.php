@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Reports;
+
+use App\Models\DocType;
+use App\Models\User;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
+use App\Reports\Accounting\GeneralLedgerReport;
+use App\Reports\Accounting\TrialBalanceReport;
+
+/** The fixed reports, in menu order. */
+final class ReportRegistry
+{
+    /** @var list<class-string<Report>> */
+    private const REPORTS = [
+        GeneralLedgerReport::class,
+        TrialBalanceReport::class,
+    ];
+
+    /** @return array<string, Report> key => report */
+    public static function all(): array
+    {
+        return collect(self::REPORTS)->mapWithKeys(fn (string $class) => [$class::key() => app($class)])->all();
+    }
+
+    public static function find(string $key): ?Report
+    {
+        return self::all()[$key] ?? null;
+    }
+
+    public static function canOpen(?User $user, Report $report): bool
+    {
+        $docType = DocType::query()->where('name', $report->docType())->first();
+
+        return $user instanceof User && $docType && app(Permissions::class)->can($user, $docType, PermissionType::Read);
+    }
+}

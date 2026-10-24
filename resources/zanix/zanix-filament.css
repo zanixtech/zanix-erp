@@ -119,3 +119,27 @@ html.dark .zx-coa-tree-head { background: #1F1A1C; border-color: #3A3033; }
 html.dark .zx-coa-row { border-color: #2E2629; }
 html.dark .zx-coa-row:hover, html.dark .zx-coa-tile:hover { background: #2E2629; }
 html.dark .zx-coa-tile.is-selected { background: color-mix(in srgb, var(--primary-500, #C8102E) 18%, #262022); }
+
+/* ---------- Reports ---------- */
+.zx-report-filters { background: #fff; border: 1px solid var(--gray-200, #E5E1E2); border-radius: .75rem; padding: 1rem; }
+.zx-report { background: #fff; border: 1px solid var(--gray-200, #E5E1E2); border-radius: .75rem; overflow: hidden; transition: opacity .15s; }
+.zx-report.is-loading { opacity: .5; }
+.zx-report-meta { padding: .6rem .9rem; font-size: .8rem; color: var(--gray-500, #5E5457); border-bottom: 1px solid var(--gray-200, #E5E1E2); }
+.zx-report-scroll { overflow-x: auto; }
+.zx-report-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.zx-report-table th { position: sticky; top: 0; background: var(--gray-50, #FAF8F7); text-align: start; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--gray-500, #5E5457); padding: .55rem .75rem; border-bottom: 1px solid var(--gray-200, #E5E1E2); white-space: nowrap; }
+.zx-report-table td { padding: .45rem .75rem; border-bottom: 1px solid var(--gray-100, #F3F0F1); vertical-align: top; }
+.zx-report-table tbody tr:hover { background: var(--gray-50, #FAF8F7); }
+.zx-report-table tr.is-bold td { font-weight: 600; }
+.zx-report-table tfoot td { font-weight: 700; border-top: 2px solid var(--gray-300, #CFC8CA); background: var(--gray-50, #FAF8F7); }
+.zx-report-table .zx-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zx-report-table td.is-negative { color: var(--danger-600, #C8102E); }
+.zx-report-link { color: var(--primary-600, #C8102E); }
+.zx-report-link:hover { text-decoration: underline; }
+.zx-report-empty { text-align: center; color: var(--gray-500, #5E5457); padding: 1.5rem !important; }
+.zx-report-note { border-radius: .5rem; padding: .6rem .9rem; font-size: .85rem; background: #FFF7E6; color: #8A5A00; border: 1px solid #F5D9A0; }
+.zx-report-error { border-radius: .5rem; padding: .6rem .9rem; font-size: .9rem; background: #FDECEE; color: #9B0C24; border: 1px solid #F5C2CA; }
+html.dark .zx-report-filters, html.dark .zx-report { background: #262022; border-color: #3A3033; }
+html.dark .zx-report-table th, html.dark .zx-report-table tfoot td { background: #1F1A1C; border-color: #3A3033; }
+html.dark .zx-report-table td { border-color: #2E2629; }
+html.dark .zx-report-table tbody tr:hover { background: #2E2629; }
