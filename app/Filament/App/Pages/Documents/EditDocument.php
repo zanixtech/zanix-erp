@@ -15,6 +15,7 @@ use App\Metadata\DocumentService;
 use App\Metadata\FieldType;
 use App\Metadata\UserFormPreferences;
 use App\Models\Attachment;
+use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Language;
 use App\Models\PrintFormat;
@@ -40,6 +41,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -271,11 +273,35 @@ class EditDocument extends Page
                     $this->lifecycle(fn (DocumentService $s) => $s->delete($this->document(), $this->user()), __('Deleted.'));
                     $this->redirect(ListDocuments::getUrl(['doctype' => $this->doctype]), navigate: true);
                 }),
+            $this->repeatAction(),
             ActionGroup::make([$this->emailAction(), $this->whatsAppAction()])
                 ->label(__('Send'))->icon('heroicon-o-paper-airplane')->color('gray')->button(),
             $this->printAction(),
             $this->myFormAction(),
         ];
+    }
+
+    /** Opens a new recurring document that copies this one, e.g. monthly rent (spec §4.13). */
+    private function repeatAction(): Action
+    {
+        return Action::make('repeat')
+            ->label(__('Repeat'))
+            ->icon('heroicon-o-arrow-path')
+            ->color('gray')
+            ->visible(function () {
+                $docType = $this->docType();
+                $repeats = DocType::query()->where('name', 'auto_repeat')->first();
+
+                return $repeats && $docType->name !== 'auto_repeat' && $docType->date_field && $docType->hasNameColumn()
+                    && $this->document()->docstatus !== DocStatus::Cancelled
+                    && app(Permissions::class)->can($this->user(), $repeats, PermissionType::Create);
+            })
+            ->url(fn () => CreateDocument::getUrl(['doctype' => 'auto_repeat']).'?'.http_build_query([
+                'reference_doctype' => $this->docType()->name,
+                'reference_name' => $this->document()->name,
+                'frequency' => 'Monthly',
+                'start_date' => Carbon::parse($this->document()->getAttribute($this->docType()->date_field) ?? now())->addMonthNoOverflow()->toDateString(),
+            ]));
     }
 
     /** Email the document with its PDF, from the company's own account (spec §4.7). */

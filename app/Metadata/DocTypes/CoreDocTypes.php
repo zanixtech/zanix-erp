@@ -3,6 +3,7 @@
 namespace App\Metadata\DocTypes;
 
 use App\Accounting\Controllers\CompanyController;
+use App\Metadata\AutoRepeat\AutoRepeatController;
 use App\Metadata\DocTypeDefinition;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\FieldDefinition as Field;
@@ -58,6 +59,27 @@ final class CoreDocTypes
                 Field::link('retained_earnings_account_id', 'account', 'Retained Earnings Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Equity'])
                     ->description('Closing a fiscal year moves its profit or loss here, unless it is split among the partners.'),
+            ]));
+
+        $registry->register('auto_repeat', fn () => DocTypeDefinition::make('auto_repeat', 'auto_repeats')
+            ->module('setup')->label('Recurring Document')->titleField('title')->enabledField('is_enabled')
+            ->controller(AutoRepeatController::class)
+            ->fields([
+                Field::data('title')->readOnly()->inListView()->inSearch(),
+                Field::data('reference_doctype', 'Document Type')->length(64)->required()->inFilter()
+                    ->description('Filled in by the Repeat button on a document, for example journal_entry.'),
+                Field::data('reference_name', 'Copy Of')->required()->inListView()->inSearch()
+                    ->description('The document copied each time, for example JV-2026-00001.'),
+                Field::select('frequency', ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Half-yearly', 'Yearly'], 'Repeat')->required()->default('Monthly')->inListView()->inFilter(),
+                Field::make('submit_on_create', FieldType::Check, 'Submit Automatically')
+                    ->description('Off: each copy is saved as a draft for someone to check and submit.'),
+                Field::column('column_break_1'),
+                Field::make('start_date', FieldType::Date, 'Start Date')->required()->description('The date of the first copy.'),
+                Field::make('end_date', FieldType::Date, 'End Date')->description('Leave empty to repeat until it is switched off.'),
+                Field::make('next_date', FieldType::Date, 'Next Copy On')->readOnly()->inListView(),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::data('last_created', 'Last Copy')->readOnly(),
+                Field::make('last_error', FieldType::Text, 'Last Problem')->readOnly(),
             ]));
     }
 }

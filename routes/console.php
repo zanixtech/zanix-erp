@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('zanix:accounting:remind-closing')->dailyAt('08:00');
+Schedule::command('zanix:auto-repeat')->dailyAt('06:00');
