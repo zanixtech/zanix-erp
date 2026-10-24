@@ -20,7 +20,7 @@ PHP=${ZANIX_PHP:-/usr/local/lsws/lsphp84/bin/php}
 COMPOSER=${ZANIX_COMPOSER:-/usr/bin/composer}
 
 cd "$ROOT"
-mkdir -p releases shared/storage/{app/public,framework/{cache,sessions,views},logs}
+mkdir -p releases shared/storage/{app/public,app/mpdf,framework/{cache,sessions,views},logs}
 [ -f shared/.env ] || { echo "Missing $ROOT/shared/.env; create it first." >&2; exit 1; }
 
 STAMP=$(date +%Y%m%d%H%M%S)
