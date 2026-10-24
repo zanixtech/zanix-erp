@@ -3,6 +3,7 @@
    print.doctype / print.date / print.direction. Lines: {% for row in doc.items %}...{% endfor %} #}
 <table class="zx-print-header"><tr>
   <td>
+    {% if company.logo %}<img src="{{ company.logo }}" alt="" class="zx-print-logo">{% endif %}
     <div class="zx-print-company">{{ company.name }}</div>
     {% if company.tax_id %}<div class="zx-muted">{{ label('tax_id') }}: {{ company.tax_id }}</div>{% endif %}
   </td>

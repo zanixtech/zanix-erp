@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\PrintController;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\SetLocale;
@@ -20,6 +21,11 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         // Sent by the browser while the user is active (typing doesn't call the server),
         // so idle sign-out only happens when the person is really away (spec §4.9).
         Route::post('/zx/heartbeat', fn () => response()->noContent())->name('zanix.heartbeat');
+
+        // Download an attachment (spec §4.13).
+        Route::get('/attachments/{attachment}', AttachmentController::class)
+            ->whereNumber('attachment')
+            ->name('zanix.attachment');
 
         // Print view or PDF of any document, in any enabled language (spec §4.6).
         Route::get('/print/{doctype}/{id}', PrintController::class)

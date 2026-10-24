@@ -2,6 +2,7 @@
 
 namespace App\Printing;
 
+use App\Attachments\AttachmentService;
 use App\I18n\NumberWords;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
@@ -21,7 +22,11 @@ use Carbon\CarbonInterface;
  */
 class PrintContext
 {
-    public function __construct(private readonly DocumentService $documents, private readonly NumberWords $words) {}
+    public function __construct(
+        private readonly DocumentService $documents,
+        private readonly NumberWords $words,
+        private readonly AttachmentService $attachments,
+    ) {}
 
     /** @return array<string, mixed> */
     public function build(Document $document, string $locale): array
@@ -70,6 +75,7 @@ class PrintContext
                 'name' => $company?->name,
                 'abbreviation' => $company?->abbreviation,
                 'tax_id' => $company?->tax_id,
+                'logo' => $this->attachments->logoDataUri($company), // data: URI, works in browser and PDF
                 'currency' => $currency?->code,
                 'currency_digits' => $currency?->fraction_digits,
             ],

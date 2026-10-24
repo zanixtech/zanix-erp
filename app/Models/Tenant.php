@@ -31,7 +31,7 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     /** Columns stored as real columns instead of inside the "data" JSON. */
     public static function getCustomColumns(): array
     {
-        return ['id', 'name', 'status', 'app_version', 'trial_ends_at', 'created_at', 'updated_at'];
+        return ['id', 'name', 'status', 'app_version', 'trial_ends_at', 'storage_limit_mb', 'created_at', 'updated_at'];
     }
 
     public function subdomain(): ?string

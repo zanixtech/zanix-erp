@@ -43,3 +43,11 @@ html.dark .zx-brand-name { color: #fff; }
 .zx-activity-meta { font-size: .8rem; color: var(--gray-500, #5E5457); }
 .zx-activity-changes { margin: .25rem 0 0; padding-inline-start: 1.1rem; font-size: .85rem; color: var(--gray-700, #5E5457); list-style: disc; }
 .zx-activity-more { margin-top: .75rem; }
+
+/* Attachments (spec §4.13). */
+.zx-attachments { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.zx-attachment { display: flex; align-items: center; gap: .75rem; }
+.zx-attachment-icon { width: 1.5rem; height: 1.5rem; color: var(--gray-400, #CDBFC2); flex: none; }
+.zx-attachment-main { flex: 1; min-width: 0; }
+.zx-attachment-name { font-weight: 500; word-break: break-all; }
+.zx-attachment-name:hover { text-decoration: underline; }

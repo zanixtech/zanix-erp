@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Attachment;
+use App\Models\User;
+use App\Permissions\PermissionDenied;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Downloads an attachment for someone who may see its record. Images and
+ * PDFs open in the browser; anything else downloads. Files are never served
+ * as HTML (nosniff), so an upload can't run code in the browser.
+ */
+class AttachmentController
+{
+    public function __invoke(Request $request, string $subdomain, int $attachment, Permissions $permissions): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $file = Attachment::query()->with('docType.fields')->findOrFail($attachment);
+
+        try {
+            $permissions->authorize($user, $file->docType, PermissionType::Read);
+        } catch (PermissionDenied $e) {
+            abort(403, $e->getMessage());
+        }
+        abort_unless($permissions->canSee($user, $file->docType, $file->document_id), 404);
+        abort_unless(Storage::disk('local')->exists($file->path), 404);
+
+        $inline = $file->isImage() || $file->mime_type === 'application/pdf';
+
+        return Storage::disk('local')->response($file->path, $file->file_name, [
+            'Content-Type' => $file->mime_type,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=0',
+        ], $inline ? 'inline' : 'attachment');
+    }
+}

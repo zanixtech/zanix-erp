@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Features\SupportFileUploads\FilePreviewController;
 use Livewire\Livewire;
 use Stancl\JobPipeline\JobPipeline;
 use Stancl\Tenancy\Events;
@@ -137,6 +138,15 @@ class TenancyServiceProvider extends ServiceProvider
                 Middleware\InitializeTenancyBySubdomain::class,
             ]);
         });
+
+        // File uploads and their previews too: without tenancy their auth/throttle middleware
+        // looked the signed-in user up in the central database and every upload failed.
+        config(['livewire.temporary_file_upload.middleware' => [
+            'universal',
+            Middleware\InitializeTenancyBySubdomain::class,
+            'throttle:60,1',
+        ]]);
+        FilePreviewController::$middleware = ['web', 'universal', Middleware\InitializeTenancyBySubdomain::class];
     }
 
     /**

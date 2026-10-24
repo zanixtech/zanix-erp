@@ -13,4 +13,6 @@ enum Activity: string
     case Deleted = 'deleted';
     case Printed = 'printed';
     case Emailed = 'emailed';
+    case Attached = 'attached';
+    case AttachmentRemoved = 'attachment_removed';
 }

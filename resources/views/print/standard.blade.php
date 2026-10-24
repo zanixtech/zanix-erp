@@ -1,6 +1,9 @@
 {{-- Standard print format, generated from the form's metadata (spec §4.6). Trusted code; customers' formats use sandboxed Twig. --}}
 <table class="zx-print-header"><tr>
     <td>
+        @if ($company['logo'])
+            <img src="{{ $company['logo'] }}" alt="" class="zx-print-logo">
+        @endif
         <div class="zx-print-company">{{ $company['name'] }}</div>
         @if ($company['tax_id'])
             <div class="zx-muted">{{ __('Tax ID') }}: {{ $company['tax_id'] }}</div>

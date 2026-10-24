@@ -29,6 +29,8 @@ class ActivityPresenter
             Activity::Deleted => [__(':user deleted this', ['user' => $who])],
             Activity::Printed => [__(':user printed this', ['user' => $who]).$this->suffix($d, ['format', 'language'])],
             Activity::Emailed => [__(':user emailed this to :to', ['user' => $who, 'to' => $d['to'] ?? '?'])],
+            Activity::Attached => [__(':user attached :file', ['user' => $who, 'file' => $d['file'] ?? '?'])],
+            Activity::AttachmentRemoved => [__(':user removed the attachment :file', ['user' => $who, 'file' => $d['file'] ?? '?'])],
             Activity::Updated => [__(':user changed', ['user' => $who]), ...$this->changeLines($d)],
             default => [$who.' · '.$activity->action],
         };

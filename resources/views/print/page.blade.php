@@ -13,6 +13,7 @@
         table.zx-print-header { width: 100%; border-collapse: collapse; border-bottom: 2px solid #C8102E; margin-bottom: 10pt; }
         table.zx-print-header td { vertical-align: bottom; padding-bottom: 6pt; }
         .zx-print-company { font-size: 14pt; font-weight: bold; }
+        .zx-print-logo { max-height: 18mm; max-width: 60mm; margin-bottom: 3pt; }
         .zx-print-doc { text-align: end; }
         .zx-print-doc h1 { font-size: 15pt; margin: 0; }
         .zx-muted { color: #5E5457; font-size: 9pt; }

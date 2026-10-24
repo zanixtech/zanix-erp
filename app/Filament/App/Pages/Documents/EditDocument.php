@@ -2,12 +2,14 @@
 
 namespace App\Filament\App\Pages\Documents;
 
+use App\Attachments\AttachmentService;
 use App\Audit\ActivityPresenter;
 use App\Audit\AuditTrail;
 use App\Filament\App\Documents\DocumentForm;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Metadata\UserFormPreferences;
+use App\Models\Attachment;
 use App\Models\Document;
 use App\Models\Language;
 use App\Models\PrintFormat;
@@ -15,6 +17,7 @@ use App\Permissions\PermissionDenied;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -131,12 +134,70 @@ class EditDocument extends Page
                         ->visible(fn () => $this->isEditable()),
                     Action::make('back')->label(__('Back to list'))->color('gray')->url(ListDocuments::getUrl(['doctype' => $this->doctype])),
                 ])]),
+            View::make('filament.app.documents.attachments')->viewData(fn () => [
+                'attachments' => app(AttachmentService::class)->for($this->document()),
+                'attachAction' => $this->getAction('attach'),
+                'canChange' => $this->can(PermissionType::Write),
+                'isCompany' => $this->doctype === 'company',
+            ]),
             View::make('filament.app.documents.activity')->viewData(fn () => [
                 'activities' => ($activities = app(AuditTrail::class)->for($this->document(), $this->activityLimit + 1))->take($this->activityLimit),
                 'hasMore' => $activities->count() > $this->activityLimit,
                 'presenter' => app(ActivityPresenter::class),
             ]),
         ]);
+    }
+
+    /** "Attach files": several at once; each is checked for type, size and the storage limit. */
+    public function attachAction(): Action
+    {
+        return Action::make('attach')
+            ->label(__('Attach files'))
+            ->icon('heroicon-o-arrow-up-tray')
+            ->size('sm')
+            ->color('gray')
+            ->visible(fn () => $this->can(PermissionType::Write))
+            ->schema([
+                FileUpload::make('files')->hiddenLabel()->multiple()->storeFiles(false)->required()
+                    ->maxSize(AttachmentService::MAX_FILE_MB * 1024)
+                    ->helperText(__('Up to :max MB each. Images, PDFs, Office files, text and archives.', ['max' => AttachmentService::MAX_FILE_MB])),
+            ])
+            ->action(function (array $data) {
+                $saved = 0;
+                foreach ((array) $data['files'] as $file) {
+                    try {
+                        app(AttachmentService::class)->store($this->document(), $file, $this->user());
+                        $saved++;
+                    } catch (ValidationException $e) {
+                        Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->persistent()->send();
+                    }
+                }
+                if ($saved) {
+                    Notification::make()->success()->title(trans_choice('{1} 1 file attached.|[2,*] :count files attached.', $saved, ['count' => $saved]))->send();
+                }
+            });
+    }
+
+    public function removeAttachment(int $id): void
+    {
+        $attachment = Attachment::query()->where(['doc_type_id' => $this->docType()->id, 'document_id' => $this->id])->findOrFail($id);
+        app(AttachmentService::class)->delete($attachment, $this->user());
+        Notification::make()->success()->title(__(':file removed.', ['file' => $attachment->file_name]))->send();
+    }
+
+    public function setLogo(int $id): void
+    {
+        $attachment = Attachment::query()->where(['doc_type_id' => $this->docType()->id, 'document_id' => $this->id])->findOrFail($id);
+
+        try {
+            app(AttachmentService::class)->setLogo($attachment, $this->user());
+        } catch (ValidationException $e) {
+            Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();
+
+            return;
+        }
+
+        Notification::make()->success()->title(__('Logo set. It now prints on this company\'s documents.'))->send();
     }
 
     public function showMoreActivity(): void
