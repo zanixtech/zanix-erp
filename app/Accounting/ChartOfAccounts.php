@@ -10,7 +10,11 @@ use RuntimeException;
 /** Installs a chart of accounts template for a company (spec §5.1, §6.1). */
 class ChartOfAccounts
 {
-    public const DEFAULT_TEMPLATE = 'standard';
+    /** The Iraqi unified chart is the default (spec §6.1); config zanix.default_chart can change it. */
+    public static function defaultTemplate(): string
+    {
+        return config('zanix.default_chart', 'iraqi_unified');
+    }
 
     /** @return array<string, string> template key => name */
     public static function templates(): array
@@ -20,8 +24,10 @@ class ChartOfAccounts
             ->all();
     }
 
-    public function install(Company $company, string $template = self::DEFAULT_TEMPLATE): int
+    public function install(Company $company, ?string $template = null): int
     {
+        $template ??= self::defaultTemplate();
+
         if (Account::query()->where('company_id', $company->id)->exists()) {
             throw new RuntimeException("Company {$company->name} already has a chart of accounts.");
         }
@@ -31,14 +37,57 @@ class ChartOfAccounts
             throw new RuntimeException("Chart template \"{$template}\" does not exist.");
         }
 
+        $data = json_decode(file_get_contents($path), true);
         $count = 0;
-        DB::transaction(function () use ($company, $path, &$count) {
-            foreach (json_decode(file_get_contents($path), true)['accounts'] as $root) {
+        DB::transaction(function () use ($company, $data, &$count) {
+            if (($data['format'] ?? 'tree') === 'flat') {
+                $count = $this->installFlat($company, $data['accounts']);
+
+                return;
+            }
+            foreach ($data['accounts'] as $root) {
                 $count += $this->create($company, $root, null, $root['root_type']);
             }
         });
 
         return $count;
+    }
+
+    /**
+     * A flat list with parent codes (e.g. the Iraqi chart's 1,176 accounts):
+     * inserted in bulk, then parents linked by code.
+     *
+     * @param  list<array{number: string, name: string, parent?: ?string, group?: bool, root_type: string, type?: ?string}>  $rows
+     */
+    private function installFlat(Company $company, array $rows): int
+    {
+        $now = now();
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DB::table('accounts')->insert(array_map(fn (array $r) => [
+                'company_id' => $company->id,
+                'account_number' => $r['number'],
+                'account_name' => $r['name'],
+                'root_type' => $r['root_type'],
+                'account_type' => $r['type'] ?? null,
+                'is_group' => (bool) ($r['group'] ?? false),
+                'is_enabled' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ], $chunk));
+        }
+
+        $ids = DB::table('accounts')->where('company_id', $company->id)->pluck('id', 'account_number');
+        $byParent = [];
+        foreach ($rows as $r) {
+            if (! empty($r['parent'])) {
+                $byParent[$ids[$r['parent']]][] = $ids[$r['number']];
+            }
+        }
+        foreach ($byParent as $parentId => $children) {
+            DB::table('accounts')->whereIn('id', $children)->update(['parent_account_id' => $parentId]);
+        }
+
+        return count($rows);
     }
 
     private function create(Company $company, array $node, ?int $parentId, string $rootType): int

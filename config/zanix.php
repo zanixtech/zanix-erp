@@ -30,6 +30,10 @@ return [
     // (decided 2026-10-24): companies send from their own email account.
     'platform_email' => (bool) env('ZANIX_PLATFORM_EMAIL', false),
 
+    // Chart of accounts every new company gets (spec §6.1: the Iraqi unified chart by
+    // default; "standard" is the simple international one). Templates: resources/charts.
+    'default_chart' => env('ZANIX_DEFAULT_CHART', 'iraqi_unified'),
+
     // Trial length in days for new tenants (spec §8.3).
     'trial_days' => 14,
 

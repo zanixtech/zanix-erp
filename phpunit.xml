@@ -30,6 +30,8 @@
         <env name="ZANIX_DOMAIN" value="zanix.test"/>
         <env name="ZANIX_SCHEME" value="http"/>
         <env name="ZANIX_TENANT_DB_PREFIX" value="zanix_test_t_"/>
+        <!-- Tests use the small chart for speed; the Iraqi chart has its own test. -->
+        <env name="ZANIX_DEFAULT_CHART" value="standard"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

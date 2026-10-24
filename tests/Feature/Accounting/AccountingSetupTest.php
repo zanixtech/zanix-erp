@@ -3,9 +3,11 @@
 namespace Tests\Feature\Accounting;
 
 use App\Accounting\ChartOfAccounts;
+use App\Accounting\Controllers\AccountController;
 use App\Metadata\DocumentService;
 use App\Metadata\LinkOptions;
 use App\Models\Account;
+use App\Models\Company;
 use App\Models\CostCenter;
 use App\Models\DocType;
 use App\Models\FiscalYear;
@@ -27,9 +29,38 @@ class AccountingSetupTest extends AccountingTestCase
         $this->assertSame(53, Account::query()->where('company_id', $second->id)->count(), 'A company created on screen gets its chart too');
     }
 
+    public function test_the_iraqi_unified_chart_installs_exactly_as_published(): void
+    {
+        $company = Company::query()->create(['name' => 'Iraqi Co', 'abbreviation' => 'IQ', 'default_currency_id' => $this->currencyId('IQD')]);
+
+        $this->assertSame(1176, app(ChartOfAccounts::class)->install($company, 'iraqi_unified'));
+
+        $find = fn (string $code) => Account::query()->where(['company_id' => $company->id, 'account_number' => $code])->sole();
+        $this->assertSame('الأصول', $find('1')->account_name);
+        $this->assertNull($find('1')->parent_account_id);
+        $this->assertSame('نقدية لدى المصارف بالعملة المحلية', $find('13421')->account_name);
+        $this->assertSame('1342', $find('13421')->parent->account_number);
+        $this->assertSame('Bank', $find('13421')->account_type);
+        $this->assertSame('Cash', $find('1343')->account_type);
+        $this->assertSame('Payable', $find('23214')->account_type);
+        $this->assertSame('Equity', $find('2611')->root_type, '26 حقوق الملكية is equity under root 2');
+        $this->assertSame('Liability', $find('2')->root_type);
+        $this->assertTrue($find('134')->is_group);
+        $this->assertFalse($find('1343')->is_group);
+        $this->assertSame(0, Account::query()->where('company_id', $company->id)->whereNull('parent_account_id')->where('account_number', '!=', '1')
+            ->whereNotIn('account_number', ['2', '3', '4'])->count(), 'Only the four roots have no parent');
+    }
+
+    public function test_equity_accounts_can_sit_under_a_liabilities_and_equity_group(): void
+    {
+        $this->assertTrue(AccountController::compatible('Liability', 'Equity'));
+        $this->assertFalse(AccountController::compatible('Asset', 'Equity'));
+    }
+
     public function test_templates_are_listed_and_a_chart_is_installed_once(): void
     {
         $this->assertArrayHasKey('standard', ChartOfAccounts::templates());
+        $this->assertArrayHasKey('iraqi_unified', ChartOfAccounts::templates());
 
         $this->expectExceptionMessage('already has a chart of accounts');
         app(ChartOfAccounts::class)->install($this->company);

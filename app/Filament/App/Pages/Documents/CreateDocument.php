@@ -39,7 +39,11 @@ class CreateDocument extends Page
         $this->authorizeAccess(PermissionType::Create);
         $company = $this->user()->currentCompany();
 
-        $this->form->fill(app(FieldDefaults::class)->for($this->docType(), $this->user(), $company));
+        // Values in the address prefill the form, e.g. "Add sub-account" opens
+        // /d/account/new?parent_account_id=12&root_type=Asset.
+        $prefill = collect(request()->query())->only($this->docType()->dataFields()->pluck('fieldname'))->all();
+
+        $this->form->fill(array_merge(app(FieldDefaults::class)->for($this->docType(), $this->user(), $company), $prefill));
     }
 
     public static function getRelativeRouteName(Panel $panel): string

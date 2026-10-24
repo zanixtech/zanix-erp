@@ -81,7 +81,7 @@ class ListDocuments extends Page implements HasTable
 
         $user = auth()->user();
 
-        return DocType::query()->where('is_child', false)->orderBy('module')->orderBy('id')->get()
+        return DocType::query()->where('is_child', false)->where('name', '!=', 'account')->orderBy('module')->orderBy('id')->get()
             ->filter(fn (DocType $docType) => $user && app(Permissions::class)->can($user, $docType, PermissionType::Read))
             ->map(fn (DocType $docType) => NavigationItem::make($docType->displayLabel())
                 ->group((string) str($docType->module)->headline())

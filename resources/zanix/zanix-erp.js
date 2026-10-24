@@ -126,3 +126,91 @@ window.ZanixWhatsApp = {
       .catch(function (e) { alert((window.Zanix && window.Zanix.whatsappError) || ('Could not prepare the PDF: ' + e.message)); });
   }
 };
+
+/* ---------- Chart of accounts: tree and tile views ----------
+   One payload of nodes (id, parent, number, name, type, balance ...);
+   the tree shows a flat list of visible rows, the tiles one folder at a time. */
+window.zanixChart = function (data) {
+  return {
+    nodes: data.nodes,
+    labels: data.labels,
+    canCreate: data.canCreate,
+    mode: 'tree',
+    search: '',
+    expanded: {},
+    folder: null,
+    selected: null,
+    touch: !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
+
+    init: function () {
+      try { this.mode = localStorage.getItem('zx-coa-mode') || 'tree'; } catch (e) { /* private mode */ }
+      this.byId = {};
+      this.children = {};
+      var self = this;
+      this.nodes.forEach(function (n) {
+        self.byId[n.id] = n;
+        var key = n.parent || 0;
+        (self.children[key] = self.children[key] || []).push(n);
+      });
+      this.kids(null).forEach(function (n) { self.expanded[n.id] = true; });
+      this.$watch('mode', function (m) { try { localStorage.setItem('zx-coa-mode', m); } catch (e) { /* ignore */ } });
+    },
+
+    kids: function (id) { return this.children[id || 0] || []; },
+    label: function (n) { return (n.number ? n.number + ' · ' : '') + n.name; },
+    url: function (n) { return data.openUrl.replace('__ID__', n.id); },
+    subUrl: function (n) { return data.newUrl + '&parent_account_id=' + n.id + '&root_type=' + encodeURIComponent(n.root); },
+    go: function (url) { if (window.Livewire && Livewire.navigate) { Livewire.navigate(url); } else { window.location = url; } },
+
+    matchesQuery: function (n, q) {
+      return n.name.toLowerCase().indexOf(q) !== -1 || (n.number || '').toLowerCase().indexOf(q) === 0;
+    },
+
+    /* Matching accounts plus their ancestors, so the tree shows where they sit. */
+    get matches() {
+      var q = this.search.trim().toLowerCase();
+      if (!q) return null;
+      var keep = {}, self = this;
+      this.nodes.forEach(function (n) {
+        if (!self.matchesQuery(n, q)) return;
+        for (var id = n.id, guard = 0; id && guard < 20; id = (self.byId[id] || {}).parent, guard++) keep[id] = true;
+      });
+      return keep;
+    },
+
+    get treeRows() {
+      var rows = [], m = this.matches, self = this;
+      var walk = function (list, depth) {
+        list.forEach(function (n) {
+          if (m && !m[n.id]) return;
+          rows.push({ node: n, depth: depth });
+          if (n.group && (m || self.expanded[n.id])) walk(self.kids(n.id), depth + 1);
+        });
+      };
+      walk(this.kids(null), 0);
+      return rows;
+    },
+
+    toggle: function (n) { if (n.group) this.expanded[n.id] = !this.expanded[n.id]; },
+    expandAll: function () { var self = this; this.nodes.forEach(function (n) { if (n.group) self.expanded[n.id] = true; }); },
+    collapseAll: function () { this.expanded = {}; },
+
+    get tiles() {
+      var q = this.search.trim().toLowerCase(), self = this;
+      if (q) return this.nodes.filter(function (n) { return self.matchesQuery(n, q); }).slice(0, 200);
+      return this.kids(this.folder);
+    },
+
+    get crumbs() {
+      var list = [];
+      for (var id = this.folder, guard = 0; id && guard < 20; id = this.byId[id].parent, guard++) list.unshift(this.byId[id]);
+      return list;
+    },
+
+    openTile: function (n) {
+      if (n.group) { this.folder = n.id; this.search = ''; this.selected = null; } else { this.go(this.url(n)); }
+    },
+    clickTile: function (n) { if (this.touch) { this.openTile(n); } else { this.selected = n.id; } },
+    up: function () { if (this.folder) this.folder = this.byId[this.folder].parent || null; }
+  };
+};

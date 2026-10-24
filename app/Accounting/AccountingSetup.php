@@ -18,7 +18,7 @@ class AccountingSetup
 {
     public function __construct(private readonly ChartOfAccounts $chart) {}
 
-    public function forCompany(Company $company, string $chartTemplate = ChartOfAccounts::DEFAULT_TEMPLATE): void
+    public function forCompany(Company $company, ?string $chartTemplate = null): void
     {
         if (! Account::query()->where('company_id', $company->id)->exists()) {
             $this->chart->install($company, $chartTemplate);

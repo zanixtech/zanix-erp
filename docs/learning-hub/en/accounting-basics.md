@@ -10,7 +10,7 @@ screens: [documents.list:account, documents.list:fiscal_year, documents.list:cos
 
 Every company starts with:
 
-- a **chart of accounts** (Accounting → Account), a simple standard chart you can change at any time;
+- a **chart of accounts** (Accounting → Chart of Accounts): the **Iraqi Unified Accounting System** (2026, IFRS-aligned, in Arabic, exactly as published), which you can extend at any time;
 - a **main cost center** (for example "Main - ZT");
 - a **fiscal year** for the current calendar year;
 - numbering for journal entries (JV-2026-00001 …).
@@ -25,7 +25,14 @@ When a year is **closed**, nothing can be posted on dates inside it, and documen
 
 Accounts are arranged in a tree. **Groups** (like *Current Assets* or *Expenses*) hold other accounts; entries always go to the non-group accounts inside them.
 
-To add an account: **Account → New**, type the name and an optional number, choose the **parent group**, and choose the **root type**, which must match the parent (Asset, Liability, Equity, Income or Expense). Optionally choose an **account type** (Cash, Bank, Receivable, Payable, Tax …) and an **account currency** if the account is kept in another currency, for example a USD bank account.
+**Accounting → Chart of Accounts** shows the chart in two styles. Switch with the buttons at the top; Zanix remembers your choice.
+
+- **Tree:** groups open and close with a click. Each row shows the number, the name, the type and the balance, and a group's balance includes everything inside it. Hover a row for **Open** and **Add sub-account** (the new account starts with that parent filled in).
+- **Tiles:** groups are folders and accounts are documents, like files on a desktop. Double-click a folder to go inside (tap once on a phone or tablet), and double-click an account to open it. The path at the top takes you back, and so does Backspace.
+
+In both styles, search by name, or by number from the beginning (for example "134" finds all the cash accounts). Companies you can see are listed in the selector. **List view** shows the plain list with filters.
+
+To add an account: **New account**, type the name and an optional number, choose the **parent group**, and choose the **root type**, which must match the parent (Asset, Liability, Equity, Income or Expense). Optionally choose an **account type** (Cash, Bank, Receivable, Payable, Tax …) and an **account currency** if the account is kept in another currency, for example a USD bank account.
 
 Zanix stops mistakes: an account can't be placed under a non-group, numbers can't repeat in a company, and a group that still holds accounts can't stop being a group.
 
