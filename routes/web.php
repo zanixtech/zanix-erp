@@ -9,6 +9,7 @@ use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
+use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\SetLocale;
@@ -21,8 +22,11 @@ use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 
 // Main domain only. Tenant subdomains are served by the "app" Filament panel.
 Route::domain(config('zanix.domain'))->group(function () {
-    // Placeholder until the marketing website is built (spec §9.1).
-    Route::view('/', 'home')->name('home');
+    // The public website (spec §9.1): what Zanix does, plans and prices, and the signup.
+    Route::get('/', [WebsiteController::class, 'home'])->name('home');
+    Route::get('/signup', [WebsiteController::class, 'signup'])->name('signup');
+    Route::post('/signup', [WebsiteController::class, 'register'])->middleware('throttle:5,60')->name('signup.store');
+    Route::get('/signup/ready/{customer}', [WebsiteController::class, 'done'])->name('signup.done');
 
     // The Learning Hub on the public website (spec §9.2), from the same pages as inside Zanix.
     Route::get('/learn', LearnController::class)->name('learn');

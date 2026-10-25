@@ -49,7 +49,7 @@ class CustomerResource extends Resource
             ->modifyQueryUsing(fn ($query) => $query->with(['domains', 'plan', 'pendingPlan']))
             ->defaultSort('created_at', 'desc')
             ->columns([
-                TextColumn::make('name')->label(__('Customer'))->searchable()->sortable(),
+                TextColumn::make('name')->label(__('Customer'))->searchable()->sortable()->description(fn (Tenant $r) => $r->phone),
                 TextColumn::make('subdomain')->label(__('Address'))->state(fn (Tenant $r) => $r->subdomain()),
                 TextColumn::make('status')->label(__('Status'))->badge()->formatStateUsing(fn ($state) => __(str($state->value)->headline()->toString()))
                     ->color(fn ($state) => match ($state) {

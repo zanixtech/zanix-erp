@@ -39,6 +39,9 @@ return [
     // Trial length in days for new tenants (spec §8.3).
     'trial_days' => 14,
 
+    // The shared sample company behind "Try demo" on the website (spec §9.1).
+    'demo_subdomain' => env('ZANIX_DEMO_SUBDOMAIN', 'demo'),
+
     // pg_dump for customer backups (spec §8.2); the full path if it isn't on the PATH.
     'pg_dump' => env('ZANIX_PG_DUMP', 'pg_dump'),
 
