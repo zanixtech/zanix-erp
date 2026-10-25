@@ -144,7 +144,8 @@ abstract class InvoiceController extends TransactionController
             'lines' => [['payment_method_id' => $invoice->paid_now_method_id, 'amount' => $amount, 'exchange_rate' => $invoice->conversion_rate]],
             'references' => [['reference_name' => $invoice->name, 'allocated_amount' => $amount]],
         ]);
-        DB::table('payment_entries')->where('id', $payment->getKey())->update(['paid_with_type' => $this->kind().'_invoice', 'paid_with_id' => $invoice->getKey(), 'paid_with' => $invoice->name]);
+        DB::table('payment_entries')->where('id', $payment->getKey())->update(['paid_with_type' => $this->kind().'_invoice', 'paid_with_id' => $invoice->getKey(), 'paid_with' => $invoice->name,
+            'pos_shift_id' => $invoice->pos_shift_id ?? null]); // a till's sale counts in its shift
         $this->documents->submit($payment->refresh());
     }
 
