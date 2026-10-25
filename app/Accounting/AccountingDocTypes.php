@@ -3,6 +3,8 @@
 namespace App\Accounting;
 
 use App\Accounting\Controllers\AccountController;
+use App\Accounting\Controllers\AssetCategoryController;
+use App\Accounting\Controllers\AssetController;
 use App\Accounting\Controllers\BankStatementController;
 use App\Accounting\Controllers\BudgetController;
 use App\Accounting\Controllers\CostCenterController;
@@ -83,6 +85,75 @@ final class AccountingDocTypes
                 Field::make('exchange_rate', FieldType::Float, 'Rate')->required()->inListView()
                     ->description('How much 1 of the "from" currency is in the "to" currency, e.g. 1 USD = 1470 IQD. Your own market rate.'),
                 Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+            ]));
+
+        $registry->register('asset_category', fn () => DocTypeDefinition::make('asset_category', 'asset_categories')
+            ->module('accounting')->label('Asset Category')->titleField('category_name')
+            ->companyScoped()->controller(AssetCategoryController::class)
+            ->fields([
+                Field::data('category_name', 'Category')->required()->inListView()->inSearch()->description('For example Vehicles, Machinery, Furniture, Buildings.'),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::link('fixed_asset_account_id', 'account', 'Fixed Asset Account')->required()->inListView()
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Asset', 'company_id' => '$company_id'])
+                    ->description('Where the assets\' cost sits; use it on the purchase invoice line.'),
+                Field::link('accumulated_depreciation_account_id', 'account', 'Accumulated Depreciation Account')->required()
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::link('depreciation_expense_account_id', 'account', 'Depreciation Expense Account')->required()
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id']),
+                Field::column('column_break_1'),
+                Field::select('depreciation_method', ['Straight Line', 'Written Down Value'], 'Method')->required()->default('Straight Line')
+                    ->description('Straight Line: the same amount each period. Written Down Value: a fixed % of what is left each year.'),
+                Field::make('useful_life_months', FieldType::Int, 'Useful Life (Months)')->description('For example 60 for five years.'),
+                Field::select('frequency_months', ['1', '3', '6', '12'], 'Depreciate Every (Months)')->required()->default('1'),
+                Field::make('depreciation_rate', FieldType::Float, 'Rate per Year (%)')->description('Written Down Value only.'),
+            ]));
+
+        $registry->register('asset_depreciation_schedule', fn () => DocTypeDefinition::make('asset_depreciation_schedule', 'asset_depreciation_schedules')
+            ->module('accounting')->label('Depreciation Schedule')->child()
+            ->fields([
+                Field::make('schedule_date', FieldType::Date, 'Date')->readOnly()->inListView(),
+                Field::make('amount', FieldType::Currency, 'Depreciation')->readOnly()->inListView(),
+                Field::make('accumulated', FieldType::Currency, 'Accumulated')->readOnly()->inListView(),
+                Field::data('journal_entry', 'Journal Entry')->readOnly()->inListView(),
+                Field::make('journal_entry_id', FieldType::Int, 'Journal Entry ID')->readOnly()->hidden(),
+            ]));
+
+        $registry->register('asset', fn () => DocTypeDefinition::make('asset', 'assets')
+            ->module('accounting')->label('Asset')->naming(NamingRule::Series)->titleField('asset_name')
+            ->dateField('purchase_date')->totalField('gross_amount')->companyScoped()->submittable()
+            ->controller(AssetController::class)
+            ->fields([
+                Field::data('asset_name', 'Asset Name')->required()->inListView()->inSearch(),
+                Field::link('asset_category_id', 'asset_category', 'Category')->required()->inListView()->inFilter()->linkFilters(['company_id' => '$company_id']),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::data('serial_no', 'Serial / Plate No.')->inSearch(),
+                Field::data('purchase_invoice', 'Purchase Invoice')->inSearch()->description('The supplier invoice it was bought on (its line uses the category\'s fixed asset account).'),
+                Field::column('column_break_1'),
+                Field::link('branch_id', 'branch', 'Branch')->inFilter(),
+                Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Depreciation is charged here.'),
+                Field::data('location', 'Location'),
+                Field::data('custodian', 'Custodian'),
+                Field::data('status')->length(30)->readOnly()->inListView()->inFilter(),
+                Field::section('value_section', 'Value and Depreciation'),
+                Field::make('purchase_date', FieldType::Date, 'Purchase Date')->required()->default('Today')->inListView(),
+                Field::make('available_for_use_date', FieldType::Date, 'Depreciation Starts')->required()->default('Today')
+                    ->description('Usually the day it was put to use. The first period ends one period later.'),
+                Field::make('gross_amount', FieldType::Currency, 'Cost')->required()->inListView(),
+                Field::make('salvage_value', FieldType::Currency, 'Salvage Value')->description('What it will still be worth at the end. It is never depreciated.'),
+                Field::make('opening_accumulated_depreciation', FieldType::Currency, 'Already Depreciated')
+                    ->description('For an asset you owned before Zanix: depreciation already booked. Then give the remaining life.'),
+                Field::column('column_break_2'),
+                Field::select('depreciation_method', ['Straight Line', 'Written Down Value'], 'Method')->description('Empty: the category\'s.'),
+                Field::make('useful_life_months', FieldType::Int, 'Useful Life (Months)')->description('Empty: the category\'s.'),
+                Field::select('frequency_months', ['1', '3', '6', '12'], 'Depreciate Every (Months)')->description('Empty: the category\'s.'),
+                Field::make('depreciation_rate', FieldType::Float, 'Rate per Year (%)')->description('Written Down Value only. Empty: the category\'s.'),
+                Field::make('accumulated_depreciation', FieldType::Currency, 'Accumulated Depreciation')->readOnly(),
+                Field::make('value_after_depreciation', FieldType::Currency, 'Book Value')->readOnly()->inListView(),
+                Field::make('disposal_date', FieldType::Date, 'Scrapped On')->readOnly(),
+                Field::section('schedule_section', 'Depreciation Schedule'),
+                Field::table('schedule', 'asset_depreciation_schedule', 'Schedule')->readOnly()
+                    ->description('Made when the asset is submitted. Each line is posted on its date as a depreciation journal entry.'),
             ]));
 
         $registry->register('petty_cash_box', fn () => DocTypeDefinition::make('petty_cash_box', 'petty_cash_boxes')

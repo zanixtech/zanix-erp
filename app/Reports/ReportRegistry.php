@@ -6,6 +6,7 @@ use App\Models\DocType;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Reports\Accounting\AssetRegisterReport;
 use App\Reports\Accounting\BalanceSheetReport;
 use App\Reports\Accounting\BankReconciliationReport;
 use App\Reports\Accounting\BudgetVarianceReport;
@@ -34,6 +35,7 @@ final class ReportRegistry
         BudgetVarianceReport::class,
         BankReconciliationReport::class,
         PettyCashReport::class,
+        AssetRegisterReport::class,
         AccountsReceivableReport::class,
         AccountsPayableReport::class,
         StockBalanceReport::class,

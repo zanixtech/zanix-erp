@@ -2,6 +2,7 @@
 
 namespace App\Accounting\Controllers;
 
+use App\Accounting\Assets\Depreciation;
 use App\Accounting\ExchangeRates;
 use App\Accounting\FiscalYears;
 use App\Accounting\GeneralLedger;
@@ -123,5 +124,6 @@ class JournalEntryController extends DocumentController
     public function onCancel(Document $document): void
     {
         $this->ledger->reverse($document, auth()->user());
+        app(Depreciation::class)->unpost($document);
     }
 }

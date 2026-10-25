@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 Schedule::command('zanix:accounting:remind-closing')->dailyAt('08:00');
 Schedule::command('zanix:auto-repeat')->dailyAt('06:00');
 Schedule::command('zanix:accounting:remind-cheques')->dailyAt('08:00');
+Schedule::command('zanix:assets:depreciate')->dailyAt('02:00');

@@ -116,6 +116,28 @@ A petty cash box is a small amount of cash kept by an employee or a branch for s
 
 **Reports → Petty Cash** shows each box's cash, what was spent this month, and how much tops it up to its float.
 
+## Fixed assets
+
+Cars, machines, furniture and buildings lose value over the years; Zanix books that **depreciation** by itself.
+
+1. **Accounting → Asset Category → New** (for example *Vehicles*): the fixed asset account, the accumulated depreciation account and the depreciation expense account, the method, the useful life in months and how often to depreciate (every 1, 3, 6 or 12 months). In the standard chart: 1210–1240, 1290 and 5900; in the Iraqi chart: 111x/121x, 221x متراكم الاندثار and 371x الاندثارات.
+2. Buy the asset with a **purchase invoice** whose line uses the category's fixed asset account.
+3. **Accounting → Asset → New:** the name, category, cost, salvage value (what it will still be worth at the end), the date depreciation starts, and optionally the purchase invoice, serial or plate number, branch, cost center, location and custodian. Leave the method and life empty to use the category's.
+4. **Submit.** Zanix makes the **depreciation schedule**: one line per period. Every night it posts each line that has come due as a *Depreciation Entry* journal entry (expense up, accumulated depreciation up), and the asset's **book value** goes down. **Post due depreciation** does it right away.
+
+Methods:
+
+- **Straight Line:** the same amount each period: (cost − salvage) ÷ number of periods.
+- **Written Down Value:** a fixed yearly % of what is left (for example 20%); the last period takes it down to the salvage value.
+
+For an asset you owned **before Zanix**, enter what was already depreciated under **Already Depreciated** and give its **remaining** life; its cost and old depreciation come in with the opening balances.
+
+If a depreciation entry was wrong, cancel that journal entry: its line becomes due again. An asset can only be cancelled before any depreciation is posted.
+
+**Scrap** takes an asset out of the books on a date: depreciation up to that date is posted, its cost and accumulated depreciation are cleared, and what is left of its value goes to the loss account you choose.
+
+**Reports → Fixed Asset Register** lists each asset with its cost, accumulated depreciation and book value on a date.
+
 ## Bank reconciliation
 
 To check the books against the bank, open **Accounting → Bank Statement → New**, choose the bank account and the statement's dates, and type the opening and closing balances printed on it. Add the lines: type them, or click **Import CSV** after saving to load the bank's export (a header row with *Date*, *Description*, *Reference* and either *Deposit* and *Withdrawal* or one signed *Amount* column; dates like 2026-10-25 or 25/10/2026).
