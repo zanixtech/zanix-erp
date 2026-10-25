@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Support\Digits;
+use App\Tenancy\TenantAccess;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -50,6 +51,7 @@ class DocumentService
      */
     public function create(DocType $docType, array $input, ?User $user = null, ?string $namingPattern = null): Document
     {
+        app(TenantAccess::class)->assertWritable();
         if ($user) {
             $this->permissions->authorize($user, $docType, PermissionType::Create);
         }
@@ -95,6 +97,7 @@ class DocumentService
     /** @param array<string, mixed> $input */
     public function update(Document $document, array $input, ?User $user = null): Document
     {
+        app(TenantAccess::class)->assertWritable();
         $docType = $document->docType();
         $this->ensureDraft($document, 'change');
 
@@ -147,6 +150,7 @@ class DocumentService
 
     public function submit(Document $document, ?User $user = null): Document
     {
+        app(TenantAccess::class)->assertWritable();
         $docType = $this->ensureSubmittable($document);
         $user && $this->permissions->authorize($user, $docType, PermissionType::Submit);
 
@@ -174,6 +178,7 @@ class DocumentService
 
     public function cancel(Document $document, ?User $user = null): Document
     {
+        app(TenantAccess::class)->assertWritable();
         $docType = $this->ensureSubmittable($document);
         $user && $this->permissions->authorize($user, $docType, PermissionType::Cancel);
 
@@ -202,6 +207,7 @@ class DocumentService
      */
     public function amend(Document $document, ?User $user = null): Document
     {
+        app(TenantAccess::class)->assertWritable();
         $docType = $this->ensureSubmittable($document);
         $user && $this->permissions->authorize($user, $docType, PermissionType::Create);
 
@@ -234,6 +240,7 @@ class DocumentService
     /** Deletes a draft and its rows. Submitted and cancelled documents are never deleted (spec §6.1). */
     public function delete(Document $document, ?User $user = null): void
     {
+        app(TenantAccess::class)->assertWritable();
         $this->ensureDraft($document, 'delete');
         $user && $this->permissions->authorize($user, $document->docType(), PermissionType::Delete);
 

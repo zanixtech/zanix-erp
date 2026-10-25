@@ -30,12 +30,15 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     protected $casts = [
         'status' => TenantStatus::class,
         'trial_ends_at' => 'datetime',
+        'paid_until' => 'date',
+        'cancelled_at' => 'datetime',
+        'delete_after' => 'date',
     ];
 
     /** Columns stored as real columns instead of inside the "data" JSON. */
     public static function getCustomColumns(): array
     {
-        return ['id', 'name', 'status', 'app_version', 'trial_ends_at', 'storage_limit_mb', 'plan_id', 'billing_cycle', 'pending_plan_id', 'created_at', 'updated_at'];
+        return ['id', 'name', 'status', 'app_version', 'trial_ends_at', 'storage_limit_mb', 'plan_id', 'billing_cycle', 'pending_plan_id', 'paid_until', 'status_reason', 'cancelled_at', 'delete_after', 'created_at', 'updated_at'];
     }
 
     public function plan(): BelongsTo

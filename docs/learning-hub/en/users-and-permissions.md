@@ -72,6 +72,10 @@ Your Zanix plan sets how many **active users** and **companies** you can have, y
 
 When your plan changes to one with fewer users than you have, administrators see a note at the top of every page: **Choose now**. Tick the users who keep access (at least one administrator); the others are switched off, not deleted, so their history stays and they can be switched on again later. The new plan applies once you've chosen.
 
+## Trial and subscription
+
+A new Zanix starts with a **14-day free trial**; in its last week a note at the top of every page says how many days are left. When the trial (or a paid period, after one day of grace) ends without being renewed, Zanix becomes **read-only**: you can still sign in, see everything, print and export, but nothing can be changed until the subscription is renewed with Zanix. If the subscription is cancelled, Zanix stays read-only for 30 days so you can export your data, and is then deleted. A suspended account can't be used until Zanix resumes it.
+
 ## Security log
 
 **Security log** lists every change to access: users created, roles created, renamed or deleted, permissions added or removed (for example *"Cashier: Sales Invoice +Create −Delete"*), roles or restrictions given or taken away, administrator access, users enabled or disabled, and passwords set by an administrator. Each entry shows who made the change, who it affected, and when. Sign-ins will be added with the security features.

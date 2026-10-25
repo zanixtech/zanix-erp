@@ -14,3 +14,4 @@ Schedule::command('zanix:accounting:remind-cheques')->dailyAt('08:00');
 Schedule::command('zanix:assets:depreciate')->dailyAt('02:00');
 Schedule::command('zanix:selling:remind-instalments')->dailyAt('09:00');
 Schedule::command('zanix:crm:remind-follow-ups')->dailyAt('08:30');
+Schedule::command('zanix:billing:daily')->dailyAt('01:30');

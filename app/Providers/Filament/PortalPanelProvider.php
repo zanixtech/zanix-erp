@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Portal\Pages\MyInvoices;
 use App\Filament\ZanixPanel;
+use App\Http\Middleware\BlockSuspendedTenant;
 use App\Models\PortalUser;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Panel;
@@ -32,6 +33,7 @@ class PortalPanelProvider extends PanelProvider
             ->middleware([
                 InitializeTenancyBySubdomain::class,
                 PreventAccessFromCentralDomains::class,
+                BlockSuspendedTenant::class,
             ], isPersistent: true)
             ->authMiddleware([Authenticate::class], isPersistent: true);
     }

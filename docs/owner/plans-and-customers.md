@@ -19,4 +19,16 @@ For the Zanix team (spec §8). The portal is at `zanixtechnologies.com/owner`.
 
 A customer with no plan has no limits (for example Zanix's own company or the demo).
 
-Coming next: the dashboard, suspend and delete, trials and read-only, payments, releases, monitoring and portal roles.
+## A customer's life
+
+- **New customer** (on Customers): company name, address (subdomain), the administrator's name, email and first password, currency, language, and optionally a plan. Their Zanix is ready at once, on a **14-day trial**.
+- Every night Zanix checks the dates: a trial that has ended, or a paid period that ended more than **one day** ago, makes the customer **read-only** (they can sign in and look, not change anything). Paying again makes them active the same moment.
+- Row actions (the ⋮ menu):
+  - **Extend trial** (by some days).
+  - **Paid until:** the end of the paid period. Until payments are recorded in the portal, set it here when a customer pays.
+  - **Suspend** (with a reason the customer sees) locks them out completely; **Resume** brings them back to what their dates say.
+  - **Cancel subscription:** read-only for 30 days so they can export, then deleted automatically with a final backup. **Undo cancel** within the 30 days.
+  - **Delete now:** type the customer's name to confirm; a final backup is taken first.
+- **Backups** lists the final backups (kept 90 days, then removed) with **Download**. They are PostgreSQL dumps: `pg_restore` brings one back.
+
+Coming next: the dashboard and data export, payments, releases, monitoring and portal roles.

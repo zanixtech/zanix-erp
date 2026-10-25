@@ -7,6 +7,7 @@ use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
+use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -33,7 +34,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))->get('/pos-sw.js', fn () =>
 
 // Customer portal (spec §6.3): the invite link, and invoice PDFs for signed-in portal users.
 Route::domain('{subdomain}.'.config('zanix.domain'))
-    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, SetLocale::class])
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, SetLocale::class])
     ->prefix('portal')
     ->group(function () {
         Route::get('/invite/{token}', [PortalController::class, 'invite'])->name('zanix.portal.invite');
@@ -43,7 +44,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
 
 // Tenant subdomains: small endpoints outside the panel.
 Route::domain('{subdomain}.'.config('zanix.domain'))
-    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, 'auth:web', EnforceSessionSecurity::class, SetLocale::class])
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, 'auth:web', EnforceSessionSecurity::class, SetLocale::class])
     ->group(function () {
         // Sent by the browser while the user is active (typing doesn't call the server),
         // so idle sign-out only happens when the person is really away (spec §4.9).

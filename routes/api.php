@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\DocumentController;
+use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\SetApiLocale;
 use Illuminate\Support\Facades\Route;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
@@ -12,7 +13,7 @@ use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 */
 Route::domain('{subdomain}.'.config('zanix.domain'))
     ->prefix('v1')
-    ->middleware([InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, 'auth:sanctum', SetApiLocale::class, 'throttle:api'])
+    ->middleware([InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, 'auth:sanctum', SetApiLocale::class, 'throttle:api'])
     ->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])
     ->group(function () {
         Route::get('doctypes', [DocumentController::class, 'docTypes']);

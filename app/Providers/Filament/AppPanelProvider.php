@@ -10,10 +10,12 @@ use App\Filament\App\Pages\Security\MySessions;
 use App\Filament\App\Pages\Security\TelegramPage;
 use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
+use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\RequireTwoFactorByPolicy;
 use App\Messaging\TelegramBot;
 use App\Models\Language;
+use App\Tenancy\TenantBanner;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
@@ -78,6 +80,8 @@ class AppPanelProvider extends PanelProvider
             ->spa()
             // The till loads in full so its script is ready before Alpine starts.
             ->spaUrlExceptions(['*/pos'])
+            // The customer's status (spec §8.1–8.3): trial days left, read-only and why, cancelled and when the data goes.
+            ->renderHook(PanelsRenderHook::PAGE_START, fn () => ($note = TenantBanner::text()) ? '<div class="zx-plan-banner">'.e($note).'</div>' : '')
             // A waiting downgrade (spec §8.1): administrators see where to choose who keeps access.
             ->renderHook(PanelsRenderHook::PAGE_START, fn () => ChooseUsersPage::canAccess() && ! request()->routeIs('*.plan-users')
                 ? '<div class="zx-plan-banner">'.e(__('Your plan is changing and allows fewer users. Choose who keeps access.')).' <a href="'.e(ChooseUsersPage::getUrl()).'"><strong>'.e(__('Choose now')).'</strong></a></div>' : '')
@@ -95,6 +99,7 @@ class AppPanelProvider extends PanelProvider
             ->middleware([
                 InitializeTenancyBySubdomain::class,
                 PreventAccessFromCentralDomains::class,
+                BlockSuspendedTenant::class,
             ], isPersistent: true)
             ->authMiddleware([
                 Authenticate::class,
