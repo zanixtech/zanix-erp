@@ -34,6 +34,8 @@ final class FieldDefinition
 
     private bool $translatable = false;
 
+    private bool $hidden = false;
+
     private function __construct(public readonly string $fieldname, public readonly FieldType $type, ?string $label)
     {
         $this->label = $label ?? (string) str($fieldname)->headline();
@@ -165,6 +167,14 @@ final class FieldDefinition
         return $this;
     }
 
+    /** Kept out of forms and tables, e.g. the link from an invoice line to its order line. */
+    public function hidden(bool $hidden = true): self
+    {
+        $this->hidden = $hidden;
+
+        return $this;
+    }
+
     /** A value per language (spec §4.3), e.g. an item's Arabic name; the main value stays in the document. */
     public function translatable(bool $translatable = true): self
     {
@@ -202,6 +212,7 @@ final class FieldDefinition
             'in_filter' => $this->inFilter,
             'in_search' => $this->inSearch,
             'is_translatable' => $this->translatable,
+            'is_hidden' => $this->hidden,
         ];
     }
 }

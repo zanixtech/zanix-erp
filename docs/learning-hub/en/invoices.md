@@ -18,6 +18,23 @@ screens: [d/sales_invoice, d/purchase_invoice, d/payment_terms_template]
 
 When you submit, the customer owes the **grand total** (the **Outstanding** amount, which payments will reduce), the sale goes to the sales account (the item's for this company, or the company's), taxes go to their accounts, and the stock and its cost leave the warehouse. The invoice shows **Unpaid**. Cancelling reverses everything.
 
+## From quotation to invoice
+
+You can sell in one step (an invoice), or in the steps your business uses:
+
+**Quotation → Sales Order → Delivery Note → Sales Invoice**
+
+Each document is made from the one before with one click: **Make Sales Order** or **Make Invoice** on a quotation, **Make Delivery Note** or **Make Invoice** on a sales order, **Make Invoice** on a delivery note. The new document opens as a draft with everything copied (customer, prices, taxes) and only what is still left: a second delivery from an order offers what wasn't delivered yet. Change quantities for a partial delivery or invoice, but keep each line's item and unit.
+
+- A **Sales Order** shows its progress: **Delivered (%)** and **Billed (%)**, and a status: *To Deliver and Bill*, *To Deliver*, *To Bill* or *Completed* (for example "half delivered, not yet invoiced").
+- A **Delivery Note** takes the goods out of stock and posts their cost. The invoice made from it posts the sale and doesn't touch stock again. Its status is *To Bill* until it is fully invoiced.
+- A **Quotation** becomes *Ordered* once an order or invoice is made from it (for example a contractor going straight from quotation to invoice).
+- You can't deliver or invoice more than was ordered, and an order or delivery that was already used can't be cancelled until the later documents are.
+
+**Uses Delivery Notes** (Setup → Company → Selling and Buying): switch it on when goods always leave stock with a delivery note (wholesalers). Then invoices made from orders don't move stock. Leave it off for shops, where the invoice takes the goods out of stock itself; an invoice that does so also counts as delivered on its order.
+
+Stock and accounting are always posted exactly once, whichever path you use.
+
 ## Purchase Invoice
 
 **Buying → Purchase Invoice → New**, the same way, with the **supplier**, their invoice number and date, and the buying price list. With **Update Stock**, the goods are added to the warehouse at their net cost (taxes that are recovered go to the tax account, not the stock cost). Items that don't keep stock go to their **expense account** from the item's defaults.

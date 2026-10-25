@@ -1,0 +1,217 @@
+<?php
+
+namespace App\Selling\Controllers;
+
+use App\Accounting\ExchangeRates;
+use App\Accounting\Taxes\TaxAccounts;
+use App\Accounting\Taxes\TaxCalculator;
+use App\Metadata\DocumentController;
+use App\Models\Company;
+use App\Models\Document;
+use App\Selling\PriceLookup;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * What every selling and buying document shares (spec §6.3): the party's
+ * defaults, lines priced from the price list in the document's currency,
+ * discounts, units, taxes and totals. Quotations, orders, deliveries,
+ * receipts and invoices build on it.
+ */
+abstract class TransactionController extends DocumentController
+{
+    /** sales or purchase */
+    abstract protected function kind(): string;
+
+    abstract protected function partyField(): string;
+
+    abstract protected function partyType(): string;
+
+    /** The line's account field, if the document posts lines to accounts. */
+    protected function accountField(): ?string
+    {
+        return null;
+    }
+
+    /** Checks across the whole document that only this kind needs. */
+    protected function documentErrors(array $data, ?Document $existing): array
+    {
+        return [];
+    }
+
+    /** Checks of one line that only this kind of document needs. */
+    protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array
+    {
+        return [];
+    }
+
+    public function prepare(array $data): array
+    {
+        return $this->prepareLines($data);
+    }
+
+    /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
+    protected function prepareLines(array $data): array
+    {
+        $company = filled($data['company_id'] ?? null) ? Company::query()->find($data['company_id']) : null;
+        $party = filled($data[$this->partyField()] ?? null) ? DB::table($this->partyType().'s')->find($data[$this->partyField()]) : null;
+        if (! $company) {
+            return $data;
+        }
+        $date = Carbon::parse($data['posting_date'] ?? now())->toDateString();
+
+        $data['price_list_id'] = ($data['price_list_id'] ?? null) ?: ($party?->default_price_list_id
+            ?: DB::table('price_lists')->where([$this->kind() === 'sales' ? 'selling' : 'buying' => true, 'is_enabled' => true])->orderBy('id')->value('id'));
+        $listCurrency = DB::table('price_lists')->where('id', $data['price_list_id'])->value('currency_id');
+        $data['currency_id'] = ($data['currency_id'] ?? null) ?: ($listCurrency ?? $company->default_currency_id);
+        if ((int) $data['currency_id'] === (int) $company->default_currency_id) {
+            $data['conversion_rate'] = '1';
+        } elseif (blank($data['conversion_rate'] ?? null)) {
+            $data['conversion_rate'] = $this->rate($company, (int) $data['currency_id'], (int) $company->default_currency_id, $date);
+        }
+        $data['payment_terms_template_id'] = ($data['payment_terms_template_id'] ?? null) ?: $party?->payment_terms_template_id;
+        $data['cost_center_id'] = ($data['cost_center_id'] ?? null) ?: $company->default_cost_center_id;
+
+        if ($company->taxes_enabled && blank($data['tax_template_id'] ?? null) && empty($data['taxes'])) {
+            $data['tax_template_id'] = DB::table('tax_templates')->where(['company_id' => $company->id, 'tax_type' => $this->kind() === 'sales' ? 'Sales' : 'Purchase', 'is_default' => true, 'is_enabled' => true])->value('id');
+        }
+        if (filled($data['tax_template_id'] ?? null) && empty($data['taxes'])) {
+            $data['taxes'] = DB::table('tax_template_rows')->where(['parent_type' => 'tax_template', 'parent_id' => $data['tax_template_id']])->orderBy('idx')
+                ->get(['account_id', 'rate', 'description', 'included_in_price'])->map(fn ($r) => (array) $r)->all();
+        }
+
+        $listToInvoice = $listCurrency && (int) $listCurrency !== (int) $data['currency_id']
+            ? $this->rate($company, (int) $listCurrency, (int) $data['currency_id'], $date) : '1';
+        $items = DB::table('items')->whereIn('id', array_filter(array_column($data['items'] ?? [], 'item_id')))->get()->keyBy('id');
+        $lines = [];
+        foreach ($data['items'] ?? [] as $i => $row) {
+            $item = $items->get($row['item_id'] ?? null);
+            if (! $item) {
+                $lines[] = ['amount' => '0'];
+
+                continue;
+            }
+            $defaults = DB::table('item_defaults')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'company_id' => $company->id])->first();
+            $row['item_name'] = $item->item_name;
+            $row['uom_id'] = ($row['uom_id'] ?? null) ?: $item->stock_uom_id;
+            $row['conversion_factor'] = (int) $row['uom_id'] === (int) $item->stock_uom_id ? '1'
+                : (string) (DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'uom_id' => $row['uom_id']])->value('conversion_factor') ?? '1');
+            $qty = is_numeric($row['qty'] ?? null) ? (string) $row['qty'] : '0';
+            $row['stock_qty'] = bcmul($qty, $row['conversion_factor'], 6);
+
+            $price = $data['price_list_id'] ? app(PriceLookup::class)->rate($item->id, (int) $data['price_list_id'], (int) $row['uom_id'], $date) : null;
+            $row['price_list_rate'] = $price && $listToInvoice ? TaxCalculator::round(bcmul($price['rate'], $listToInvoice, 9)) : null;
+            if (is_numeric($row['discount_percentage'] ?? null) && $row['price_list_rate'] !== null) {
+                $row['rate'] = TaxCalculator::round(bcdiv(bcmul($row['price_list_rate'], bcsub('100', (string) $row['discount_percentage'], 9), 9), '100', 9));
+            } elseif (blank($row['rate'] ?? null)) {
+                $row['rate'] = $row['price_list_rate'];
+            }
+            $row['amount'] = is_numeric($row['rate'] ?? null) ? TaxCalculator::round(bcmul($qty, (string) $row['rate'], 9)) : '0.000';
+
+            $row['warehouse_id'] = ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $defaults?->default_warehouse_id);
+            $row['cost_center_id'] = ($row['cost_center_id'] ?? null) ?: $data['cost_center_id'];
+            if ($field = $this->accountField()) {
+                $row[$field] = ($row[$field] ?? null) ?: $this->defaultAccount($company, $item, $defaults, ! empty($data['update_stock']));
+            }
+            $data['items'][$i] = $row;
+            $lines[] = ['item_id' => $item->id, 'amount' => $row['amount']];
+        }
+
+        $result = app(TaxCalculator::class)->compute($company, $lines, array_map(fn ($t) => [
+            'account_id' => (int) ($t['account_id'] ?? 0), 'rate' => is_numeric($t['rate'] ?? null) ? (string) $t['rate'] : '0',
+            'description' => $t['description'] ?? null, 'included_in_price' => ! empty($t['included_in_price']),
+        ], $data['taxes'] ?? []));
+        foreach ($data['items'] ?? [] as $i => $row) {
+            $data['items'][$i]['net_amount'] = $result['lines'][$i]['net_amount'] ?? $row['amount'] ?? '0.000';
+        }
+        foreach ($data['taxes'] ?? [] as $t => $tax) {
+            $data['taxes'][$t]['tax_amount'] = $result['taxes'][$t]['tax_amount'] ?? '0.000';
+        }
+
+        $data['total'] = array_reduce($lines, fn (string $s, $l) => bcadd($s, (string) $l['amount'], 3), '0');
+        $data['total_qty'] = array_reduce($data['items'] ?? [], fn (string $s, $r) => bcadd($s, is_numeric($r['qty'] ?? null) ? (string) $r['qty'] : '0', 6), '0');
+        $data['net_total'] = $result['net_total'];
+        $data['total_taxes'] = $result['total_taxes'];
+        $data['grand_total'] = $result['grand_total'];
+        $data['base_grand_total'] = TaxCalculator::round(bcmul($data['grand_total'], (string) ($data['conversion_rate'] ?: '1'), 9));
+
+        return $data;
+    }
+
+    /** Party, currency and line checks every selling and buying document shares; rowErrors() adds the document's own. */
+    public function validate(array $data, ?Document $existing): void
+    {
+        $company = Company::query()->findOrFail($data['company_id']);
+        $party = DB::table($this->partyType().'s')->find($data[$this->partyField()]);
+        $errors = [];
+
+        if (! $party || ! $party->is_enabled) {
+            $errors[$this->partyField()] = __('Choose an enabled :party.', ['party' => __($this->partyType())]);
+        }
+        if (! is_numeric($data['conversion_rate'] ?? null) || bccomp((string) $data['conversion_rate'], '0', 9) <= 0) {
+            $errors['conversion_rate'] = __('There is no exchange rate from this currency for :date. Enter it here or under Accounting → Currency Exchange.', ['date' => Carbon::parse($data['posting_date'])->toDateString()]);
+        }
+
+        foreach ($data['items'] ?? [] as $i => $row) {
+            $n = $i + 1;
+            $item = DB::table('items')->find($row['item_id']);
+            if (! $item) {
+                continue;
+            }
+            $qty = (string) ($row['qty'] ?? '0');
+            $uom = DB::table('uoms')->find($row['uom_id'] ?? null);
+            if (! is_numeric($row['qty'] ?? null) || bccomp($qty, '0', 6) <= 0) {
+                $errors["items.{$i}.qty"] = __('Row :n: the quantity must be more than 0.', ['n' => $n]);
+            } elseif ($uom && $uom->must_be_whole_number && bccomp($qty, bcadd($qty, '0', 0), 6) !== 0) {
+                $errors["items.{$i}.qty"] = __('Row :n: :uom is counted in whole numbers, so the quantity can\'t have decimals.', ['n' => $n, 'uom' => $uom->uom_name]);
+            }
+            if ((int) ($row['uom_id'] ?? 0) !== (int) $item->stock_uom_id && ! DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'uom_id' => $row['uom_id'] ?? 0])->exists()) {
+                $errors["items.{$i}.uom_id"] = __('Row :n: :item has no conversion for this unit. Add it under the item\'s Other Units, or use its stock unit.', ['n' => $n, 'item' => $item->item_name]);
+            }
+            if (! is_numeric($row['rate'] ?? null)) {
+                $errors["items.{$i}.rate"] = __('Row :n: :item has no price in this price list. Enter the rate.', ['n' => $n, 'item' => $item->item_name]);
+            } elseif (bccomp((string) $row['rate'], '0', 3) < 0) {
+                $errors["items.{$i}.rate"] = __('Row :n: the rate can\'t be negative.', ['n' => $n]);
+            }
+            if (is_numeric($row['discount_percentage'] ?? null) && (bccomp((string) $row['discount_percentage'], '0', 9) < 0 || bccomp((string) $row['discount_percentage'], '100', 9) > 0)) {
+                $errors["items.{$i}.discount_percentage"] = __('Row :n: a discount is a percentage from 0 to 100.', ['n' => $n]);
+            }
+            $errors += $this->rowErrors($i, $n, $item, $row, $data, $company);
+        }
+
+        $errors += $this->documentErrors($data, $existing);
+
+        try {
+            TaxAccounts::check($data['taxes'] ?? [], 'taxes', $company->id);
+        } catch (ValidationException $e) {
+            $errors += $e->errors();
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    protected function defaultAccount(Company $company, object $item, ?object $defaults, bool $updateStock): ?int
+    {
+        if ($this->kind() === 'sales') {
+            return $defaults?->income_account_id ?: $company->default_income_account_id;
+        }
+        if ($updateStock && $item->is_stock_item) {
+            return $company->default_inventory_account_id;
+        }
+
+        return $defaults?->expense_account_id;
+    }
+
+    protected function rate(Company $company, int $from, int $to, string $date): ?string
+    {
+        try {
+            return app(ExchangeRates::class)->rate($company->id, $from, $to, $date)['rate'];
+        } catch (Throwable) {
+            return null; // validation asks for it
+        }
+    }
+}

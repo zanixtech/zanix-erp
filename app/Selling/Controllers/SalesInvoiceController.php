@@ -2,8 +2,11 @@
 
 namespace App\Selling\Controllers;
 
+use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
+use App\Selling\SellingChain;
+use App\Selling\StockOut;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,6 +34,62 @@ class SalesInvoiceController extends InvoiceController
     protected function accountField(): string
     {
         return 'income_account_id';
+    }
+
+    protected function documentErrors(array $data, ?Document $existing): array
+    {
+        return SellingChain::linkErrors($data, [
+            'so_detail_id' => ['sales_order_items', 'sales_orders'], 'dn_detail_id' => ['delivery_note_items', 'delivery_notes'], 'quotation_detail_id' => ['quotation_items', 'quotations'],
+        ]);
+    }
+
+    /** A line delivered with a Delivery Note doesn't move stock again (spec §6.3: posted exactly once). */
+    protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array
+    {
+        // An order line in a company that delivers with Delivery Notes: the delivery note moves the stock, before or after billing.
+        $deliveredSeparately = filled($row['so_detail_id'] ?? null) && $company->uses_delivery_notes && empty($data['update_stock']);
+        if (blank($row['dn_detail_id'] ?? null) && ! $deliveredSeparately) {
+            return parent::rowErrors($i, $n, $item, $row, $data, $company);
+        }
+        if (! empty($data['update_stock'])) {
+            return ["items.{$i}.item_id" => __('Row :n: these goods already left stock with their delivery note. Untick "Update Stock".', ['n' => $n])];
+        }
+        $account = Account::query()->find($row['income_account_id'] ?? null);
+
+        return ! $account || $account->company_id !== $company->id || $account->is_group
+            ? ["items.{$i}.income_account_id" => __('Row :n: choose the sales account, or set one on the company or the item.', ['n' => $n])] : [];
+    }
+
+    public function onSubmit(Document $document): void
+    {
+        parent::onSubmit($document);
+        app(SellingChain::class)->apply($document, 1, self::TARGETS);
+        // Goods this invoice took out of stock count as delivered on the order, so no delivery note takes them again.
+        if ($document->update_stock) {
+            app(SellingChain::class)->apply($document, 1, ['so_detail_id' => ['sales_order_items', 'delivered_qty', 'sales_order']]);
+        }
+        $this->quotations($document);
+    }
+
+    public function onCancel(Document $document): void
+    {
+        parent::onCancel($document);
+        app(SellingChain::class)->apply($document, -1, self::TARGETS);
+        if ($document->update_stock) {
+            app(SellingChain::class)->apply($document, -1, ['so_detail_id' => ['sales_order_items', 'delivered_qty', 'sales_order']]);
+        }
+        $this->quotations($document);
+    }
+
+    private const TARGETS = [
+        'so_detail_id' => ['sales_order_items', 'billed_qty', 'sales_order'],
+        'dn_detail_id' => ['delivery_note_items', 'billed_qty', 'delivery_note'],
+    ];
+
+    private function quotations(Document $invoice): void
+    {
+        $lines = DB::table('sales_invoice_items')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->getKey()])->whereNotNull('quotation_detail_id')->pluck('quotation_detail_id');
+        DB::table('quotation_items')->whereIn('id', $lines)->distinct()->pluck('parent_id')->each(fn ($id) => app(SellingChain::class)->refresh('quotation', (int) $id));
     }
 
     protected function post(Document $invoice, Company $company): void
@@ -64,35 +123,6 @@ class SalesInvoiceController extends InvoiceController
     /** Stock out (bundles: their components) and the cost of what was sold. */
     private function deliver(Document $invoice, Company $company, $rows, string $date): array
     {
-        $moves = [];
-        foreach ($rows as $row) {
-            $item = DB::table('items')->find($row->item_id);
-            $bundle = DB::table('product_bundles')->where(['item_id' => $item->id, 'is_enabled' => true])->value('id');
-            $parts = $bundle
-                ? DB::table('product_bundle_items')->where(['parent_type' => 'product_bundle', 'parent_id' => $bundle])->get()->map(fn ($c) => [(int) $c->item_id, bcmul((string) $row->stock_qty, (string) $c->qty, 6), null])->all()
-                : ($item->is_stock_item ? [[(int) $item->id, (string) $row->stock_qty, $row->batch_id]] : []);
-            foreach ($parts as [$itemId, $qty, $batch]) {
-                $moves[] = ['item_id' => $itemId, 'warehouse_id' => (int) $row->warehouse_id, 'qty' => bcmul($qty, '-1', 6), 'batch_id' => $batch,
-                    'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) $company->default_cogs_account_id, 'cost_center_id' => $row->cost_center_id];
-            }
-        }
-        if (! $moves) {
-            return [];
-        }
-
-        $values = $this->stock->post($invoice, $company->id, $date, $moves);
-        $this->recordBatchesAndSerials($invoice);
-
-        $lines = [];
-        foreach ($moves as $i => $move) {
-            $cost = ltrim($values[$i], '-');
-            if (bccomp($cost, '0', 3) === 0) {
-                continue;
-            }
-            $lines[] = ['account_id' => (int) $company->default_cogs_account_id, 'debit' => $cost, 'credit' => '0', 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
-            $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => '0', 'credit' => $cost, 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
-        }
-
-        return $lines;
+        return app(StockOut::class)->post($invoice, $company, $rows, $date);
     }
 }

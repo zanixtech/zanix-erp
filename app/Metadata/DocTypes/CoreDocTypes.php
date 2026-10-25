@@ -82,6 +82,8 @@ final class CoreDocTypes
                     ->linkFilters(['is_group' => false])
                     ->description('The other side of opening stock entered with a stock count, usually Opening Balance Equity.'),
                 Field::section('selling_section', 'Selling and Buying'),
+                Field::make('uses_delivery_notes', FieldType::Check, 'Uses Delivery Notes')
+                    ->description('On: goods leave stock with a Delivery Note, and invoices don\'t move stock. Off (shops): the invoice takes them out.'),
                 Field::link('default_receivable_account_id', 'account', 'Receivable Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Asset'])
                     ->description('What customers owe is kept here.'),

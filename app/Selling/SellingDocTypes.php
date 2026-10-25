@@ -8,13 +8,16 @@ use App\Metadata\FieldDefinition as Field;
 use App\Metadata\FieldType;
 use App\Metadata\NamingRule;
 use App\Selling\Controllers\CustomerController;
+use App\Selling\Controllers\DeliveryNoteController;
 use App\Selling\Controllers\ItemPriceController;
 use App\Selling\Controllers\PartyGroupController;
 use App\Selling\Controllers\PaymentEntryController;
 use App\Selling\Controllers\PaymentTermsController;
 use App\Selling\Controllers\PriceListController;
 use App\Selling\Controllers\PurchaseInvoiceController;
+use App\Selling\Controllers\QuotationController;
 use App\Selling\Controllers\SalesInvoiceController;
+use App\Selling\Controllers\SalesOrderController;
 use App\Selling\Controllers\SupplierController;
 
 /** Parties and prices for Selling and Buying (spec §6.3). */
@@ -167,6 +170,11 @@ final class SellingDocTypes
                     Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
                     Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    ...($kind === 'sales' ? [
+                        Field::make('so_detail_id', FieldType::Int, 'Sales Order Line')->hidden(),
+                        Field::make('dn_detail_id', FieldType::Int, 'Delivery Note Line')->hidden(),
+                        Field::make('quotation_detail_id', FieldType::Int, 'Quotation Line')->hidden(),
+                    ] : []),
                 ]));
         }
 
@@ -270,5 +278,68 @@ final class SellingDocTypes
                 Field::make('exchange_difference', FieldType::Currency, 'Exchange Difference')->readOnly(),
                 Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
+
+        foreach (['quotation' => ['Quotation', 'quotation_items', QuotationController::class],
+            'sales_order' => ['Sales Order', 'sales_order_items', SalesOrderController::class],
+            'delivery_note' => ['Delivery Note', 'delivery_note_items', DeliveryNoteController::class]] as $name => [$label, $rows, $controller]) {
+            $registry->register("{$name}_item", fn () => DocTypeDefinition::make("{$name}_item", $rows)
+                ->module('selling')->label($label.' Item')->child()
+                ->fields(array_values(array_filter([
+                    Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['has_variants' => false, 'is_enabled' => true]),
+                    Field::data('item_name', 'Item Name')->readOnly(),
+                    Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView(),
+                    Field::link('uom_id', 'uom', 'Unit')->inListView(),
+                    Field::make('discount_percentage', FieldType::Float, 'Discount (%)')->inListView(),
+                    Field::make('rate', FieldType::Currency, 'Rate')->inListView(),
+                    Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                    $name !== 'quotation' ? Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']) : null,
+                    $name === 'delivery_note' ? Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']) : null,
+                    $name === 'delivery_note' ? Field::make('serial_nos', FieldType::Text, 'Serial Numbers') : null,
+                    Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
+                    Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
+                    Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
+                    Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    $name === 'sales_order' ? Field::make('delivered_qty', FieldType::Float, 'Delivered')->readOnly() : null,
+                    $name !== 'quotation' ? Field::make('billed_qty', FieldType::Float, 'Billed')->readOnly() : null,
+                    $name === 'sales_order' ? Field::make('quotation_detail_id', FieldType::Int, 'Quotation Line')->hidden() : null,
+                    $name === 'delivery_note' ? Field::make('so_detail_id', FieldType::Int, 'Sales Order Line')->hidden() : null,
+                ]))));
+
+            $registry->register($name, fn () => DocTypeDefinition::make($name, $name.'s')
+                ->module('selling')->label($label)->naming(NamingRule::Series)
+                ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
+                ->controller($controller)
+                ->fields(array_values(array_filter([
+                    Field::link('customer_id', 'customer', 'Customer')->required()->inListView()->inFilter(),
+                    Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                    $name === 'quotation' ? Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView() : null,
+                    $name === 'sales_order' ? Field::make('delivery_date', FieldType::Date, 'Delivery Date')->inListView()->inFilter() : null,
+                    Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    Field::column('column_break_1'),
+                    Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
+                    Field::make('conversion_rate', FieldType::Float, 'Exchange Rate'),
+                    Field::link('price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
+                    Field::link('tax_template_id', 'tax_template', 'Taxes')->linkFilters(['tax_type' => 'Sales', 'company_id' => '$company_id']),
+                    $name !== 'quotation' ? Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])->description('For rows that leave it empty.') : null,
+                    Field::section('items_section', 'Items'),
+                    Field::table('items', "{$name}_item", 'Items')->required(),
+                    Field::make('total', FieldType::Currency, 'Total')->readOnly(),
+                    Field::section('taxes_section', 'Taxes'),
+                    Field::table('taxes', 'invoice_tax', 'Taxes'),
+                    Field::section('totals_section', 'Totals'),
+                    Field::make('net_total', FieldType::Currency, 'Net Total')->readOnly(),
+                    Field::make('total_taxes', FieldType::Currency, 'Total Taxes')->readOnly(),
+                    Field::make('grand_total', FieldType::Currency, 'Grand Total')->readOnly()->inListView(),
+                    Field::column('column_break_2'),
+                    Field::data('status')->length(30)->readOnly()->inListView()->inFilter(),
+                    $name === 'sales_order' ? Field::make('per_delivered', FieldType::Float, 'Delivered (%)')->readOnly()->inListView() : null,
+                    $name !== 'quotation' ? Field::make('per_billed', FieldType::Float, 'Billed (%)')->readOnly()->inListView() : null,
+                    Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
+                    Field::make('total_qty', FieldType::Float, 'Total Quantity')->readOnly(),
+                    Field::make('remarks', FieldType::Text, 'Remarks'),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                ]))));
+        }
     }
 }

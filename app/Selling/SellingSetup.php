@@ -27,7 +27,8 @@ class SellingSetup
             DB::table('payment_methods')->insert(['company_id' => $company->id, 'method_name' => __('Cash'), 'account_id' => $cash->id, 'is_enabled' => true, 'created_at' => $now, 'updated_at' => $now]);
         }
 
-        foreach (['sales_invoice' => 'ACC-SINV-.YYYY.-.#####', 'purchase_invoice' => 'ACC-PINV-.YYYY.-.#####', 'payment_entry' => 'ACC-PAY-.YYYY.-.#####'] as $docType => $pattern) {
+        foreach (['sales_invoice' => 'ACC-SINV-.YYYY.-.#####', 'purchase_invoice' => 'ACC-PINV-.YYYY.-.#####', 'payment_entry' => 'ACC-PAY-.YYYY.-.#####',
+            'quotation' => 'SAL-QTN-.YYYY.-.#####', 'sales_order' => 'SAL-ORD-.YYYY.-.#####', 'delivery_note' => 'MAT-DN-.YYYY.-.#####'] as $docType => $pattern) {
             if ($typeId = DB::table('doc_types')->where('name', $docType)->value('id')) {
                 DB::table('naming_series')->where(['doc_type_id' => $typeId, 'pattern' => $pattern])->exists()
                     || DB::table('naming_series')->insert(['doc_type_id' => $typeId, 'company_id' => null, 'pattern' => $pattern, 'is_default' => true, 'created_at' => $now, 'updated_at' => $now]);

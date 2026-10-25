@@ -302,7 +302,7 @@ class EditDocument extends Page
                 }, $custom->success ?: __('Done.'));
                 if ($url) {
                     $this->js('window.open('.json_encode($url).', "_blank")');
-                } elseif ($next && $next->getKey() !== $this->id) {
+                } elseif ($next && ($next->getKey() !== $this->id || $next->docType()->name !== $this->doctype)) {
                     $this->redirect(static::getUrl(['doctype' => $next->docType()->name, 'id' => $next->getKey()]), navigate: true);
                 }
             }), $this->docType()->controllerInstance()->actions());
@@ -491,7 +491,7 @@ class EditDocument extends Page
 
         Notification::make()->success()->title($success)->send();
 
-        if ($result instanceof Document && $result->getKey() === $this->id) {
+        if ($result instanceof Document && $result->getKey() === $this->id && $result->docType()->name === $this->doctype) {
             $this->document = $result;
             $this->fillForm();
         }
