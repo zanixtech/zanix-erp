@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\App\Pages\ChooseUsersPage;
+use App\Filament\App\Pages\HelpPage;
 use App\Filament\App\Pages\PosPage;
 use App\Filament\App\Pages\Security\ApiTokensPage;
 use App\Filament\App\Pages\Security\ApprovalPinPage;
@@ -13,6 +14,7 @@ use App\Filament\ZanixPanel;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\RequireTwoFactorByPolicy;
+use App\LearningHub\LearningHub;
 use App\Messaging\TelegramBot;
 use App\Models\Language;
 use App\Tenancy\TenantBanner;
@@ -80,6 +82,15 @@ class AppPanelProvider extends PanelProvider
             ->spa()
             // The till loads in full so its script is ready before Alpine starts.
             ->spaUrlExceptions(['*/pos'])
+            // The help button on every screen (spec §9.2): opens this screen's Learning Hub page.
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, function () {
+                $hub = app(LearningHub::class);
+                $path = trim(substr(request()->getPathInfo(), strlen(parse_url(Filament::getUrl() ?? '/', PHP_URL_PATH) ?? '')), '/');
+                $slug = str_starts_with($path, 'help/') ? null : $hub->forScreen($path);
+                $url = $slug ? HelpPage::urlFor($slug) : HelpPage::urlFor(array_key_first($hub->english()));
+
+                return '<a href="'.e($url).'" class="zx-help-button" title="'.e(__('Help for this screen')).'" aria-label="'.e(__('Help for this screen')).'">?</a>';
+            })
             // The customer's status (spec §8.1–8.3): trial days left, read-only and why, cancelled and when the data goes.
             ->renderHook(PanelsRenderHook::PAGE_START, fn () => ($note = TenantBanner::text()) ? '<div class="zx-plan-banner">'.e($note).'</div>' : '')
             // A waiting downgrade (spec §8.1): administrators see where to choose who keeps access.

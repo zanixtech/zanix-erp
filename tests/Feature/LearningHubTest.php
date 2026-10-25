@@ -1,0 +1,66 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\OwnerRole;
+use App\Filament\Owner\Pages\LearningHubEditor;
+use App\LearningHub\LearningHub;
+use App\Models\OwnerUser;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use Tests\Feature\Metadata\MetadataTestCase;
+
+class LearningHubTest extends MetadataTestCase
+{
+    public function test_each_language_is_done_out_of_date_or_missing(): void
+    {
+        $hub = app(LearningHub::class);
+        $this->assertSame('missing', $hub->statuses('pos')['ckb']);
+
+        $hub->save('pos', 'ckb', 'خاڵی فرۆشتن', "## سندوق\n\nدەقی پەڕە <script>alert(1)</script>", null, 'Translator');
+        $this->assertSame('done', $hub->statuses('pos')['ckb']);
+        $page = $hub->page('pos', 'ckb');
+        $this->assertSame(['خاڵی فرۆشتن', 'ckb', null], [$page['title'], $page['locale'], $page['note']]);
+        $this->assertStringContainsString('<h2>سندوق</h2>', $page['html']);
+        $this->assertStringNotContainsString('<script', $page['html'], 'Raw HTML is stripped');
+
+        DB::connection('central')->table('learning_hub_translations')->where(['slug' => 'pos', 'locale' => 'ckb'])->update(['source_hash' => md5('an older English')]);
+        $this->assertSame('outdated', $hub->statuses('pos')['ckb']);
+        $this->assertStringContainsString('The English page changed', $hub->page('pos', 'ckb')['note']);
+
+        $english = $hub->page('crm', 'ar');
+        $this->assertSame(['en', 'This page isn\'t translated yet; here it is in English.'], [$english['locale'], $english['note']]);
+    }
+
+    public function test_the_help_button_opens_the_page_of_the_screen(): void
+    {
+        $hub = app(LearningHub::class);
+        $this->assertSame(['invoices', 'pos', 'crm', 'stock-basics', 'accounting-basics'], [
+            $hub->forScreen('d/sales_invoice/12'), $hub->forScreen('pos'), $hub->forScreen('crm/pipeline'), $hub->forScreen('d/brand/3'), $hub->forScreen('d/account'),
+        ]);
+
+        $this->get('http://acme.zanix.test/d/sales_invoice')->assertOk()->assertSee('help/invoices', false)->assertSee('zx-help-button', false);
+        $this->get('http://acme.zanix.test/help/invoices')->assertOk()->assertSee('Sales and purchase invoices')->assertSee('Paid now');
+        $this->get('http://acme.zanix.test/help/nope')->assertNotFound();
+    }
+
+    public function test_the_team_translates_and_adds_videos_in_the_owner_portal(): void
+    {
+        tenancy()->end();
+        Filament::setCurrentPanel('owner');
+        $this->actingAs(OwnerUser::factory()->create(['role' => OwnerRole::Finance]), 'owner');
+        $this->assertFalse(LearningHubEditor::canAccess());
+        $this->actingAs(OwnerUser::factory()->create(['role' => OwnerRole::Support]), 'owner');
+
+        Livewire::test(LearningHubEditor::class)->assertSee('Point of sale (POS)')
+            ->call('open', 'pos', 'en')->set('video', 'https://example.com/clip')->call('save')->assertHasErrors(['video'])
+            ->set('video', 'https://youtu.be/dQw4w9WgXcQ')->call('save')->assertHasNoErrors()
+            ->call('open', 'pos', 'ar')->set('pageTitle', 'نقطة البيع')->set('body', 'نص الصفحة')->call('save');
+
+        $page = app(LearningHub::class)->page('pos', 'ar');
+        $this->assertSame(['نقطة البيع', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'], [$page['title'], $page['video']], 'The English video shows in every language unless one has its own');
+        $this->get('http://zanix.test/learn/pos?lang=ar')->assertOk()->assertSee('نقطة البيع')->assertSee('youtube-nocookie.com/embed/dQw4w9WgXcQ', false);
+        $this->get('http://zanix.test/learn/pos?lang=ckb')->assertOk()->assertSee('This page isn&#039;t translated yet', false);
+    }
+}

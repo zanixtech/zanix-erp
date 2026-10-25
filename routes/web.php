@@ -4,6 +4,7 @@ use App\Api\OpenApiBuilder;
 use App\Exports\DataExport;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
+use App\Http\Controllers\LearnController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrintController;
@@ -22,6 +23,10 @@ use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 Route::domain(config('zanix.domain'))->group(function () {
     // Placeholder until the marketing website is built (spec §9.1).
     Route::view('/', 'home')->name('home');
+
+    // The Learning Hub on the public website (spec §9.2), from the same pages as inside Zanix.
+    Route::get('/learn', LearnController::class)->name('learn');
+    Route::get('/learn/{page}', LearnController::class)->where('page', '[a-z0-9-]+')->name('learn.page');
 
     // Messages to the Zanix Telegram bot (spec §4.7); no CSRF, verified by Telegram's secret token.
     Route::post('/telegram/webhook', TelegramWebhookController::class)
