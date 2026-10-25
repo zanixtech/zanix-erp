@@ -2,6 +2,7 @@
 
 use App\Api\OpenApiBuilder;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\LabelController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\EnforceSessionSecurity;
@@ -44,4 +45,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/print/{doctype}/{id}', PrintController::class)
             ->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])
             ->name('zanix.print');
+
+        // Barcode labels for items (spec §6.2).
+        Route::get('/labels', LabelController::class)->name('zanix.labels');
     });

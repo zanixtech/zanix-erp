@@ -291,9 +291,18 @@ class EditDocument extends Page
             ->label($custom->label)
             ->icon($custom->icon)
             ->visible(fn () => ($custom->visible)($this->document(), $this->user()))
-            ->action(function () use ($custom) {
-                $next = $this->lifecycle(fn () => ($custom->handler)($this->document(), $this->user()), $custom->success ?: __('Done.'));
-                if ($next && $next->getKey() !== $this->id) {
+            ->schema(fn () => $custom->form instanceof \Closure ? ($custom->form)($this->document()) : $custom->form)
+            ->action(function (array $data) use ($custom) {
+                $url = null;
+                $next = $this->lifecycle(function () use ($custom, $data, &$url) {
+                    $result = ($custom->handler)($this->document(), $this->user(), $data);
+                    is_string($result) && $url = $result;
+
+                    return $result instanceof Document ? $result : null;
+                }, $custom->success ?: __('Done.'));
+                if ($url) {
+                    $this->js('window.open('.json_encode($url).', "_blank")');
+                } elseif ($next && $next->getKey() !== $this->id) {
                     $this->redirect(static::getUrl(['doctype' => $next->docType()->name, 'id' => $next->getKey()]), navigate: true);
                 }
             }), $this->docType()->controllerInstance()->actions());

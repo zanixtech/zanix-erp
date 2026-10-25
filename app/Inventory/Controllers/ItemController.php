@@ -2,6 +2,7 @@
 
 namespace App\Inventory\Controllers;
 
+use App\Inventory\Labels;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
@@ -146,6 +147,14 @@ class ItemController extends DocumentController
     public function actions(): array
     {
         return [new DocumentAction(
+            name: 'printLabels',
+            label: __('Print labels'),
+            icon: 'heroicon-o-qr-code',
+            visible: fn (Document $d) => ! $d->has_variants,
+            handler: fn (Document $d, User $user, array $data) => Labels::url([[(int) $d->getKey(), (int) ($data['count'] ?? 1)]], $data),
+            success: __('The labels open in a new tab.'),
+            form: Labels::form(withQuantity: true),
+        ), new DocumentAction(
             name: 'createVariants',
             label: __('Create variants'),
             icon: 'heroicon-o-squares-plus',

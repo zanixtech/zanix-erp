@@ -24,6 +24,17 @@ screens: [d/item, d/warehouse, d/item_group, d/uom]
 - **Keep Stock:** switch it off for services and other things you don't count, such as delivery.
 - **Costing Method:** leave it empty to use the company's method, or choose FIFO or Moving Average for this item.
 
+## Barcode labels
+
+Click **Print labels** on an item, choose how many, the **label size** and the **print language**, and the labels open as a PDF in a new tab, ready for your label printer:
+
+- **50 × 25 mm** or **38 × 25 mm** roll labels (one label per page, for thermal label printers);
+- an **A4 sheet** of 3 × 8 labels (70 × 37 mm) for ordinary printers.
+
+Each label shows the item name in the chosen language, its barcode and its code. A valid 13-digit EAN barcode prints as EAN-13; anything else prints as Code 128; an item without a barcode gets its item code as the barcode.
+
+After receiving goods, **Print labels** on the submitted Stock Entry prints one label for each piece received (one per row for items counted in decimals, such as kilograms). Price labels will follow when items have selling prices.
+
 ## Variants (colour, size …)
 
 When an item comes in versions, for example a shirt in two colours and three sizes:

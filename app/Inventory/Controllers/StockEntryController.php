@@ -5,6 +5,7 @@ namespace App\Inventory\Controllers;
 use App\Accounting\GeneralLedger;
 use App\Inventory\BatchSerial;
 use App\Inventory\InventoryDocTypes as T;
+use App\Inventory\Labels;
 use App\Inventory\StockLedger;
 use App\Inventory\Valuation;
 use App\Metadata\DocStatus;
@@ -403,6 +404,17 @@ class StockEntryController extends DocumentController
     public function actions(): array
     {
         return [new DocumentAction(
+            name: 'printLabels',
+            label: __('Print labels'),
+            icon: 'heroicon-o-qr-code',
+            visible: fn (Document $d) => $d->docstatus === DocStatus::Submitted && $d->stock_entry_type !== T::ISSUE,
+            // One label per piece received; items counted in decimals (kilograms ...) get one label per row.
+            handler: fn (Document $d, User $user, array $data) => Labels::url($this->documents->rows($d, 'items')->map(fn ($r) => [
+                (int) $r->item_id, bccomp((string) $r->transfer_qty, bcadd((string) $r->transfer_qty, '0', 0), 6) === 0 ? max(1, (int) $r->transfer_qty) : 1,
+            ])->values()->all(), $data),
+            success: __('The labels open in a new tab.'),
+            form: Labels::form(withQuantity: false),
+        ), new DocumentAction(
             name: 'receive',
             label: __('Receive'),
             icon: 'heroicon-o-inbox-arrow-down',
