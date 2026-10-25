@@ -8,9 +8,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** A set of permissions given to users, e.g. "Cashier" (spec §4.11). */
-#[Fillable(['name', 'description'])]
+#[Fillable(['name', 'description', 'max_discount', 'can_approve'])]
 class Role extends Model
 {
+    protected $casts = ['can_approve' => 'boolean'];
+
     /** @return HasMany<RolePermission, $this> */
     public function permissions(): HasMany
     {

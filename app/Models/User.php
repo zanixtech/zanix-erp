@@ -20,7 +20,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 /** A user of one tenant. Stored in the tenant's own database. */
 #[Fillable(['name', 'email', 'password', 'locale', 'default_company_id', 'is_admin', 'is_active', 'telegram_chat_id'])]
-#[Hidden(['password', 'remember_token', 'telegram_chat_id'])]
+#[Hidden(['password', 'remember_token', 'approval_pin', 'telegram_chat_id'])]
 class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
 {
     /** @use HasFactory<UserFactory> */

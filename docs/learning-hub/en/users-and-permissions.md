@@ -42,6 +42,15 @@ A role is a set of permissions you give to people who do the same job, for examp
 
 Submit, Cancel and Use past dates only appear where they apply.
 
+### Selling controls
+
+Each role also has two selling settings:
+
+- **Maximum discount (%):** the largest discount its users may give on a sales line, whether typed as a discount or by lowering the rate below the price list. Leave it empty for no limit. A user with several roles gets the highest limit.
+- **Can approve:** its users are managers who may approve what goes past the limits.
+
+Managers set their own **approval PIN** (4 to 8 digits) from the user menu, **Approval PIN**, after confirming their password. Two managers can't share a PIN.
+
 A user with several roles gets everything those roles allow together. If someone tries something their roles don't allow, Zanix tells them which permission is missing, so they know what to ask you for.
 
 ## Restrictions

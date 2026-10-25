@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\App\Pages\Security\ApiTokensPage;
+use App\Filament\App\Pages\Security\ApprovalPinPage;
 use App\Filament\App\Pages\Security\MySessions;
 use App\Filament\App\Pages\Security\TelegramPage;
 use App\Filament\Auth\Login;
@@ -62,6 +63,10 @@ class AppPanelProvider extends PanelProvider
                 Action::make('apiTokens')->label(fn () => __('API tokens'))
                     ->icon('heroicon-o-code-bracket')
                     ->url(fn () => ApiTokensPage::getUrl()),
+                Action::make('approvalPin')->label(fn () => __('Approval PIN'))
+                    ->icon('heroicon-o-key')
+                    ->visible(fn () => ApprovalPinPage::canAccess())
+                    ->url(fn () => ApprovalPinPage::getUrl()),
                 Action::make('mySessions')->label(fn () => __('Where you\'re signed in'))
                     ->icon('heroicon-o-computer-desktop')
                     ->url(fn () => MySessions::getUrl()),

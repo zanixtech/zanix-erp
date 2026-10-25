@@ -227,8 +227,22 @@ final class SellingDocTypes
                     Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
                     Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
                     Field::make('total_qty', FieldType::Float, 'Total Quantity')->readOnly(),
+                    ...($kind === 'sales' ? [
+                        Field::section('approval_section', 'Manager Approval'),
+                        Field::make('approval_pin', FieldType::Password, 'Manager PIN')
+                            ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
+                        Field::data('approved_by', 'Approved By')->readOnly(),
+                        Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                    ] : []),
                     Field::section('schedule_section', 'Payment Schedule'),
                     Field::table('payment_schedule', 'payment_schedule', 'Payment Schedule'),
+                    ...(in_array($name, ['quotation', 'sales_order'], true) ? [
+                        Field::section('approval_section', 'Manager Approval'),
+                        Field::make('approval_pin', FieldType::Password, 'Manager PIN')
+                            ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
+                        Field::data('approved_by', 'Approved By')->readOnly(),
+                        Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                    ] : []),
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));
@@ -499,6 +513,13 @@ final class SellingDocTypes
                     Field::link('price_list_id', 'price_list', 'Price List')->hidden(),
                     Field::link('tax_template_id', 'tax_template', 'Taxes Template')->hidden(),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->hidden(),
+                    ...($kind === 'sales' ? [
+                        Field::section('approval_section', 'Manager Approval'),
+                        Field::make('approval_pin', FieldType::Password, 'Manager PIN')
+                            ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
+                        Field::data('approved_by', 'Approved By')->readOnly(),
+                        Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                    ] : []),
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                 ]));
         }

@@ -27,6 +27,7 @@ class EditRole extends EditRecord
                 $manager = app(RoleManager::class);
                 $manager->update($record, $data['name'], $data['description'] ?? null);
                 $manager->setPermissions($record, $data['permissions'] ?? []);
+                $manager->setControls($record, $data['max_discount'] ?? null, (bool) ($data['can_approve'] ?? false));
 
                 return $record;
             });

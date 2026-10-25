@@ -106,6 +106,7 @@ class DocumentForm
             FieldType::Link => self::link($field),
             FieldType::Email => TextInput::make($name)->email(),
             FieldType::Phone => TextInput::make($name)->tel(),
+            FieldType::Password => TextInput::make($name)->password()->autocomplete('one-time-code'),
             default => TextInput::make($name),
         };
 

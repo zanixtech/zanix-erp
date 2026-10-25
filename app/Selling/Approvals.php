@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Selling;
+
+use App\Metadata\DocumentService;
+use App\Models\Company;
+use App\Models\Document;
+use App\Models\GlEntry;
+use App\Models\User;
+use App\Printing\Money;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+/**
+ * Discount and refund controls (spec §6.3): a maximum discount per role,
+ * credit limits per customer, and refunds; going past them needs a manager's
+ * approval PIN, and every approval is logged.
+ */
+class Approvals
+{
+    /** The biggest discount a user may give without approval; null = no limit (administrators, or any role without a limit). */
+    public function maxDiscount(User $user): ?string
+    {
+        if ($user->is_admin) {
+            return null;
+        }
+        $limits = DB::table('roles')->join('role_user', 'role_user.role_id', '=', 'roles.id')->where('role_user.user_id', $user->id)->pluck('roles.max_discount');
+        if ($limits->isEmpty() || $limits->contains(null)) {
+            return null;
+        }
+
+        return (string) $limits->map(fn ($l) => (string) $l)->sort(fn ($a, $b) => bccomp($a, $b, 9))->last();
+    }
+
+    public function canApprove(User $user): bool
+    {
+        return $user->is_admin || DB::table('roles')->join('role_user', 'role_user.role_id', '=', 'roles.id')
+            ->where(['role_user.user_id' => $user->id, 'roles.can_approve' => true])->exists();
+    }
+
+    /** The manager whose PIN this is, if any. */
+    public function approverFor(string $pin): ?User
+    {
+        foreach (User::query()->where('is_active', true)->whereNotNull('approval_pin')->get() as $user) {
+            if (Hash::check($pin, $user->approval_pin) && $this->canApprove($user)) {
+                return $user;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * What on this document needs a manager's approval.
+     *
+     * @return list<string>
+     */
+    public function needed(Document $document, User $user): array
+    {
+        $type = $document->docType()->name;
+        $reasons = [];
+
+        $limit = $this->maxDiscount($user);
+        if ($limit !== null && $type !== 'sales_return') {
+            foreach (app(DocumentService::class)->rows($document, 'items')->values() as $i => $row) {
+                $discount = $this->discount($row);
+                if (bccomp($discount, $limit, 3) > 0) {
+                    $reasons[] = __('Row :n: a :discount% discount is more than your :limit% limit.', ['n' => $i + 1, 'discount' => self::pct($discount), 'limit' => self::pct($limit)]);
+                }
+            }
+        }
+
+        if (in_array($type, ['sales_order', 'sales_invoice'], true) && ($over = $this->overCredit($document))) {
+            $reasons[] = $over;
+        }
+
+        if ($type === 'sales_return' && $document->refund_mode === 'Refund') {
+            $reasons[] = __('A refund of :amount is paid back.', ['amount' => Money::format((string) $document->grand_total, (int) (Company::query()->find($document->company_id)?->defaultCurrency?->fraction_digits ?? 0))]);
+        }
+
+        return $reasons;
+    }
+
+    /** The line's discount in %: the one typed, or what a lower rate than the price list gives. */
+    public function discount(object $row): string
+    {
+        $typed = is_numeric($row->discount_percentage ?? null) ? (string) $row->discount_percentage : '0';
+        $plr = (string) ($row->price_list_rate ?? '0');
+        $implied = bccomp($plr, '0', 3) > 0 && $row->rate !== null && bccomp((string) $row->rate, $plr, 3) < 0
+            ? bcdiv(bcmul(bcsub($plr, (string) $row->rate, 9), '100', 9), $plr, 9) : '0';
+
+        return bccomp($typed, $implied, 9) >= 0 ? $typed : $implied;
+    }
+
+    /** "Over the credit limit" when what the customer owes plus this document is more than their limit for the company. */
+    private function overCredit(Document $document): ?string
+    {
+        $limit = DB::table('customer_credit_limits')->where(['parent_type' => 'customer', 'parent_id' => $document->customer_id, 'company_id' => $document->company_id])->value('credit_limit');
+        if ($limit === null) {
+            return null;
+        }
+        $company = Company::query()->find($document->company_id);
+        $owed = GlEntry::query()->where(['company_id' => $document->company_id, 'party_type' => 'customer', 'party_id' => $document->customer_id, 'is_cancelled' => false])
+            ->selectRaw('coalesce(sum(debit),0) - coalesce(sum(credit),0) as b')->value('b');
+        $after = bcadd(bcadd((string) $owed, '0', 3), (string) $document->base_grand_total, 3);
+
+        return bccomp($after, (string) $limit, 3) > 0
+            ? __('The customer would owe :after :currency, over their credit limit of :limit.', [
+                'after' => Money::format($after, (int) ($company?->defaultCurrency?->fraction_digits ?? 0)), 'currency' => $company?->defaultCurrency?->code,
+                'limit' => Money::format((string) $limit, (int) ($company?->defaultCurrency?->fraction_digits ?? 0)),
+            ])
+            : null;
+    }
+
+    private static function pct(string $value): string
+    {
+        $value = bcadd($value, '0', 2);
+
+        return rtrim(rtrim($value, '0'), '.');
+    }
+}

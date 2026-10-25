@@ -20,6 +20,7 @@ class CreateRole extends CreateRecord
                 $manager = app(RoleManager::class);
                 $role = $manager->create($data['name'], $data['description'] ?? null);
                 $manager->setPermissions($role, $data['permissions'] ?? []);
+                $manager->setControls($role, $data['max_discount'] ?? null, (bool) ($data['can_approve'] ?? false));
 
                 return $role;
             });

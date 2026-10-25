@@ -50,6 +50,10 @@ class SecurityLog
 
     public const FISCAL_YEAR_REOPENED = 'accounting.year_reopened';
 
+    public const OVERRIDE_APPROVED = 'selling.override_approved';
+
+    public const APPROVAL_PIN_SET = 'user.approval_pin_set';
+
     /**
      * @param  array<string, mixed>  $details
      * @param  User|null  $actor  who did it; defaults to the signed-in user
@@ -93,6 +97,8 @@ class SecurityLog
             self::API_TOKEN_REVOKED => __('API token revoked'),
             self::FISCAL_YEAR_CLOSED => __('Fiscal year closed'),
             self::FISCAL_YEAR_REOPENED => __('Fiscal year reopened'),
+            self::OVERRIDE_APPROVED => __('Manager approved a discount, credit limit or refund'),
+            self::APPROVAL_PIN_SET => __('Approval PIN set'),
             default => $event,
         };
     }

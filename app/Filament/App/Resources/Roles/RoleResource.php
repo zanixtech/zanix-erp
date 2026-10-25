@@ -15,6 +15,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -51,6 +52,12 @@ class RoleResource extends Resource
                 TextInput::make('name')->label(__('Role name'))->required()->maxLength(100)
                     ->placeholder(__('For example: Cashier, Accountant, Storekeeper')),
                 Textarea::make('description')->label(__('Description'))->rows(2),
+            ]),
+            Section::make(__('Selling controls'))->columns(2)->schema([
+                TextInput::make('max_discount')->label(__('Maximum discount (%)'))->numeric()->minValue(0)->maxValue(100)
+                    ->helperText(__('Bigger discounts need a manager\'s approval PIN. Empty: no limit.')),
+                Toggle::make('can_approve')->label(__('Approves discounts, credit limits and refunds'))
+                    ->helperText(__('Users with this role approve with their approval PIN (set under "Approval PIN").')),
             ]),
             ...self::permissionSections(),
         ]);

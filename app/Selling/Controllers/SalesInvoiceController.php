@@ -5,8 +5,10 @@ namespace App\Selling\Controllers;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
+use App\Printing\Money;
 use App\Selling\SellingChain;
 use App\Selling\StockOut;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,9 +40,31 @@ class SalesInvoiceController extends InvoiceController
 
     protected function documentErrors(array $data, ?Document $existing): array
     {
+        $this->warnBelowCost($data);
+
         return SellingChain::linkErrors($data, [
             'so_detail_id' => ['sales_order_items', 'sales_orders'], 'dn_detail_id' => ['delivery_note_items', 'delivery_notes'], 'quotation_detail_id' => ['quotation_items', 'quotations'],
         ]);
+    }
+
+    /** Spec §6.3: a warning (not a stop) when a line sells below what the stock cost. */
+    private function warnBelowCost(array $data): void
+    {
+        $below = [];
+        foreach ($data['items'] ?? [] as $i => $row) {
+            if (blank($row['warehouse_id'] ?? null) || ! is_numeric($row['rate'] ?? null) || ! is_numeric($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) === 0) {
+                continue;
+            }
+            $cost = DB::table('bins')->where(['item_id' => $row['item_id'], 'warehouse_id' => $row['warehouse_id']])->value('valuation_rate');
+            $price = bcdiv(bcmul((string) $row['rate'], (string) ($data['conversion_rate'] ?: '1'), 9), (string) $row['conversion_factor'], 9);
+            if ($cost !== null && bccomp((string) $cost, '0', 9) > 0 && bccomp($price, (string) $cost, 3) < 0) {
+                $below[] = __('Row :n: :item sells at :price, below its cost of :cost.', ['n' => $i + 1, 'item' => $row['item_name'] ?? '',
+                    'price' => Money::format(bcadd($price, '0.0005', 3), 0), 'cost' => Money::format(bcadd((string) $cost, '0.0005', 3), 0)]);
+            }
+        }
+        if ($below && (! app()->runningInConsole() || app()->runningUnitTests())) {
+            Notification::make()->warning()->title(__('Selling below cost'))->body(implode(' ', $below))->persistent()->send();
+        }
     }
 
     /** A line delivered with a Delivery Note doesn't move stock again (spec §6.3: posted exactly once). */

@@ -9,6 +9,9 @@ use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
 use App\Models\Company;
 use App\Models\Document;
+use App\Models\User;
+use App\Permissions\SecurityLog;
+use App\Selling\Approvals;
 use App\Selling\PriceLookup;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -61,11 +64,55 @@ abstract class TransactionController extends DocumentController
                 throw ValidationException::withMessages(["items.{$i}.rate" => __('Row :n: :item has no price in this price list. Enter the rate.', ['n' => $i + 1, 'item' => $row->item_name])]);
             }
         }
+        $this->checkApproval($document);
+    }
+
+    /** A manager's PIN typed on the document: who approves (the PIN itself is never kept). */
+    protected function readApprovalPin(array $data): array
+    {
+        if (! array_key_exists('approval_pin', $data)) {
+            return $data;
+        }
+        if (filled($data['approval_pin'])) {
+            $approver = app(Approvals::class)->approverFor((string) $data['approval_pin']);
+            if ($approver) {
+                $data['approved_by_id'] = $approver->id;
+                $data['approved_by'] = $approver->name;
+            } else {
+                throw ValidationException::withMessages(['approval_pin' => __('That approval PIN doesn\'t belong to a manager. Check it and type it again.')]);
+            }
+        }
+        $data['approval_pin'] = null;
+
+        return $data;
+    }
+
+    /** Refuses what needs approval without it (spec §6.3), and logs the approval it has. */
+    protected function checkApproval(Document $document): void
+    {
+        $user = auth()->user();
+        if (! $document->docType()->field('approval_pin') || ! $user instanceof User) {
+            return;
+        }
+        $reasons = app(Approvals::class)->needed($document, $user);
+        if (! $reasons) {
+            return;
+        }
+        $approvedBy = $document->approved_by;
+        if (! $document->approved_by_id && app(Approvals::class)->canApprove($user)) {
+            $approvedBy = $user->name; // a manager approves their own
+        } elseif (! $document->approved_by_id) {
+            throw ValidationException::withMessages(['approval_pin' => implode(' ', $reasons).' '.__('Ask a manager to type their approval PIN in "Manager PIN", save, then submit again.')]);
+        }
+        app(SecurityLog::class)->record(SecurityLog::OVERRIDE_APPROVED, [
+            'document' => $document->docType()->displayLabel().' '.$document->name, 'reasons' => $reasons, 'approved_by' => $approvedBy,
+        ]);
     }
 
     /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
     protected function prepareLines(array $data): array
     {
+        $data = $this->readApprovalPin($data);
         $company = filled($data['company_id'] ?? null) ? Company::query()->find($data['company_id']) : null;
         $party = filled($data[$this->partyField()] ?? null) ? DB::table($this->partyType().'s')->find($data[$this->partyField()]) : null;
         if (! $company) {

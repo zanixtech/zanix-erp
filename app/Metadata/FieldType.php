@@ -24,6 +24,8 @@ enum FieldType: string
     case Link = 'link';
     case Email = 'email';
     case Phone = 'phone';
+    // Typed but never shown, e.g. a manager's approval PIN (the controller clears it).
+    case Password = 'password';
 
     // Rows of a child doc type (options = child doc type name); no column on the parent.
     case Table = 'table';
@@ -48,6 +50,7 @@ enum FieldType: string
             self::Link => __('Link to another record'),
             self::Email => __('Email address'),
             self::Phone => __('Phone number'),
+            self::Password => __('Secret (hidden while typing)'),
             self::Table => __('Table of rows'),
             self::SectionBreak => __('Section'),
             self::ColumnBreak => __('Column'),
@@ -68,13 +71,13 @@ enum FieldType: string
     /** Types that make sense to index for filtering and sorting. */
     public function isIndexable(): bool
     {
-        return $this->hasColumn() && $this !== self::Text;
+        return $this->hasColumn() && $this !== self::Text && $this !== self::Password;
     }
 
     public function defaultLength(): ?int
     {
         return match ($this) {
-            self::Data, self::Select, self::Email => 140,
+            self::Data, self::Select, self::Email, self::Password => 140,
             self::Phone => 40,
             default => null,
         };
@@ -84,7 +87,7 @@ enum FieldType: string
     public function addColumn(Blueprint $table, string $column, ?int $length = null): void
     {
         $definition = match ($this) {
-            self::Data, self::Select, self::Email, self::Phone => $table->string($column, $length ?? $this->defaultLength()),
+            self::Data, self::Select, self::Email, self::Phone, self::Password => $table->string($column, $length ?? $this->defaultLength()),
             self::Text => $table->text($column),
             self::Int => $table->bigInteger($column),
             self::Float => $table->decimal($column, 21, 9),
@@ -119,7 +122,7 @@ enum FieldType: string
     public function rules(?int $length = null): array
     {
         return match ($this) {
-            self::Data, self::Select, self::Phone => ['string', 'max:'.($length ?? $this->defaultLength())],
+            self::Data, self::Select, self::Phone, self::Password => ['string', 'max:'.($length ?? $this->defaultLength())],
             self::Email => ['email', 'max:'.($length ?? $this->defaultLength())],
             self::Text => ['string', 'max:65535'],
             self::Int, self::Link => ['integer', 'min:-9223372036854775808', 'max:9223372036854775807'],
@@ -137,8 +140,8 @@ enum FieldType: string
     {
         $options = [];
         foreach (self::cases() as $type) {
-            if ($type === self::Table) {
-                continue; // needs a child doc type, which only modules define
+            if ($type === self::Table || $type === self::Password) {
+                continue; // tables need a child doc type; secrets would be stored as plain text
             }
 
             $options[$type->value] = $type->label();

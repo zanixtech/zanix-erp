@@ -8,6 +8,7 @@ use App\Models\RolePermission;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** Creates and changes roles; every change goes to the security log (spec §4.11). */
 class RoleManager
@@ -40,6 +41,23 @@ class RoleManager
 
             return $role;
         });
+    }
+
+    /**
+     * The role's selling controls (spec §6.3): the biggest discount without a
+     * manager's approval (null = no limit), and whether its users approve.
+     */
+    public function setControls(Role $role, mixed $maxDiscount, bool $canApprove): void
+    {
+        $max = is_numeric($maxDiscount) ? (string) $maxDiscount : null;
+        if ($max !== null && (bccomp($max, '0', 9) < 0 || bccomp($max, '100', 9) > 0)) {
+            throw ValidationException::withMessages(['max_discount' => __('The maximum discount is a percentage from 0 to 100, or empty for no limit.')]);
+        }
+        $before = [$role->max_discount === null ? null : (string) $role->max_discount, (bool) $role->can_approve];
+        $role->forceFill(['max_discount' => $max, 'can_approve' => $canApprove])->save();
+        if ($before !== [$max === null ? null : (string) $role->refresh()->max_discount, $canApprove]) {
+            $this->log->record(SecurityLog::ROLE_PERMISSIONS_CHANGED, ['role' => $role->name, 'max_discount' => $max, 'can_approve' => $canApprove]);
+        }
     }
 
     public function delete(Role $role): void

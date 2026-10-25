@@ -67,6 +67,18 @@ With **Update Stock**, the goods come back into the warehouse at the cost they l
 
 **Purchase returns** work the same way from a purchase invoice: the goods go back to the supplier and leave stock, and what you owe the supplier goes down (or the supplier refunds you). If the goods' current cost differs from what was paid, the difference goes to stock adjustment.
 
+## Manager approval
+
+Some sales need a manager's approval before they can be submitted:
+
+- a line with a bigger discount than the user's roles allow (see *Users, roles and permissions*);
+- a sales order or invoice that would take the customer over their **credit limit** for the company (set on the customer, under Credit Limits; what they already owe counts);
+- a return that **refunds** money.
+
+Zanix says which rule was passed. A manager types their PIN in **Manager PIN** under *Manager Approval*, then save and submit. The manager's name is kept on the document (the PIN never is) and the approval goes into the security log. Managers approve their own sales without a PIN.
+
+When an invoice sells an item for less than its current cost, Zanix warns you (**Selling below cost**) but lets you go on.
+
 ## Item defaults
 
 On an item, **Defaults per Company** sets, for each company, the item's usual **warehouse**, **sales account** and **expense account**. Empty values use the company's.
