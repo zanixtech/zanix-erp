@@ -32,7 +32,7 @@ class InventorySetup
             }
         }
 
-        foreach (['stock_entry' => 'MAT-STE-.YYYY.-.#####', 'stock_reconciliation' => 'MAT-RECO-.YYYY.-.#####'] as $docType => $pattern) {
+        foreach (['stock_entry' => 'MAT-STE-.YYYY.-.#####', 'stock_reconciliation' => 'MAT-RECO-.YYYY.-.#####', 'landed_cost_voucher' => 'MAT-LCV-.YYYY.-.#####'] as $docType => $pattern) {
             if ($typeId = DB::table('doc_types')->where('name', $docType)->value('id')) {
                 DB::table('naming_series')->where(['doc_type_id' => $typeId, 'pattern' => $pattern])->exists()
                     || DB::table('naming_series')->insert(['doc_type_id' => $typeId, 'company_id' => null, 'pattern' => $pattern, 'is_default' => true, 'created_at' => $now, 'updated_at' => $now]);

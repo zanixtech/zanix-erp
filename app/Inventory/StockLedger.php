@@ -22,6 +22,9 @@ class StockLedger
 {
     private const EPSILON = '0.000001';
 
+    /** Movements whose own value change is posted by the caller, not corrected (e.g. a receipt re-costed by landed costs). */
+    private array $skip = [];
+
     public function __construct(private readonly GeneralLedger $ledger) {}
 
     /**
@@ -65,6 +68,40 @@ class StockLedger
         }
 
         return $values;
+    }
+
+    /**
+     * Changes the incoming rate of past receipts (landed costs, spec §6.2) and
+     * recalculates everything after them. Later issues are corrected under
+     * their own vouchers; the receipts' own value changes are returned for the
+     * caller ($voucher) to post.
+     *
+     * @param  array<int, string>  $rates  stock ledger entry id => new incoming rate
+     * @return array<int, string> stock ledger entry id => change in its stock value
+     */
+    public function revalue(Document $voucher, array $rates): array
+    {
+        $rows = DB::table('stock_ledger_entries')->whereIn('id', array_keys($rates))->get()->keyBy('id');
+        $this->lock($rows->map(fn ($r) => ['item_id' => $r->item_id, 'warehouse_id' => $r->warehouse_id])->values()->all());
+        $before = $rows->map(fn ($r) => (string) $r->stock_value_difference);
+
+        foreach ($rates as $id => $rate) {
+            DB::table('stock_ledger_entries')->where('id', $id)->update(['incoming_rate' => $rate]);
+        }
+
+        $this->skip = array_map('intval', array_keys($rates));
+        try {
+            $company = Company::query()->findOrFail($rows->first()->company_id);
+            foreach ($rows->sortBy('posting_date')->unique(fn ($r) => $r->item_id.'-'.$r->warehouse_id) as $row) {
+                $this->repost($company, (int) $row->item_id, (int) $row->warehouse_id, (string) $row->posting_date, [$voucher->docType()->name, $voucher->getKey()]);
+            }
+        } finally {
+            $this->skip = [];
+        }
+
+        $after = DB::table('stock_ledger_entries')->whereIn('id', array_keys($rates))->pluck('stock_value_difference', 'id');
+
+        return collect($rates)->mapWithKeys(fn ($rate, $id) => [$id => bcsub((string) $after[$id], $before[$id], 3)])->all();
     }
 
     /** Marks the voucher's movements cancelled and recalculates what came after. */
@@ -158,7 +195,7 @@ class StockLedger
 
             $isCurrent = $row->voucher_type === $current[0] && (int) $row->voucher_id === (int) $current[1];
             $changed = bccomp($oldDifference, $difference, 3) !== 0;
-            if (! $isCurrent && $changed && $row->id !== $newId) {
+            if (! $isCurrent && $changed && $row->id !== $newId && ! in_array((int) $row->id, $this->skip, true)) {
                 $this->correct($row, bcsub($difference, $oldDifference, 3), $company);
 
                 // The other side of a transfer received this value: recalculate it too.

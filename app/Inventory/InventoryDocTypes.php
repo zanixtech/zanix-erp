@@ -6,6 +6,7 @@ use App\Inventory\Controllers\BatchController;
 use App\Inventory\Controllers\ItemAttributeController;
 use App\Inventory\Controllers\ItemController;
 use App\Inventory\Controllers\ItemGroupController;
+use App\Inventory\Controllers\LandedCostController;
 use App\Inventory\Controllers\ProductBundleController;
 use App\Inventory\Controllers\SerialNoController;
 use App\Inventory\Controllers\StockEntryController;
@@ -292,6 +293,56 @@ final class InventoryDocTypes
                 Field::data('bundle_name', 'Bundle Name')->readOnly()->inListView()->inSearch(),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
                 Field::table('items', 'product_bundle_item', 'Items in the Bundle')->required(),
+            ]));
+
+        $registry->register('landed_cost_receipt', fn () => DocTypeDefinition::make('landed_cost_receipt', 'landed_cost_receipts')
+            ->module('stock')->label('Landed Cost Receipt')->child()
+            ->fields([
+                Field::select('receipt_type', ['purchase_receipt', 'purchase_invoice'], 'Type')->required()->default('purchase_receipt')->inListView()
+                    ->description('A purchase receipt, or a purchase invoice that added the goods to stock.'),
+                Field::data('receipt_name', 'Document')->required()->inListView()->description('Its number, e.g. MAT-PRE-2026-00001.'),
+                Field::make('receipt_id', FieldType::Int, 'Document ID')->hidden(),
+            ]));
+
+        $registry->register('landed_cost_charge', fn () => DocTypeDefinition::make('landed_cost_charge', 'landed_cost_charges')
+            ->module('stock')->label('Landed Cost Charge')->child()
+            ->fields([
+                Field::link('account_id', 'account', 'Account')->required()->inListView()->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Where the charge was booked, e.g. Freight or Customs (cleared into stock).'),
+                Field::data('description')->inListView(),
+                Field::make('amount', FieldType::Currency, 'Amount')->required()->inListView()->description('In the company\'s currency.'),
+            ]));
+
+        $registry->register('landed_cost_item', fn () => DocTypeDefinition::make('landed_cost_item', 'landed_cost_items')
+            ->module('stock')->label('Landed Cost Item')->child()
+            ->fields([
+                Field::data('receipt_name', 'Document')->readOnly()->inListView(),
+                Field::link('item_id', 'item', 'Item')->readOnly()->inListView(),
+                Field::make('qty', FieldType::Float, 'Quantity')->readOnly()->inListView(),
+                Field::make('amount', FieldType::Currency, 'Cost')->readOnly()->inListView(),
+                Field::make('applicable_charges', FieldType::Currency, 'Added Cost')->readOnly()->inListView(),
+                Field::data('receipt_type', 'Type')->readOnly(),
+                Field::make('receipt_line_id', FieldType::Int, 'Line')->readOnly(),
+            ]));
+
+        $registry->register('landed_cost_voucher', fn () => DocTypeDefinition::make('landed_cost_voucher', 'landed_cost_vouchers')
+            ->module('stock')->label('Landed Cost Voucher')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('total_charges')->companyScoped()->submittable()
+            ->controller(LandedCostController::class)
+            ->fields([
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::column('column_break_1'),
+                Field::select('distribute_by', ['Amount', 'Quantity'], 'Distribute By')->required()->default('Amount')
+                    ->description('Share the charges by each line\'s cost, or by its quantity.'),
+                Field::make('total_charges', FieldType::Currency, 'Total Charges')->readOnly()->inListView(),
+                Field::section('receipts_section', 'Receipts'),
+                Field::table('receipts', 'landed_cost_receipt', 'Receipts')->required(),
+                Field::section('charges_section', 'Charges'),
+                Field::table('charges', 'landed_cost_charge', 'Charges')->required()->description('For example shipping and customs.'),
+                Field::section('items_section', 'Items'),
+                Field::table('items', 'landed_cost_item', 'Items')->description('Filled in when you save: each received line and the cost added to it.'),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
     }
 }

@@ -121,6 +121,17 @@ When an item's stock reaches zero, so does its value, with nothing left over fro
 
 Once an item has stock movements, its stock unit can't change and it must keep stock; a warehouse with movements can't become a group.
 
+## Landed costs (shipping, customs …)
+
+Goods often cost more than the supplier's price: shipping, customs, insurance. Add those costs to the goods with a **Landed Cost Voucher** (Stock → Landed Cost Voucher):
+
+1. Add the **receipts**: purchase receipts, or purchase invoices that added the goods to stock.
+2. Add the **charges** with the account each was booked to (for example *Freight* or *Customs*) and the amount.
+3. Choose how to share them: **by amount** (a line worth 300,000 takes three times the share of one worth 100,000) or **by quantity**.
+4. **Save** to see each line's added cost, then **Submit**.
+
+Each received line now costs more. Zanix re-costs everything that happened to those goods afterwards, so goods already sold or used get their cost corrected too. The charges leave their accounts and become part of the stock value. Cancelling the voucher undoes it.
+
 ## Stock reports
 
 - **Stock Balance:** the quantity, valuation rate and value of each item in each warehouse on a date. Choose a warehouse group to include every warehouse inside it.
