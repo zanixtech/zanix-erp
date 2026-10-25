@@ -61,13 +61,16 @@ class Approvals
         $reasons = [];
 
         $limit = $this->maxDiscount($user);
+        // A referral discount on the whole invoice counts on every line (spec §6.3 assumption).
+        $referral = bccomp((string) ($document->total ?? '0'), '0', 3) > 0 && bccomp((string) ($document->referral_discount ?? '0'), '0', 3) > 0
+            ? bcdiv(bcmul((string) $document->referral_discount, '100', 9), (string) $document->total, 9) : '0';
         if ($limit !== null && $type !== 'sales_return') {
             foreach (app(DocumentService::class)->rows($document, 'items')->values() as $i => $row) {
                 if (! empty($row->is_free_item)) {
                     continue; // given by a pricing rule
                 }
                 // A pricing rule's discount is the company's own offer; only what the user adds on top counts.
-                $discount = bcsub($this->discount($row), (string) ($row->rule_discount ?? '0'), 9);
+                $discount = bcadd(bcsub($this->discount($row), (string) ($row->rule_discount ?? '0'), 9), $referral, 9);
                 if (bccomp($discount, $limit, 3) > 0) {
                     $reasons[] = __('Row :n: a :discount% discount is more than your :limit% limit.', ['n' => $i + 1, 'discount' => self::pct($discount), 'limit' => self::pct($limit)]);
                 }

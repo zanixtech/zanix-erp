@@ -45,6 +45,22 @@ A **price list** is a set of prices in one currency, for selling, buying or both
 
 When a quotation, order, delivery note or invoice is saved, each line gets the best rule: the highest **priority** first, then the most specific (item, brand, group, all). The line shows the rule, and free items are added as their own lines at price 0 (they follow the quantity when you change it). A discount you type yourself on a line is kept. The rule's own discount never needs a manager's PIN; only what a user adds on top counts against their maximum discount. Returns take back what the invoice charged and don't apply rules.
 
+## Referral codes
+
+A referral code is something a customer says at the till (for example *HAWRE10*) because a person, a partner, another customer or an ad campaign sent them. Create codes under **Selling → Referral Code**:
+
+- **Comes from:** a customer, a person, a partner or a campaign, and its name.
+- **Discount:** a % or an amount off the **whole invoice**, applied after price lists, pricing rules and line discounts. Optional dates and a **usage limit** (how many invoices may use it).
+- **Reward for the code's owner:** none; a **product**; a **fixed amount** per referred invoice; a **% of the sale** (of its net total, before taxes); or **decided later**. Choose the reward expense account, and for money rewards the liability account they're owed in.
+
+On a sales invoice, type the code under **Referral**. The discount appears as **Referral Discount** and comes off every line in proportion (so sales and taxes are booked after it). It still counts against the user's maximum discount and the below-cost warning. When the invoice is submitted, a **Referral Reward** is made:
+
+- Money rewards are booked as an expense, **owed** to the code's owner. Open the reward and click **Pay** when you pay them.
+- *Decided later*: a manager opens the reward, clicks **Set amount**, then pays it.
+- A product: click **Give product**; it leaves stock like a free issue, charged to the reward expense.
+
+Cancelling the invoice cancels a reward that wasn't paid or given yet. A return refunds the discounted price. **Reports → Referral Codes** shows sales, discount given and rewards owed and paid, per code or per source.
+
 ## Accounts
 
 Under **Setup → Company → Selling and Buying**: the **Receivable Account** (what customers owe), the **Payable Account** (what the company owes suppliers) and the **Sales Account**. They are filled in from the chart of accounts: in the Iraqi chart, 13214 مدينون قطاع خاص, 23214 دائنون قطاع خاص and 4211 إيراد مبيعات بضائع بغرض البيع. Entries to these accounts remember the customer or supplier, so each one's balance can be followed.

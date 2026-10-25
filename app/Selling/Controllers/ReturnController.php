@@ -58,11 +58,14 @@ abstract class ReturnController extends TransactionController
                 $data['taxes'] = DB::table('invoice_taxes')->where(['parent_type' => $this->invoiceType(), 'parent_id' => $invoice->id])->orderBy('idx')
                     ->get(['account_id', 'rate', 'description', 'included_in_price'])->map(fn ($t) => (array) $t)->all();
             }
+            // A discount the invoice took off its whole total (a referral code) is taken back with each line.
+            $kept = bccomp((string) ($invoice->referral_discount ?? '0'), '0', 3) > 0 && bccomp((string) $invoice->total, '0', 3) > 0
+                ? bcdiv(bcsub((string) $invoice->total, (string) $invoice->referral_discount, 12), (string) $invoice->total, 12) : '1';
             foreach ($data['items'] ?? [] as $i => $row) {
                 $line = filled($row['invoice_detail_id'] ?? null) ? DB::table($this->invoiceType().'_items')->find($row['invoice_detail_id']) : null;
                 if ($line) {
                     $data['items'][$i] = array_merge($row, [
-                        'item_id' => $line->item_id, 'uom_id' => $line->uom_id, 'rate' => (string) $line->rate, 'discount_percentage' => null,
+                        'item_id' => $line->item_id, 'uom_id' => $line->uom_id, 'rate' => TaxCalculator::round(bcmul((string) $line->rate, $kept, 12)), 'discount_percentage' => null,
                         'account_id' => $line->{$this->invoiceAccountField()}, 'cost_center_id' => $line->cost_center_id,
                         'warehouse_id' => ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $line->warehouse_id),
                     ]);

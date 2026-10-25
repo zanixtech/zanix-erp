@@ -22,6 +22,8 @@ use App\Selling\Controllers\PurchaseReceiptController;
 use App\Selling\Controllers\PurchaseRequestController;
 use App\Selling\Controllers\PurchaseReturnController;
 use App\Selling\Controllers\QuotationController;
+use App\Selling\Controllers\ReferralCodeController;
+use App\Selling\Controllers\ReferralRewardController;
 use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\Controllers\SalesOrderController;
 use App\Selling\Controllers\SalesReturnController;
@@ -251,6 +253,12 @@ final class SellingDocTypes
                         Field::data('approved_by', 'Approved By')->readOnly(),
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
                     ] : []),
+                    ...($kind === 'sales' ? [
+                        Field::section('referral_section', 'Referral'),
+                        Field::data('referral_code', 'Referral Code')->description('A code the customer gave (from a person, partner or campaign). Its discount comes off the whole invoice.'),
+                        Field::link('referral_code_id', 'referral_code', 'Referral')->readOnly()->hidden(),
+                        Field::make('referral_discount', FieldType::Currency, 'Referral Discount')->readOnly(),
+                    ] : []),
                     Field::section('paid_now_section', 'Paid Now'),
                     Field::link('paid_now_method_id', 'payment_method', 'Paid With')->linkFilters(['company_id' => '$company_id', 'is_enabled' => true])
                         ->description($kind === 'sales' ? 'When the customer pays now: how. Submitting makes the Payment by itself.' : 'When you pay the supplier now: how. Submitting makes the Payment by itself.'),
@@ -270,6 +278,56 @@ final class SellingDocTypes
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));
         }
+
+        $registry->register('referral_code', fn () => DocTypeDefinition::make('referral_code', 'referral_codes')
+            ->module('selling')->label('Referral Code')->titleField('code')->enabledField('is_enabled')
+            ->companyScoped()->controller(ReferralCodeController::class)
+            ->fields([
+                Field::data('code', 'Code')->required()->unique()->inListView()->inSearch()->description('What the customer says at the till, e.g. HAWRE10.'),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::select('source_type', ['Customer', 'Person', 'Partner', 'Campaign'], 'Comes From')->required()->default('Person')->inListView()->inFilter(),
+                Field::link('customer_id', 'customer', 'Customer')->inFilter()->description('When it comes from a customer.'),
+                Field::data('source_name', 'Name')->inListView()->inSearch()->description('The person, partner or campaign, e.g. "Instagram October".'),
+                Field::column('column_break_1'),
+                Field::make('valid_from', FieldType::Date, 'Valid From'),
+                Field::make('valid_upto', FieldType::Date, 'Valid Until'),
+                Field::make('usage_limit', FieldType::Int, 'Usage Limit')->description('How many invoices may use it. Empty: no limit.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('discount_section', 'Discount'),
+                Field::select('discount_type', ['Percentage', 'Amount'], 'Discount')->required()->default('Percentage')
+                    ->description('Off the whole invoice, after price lists, pricing rules and line discounts.'),
+                Field::make('discount_value', FieldType::Float, 'Discount Value')->description('A % or an amount in the invoice\'s currency. Empty: no discount.'),
+                Field::section('reward_section', 'Reward for the Code\'s Owner'),
+                Field::select('reward_type', ['None', 'Product', 'Fixed Amount', 'Percent of Sales', 'Decided Later'], 'Reward')->required()->default('None'),
+                Field::link('reward_item_id', 'item', 'Reward Product'),
+                Field::make('reward_qty', FieldType::Float, 'Reward Quantity'),
+                Field::make('reward_amount', FieldType::Currency, 'Reward Amount')->description('Per referred invoice, in the company\'s currency.'),
+                Field::make('reward_percent', FieldType::Float, 'Reward (% of Sales)')->description('Of the invoice\'s net total, before taxes.'),
+                Field::column('column_break_2'),
+                Field::link('expense_account_id', 'account', 'Reward Expense Account')->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id']),
+                Field::link('payable_account_id', 'account', 'Rewards Owed Account')->linkFilters(['is_group' => false, 'root_type' => 'Liability', 'company_id' => '$company_id'])
+                    ->description('Money rewards are owed here until paid.'),
+            ]));
+
+        $registry->register('referral_reward', fn () => DocTypeDefinition::make('referral_reward', 'referral_rewards')
+            ->module('selling')->label('Referral Reward')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('amount')->companyScoped()
+            ->controller(ReferralRewardController::class)
+            ->fields([
+                Field::link('referral_code_id', 'referral_code', 'Referral Code')->readOnly()->inListView()->inFilter(),
+                Field::data('sales_invoice', 'Invoice')->readOnly()->inListView()->inSearch(),
+                Field::make('posting_date', FieldType::Date, 'Date')->readOnly()->inListView()->inFilter(),
+                Field::data('reward_type', 'Reward')->length(30)->readOnly()->inListView(),
+                Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                Field::link('item_id', 'item', 'Product')->readOnly(),
+                Field::make('qty', FieldType::Float, 'Quantity')->readOnly(),
+                Field::make('settled_date', FieldType::Date, 'Paid / Given On')->readOnly(),
+                Field::data('stock_entry', 'Stock Entry')->readOnly(),
+                Field::link('company_id', 'company', 'Company')->readOnly()->inFilter(),
+                Field::make('sales_invoice_id', FieldType::Int, 'Invoice ID')->readOnly()->hidden(),
+            ]));
 
         $registry->register('pricing_rule', fn () => DocTypeDefinition::make('pricing_rule', 'pricing_rules')
             ->module('selling')->label('Pricing Rule')->titleField('title')->enabledField('is_enabled')

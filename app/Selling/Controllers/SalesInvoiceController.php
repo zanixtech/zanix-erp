@@ -6,9 +6,11 @@ use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
 use App\Printing\Money;
+use App\Selling\Referrals;
 use App\Selling\SellingChain;
 use App\Selling\StockOut;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,11 +40,27 @@ class SalesInvoiceController extends InvoiceController
         return 'income_account_id';
     }
 
+    /** A referral code's discount comes off the whole invoice, after every other discount (spec §6.3). */
+    protected function documentDiscount(array $data, string $gross): array
+    {
+        $referral = app(Referrals::class)->find($data['referral_code'] ?? null, (int) ($data['company_id'] ?? 0));
+        $data['referral_code'] = filled($data['referral_code'] ?? null) ? trim((string) $data['referral_code']) : null;
+        $data['referral_code_id'] = $referral?->id;
+        $data['referral_discount'] = app(Referrals::class)->discount($referral, $gross);
+
+        return [$data, $data['referral_discount']];
+    }
+
     protected function documentErrors(array $data, ?Document $existing): array
     {
         $this->warnBelowCost($data);
+        $errors = [];
+        if (filled($data['referral_code'] ?? null) && ($error = app(Referrals::class)->error((string) $data['referral_code'],
+            app(Referrals::class)->find($data['referral_code'], (int) $data['company_id']), Carbon::parse($data['posting_date'])->toDateString(), $existing?->getKey()))) {
+            $errors['referral_code'] = $error;
+        }
 
-        return parent::documentErrors($data, $existing) + SellingChain::linkErrors($data, [
+        return $errors + parent::documentErrors($data, $existing) + SellingChain::linkErrors($data, [
             'so_detail_id' => ['sales_order_items', 'sales_orders'], 'dn_detail_id' => ['delivery_note_items', 'delivery_notes'], 'quotation_detail_id' => ['quotation_items', 'quotations'],
         ]);
     }
@@ -51,12 +69,15 @@ class SalesInvoiceController extends InvoiceController
     private function warnBelowCost(array $data): void
     {
         $below = [];
+        // What is left of each price after the referral discount.
+        $afterReferral = bccomp((string) ($data['total'] ?? '0'), '0', 3) > 0
+            ? bcdiv(bcsub((string) $data['total'], (string) ($data['referral_discount'] ?? '0'), 9), (string) $data['total'], 9) : '1';
         foreach ($data['items'] ?? [] as $i => $row) {
             if (! empty($row['is_free_item']) || blank($row['warehouse_id'] ?? null) || ! is_numeric($row['rate'] ?? null) || ! is_numeric($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) === 0) {
                 continue;
             }
             $cost = DB::table('bins')->where(['item_id' => $row['item_id'], 'warehouse_id' => $row['warehouse_id']])->value('valuation_rate');
-            $price = bcdiv(bcmul((string) $row['rate'], (string) ($data['conversion_rate'] ?: '1'), 9), (string) $row['conversion_factor'], 9);
+            $price = bcdiv(bcmul(bcmul((string) $row['rate'], $afterReferral, 9), (string) ($data['conversion_rate'] ?: '1'), 9), (string) $row['conversion_factor'], 9);
             if ($cost !== null && bccomp((string) $cost, '0', 9) > 0 && bccomp($price, (string) $cost, 3) < 0) {
                 $below[] = __('Row :n: :item sells at :price, below its cost of :cost.', ['n' => $i + 1, 'item' => $row['item_name'] ?? '',
                     'price' => Money::format(bcadd($price, '0.0005', 3), 0), 'cost' => Money::format(bcadd((string) $cost, '0.0005', 3), 0)]);
@@ -93,11 +114,19 @@ class SalesInvoiceController extends InvoiceController
             app(SellingChain::class)->apply($document, 1, ['so_detail_id' => ['sales_order_items', 'delivered_qty', 'sales_order']]);
         }
         $this->quotations($document);
+        app(Referrals::class)->onSubmit($document);
+    }
+
+    public function beforeCancel(Document $document): void
+    {
+        parent::beforeCancel($document);
+        app(Referrals::class)->beforeCancel($document);
     }
 
     public function onCancel(Document $document): void
     {
         parent::onCancel($document);
+        app(Referrals::class)->onCancel($document);
         app(SellingChain::class)->apply($document, -1, self::TARGETS);
         if ($document->update_stock) {
             app(SellingChain::class)->apply($document, -1, ['so_detail_id' => ['sales_order_items', 'delivered_qty', 'sales_order']]);

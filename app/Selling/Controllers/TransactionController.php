@@ -111,6 +111,29 @@ abstract class TransactionController extends DocumentController
     }
 
     /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
+    /** @return array{0: array, 1: string} the document and its discount off the whole (none by default) */
+    protected function documentDiscount(array $data, string $gross): array
+    {
+        return [$data, '0'];
+    }
+
+    /** Takes a whole-document discount off the lines in proportion; the last line takes the rounding. */
+    private static function spread(array $lines, string $discount, string $gross): array
+    {
+        if (bccomp($discount, '0', 3) <= 0 || bccomp($gross, '0', 3) <= 0) {
+            return $lines;
+        }
+        $left = $discount;
+        $last = array_key_last($lines);
+        foreach ($lines as $i => $line) {
+            $share = $i === $last ? $left : TaxCalculator::round(bcdiv(bcmul((string) $line['amount'], $discount, 12), $gross, 12));
+            $lines[$i]['amount'] = bcsub((string) $line['amount'], $share, 3);
+            $left = bcsub($left, $share, 3);
+        }
+
+        return $lines;
+    }
+
     /** Returns don't: they take back what the invoice charged. */
     protected function appliesPricingRules(): bool
     {
@@ -194,6 +217,11 @@ abstract class TransactionController extends DocumentController
             $lines[] = ['item_id' => $item->id, 'amount' => $row['amount']];
         }
 
+        // A discount on the whole document (a referral code) comes off the lines in proportion, before taxes.
+        $gross = array_reduce($lines, fn (string $s, $l) => bcadd($s, (string) $l['amount'], 3), '0');
+        [$data, $discount] = $this->documentDiscount($data, $gross);
+        $lines = self::spread($lines, $discount, $gross);
+
         $result = app(TaxCalculator::class)->compute($company, $lines, array_map(fn ($t) => [
             'account_id' => (int) ($t['account_id'] ?? 0), 'rate' => is_numeric($t['rate'] ?? null) ? (string) $t['rate'] : '0',
             'description' => $t['description'] ?? null, 'included_in_price' => ! empty($t['included_in_price']),
@@ -205,7 +233,7 @@ abstract class TransactionController extends DocumentController
             $data['taxes'][$t]['tax_amount'] = $result['taxes'][$t]['tax_amount'] ?? '0.000';
         }
 
-        $data['total'] = array_reduce($lines, fn (string $s, $l) => bcadd($s, (string) $l['amount'], 3), '0');
+        $data['total'] = $gross;
         $data['total_qty'] = array_reduce($data['items'] ?? [], fn (string $s, $r) => bcadd($s, is_numeric($r['qty'] ?? null) ? (string) $r['qty'] : '0', 6), '0');
         $data['net_total'] = $result['net_total'];
         $data['total_taxes'] = $result['total_taxes'];
