@@ -67,6 +67,19 @@ class StockCountTest extends MetadataTestCase
         $this->assertSame('100000.000', bcsub((string) $diff->sum('debit'), (string) $diff->sum('credit'), 3), 'The shortage is now 8 lamps (100,000), corrected under the count');
     }
 
+    public function test_surpluses_go_to_the_surplus_account_when_the_company_has_one(): void
+    {
+        $surplus = Account::query()->create(['company_id' => $this->company->id, 'account_number' => '2190', 'account_name' => 'Stock surplus',
+            'parent_account_id' => Account::query()->where(['company_id' => $this->company->id, 'account_number' => '2100'])->value('id'), 'root_type' => 'Liability']);
+        $this->company->forceFill(['stock_surplus_account_id' => $surplus->id])->save();
+        $this->receive('02-01', '40', '12500');
+
+        $count = $this->stockCount('03-01', [['qty' => '42']]);
+
+        $this->assertSame('25000.000', GlEntry::query()->where(['voucher_type' => 'stock_reconciliation', 'voucher_id' => $count->id, 'account_id' => $surplus->id])->value('credit'), 'Two lamps found: credit the surplus account');
+        $this->assertSame(0, GlEntry::query()->where(['voucher_type' => 'stock_reconciliation', 'voucher_id' => $count->id, 'account_id' => $this->account('5950')])->count());
+    }
+
     public function test_a_new_rate_revalues_the_stock(): void
     {
         $this->receive('02-01', '10', '1000');

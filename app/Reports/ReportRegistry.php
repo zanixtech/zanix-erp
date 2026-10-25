@@ -10,6 +10,7 @@ use App\Reports\Accounting\BalanceSheetReport;
 use App\Reports\Accounting\BudgetVarianceReport;
 use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\Accounting\IncomeStatementReport;
+use App\Reports\Accounting\IraqiStatementsReport;
 use App\Reports\Accounting\TrialBalanceReport;
 use App\Reports\Stock\BatchBalanceReport;
 use App\Reports\Stock\GoodsInTransitReport;
@@ -25,6 +26,7 @@ final class ReportRegistry
         TrialBalanceReport::class,
         BalanceSheetReport::class,
         IncomeStatementReport::class,
+        IraqiStatementsReport::class,
         BudgetVarianceReport::class,
         StockBalanceReport::class,
         StockLedgerReport::class,

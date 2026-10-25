@@ -139,14 +139,29 @@ class StockReconciliationController extends DocumentController
             }
             $up = bccomp($value, '0', 3) > 0;
             $amount = ltrim($value, '-');
+            $other = $this->differenceAccount($company, $document, $up);
+            DB::table('stock_ledger_entries')->where(['voucher_type' => 'stock_reconciliation', 'voucher_id' => $document->getKey(), 'voucher_detail_id' => $row->getKey()])->update(['expense_account_id' => $other]);
             $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => $up ? $amount : '0', 'credit' => $up ? '0' : $amount, 'cost_center_id' => $company->default_cost_center_id, 'voucher_detail_id' => $row->getKey()];
-            $lines[] = ['account_id' => (int) $document->difference_account_id, 'debit' => $up ? '0' : $amount, 'credit' => $up ? $amount : '0', 'cost_center_id' => $company->default_cost_center_id, 'voucher_detail_id' => $row->getKey()];
+            $lines[] = ['account_id' => $other, 'debit' => $up ? '0' : $amount, 'credit' => $up ? $amount : '0', 'cost_center_id' => $company->default_cost_center_id, 'voucher_detail_id' => $row->getKey()];
         }
         DB::table('stock_reconciliations')->where('id', $document->getKey())->update(['difference_amount' => $total]);
 
         if ($lines) {
             $this->ledger->post($document, $company->id, $date, $lines, auth()->user());
         }
+    }
+
+    /**
+     * A surplus in a stock count goes to the company's surplus account when it
+     * has one and the count uses the default adjustment account (Iraqi chart:
+     * shortages 1326812, surpluses 232682); otherwise to the difference account.
+     */
+    private function differenceAccount(Company $company, Document $count, bool $surplus): int
+    {
+        return $surplus && $count->purpose === 'Stock Count' && $company->stock_surplus_account_id
+            && (int) $count->difference_account_id === (int) $company->stock_adjustment_account_id
+            ? (int) $company->stock_surplus_account_id
+            : (int) $count->difference_account_id;
     }
 
     public function onCancel(Document $document): void

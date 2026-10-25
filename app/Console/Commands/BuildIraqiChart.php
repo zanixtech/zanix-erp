@@ -77,7 +77,8 @@ class BuildIraqiChart extends Command
             // Stock: 13171 مخزون البضائع بغرض البيع, differences to 1326812 فروقات مخزنية لظروف عادية,
             // cost of sales to 3641 كلف البضائع المباعة.
             'roles' => ['retained_earnings' => '2631', 'accumulated_deficit' => '2632', 'partner_capital_group' => '2611', 'equity_root' => '26',
-                'inventory' => '13171', 'stock_adjustment' => '1326812', 'cogs' => '3641',
+                // Count shortages to 1326812 (debit differences), surpluses to 232682 (credit differences).
+                'inventory' => '13171', 'stock_adjustment' => '1326812', 'stock_surplus' => '232682', 'cogs' => '3641',
                 // Customers and suppliers: private-sector debtors and creditors; sales of goods for resale.
                 'receivable' => '13214', 'payable' => '23214', 'income' => '4211'],
             'accounts' => $accounts,

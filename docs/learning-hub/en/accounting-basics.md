@@ -125,5 +125,20 @@ Both statements follow your chart of accounts: a company on the Iraqi chart sees
 - switch on **Compare with a year earlier** to add the same date (or period) one year before;
 - choose **Show in currency**, for example IQD for the official statements of a company that keeps its books in USD. Zanix uses your own exchange rate for the statement date (or the latest earlier one) and prints the rate on the statement; type a **conversion rate** to use a different one.
 
+### Iraqi official statements
+
+For companies on the Iraqi chart, **Reports → Iraqi Official Statements** produces the model statements of the Iraqi unified accounting system, with their official Arabic headings and codes. Choose the **Statement**:
+
+- **قائمة المركز المالي** (statement of financial position), at the **To** date;
+- **قائمة الدخل الشامل**, comprehensive income, in three forms: by function, by nature, and condensed;
+- **قائمة التدفقات النقدية**, cash flows, by the direct and the indirect method;
+- **قائمة التغيرات في حقوق الملكية**, changes in equity, with the official columns (opening balance, other comprehensive income, profit for the period, dividends, reserves, capital, write-offs, policy changes, minority interests, closing balance).
+
+Every line follows the published model, corrected where the model's codes don't match the chart; the **Code** column then shows the codes actually used. Each statement checks itself: the balance sheet balances, profit equals income minus expenses, the cash flow reconciles to the cash accounts (134) and no cash movement is left unclassified, and each equity row adds up from opening to closing. If a check isn't zero, a warning above the statement says which and why.
+
+Cash flows are worked out from the entries on the cash accounts: each payment or receipt is classified by the account on the other side (for example money received from customers, or paid for equipment). **Compare with the previous period** adds last year's column (for the balance sheet, the end of the previous period). **Show in currency** converts to IQD for a company that keeps its books in USD, and the PDF prints in Arabic.
+
+Lines for consolidated groups (the parent's and minority shares) and the by-function cost centres (groups 5–8) are not filled in yet.
+
 **Print language.** **Download PDF** asks for the language to print in, whatever language your screen is in, for example Arabic for official statements. The headings print in that language; account names print as they are in the chart.
 

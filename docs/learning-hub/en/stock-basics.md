@@ -104,6 +104,7 @@ Stock counts don't take batch or serial items yet; enter their differences with 
 - Leave **Valuation Rate** empty to keep the current cost; type a rate to revalue the stock (or to give a cost to items that have none yet).
 - A count is a fact about that date. If an entry dated before the count is added later, the count still holds, and its difference is recalculated and corrected.
 - Cancelling a count puts the books back as they were.
+- If the company has a **Stock Surplus Account** (Setup → Company → Stock), counts post surpluses (more found than in the books) there and shortages to the stock adjustment account. In the Iraqi chart these are 232682 فروقات مخزنية and 1326812 فروقات مخزنية لظروف عادية.
 
 **Opening stock.** When you start using Zanix, enter what you have with a Stock Count whose **Purpose** is **Opening Stock**, with each item's quantity and cost. The other side goes to the company's **opening stock account** (usually Opening Balance Equity).
 

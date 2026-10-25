@@ -72,6 +72,9 @@ final class CoreDocTypes
                 Field::link('stock_adjustment_account_id', 'account', 'Stock Adjustment Account')
                     ->linkFilters(['is_group' => false])
                     ->description('The other side of stock receipts, issues and count differences, unless a row chooses another.'),
+                Field::link('stock_surplus_account_id', 'account', 'Stock Surplus Account')
+                    ->linkFilters(['is_group' => false])
+                    ->description('Optional: where stock counts post surpluses (more found than in the books). Empty: the stock adjustment account.'),
                 Field::link('default_cogs_account_id', 'account', 'Cost of Goods Sold Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Expense'])
                     ->description('What sold stock cost is posted here.'),

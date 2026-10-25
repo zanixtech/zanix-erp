@@ -1,0 +1,5366 @@
+{
+ "conventions": {
+  "include": "code prefixes",
+  "exclude": "code prefixes removed from include",
+  "measure": [
+   "closing",
+   "opening",
+   "period",
+   "change",
+   "cash_in",
+   "cash_out",
+   "cash_fx",
+   "formula",
+   "input",
+   "equity_movements",
+   "cash_unclassified"
+  ],
+  "basis": {
+   "Dr": "debit minus credit",
+   "Cr": "credit minus debit"
+  },
+  "cash_accounts": [
+   "134"
+  ],
+  "engine_values": {
+   "PL_ALL": "period movement of groups 3 and 4, Cr basis",
+   "CASH_ACT": "closing balance of 134"
+  }
+ },
+ "statements": {
+  "BS": [
+   {
+    "line_id": "H11",
+    "type": "header",
+    "label_ar": "الأصول غير المتداولة",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "11",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A111",
+    "type": "line",
+    "label_ar": "الممتلكات والآلات والمعدات",
+    "include": [
+     "111"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "111",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C221",
+    "type": "contra",
+    "label_ar": "ينزل: متراكم اندثار الممتلكات والآلات والمعدات",
+    "include": [
+     "221"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "221",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C25111",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض الممتلكات والآلات والمعدات",
+    "include": [
+     "25111"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "25111",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N111",
+    "type": "subtotal",
+    "label_ar": "صافي الممتلكات والآلات والمعدات",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A111-C221-C25111",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A112",
+    "type": "line",
+    "label_ar": "العقارات الاستثمارية",
+    "include": [
+     "112"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "112",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C222",
+    "type": "contra",
+    "label_ar": "ينزل: متراكم اندثار العقارات الاستثمارية",
+    "include": [
+     "222"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "222",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C25112",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض العقارات الاستثمارية",
+    "include": [
+     "25112"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "25112",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N112",
+    "type": "subtotal",
+    "label_ar": "صافي العقارات الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A112-C222-C25112",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A113",
+    "type": "line",
+    "label_ar": "الأصول غير المتداولة المستأجرة (إيجار تمويلي)",
+    "include": [
+     "113"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "113",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C25113",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض الأصول غير المتداولة المستأجرة",
+    "include": [
+     "25113"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "25113",
+    "flag": "",
+    "note": "Template omits the word \"ينزل\" on this line; it is a deduction."
+   },
+   {
+    "line_id": "C223",
+    "type": "contra",
+    "label_ar": "ينزل: متراكم اندثار الأصول غير المتداولة المستأجرة",
+    "include": [
+     "223"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "223",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N113",
+    "type": "subtotal",
+    "label_ar": "صافي الأصول غير المتداولة المستأجرة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A113-C25113-C223",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A114",
+    "type": "line",
+    "label_ar": "أصول حية لأغراض العرض والإنتاج والحراسة",
+    "include": [
+     "114"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "114",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C25114",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض أصول حية",
+    "include": [
+     "25114"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "25114",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N114",
+    "type": "subtotal",
+    "label_ar": "صافي أصول حية لأغراض العرض والإنتاج والحراسة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A114-C25114",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H115",
+    "type": "header",
+    "label_ar": "القروض والاستثمارات طويلة الأجل",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "115",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A1151",
+    "type": "line",
+    "label_ar": "القروض الممنوحة طويلة الأجل",
+    "include": [
+     "1151"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1151",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A1152",
+    "type": "line",
+    "label_ar": "الاستثمارات المالية",
+    "include": [
+     "1152"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1152",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C25115",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض الاستثمارات المالية",
+    "include": [
+     "25115"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "256",
+    "flag": "CODE FIXED",
+    "note": "Template code 256 does not exist; chart code is 25115."
+   },
+   {
+    "line_id": "N1152",
+    "type": "subtotal",
+    "label_ar": "صافي الاستثمارات المالية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A1152-C25115",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A1153",
+    "type": "line",
+    "label_ar": "منافع الموظفين طويلة الأجل",
+    "include": [
+     "1153"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "1153 is in the chart under 115 but missing from the template."
+   },
+   {
+    "line_id": "T115",
+    "type": "subtotal",
+    "label_ar": "مجموع القروض وصافي الاستثمارات",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A1151+N1152+A1153",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A116",
+    "type": "line",
+    "label_ar": "عقود التعدين",
+    "include": [
+     "116"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "116",
+    "flag": "ADDED",
+    "note": "Template shows the 116 heading and its deductions but no gross amount line."
+   },
+   {
+    "line_id": "C226",
+    "type": "contra",
+    "label_ar": "ينزل: متراكم اندثار عقود التعدين الملموسة",
+    "include": [
+     "226"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "226",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C229",
+    "type": "contra",
+    "label_ar": "ينزل: متراكم إطفاء عقود التعدين غير الملموسة",
+    "include": [
+     "229"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "229",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C25116",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض عقود التعدين",
+    "include": [
+     "25116"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "25116",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N116",
+    "type": "subtotal",
+    "label_ar": "صافي عقود التعدين",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A116-C226-C229-C25116",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A117",
+    "type": "line",
+    "label_ar": "الممتلكات والآلات والمعدات الخاضعة لسيطرة مشتركة",
+    "include": [
+     "117"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "117",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C227",
+    "type": "contra",
+    "label_ar": "ينزل: متراكم اندثار الممتلكات الخاضعة لسيطرة مشتركة",
+    "include": [
+     "227"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "227",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C25117",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض الممتلكات الخاضعة لسيطرة مشتركة",
+    "include": [
+     "25117"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "25117",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N117",
+    "type": "subtotal",
+    "label_ar": "صافي الممتلكات الخاضعة لسيطرة مشتركة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A117-C227-C25117",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "T11",
+    "type": "total",
+    "label_ar": "مجموع الأصول غير المتداولة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "N111+N112+N113+N114+T115+N116+N117",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H12",
+    "type": "header",
+    "label_ar": "الإنفاق الرأسمالي",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "12",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A121",
+    "type": "line",
+    "label_ar": "الإنفاق الرأسمالي على الممتلكات والآلات والمعدات",
+    "include": [
+     "121"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "121",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A122",
+    "type": "line",
+    "label_ar": "الإنفاق الرأسمالي على العقارات الاستثمارية",
+    "include": [
+     "122"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "122",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A123",
+    "type": "line",
+    "label_ar": "الإنفاق الرأسمالي على الأصول غير المتداولة المستأجرة",
+    "include": [
+     "123"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "123",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A124",
+    "type": "line",
+    "label_ar": "الإنفاق الرأسمالي على الأصول الحية",
+    "include": [
+     "124"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "124",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A125",
+    "type": "line",
+    "label_ar": "إنفاق استثماري",
+    "include": [
+     "125"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "125",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A126",
+    "type": "line",
+    "label_ar": "عقود التعدين (تحت التنفيذ)",
+    "include": [
+     "126"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "126",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A127",
+    "type": "line",
+    "label_ar": "الممتلكات والآلات والمعدات الخاضعة لسيطرة مشتركة (تحت التنفيذ)",
+    "include": [
+     "127"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "127",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "T12",
+    "type": "total",
+    "label_ar": "مجموع الإنفاق الرأسمالي",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A121+A122+A123+A124+A125+A126+A127",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H13",
+    "type": "header",
+    "label_ar": "الأصول المتداولة",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "13",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A131",
+    "type": "line",
+    "label_ar": "المخزون (عدا 1318)",
+    "include": [
+     "131"
+    ],
+    "exclude": [
+     "1318"
+    ],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "131",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A2254",
+    "type": "line",
+    "label_ar": "تعديلات القيمة العادلة للزراعة القائمة والإنتاج الحيواني",
+    "include": [
+     "2254",
+     "2255"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Chart accounts 2254/2255 adjust standing crops (13164) and animals under formation (13165) but the template has no line for them. Dr basis so a credit balance reduces inventory."
+   },
+   {
+    "line_id": "C25121",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص هبوط أسعار المخزون",
+    "include": [
+     "25121"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "25121",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N131",
+    "type": "subtotal",
+    "label_ar": "المخزون بالقيمة التحصيلية الصافية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A131+A2254-C25121",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A1318",
+    "type": "line",
+    "label_ar": "اعتمادات مستندية لشراء مواد",
+    "include": [
+     "1318"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1318",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "T131",
+    "type": "subtotal",
+    "label_ar": "إجمالي المخزون",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "N131+A1318",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A132",
+    "type": "line",
+    "label_ar": "الذمم المدينة",
+    "include": [
+     "132"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "132",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C224",
+    "type": "contra",
+    "label_ar": "ينزل: الديون المشكوك في تحصيلها",
+    "include": [
+     "224"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "224",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N132",
+    "type": "subtotal",
+    "label_ar": "صافي الذمم المدينة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A132-C224",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A133",
+    "type": "line",
+    "label_ar": "الأصول غير المتداولة المعروضة للبيع أو المحتفظ بها للتوزيع على الملاك",
+    "include": [
+     "133"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "133",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C2581",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض الأصول غير المتداولة المعروضة للبيع",
+    "include": [
+     "2581"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2581",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N133",
+    "type": "subtotal",
+    "label_ar": "صافي الأصول غير المتداولة المعروضة للبيع",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A133-C2581",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A134",
+    "type": "line",
+    "label_ar": "النقود",
+    "include": [
+     "134"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "134",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C257",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص فروقات أسعار الصرف",
+    "include": [
+     "257"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "257",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "N134",
+    "type": "subtotal",
+    "label_ar": "صافي النقود",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A134-C257",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H135",
+    "type": "header",
+    "label_ar": "القروض والاستثمارات قصيرة الأجل",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "135",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A1351",
+    "type": "line",
+    "label_ar": "قروض ممنوحة قصيرة الأجل",
+    "include": [
+     "1351"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1351",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A1352",
+    "type": "line",
+    "label_ar": "الاستثمارات في الأسهم والسندات والأوراق التجارية",
+    "include": [
+     "1352"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1352",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A22511",
+    "type": "line",
+    "label_ar": "تعديلات القيمة العادلة للاستثمارات من خلال الأرباح والخسائر",
+    "include": [
+     "22511"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Chart account 22511 adjusts FVTPL investments (13521) but the template only uses 225 against 145. Dr basis."
+   },
+   {
+    "line_id": "A1353",
+    "type": "line",
+    "label_ar": "منافع الموظفين قصيرة الأجل (مدفوعة مقدماً)",
+    "include": [
+     "1353"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "1353 is in the chart under 135 but not in the template."
+   },
+   {
+    "line_id": "T135",
+    "type": "subtotal",
+    "label_ar": "مجموع القروض والاستثمارات قصيرة الأجل",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A1351+A1352+A22511+A1353",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "T13",
+    "type": "total",
+    "label_ar": "مجموع الأصول المتداولة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "T131+N132+N133+N134+T135",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H14",
+    "type": "header",
+    "label_ar": "الأصول الأخرى",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "14",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A141",
+    "type": "line",
+    "label_ar": "أصول ضريبية مؤجلة",
+    "include": [
+     "141"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "141",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A142",
+    "type": "line",
+    "label_ar": "تعويضات وغرامات مؤجلة",
+    "include": [
+     "142"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "142",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A143",
+    "type": "line",
+    "label_ar": "حقوق التأجير طويلة الأجل",
+    "include": [
+     "143"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "143",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A145",
+    "type": "line",
+    "label_ar": "استثمارات بالقيمة العادلة من خلال الدخل الشامل الآخر",
+    "include": [
+     "145"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "145",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A22512",
+    "type": "line",
+    "label_ar": "تعديلات القيمة العادلة للاستثمارات من خلال الدخل الشامل الآخر",
+    "include": [
+     "22512"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "225",
+    "flag": "CODE NARROWED",
+    "note": "Template uses parent 225, which also contains 22511/2254/2255 (other asset groups). Narrowed to 22512. Dr basis: a credit balance reduces the investment."
+   },
+   {
+    "line_id": "N145",
+    "type": "subtotal",
+    "label_ar": "الاستثمارات بالقيمة العادلة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A145+A22512",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A146",
+    "type": "line",
+    "label_ar": "حقوق بيع البضائع وإعادة الشراء",
+    "include": [
+     "146"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "146",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A147",
+    "type": "line",
+    "label_ar": "الحقوق في توزيعات أرباح الشركات الزميلة والتابعة",
+    "include": [
+     "147"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "147 is in the chart but missing from the template."
+   },
+   {
+    "line_id": "A148",
+    "type": "line",
+    "label_ar": "الحقوق الناشئة عن العقود",
+    "include": [
+     "148"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "148",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "T14",
+    "type": "total",
+    "label_ar": "مجموع الأصول الأخرى",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A141+A142+A143+N145+A146+A147+A148",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H15",
+    "type": "header",
+    "label_ar": "الأصول غير الملموسة",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "15",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A151",
+    "type": "line",
+    "label_ar": "شهرة المحل",
+    "include": [
+     "151"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "151",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A152",
+    "type": "line",
+    "label_ar": "حقوق اختراع",
+    "include": [
+     "152"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "152",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A153",
+    "type": "line",
+    "label_ar": "حقوق الامتياز والتراخيص",
+    "include": [
+     "153"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "153",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A154",
+    "type": "line",
+    "label_ar": "العلامة التجارية",
+    "include": [
+     "154"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "154",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A155",
+    "type": "line",
+    "label_ar": "الأبحاث والتجارب",
+    "include": [
+     "155"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "155",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A156",
+    "type": "line",
+    "label_ar": "حقوق النشر والطبع والتأليف",
+    "include": [
+     "156"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "156",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A157",
+    "type": "line",
+    "label_ar": "حقوق عقود التأجير طويلة الأجل",
+    "include": [
+     "157"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "157",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A158",
+    "type": "line",
+    "label_ar": "أصول غير ملموسة أخرى",
+    "include": [
+     "158"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "158",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "G15",
+    "type": "subtotal",
+    "label_ar": "مجموع الأصول غير الملموسة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "A151+A152+A153+A154+A155+A156+A157+A158",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C228",
+    "type": "contra",
+    "label_ar": "ينزل: متراكم إطفاء الأصول غير الملموسة",
+    "include": [
+     "228"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "226",
+    "flag": "CODE FIXED",
+    "note": "Template uses 226, which in the chart is accumulated depreciation of tangible mining contracts. Chart code is 228."
+   },
+   {
+    "line_id": "C25118",
+    "type": "contra",
+    "label_ar": "ينزل: مخصص انخفاض الأصول غير الملموسة",
+    "include": [
+     "25118"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "25118 is in the chart but missing from the template."
+   },
+   {
+    "line_id": "N15",
+    "type": "total",
+    "label_ar": "صافي الأصول غير الملموسة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "G15-C228-C25118",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TA",
+    "type": "total",
+    "label_ar": "مجموع الأصول",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "T11+T12+T13+T14+N15",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "A18",
+    "type": "line",
+    "label_ar": "الحسابات التنظيمية المؤجلة المدينة",
+    "include": [
+     "18"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "18",
+    "flag": "",
+    "note": "Shown after total assets (IFRS 14)."
+   },
+   {
+    "line_id": "M19",
+    "type": "memo",
+    "label_ar": "الحسابات المتقابلة المدينة",
+    "include": [
+     "19"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "19",
+    "flag": "",
+    "note": "Off-balance-sheet memorandum; equals M29."
+   },
+   {
+    "line_id": "H21",
+    "type": "header",
+    "label_ar": "الالتزامات غير المتداولة",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "21",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L211",
+    "type": "line",
+    "label_ar": "التزامات تمويل الممتلكات والآلات والمعدات",
+    "include": [
+     "211"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "211",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L212",
+    "type": "line",
+    "label_ar": "التزامات تمويل العقارات الاستثمارية",
+    "include": [
+     "212"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "212",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L213",
+    "type": "line",
+    "label_ar": "التزامات تمويل عقود الإيجار",
+    "include": [
+     "213"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "213",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L214",
+    "type": "line",
+    "label_ar": "التزامات تمويل أصول حية",
+    "include": [
+     "214"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "214",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L215",
+    "type": "line",
+    "label_ar": "الالتزامات طويلة الأجل",
+    "include": [
+     "215"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "215",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "T21",
+    "type": "total",
+    "label_ar": "مجموع الالتزامات غير المتداولة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "L211+L212+L213+L214+L215",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H23",
+    "type": "header",
+    "label_ar": "الالتزامات المتداولة",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "23",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L232",
+    "type": "line",
+    "label_ar": "الذمم الدائنة",
+    "include": [
+     "232"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "232",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L234",
+    "type": "line",
+    "label_ar": "المصارف الدائنة (جاري مكشوف)",
+    "include": [
+     "234"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "234",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L235",
+    "type": "line",
+    "label_ar": "الالتزامات قصيرة الأجل",
+    "include": [
+     "235"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "235",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "T23",
+    "type": "total",
+    "label_ar": "مجموع الالتزامات المتداولة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "L232+L234+L235",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H24",
+    "type": "header",
+    "label_ar": "الالتزامات الأخرى",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "24",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L241",
+    "type": "line",
+    "label_ar": "التزامات ضريبية مؤجلة",
+    "include": [
+     "241"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "241",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L242",
+    "type": "line",
+    "label_ar": "التزامات ومطالبات وغرامات مؤجلة",
+    "include": [
+     "242"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "242",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L243",
+    "type": "line",
+    "label_ar": "التزامات عقود الإيجار",
+    "include": [
+     "243"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "243",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L245",
+    "type": "line",
+    "label_ar": "إيرادات مؤجلة",
+    "include": [
+     "245"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "244",
+    "flag": "CODE FIXED",
+    "note": "Template lists 244 إيرادات مؤجلة and a second \"245 التزامات عقود إيجار\" (duplicate of 243). Chart: 245 = إيرادات مؤجلة; the duplicate is dropped."
+   },
+   {
+    "line_id": "L246",
+    "type": "line",
+    "label_ar": "التزامات بيع البضائع وعقود الصرف المؤجلة",
+    "include": [
+     "246"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "246",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L247",
+    "type": "line",
+    "label_ar": "التزام حق استخدام الأصول غير الملموسة",
+    "include": [
+     "247"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "247",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L248",
+    "type": "line",
+    "label_ar": "الالتزامات الناشئة عن العقود",
+    "include": [
+     "248"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "248",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "T24",
+    "type": "total",
+    "label_ar": "مجموع الالتزامات الأخرى",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "L241+L242+L243+L245+L246+L247+L248",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H25",
+    "type": "header",
+    "label_ar": "التخصيصات",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "25",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L254",
+    "type": "line",
+    "label_ar": "مخصص مصروفات الشراء",
+    "include": [
+     "254"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "251",
+    "flag": "CODE FIXED",
+    "note": "Template uses 251, which in the chart is مخصص انخفاض الأصول (deducted from assets above). Chart code is 254."
+   },
+   {
+    "line_id": "L252",
+    "type": "line",
+    "label_ar": "مخصص الخسائر المتوقعة لمشاريع قيد الإنجاز",
+    "include": [
+     "252"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "252",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L253",
+    "type": "line",
+    "label_ar": "مخصص مصاريف الصيانة المحتملة وخدمات ما بعد البيع",
+    "include": [
+     "253"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "253",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L255",
+    "type": "line",
+    "label_ar": "مخصص الالتزامات والمطالبات والغرامات",
+    "include": [
+     "255"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "255",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L258",
+    "type": "line",
+    "label_ar": "مخصصات متنوعة (عدا 2581)",
+    "include": [
+     "258"
+    ],
+    "exclude": [
+     "2581"
+    ],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "258",
+    "flag": "CODE NARROWED",
+    "note": "2581 is already deducted from 133 above; excluded here to avoid counting it twice."
+   },
+   {
+    "line_id": "T25",
+    "type": "total",
+    "label_ar": "مجموع المخصصات",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "L254+L252+L253+L255+L258",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H26",
+    "type": "header",
+    "label_ar": "حقوق الملكية",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "26",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "E261",
+    "type": "line",
+    "label_ar": "رأس المال",
+    "include": [
+     "261"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "261",
+    "flag": "",
+    "note": "Includes 2615 الحصص خارج السيطرة; show it separately if you report consolidated figures."
+   },
+   {
+    "line_id": "E262",
+    "type": "line",
+    "label_ar": "رأس المال الإضافي (الاحتياطيات)",
+    "include": [
+     "262"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "262",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "E2631",
+    "type": "line",
+    "label_ar": "الفائض المتراكم",
+    "include": [
+     "2631"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2631",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "E2632",
+    "type": "line",
+    "label_ar": "العجز المتراكم",
+    "include": [
+     "2632"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2632",
+    "flag": "",
+    "note": "Normally a debit balance, so it shows as a negative amount on Cr basis."
+   },
+   {
+    "line_id": "E2633",
+    "type": "line",
+    "label_ar": "التغير بالسياسات المحاسبية والتقديرات وتصحيح الأخطاء",
+    "include": [
+     "2633"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "265",
+    "flag": "CODE FIXED",
+    "note": "Template uses 265, which does not exist. Chart code is 2633 (a child of 263)."
+   },
+   {
+    "line_id": "E263",
+    "type": "subtotal",
+    "label_ar": "الأرباح المحتجزة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "E2631+E2632+E2633",
+    "template_code": "263",
+    "flag": "",
+    "note": "Template lists 263 and also its children 2631/2632 as separate amounts, which would double count. 263 is built as the sum of its children."
+   },
+   {
+    "line_id": "E264",
+    "type": "line",
+    "label_ar": "الدخل الشامل الآخر",
+    "include": [
+     "264"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "264",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "E269",
+    "type": "line",
+    "label_ar": "نتيجة النشاط الجاري للسنة الحالية",
+    "include": [
+     "269",
+     "3",
+     "4"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Not in the template. Needed for a balance sheet produced before year-end closing: 269 plus the unclosed balances of groups 3 and 4 (= current-period profit). After closing it is zero."
+   },
+   {
+    "line_id": "T26",
+    "type": "total",
+    "label_ar": "مجموع حقوق الملكية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "E261+E262+E263+E264+E269",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TLE",
+    "type": "total",
+    "label_ar": "مجموع الالتزامات وحقوق الملكية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "T21+T23+T24+T25+T26",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "L28",
+    "type": "line",
+    "label_ar": "الحسابات التنظيمية المؤجلة الدائنة",
+    "include": [
+     "28"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "28",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "M29",
+    "type": "memo",
+    "label_ar": "الحسابات المتقابلة الدائنة",
+    "include": [
+     "29"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "29",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "CHK",
+    "type": "check",
+    "label_ar": "تحقق التوازن: مجموع الأصول + 18 = مجموع الالتزامات وحقوق الملكية + 28",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "TA+A18-TLE-L28",
+    "template_code": "",
+    "flag": "",
+    "note": "Must be 0."
+   },
+   {
+    "line_id": "CHK2",
+    "type": "check",
+    "label_ar": "تحقق: الحسابات المتقابلة المدينة = الدائنة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "M19-M29",
+    "template_code": "",
+    "flag": "",
+    "note": "Must be 0."
+   }
+  ],
+  "IS_FUNCTION": [
+   {
+    "line_id": "REV",
+    "type": "line",
+    "label_ar": "إيرادات النشاط الجاري",
+    "include": [
+     "41",
+     "42",
+     "43",
+     "44",
+     "45"
+    ],
+    "exclude": [
+     "417"
+    ],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "41–46",
+    "flag": "RANGE CHANGED",
+    "note": "417 is excluded because it is deducted again inside cost of production. 46 (costs transferred to stores) is excluded because the opening/closing inventory lines already capture that movement; including it would double count. Confirm with your accountant."
+   },
+   {
+    "line_id": "H_COGS",
+    "type": "header",
+    "label_ar": "ينزل: كلفة البضاعة المباعة",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C5",
+    "type": "line",
+    "label_ar": "كلفة الإنتاج (مراكز الكلفة 5)",
+    "include": [
+     "5"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "5",
+    "flag": "EXTERNAL",
+    "note": "Cost-centre group 5 is not part of this document (it belongs to the cost-accounting side of the unified system)."
+   },
+   {
+    "line_id": "C6",
+    "type": "line",
+    "label_ar": "كلفة الإنتاج (مراكز الكلفة 6)",
+    "include": [
+     "6"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "6",
+    "flag": "EXTERNAL",
+    "note": "Cost-centre group 6, not in this document."
+   },
+   {
+    "line_id": "WIP_O",
+    "type": "line",
+    "label_ar": "مخزون إنتاج غير تام أول المدة",
+    "include": [
+     "13162",
+     "13163",
+     "13164",
+     "13165"
+    ],
+    "exclude": [],
+    "measure": "opening",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "SCRAP",
+    "type": "line",
+    "label_ar": "ينزل: إيراد بيع المخلفات والمنتجات العرضية",
+    "include": [
+     "417"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "417",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "WIP_C",
+    "type": "line",
+    "label_ar": "ينزل: مخزون إنتاج غير تام آخر المدة",
+    "include": [
+     "13162",
+     "13163",
+     "13164",
+     "13165"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NPROD",
+    "type": "subtotal",
+    "label_ar": "صافي كلفة الإنتاج خلال الفترة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "C5+C6+WIP_O-SCRAP-WIP_C",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FG_O",
+    "type": "line",
+    "label_ar": "مخزون إنتاج تام أول المدة",
+    "include": [
+     "13161"
+    ],
+    "exclude": [],
+    "measure": "opening",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PFS",
+    "type": "subtotal",
+    "label_ar": "كلفة الإنتاج المعد للبيع",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "NPROD+FG_O",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PUR",
+    "type": "line",
+    "label_ar": "مشتريات بضائع وأراضي بغرض البيع خلال الفترة",
+    "include": [
+     "35"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "35",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "GD_O",
+    "type": "line",
+    "label_ar": "مخزون بضائع وأراضي بغرض البيع أول المدة",
+    "include": [
+     "1317"
+    ],
+    "exclude": [],
+    "measure": "opening",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "GFS",
+    "type": "subtotal",
+    "label_ar": "كلفة البضاعة المعدة للبيع",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PUR+GD_O",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TFS",
+    "type": "subtotal",
+    "label_ar": "كلفة الإنتاج والبضائع والأراضي المعدة للبيع",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PFS+GFS",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FG_C",
+    "type": "line",
+    "label_ar": "ينزل: مخزون إنتاج تام آخر المدة",
+    "include": [
+     "13161"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "GD_C",
+    "type": "line",
+    "label_ar": "ينزل: مخزون بضائع وأراضي بغرض البيع آخر المدة",
+    "include": [
+     "1317"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "COGS",
+    "type": "subtotal",
+    "label_ar": "كلفة الإنتاج والبضاعة المباعة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "TFS-FG_C-GD_C",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C7",
+    "type": "line",
+    "label_ar": "يضاف: كلفة الخدمات التسويقية (مراكز الكلفة 7)",
+    "include": [
+     "7"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "7",
+    "flag": "EXTERNAL",
+    "note": "Cost-centre group 7, not in this document."
+   },
+   {
+    "line_id": "CCA",
+    "type": "subtotal",
+    "label_ar": "كلفة النشاط الجاري",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "COGS+C7",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "GP",
+    "type": "subtotal",
+    "label_ar": "فائض (عجز) الإنتاج والمتاجرة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "REV-CCA",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "C8",
+    "type": "line",
+    "label_ar": "ينزل: كلف الخدمات الإدارية والتمويلية (مراكز الكلفة 8)",
+    "include": [
+     "8"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "8",
+    "flag": "EXTERNAL",
+    "note": "Cost-centre group 8, not in this document."
+   },
+   {
+    "line_id": "OP",
+    "type": "subtotal",
+    "label_ar": "فائض (عجز) النشاط التشغيلي",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "GP-C8",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OI",
+    "type": "line",
+    "label_ar": "تضاف: الإيرادات التحويلية والأخرى",
+    "include": [
+     "48",
+     "49"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "48، 49",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OE",
+    "type": "line",
+    "label_ar": "تنزل: المصروفات التحويلية والأخرى (عدا 3841 و3842)",
+    "include": [
+     "38",
+     "39"
+    ],
+    "exclude": [
+     "3841",
+     "3842"
+    ],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "38، 39",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PBT",
+    "type": "subtotal",
+    "label_ar": "الربح أو (الخسارة) قبل الضريبة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "OP+OI-OE",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TAX",
+    "type": "line",
+    "label_ar": "مصروف ضريبة الدخل",
+    "include": [
+     "3841"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "3841",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PAT",
+    "type": "total",
+    "label_ar": "الربح أو (الخسارة) بعد الضريبة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PBT-TAX",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H_OCI",
+    "type": "header",
+    "label_ar": "الدخل الشامل الآخر",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "264",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "O2641",
+    "type": "line",
+    "label_ar": "فائض إعادة تقييم الأصول",
+    "include": [
+     "2641"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2641",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2642",
+    "type": "line",
+    "label_ar": "حصة المنشأة في الدخل الشامل الآخر للمنشآت الزميلة",
+    "include": [
+     "2642"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2642",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2643",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر من خلال الدخل الشامل الآخر",
+    "include": [
+     "2643"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2643",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2644",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر أسعار الصرف للعمليات الأجنبية",
+    "include": [
+     "2644"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2644",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2645",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر تدوير الوفر الضريبي",
+    "include": [
+     "2645"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2645",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "OCI",
+    "type": "subtotal",
+    "label_ar": "مجموع الدخل الشامل الآخر",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "O2641+O2642+O2643+O2644+O2645",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TCI",
+    "type": "total",
+    "label_ar": "إجمالي الدخل الشامل",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PAT+OCI",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PAT_P",
+    "type": "input",
+    "label_ar": "ربح الفترة: حصة أسهم الشركة الأم",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Consolidation input."
+   },
+   {
+    "line_id": "PAT_N",
+    "type": "input",
+    "label_ar": "ربح الفترة: حصة الحقوق غير المسيطر عليها",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Consolidation input. PAT_P + PAT_N must equal PAT."
+   },
+   {
+    "line_id": "TCI_P",
+    "type": "input",
+    "label_ar": "الدخل الشامل: حصة أسهم الشركة الأم",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TCI_N",
+    "type": "input",
+    "label_ar": "الدخل الشامل: حصة الحقوق غير المسيطر عليها",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "TCI_P + TCI_N must equal TCI."
+   }
+  ],
+  "IS_NATURE": [
+   {
+    "line_id": "REV",
+    "type": "line",
+    "label_ar": "إيرادات النشاط الجاري",
+    "include": [
+     "41",
+     "42",
+     "43",
+     "44",
+     "45"
+    ],
+    "exclude": [
+     "417"
+    ],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "41–46",
+    "flag": "RANGE CHANGED",
+    "note": "Same correction as IS_FUNCTION: 417 is deducted inside cost, and 46 is replaced by the inventory opening/closing lines."
+   },
+   {
+    "line_id": "H_COGS",
+    "type": "header",
+    "label_ar": "تنزل: كلفة البضاعة المباعة",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "X31",
+    "type": "line",
+    "label_ar": "الرواتب والأجور",
+    "include": [
+     "31"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "31",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "X32",
+    "type": "line",
+    "label_ar": "المستلزمات السلعية",
+    "include": [
+     "32"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "32",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "X33",
+    "type": "line",
+    "label_ar": "المستلزمات الخدمية",
+    "include": [
+     "33"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "33",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "X34",
+    "type": "line",
+    "label_ar": "مقاولات وخدمات",
+    "include": [
+     "34"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "34",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "X37",
+    "type": "line",
+    "label_ar": "الاندثارات والإطفاءات",
+    "include": [
+     "37"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "37",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "X3842",
+    "type": "line",
+    "label_ar": "رسوم الإنتاج",
+    "include": [
+     "3842"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "3842",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "WIP_O",
+    "type": "line",
+    "label_ar": "مخزون إنتاج غير تام أول المدة",
+    "include": [
+     "13162",
+     "13163",
+     "13164",
+     "13165"
+    ],
+    "exclude": [],
+    "measure": "opening",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "SCRAP",
+    "type": "line",
+    "label_ar": "ينزل: إيراد بيع المخلفات والمنتجات العرضية",
+    "include": [
+     "417"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "417",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "WIP_C",
+    "type": "line",
+    "label_ar": "ينزل: مخزون إنتاج غير تام آخر المدة",
+    "include": [
+     "13162",
+     "13163",
+     "13164",
+     "13165"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NPROD",
+    "type": "subtotal",
+    "label_ar": "صافي كلفة الإنتاج خلال الفترة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "X31+X32+X33+X34+X37+X3842+WIP_O-SCRAP-WIP_C",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FG_O",
+    "type": "line",
+    "label_ar": "مخزون إنتاج تام أول المدة",
+    "include": [
+     "13161"
+    ],
+    "exclude": [],
+    "measure": "opening",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PFS",
+    "type": "subtotal",
+    "label_ar": "كلفة الإنتاج المعد للبيع",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "NPROD+FG_O",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PUR",
+    "type": "line",
+    "label_ar": "مشتريات بضائع وأراضي بغرض البيع خلال الفترة",
+    "include": [
+     "35"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "35",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "GD_O",
+    "type": "line",
+    "label_ar": "مخزون بضائع وأراضي بغرض البيع أول المدة",
+    "include": [
+     "1317"
+    ],
+    "exclude": [],
+    "measure": "opening",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "GFS",
+    "type": "subtotal",
+    "label_ar": "كلفة البضاعة المعدة للبيع",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PUR+GD_O",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TFS",
+    "type": "subtotal",
+    "label_ar": "كلفة الإنتاج والبضائع والأراضي المعدة للبيع",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PFS+GFS",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FG_C",
+    "type": "line",
+    "label_ar": "ينزل: مخزون إنتاج تام آخر المدة",
+    "include": [
+     "13161"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "GD_C",
+    "type": "line",
+    "label_ar": "ينزل: مخزون بضائع وأراضي بغرض البيع آخر المدة",
+    "include": [
+     "1317"
+    ],
+    "exclude": [],
+    "measure": "closing",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "COGS",
+    "type": "subtotal",
+    "label_ar": "كلفة البضاعة المباعة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "TFS-FG_C-GD_C",
+    "template_code": "36",
+    "flag": "",
+    "note": "Computed subtotal. Do not also sum chart group 36 here; that group is used only by the condensed format."
+   },
+   {
+    "line_id": "GP",
+    "type": "subtotal",
+    "label_ar": "مجمل الفائض (العجز) للنشاط التشغيلي",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "REV-COGS",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OI",
+    "type": "line",
+    "label_ar": "تضاف: الإيرادات التحويلية والأخرى",
+    "include": [
+     "48",
+     "49"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "48",
+    "flag": "RANGE CHANGED",
+    "note": "Template label says \"and other\" but lists only 48; 49 added (matches the by-function format)."
+   },
+   {
+    "line_id": "OE",
+    "type": "line",
+    "label_ar": "تنزل: المصروفات التحويلية والأخرى (عدا 3841 و3842)",
+    "include": [
+     "38",
+     "39"
+    ],
+    "exclude": [
+     "3841",
+     "3842"
+    ],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "38",
+    "flag": "RANGE CHANGED",
+    "note": "Template lists only 38; 39 added for the same reason."
+   },
+   {
+    "line_id": "PBT",
+    "type": "subtotal",
+    "label_ar": "الربح أو (الخسارة) قبل الضريبة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "GP+OI-OE",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TAX",
+    "type": "line",
+    "label_ar": "مصروف ضريبة الدخل",
+    "include": [
+     "3841"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "3841",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PAT",
+    "type": "total",
+    "label_ar": "الربح أو (الخسارة) بعد الضريبة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PBT-TAX",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H_OCI",
+    "type": "header",
+    "label_ar": "الدخل الشامل الآخر",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "264",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "O2641",
+    "type": "line",
+    "label_ar": "فائض إعادة تقييم الأصول",
+    "include": [
+     "2641"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2641",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2642",
+    "type": "line",
+    "label_ar": "حصة المنشأة في الدخل الشامل الآخر للمنشآت الزميلة",
+    "include": [
+     "2642"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2642",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2643",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر من خلال الدخل الشامل الآخر",
+    "include": [
+     "2643"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2643",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2644",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر أسعار الصرف للعمليات الأجنبية",
+    "include": [
+     "2644"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2644",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2645",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر تدوير الوفر الضريبي",
+    "include": [
+     "2645"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2645",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "OCI",
+    "type": "subtotal",
+    "label_ar": "مجموع الدخل الشامل الآخر",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "O2641+O2642+O2643+O2644+O2645",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TCI",
+    "type": "total",
+    "label_ar": "إجمالي الدخل الشامل",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PAT+OCI",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PAT_P",
+    "type": "input",
+    "label_ar": "ربح الفترة: حصة أسهم الشركة الأم",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Consolidation input."
+   },
+   {
+    "line_id": "PAT_N",
+    "type": "input",
+    "label_ar": "ربح الفترة: حصة الحقوق غير المسيطر عليها",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Consolidation input. PAT_P + PAT_N must equal PAT."
+   },
+   {
+    "line_id": "TCI_P",
+    "type": "input",
+    "label_ar": "الدخل الشامل: حصة أسهم الشركة الأم",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TCI_N",
+    "type": "input",
+    "label_ar": "الدخل الشامل: حصة الحقوق غير المسيطر عليها",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "TCI_P + TCI_N must equal TCI."
+   }
+  ],
+  "IS_CONDENSED": [
+   {
+    "line_id": "REV",
+    "type": "line",
+    "label_ar": "إيرادات النشاط الجاري",
+    "include": [
+     "41",
+     "42",
+     "43",
+     "44",
+     "45",
+     "46"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "41–46",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "COGS",
+    "type": "line",
+    "label_ar": "تنزل: كلفة البضاعة المباعة",
+    "include": [
+     "36"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "36",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "GP",
+    "type": "subtotal",
+    "label_ar": "مجمل الفائض (العجز) الإنتاج والمتاجرة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "REV-COGS",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OPX",
+    "type": "line",
+    "label_ar": "تنزل: المصروفات التشغيلية غير المحملة على كلفة الإنتاج",
+    "include": [
+     "31",
+     "32",
+     "33",
+     "34",
+     "35",
+     "37"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Not in the template. Without it, groups 31–35 and 37 appear nowhere and profit would be overstated. With it, PAT equals total of group 4 minus group 3."
+   },
+   {
+    "line_id": "OI",
+    "type": "line",
+    "label_ar": "تضاف: الإيرادات التحويلية والأخرى",
+    "include": [
+     "48",
+     "49"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "48",
+    "flag": "RANGE CHANGED",
+    "note": "49 added."
+   },
+   {
+    "line_id": "OE",
+    "type": "line",
+    "label_ar": "تنزل: المصروفات التحويلية والأخرى (عدا 3841)",
+    "include": [
+     "38",
+     "39"
+    ],
+    "exclude": [
+     "3841"
+    ],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "38",
+    "flag": "RANGE CHANGED",
+    "note": "39 added."
+   },
+   {
+    "line_id": "PBT",
+    "type": "subtotal",
+    "label_ar": "الربح أو (الخسارة) قبل الضريبة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "GP-OPX+OI-OE",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TAX",
+    "type": "line",
+    "label_ar": "مصروف ضريبة الدخل",
+    "include": [
+     "3841"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "3841",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PAT",
+    "type": "total",
+    "label_ar": "الربح أو (الخسارة) بعد الضريبة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PBT-TAX",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H_OCI",
+    "type": "header",
+    "label_ar": "الدخل الشامل الآخر",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "264",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "O2641",
+    "type": "line",
+    "label_ar": "فائض إعادة تقييم الأصول",
+    "include": [
+     "2641"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2641",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2642",
+    "type": "line",
+    "label_ar": "حصة المنشأة في الدخل الشامل الآخر للمنشآت الزميلة",
+    "include": [
+     "2642"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2642",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2643",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر من خلال الدخل الشامل الآخر",
+    "include": [
+     "2643"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2643",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2644",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر أسعار الصرف للعمليات الأجنبية",
+    "include": [
+     "2644"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2644",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "O2645",
+    "type": "line",
+    "label_ar": "مكاسب وخسائر تدوير الوفر الضريبي",
+    "include": [
+     "2645"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2645",
+    "flag": "",
+    "note": "Movement in the account during the period."
+   },
+   {
+    "line_id": "OCI",
+    "type": "subtotal",
+    "label_ar": "مجموع الدخل الشامل الآخر",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "O2641+O2642+O2643+O2644+O2645",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TCI",
+    "type": "total",
+    "label_ar": "إجمالي الدخل الشامل",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PAT+OCI",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "PAT_P",
+    "type": "input",
+    "label_ar": "ربح الفترة: حصة أسهم الشركة الأم",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Consolidation input."
+   },
+   {
+    "line_id": "PAT_N",
+    "type": "input",
+    "label_ar": "ربح الفترة: حصة الحقوق غير المسيطر عليها",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Consolidation input. PAT_P + PAT_N must equal PAT."
+   },
+   {
+    "line_id": "TCI_P",
+    "type": "input",
+    "label_ar": "الدخل الشامل: حصة أسهم الشركة الأم",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TCI_N",
+    "type": "input",
+    "label_ar": "الدخل الشامل: حصة الحقوق غير المسيطر عليها",
+    "include": [],
+    "exclude": [],
+    "measure": "input",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "TCI_P + TCI_N must equal TCI."
+   },
+   {
+    "line_id": "CHK",
+    "type": "check",
+    "label_ar": "تحقق: الربح بعد الضريبة = مجموع المجموعة 4 − مجموع المجموعة 3",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "PAT-PL_ALL",
+    "template_code": "",
+    "flag": "",
+    "note": "PL_ALL = period movement of groups 3 and 4 on Cr basis. Must be 0."
+   }
+  ],
+  "CF_DIRECT": [
+   {
+    "line_id": "H_OP",
+    "type": "header",
+    "label_ar": "التدفقات النقدية من النشاطات التشغيلية",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OI1",
+    "type": "line",
+    "label_ar": "النقد المستلم من إيرادات النشاط الجاري (عدا 435، 439)",
+    "include": [
+     "41",
+     "42",
+     "43",
+     "44",
+     "45"
+    ],
+    "exclude": [
+     "435",
+     "439"
+    ],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "41–45",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OI2",
+    "type": "line",
+    "label_ar": "النقد المستلم من الإيرادات التحويلية (عدا 481، 483)",
+    "include": [
+     "48"
+    ],
+    "exclude": [
+     "481",
+     "483"
+    ],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "48",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OI3",
+    "type": "line",
+    "label_ar": "النقد المستلم من المدينين",
+    "include": [
+     "132"
+    ],
+    "exclude": [
+     "1325"
+    ],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "132",
+    "flag": "CODE NARROWED",
+    "note": "1325 (non-current debtors) is listed under investing; excluded here."
+   },
+   {
+    "line_id": "TOI",
+    "type": "subtotal",
+    "label_ar": "مجموع المقبوضات التشغيلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "OI1+OI2+OI3",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OO1",
+    "type": "line",
+    "label_ar": "المدفوع عن الاستخدامات",
+    "include": [
+     "31",
+     "32",
+     "33",
+     "34",
+     "35"
+    ],
+    "exclude": [
+     "3355"
+    ],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "31–35",
+    "flag": "CODE NARROWED",
+    "note": "3355 (FX losses) excluded; it is in the FX line."
+   },
+   {
+    "line_id": "OO2",
+    "type": "line",
+    "label_ar": "المدفوع عن المصروفات التحويلية (عدا 381، 383، 384)",
+    "include": [
+     "38"
+    ],
+    "exclude": [
+     "381",
+     "383",
+     "384"
+    ],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "38",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OO3",
+    "type": "line",
+    "label_ar": "المدفوع عن المخزون",
+    "include": [
+     "131"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "131",
+    "flag": "",
+    "note": "Template describes this as closing minus opening balance; on a cash basis it is cash paid with 131 as the offsetting account."
+   },
+   {
+    "line_id": "OO4",
+    "type": "line",
+    "label_ar": "الضرائب والرسوم المدفوعة",
+    "include": [
+     "384"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "384",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OO5",
+    "type": "line",
+    "label_ar": "المدفوع للدائنين (عدا 2325، 2328)",
+    "include": [
+     "232"
+    ],
+    "exclude": [
+     "2325",
+     "2328"
+    ],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "232",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "OO6",
+    "type": "line",
+    "label_ar": "المدفوع من التخصيصات (مثل ضريبة الدخل المستحقة)",
+    "include": [
+     "25"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Not in the template. Cash paid against provisions (e.g. income tax accrued in 2585, after-sales service 2532) would otherwise be unclassified."
+   },
+   {
+    "line_id": "TOO",
+    "type": "subtotal",
+    "label_ar": "مجموع المدفوعات التشغيلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "OO1+OO2+OO3+OO4+OO5+OO6",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NOP",
+    "type": "total",
+    "label_ar": "صافي التدفق النقدي عن الأنشطة التشغيلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "TOI-TOO",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NOTE",
+    "type": "note",
+    "label_ar": "Cash-flow lines are measured on the cash accounts (134): cash_in = debits to 134 whose offsetting entry is in the listed codes; cash_out = credits to 134 offset by the listed codes.",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H_INV",
+    "type": "header",
+    "label_ar": "التدفق النقدي عن الأنشطة الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II111",
+    "type": "line",
+    "label_ar": "بيع الممتلكات والآلات والمعدات (القيمة البيعية المستلمة)",
+    "include": [
+     "111"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "111",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II112",
+    "type": "line",
+    "label_ar": "بيع العقارات الاستثمارية",
+    "include": [
+     "112"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "112",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II114",
+    "type": "line",
+    "label_ar": "بيع الأصول الحية",
+    "include": [
+     "114"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "114",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II1151",
+    "type": "line",
+    "label_ar": "استرداد القروض الممنوحة والسلف المقدمة",
+    "include": [
+     "1151"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1151",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II1152",
+    "type": "line",
+    "label_ar": "القيمة النقدية لبيع الاستثمارات",
+    "include": [
+     "1152"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1152",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II435",
+    "type": "line",
+    "label_ar": "إيرادات وأرباح الاستثمارات المالية",
+    "include": [
+     "435"
+    ],
+    "exclude": [
+     "4355"
+    ],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "435",
+    "flag": "",
+    "note": "Template labels it FVTPL gains; uses all of 435 except FX gains 4355 (FX line), because the operating line excludes all of 435."
+   },
+   {
+    "line_id": "II491",
+    "type": "line",
+    "label_ar": "المكاسب الرأسمالية",
+    "include": [
+     "491"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "491",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II12",
+    "type": "line",
+    "label_ar": "بيع الإنفاق الرأسمالي",
+    "include": [
+     "12"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "12",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II1325",
+    "type": "line",
+    "label_ar": "مدينو النشاط غير الجاري",
+    "include": [
+     "1325"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1325",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TII",
+    "type": "subtotal",
+    "label_ar": "مجموع المقبوضات الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "II111+II112+II114+II1151+II1152+II435+II491+II12+II1325",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO12",
+    "type": "line",
+    "label_ar": "المدفوع عن الإنفاق الرأسمالي",
+    "include": [
+     "12"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "12",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO11",
+    "type": "line",
+    "label_ar": "شراء أصول غير متداولة وقروض واستثمارات طويلة الأجل مباشرة",
+    "include": [
+     "11",
+     "15"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Not in the template. Catches cash paid directly to 11x/15x (e.g. loans granted 1151, investments 1152) instead of via 12."
+   },
+   {
+    "line_id": "IO2325",
+    "type": "line",
+    "label_ar": "دائنو النشاط غير الجاري",
+    "include": [
+     "2325"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2325",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO1351",
+    "type": "line",
+    "label_ar": "قروض ممنوحة قصيرة الأجل",
+    "include": [
+     "1351"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "1351",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO1352",
+    "type": "line",
+    "label_ar": "الاستثمارات في الأسهم والسندات والأوراق التجارية",
+    "include": [
+     "1352"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "1352",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO391",
+    "type": "line",
+    "label_ar": "الخسائر الرأسمالية",
+    "include": [
+     "391"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "391",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TIO",
+    "type": "subtotal",
+    "label_ar": "مجموع المدفوعات الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "IO12+IO11+IO2325+IO1351+IO1352+IO391",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NINV",
+    "type": "total",
+    "label_ar": "صافي التدفق النقدي عن الأنشطة الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "TII-TIO",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H_FIN",
+    "type": "header",
+    "label_ar": "التدفق النقدي عن الأنشطة التمويلية",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FI481",
+    "type": "line",
+    "label_ar": "منح تمويلية",
+    "include": [
+     "481"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "481",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FI2611",
+    "type": "line",
+    "label_ar": "المتحصلات النقدية من إصدار أسهم وأدوات حقوق الملكية",
+    "include": [
+     "2611"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "2611",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FILN",
+    "type": "line",
+    "label_ar": "قروض مستلمة",
+    "include": [
+     "2351",
+     "2151"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "2351",
+    "flag": "CODE WIDENED",
+    "note": "Template lists only short-term loans 2351; long-term loans received (2151) added."
+   },
+   {
+    "line_id": "TFI",
+    "type": "subtotal",
+    "label_ar": "مجموع المقبوضات التمويلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "FI481+FI2611+FILN",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FO381",
+    "type": "line",
+    "label_ar": "المساهمة في نفقات الوحدات الاقتصادية الرئيسة أو التابعة",
+    "include": [
+     "381"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "381",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FO2611",
+    "type": "line",
+    "label_ar": "المدفوعات النقدية من استرداد الأسهم وأدوات حقوق الملكية",
+    "include": [
+     "2611"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2611",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FOLN",
+    "type": "line",
+    "label_ar": "تسديد القروض المستلمة",
+    "include": [
+     "2351",
+     "2151"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2351",
+    "flag": "CODE WIDENED",
+    "note": "2151 added."
+   },
+   {
+    "line_id": "FO2328",
+    "type": "line",
+    "label_ar": "الأرباح الموزعة",
+    "include": [
+     "2328"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2328",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TFO",
+    "type": "subtotal",
+    "label_ar": "مجموع المدفوعات التمويلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "FO381+FO2611+FOLN+FO2328",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NFIN",
+    "type": "total",
+    "label_ar": "صافي التدفق النقدي عن الأنشطة التمويلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "TFI-TFO",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NET",
+    "type": "total",
+    "label_ar": "صافي التدفق النقدي عن الأنشطة الثلاث",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "NOP+NINV+NFIN",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FX",
+    "type": "line",
+    "label_ar": "أثر التغيرات في سعر الصرف على النقد ومعادلاته",
+    "include": [
+     "4355",
+     "3355"
+    ],
+    "exclude": [],
+    "measure": "cash_fx",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "4395",
+    "flag": "CODE FIXED",
+    "note": "Template uses 4395, which in the chart is أرباح إعادة تقييم الإنتاج الحيواني. FX gains/losses are 4355/3355; measure only their non-cash revaluation of 134."
+   },
+   {
+    "line_id": "CASH_O",
+    "type": "line",
+    "label_ar": "رصيد النقد ومعادلاته أول المدة",
+    "include": [
+     "134"
+    ],
+    "exclude": [],
+    "measure": "opening",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "CASH_C",
+    "type": "total",
+    "label_ar": "رصيد النقد ومعادلاته آخر المدة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "CASH_O+NET+FX",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "CHK",
+    "type": "check",
+    "label_ar": "تحقق: الرصيد المحسوب = رصيد 134 الفعلي آخر المدة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "CASH_C-CASH_ACT",
+    "template_code": "",
+    "flag": "",
+    "note": "CASH_ACT = closing balance of 134. Must be 0."
+   },
+   {
+    "line_id": "UNCL",
+    "type": "check",
+    "label_ar": "حركات نقدية غير مصنفة",
+    "include": [],
+    "exclude": [],
+    "measure": "cash_unclassified",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Any cash movement whose offsetting account is not listed in any line. Must be 0; otherwise extend the mapping."
+   }
+  ],
+  "CF_INDIRECT": [
+   {
+    "line_id": "H_OP",
+    "type": "header",
+    "label_ar": "التدفقات النقدية من النشاطات التشغيلية",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NP",
+    "type": "line",
+    "label_ar": "صافي الربح (الخسارة)",
+    "include": [
+     "3",
+     "4"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Profit after tax for the period = group 4 minus group 3."
+   },
+   {
+    "line_id": "D131",
+    "type": "line",
+    "label_ar": "ينزل: الزيادة في المخزون",
+    "include": [
+     "131"
+    ],
+    "exclude": [],
+    "measure": "change",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "131",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "D132",
+    "type": "line",
+    "label_ar": "ينزل: الزيادة في المدينين",
+    "include": [
+     "132"
+    ],
+    "exclude": [
+     "1325"
+    ],
+    "measure": "change",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "132",
+    "flag": "CODE NARROWED",
+    "note": "1325 excluded (investing)."
+   },
+   {
+    "line_id": "D232",
+    "type": "line",
+    "label_ar": "يضاف: الزيادة في الدائنين",
+    "include": [
+     "232"
+    ],
+    "exclude": [
+     "2325",
+     "2328"
+    ],
+    "measure": "change",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "232",
+    "flag": "CODE NARROWED",
+    "note": "2325 (investing) and 2328 (dividends payable, financing) excluded, consistent with the direct method."
+   },
+   {
+    "line_id": "D24",
+    "type": "line",
+    "label_ar": "يضاف: الزيادة في الالتزامات الأخرى",
+    "include": [
+     "24"
+    ],
+    "exclude": [],
+    "measure": "change",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "24",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "D25",
+    "type": "line",
+    "label_ar": "يضاف: الزيادة في التخصيصات",
+    "include": [
+     "25"
+    ],
+    "exclude": [],
+    "measure": "change",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "25",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NC37",
+    "type": "line",
+    "label_ar": "يضاف: الاندثارات والإطفاءات",
+    "include": [
+     "37"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "37",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NCINV",
+    "type": "line",
+    "label_ar": "ينزل: مكاسب وأرباح مصنفة ضمن الأنشطة الاستثمارية",
+    "include": [
+     "491",
+     "435"
+    ],
+    "exclude": [
+     "4355"
+    ],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Removes items that are reported in investing (491, 435) so they are not counted twice."
+   },
+   {
+    "line_id": "NCLOSS",
+    "type": "line",
+    "label_ar": "يضاف: الخسائر الرأسمالية",
+    "include": [
+     "391"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Same reason (391 is in investing)."
+   },
+   {
+    "line_id": "NCREV",
+    "type": "line",
+    "label_ar": "ينزل/يضاف: إعادة تقييم غير نقدية",
+    "include": [
+     "4394",
+     "4395"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Non-cash revaluation gains on standing crops and animals; losses 3394/3395 are added back via NCREVL."
+   },
+   {
+    "line_id": "NCREVL",
+    "type": "line",
+    "label_ar": "يضاف: خسائر إعادة تقييم غير نقدية",
+    "include": [
+     "3394",
+     "3395"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": ""
+   },
+   {
+    "line_id": "NCFX",
+    "type": "line",
+    "label_ar": "ينزل: صافي مكاسب فروقات أسعار الصرف",
+    "include": [
+     "4355",
+     "3355"
+    ],
+    "exclude": [],
+    "measure": "period",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Unrealised FX on cash is shown in the FX line below, so it is removed from profit here."
+   },
+   {
+    "line_id": "NOP",
+    "type": "total",
+    "label_ar": "صافي التدفق النقدي عن الأنشطة التشغيلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "NP-D131-D132+D232+D24+D25+NC37-NCINV+NCLOSS-NCREV+NCREVL-NCFX",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H_INV",
+    "type": "header",
+    "label_ar": "التدفق النقدي عن الأنشطة الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II111",
+    "type": "line",
+    "label_ar": "بيع الممتلكات والآلات والمعدات (القيمة البيعية المستلمة)",
+    "include": [
+     "111"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "111",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II112",
+    "type": "line",
+    "label_ar": "بيع العقارات الاستثمارية",
+    "include": [
+     "112"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "112",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II114",
+    "type": "line",
+    "label_ar": "بيع الأصول الحية",
+    "include": [
+     "114"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "114",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II1151",
+    "type": "line",
+    "label_ar": "استرداد القروض الممنوحة والسلف المقدمة",
+    "include": [
+     "1151"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1151",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II1152",
+    "type": "line",
+    "label_ar": "القيمة النقدية لبيع الاستثمارات",
+    "include": [
+     "1152"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1152",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II435",
+    "type": "line",
+    "label_ar": "إيرادات وأرباح الاستثمارات المالية",
+    "include": [
+     "435"
+    ],
+    "exclude": [
+     "4355"
+    ],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "4392",
+    "flag": "CODE FIXED",
+    "note": "Template indirect method uses 4392, which in the chart is إيراد عمولة بيع. Uses group 435 (minus FX gains 4355, which are in the FX line) to match the operating exclusion."
+   },
+   {
+    "line_id": "II491",
+    "type": "line",
+    "label_ar": "المكاسب الرأسمالية",
+    "include": [
+     "491"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "491",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II12",
+    "type": "line",
+    "label_ar": "بيع الإنفاق الرأسمالي",
+    "include": [
+     "12"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "12",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "II1325",
+    "type": "line",
+    "label_ar": "مدينو النشاط غير الجاري",
+    "include": [
+     "1325"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "1325",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TII",
+    "type": "subtotal",
+    "label_ar": "مجموع المقبوضات الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "II111+II112+II114+II1151+II1152+II435+II491+II12+II1325",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO12",
+    "type": "line",
+    "label_ar": "المدفوع عن الإنفاق الرأسمالي",
+    "include": [
+     "12"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "12",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO11",
+    "type": "line",
+    "label_ar": "شراء أصول غير متداولة وقروض واستثمارات طويلة الأجل مباشرة",
+    "include": [
+     "11",
+     "15"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "",
+    "flag": "ADDED",
+    "note": "Not in the template. Catches cash paid directly to 11x/15x (e.g. loans granted 1151, investments 1152) instead of via 12."
+   },
+   {
+    "line_id": "IO2325",
+    "type": "line",
+    "label_ar": "دائنو النشاط غير الجاري",
+    "include": [
+     "2325"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2325",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO1351",
+    "type": "line",
+    "label_ar": "قروض ممنوحة قصيرة الأجل",
+    "include": [
+     "1351"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "1351",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO1352",
+    "type": "line",
+    "label_ar": "الاستثمارات في الأسهم والسندات والأوراق التجارية",
+    "include": [
+     "1352"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "1352",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "IO391",
+    "type": "line",
+    "label_ar": "الخسائر الرأسمالية",
+    "include": [
+     "391"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "391",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TIO",
+    "type": "subtotal",
+    "label_ar": "مجموع المدفوعات الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "IO12+IO11+IO2325+IO1351+IO1352+IO391",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NINV",
+    "type": "total",
+    "label_ar": "صافي التدفق النقدي عن الأنشطة الاستثمارية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "TII-TIO",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "H_FIN",
+    "type": "header",
+    "label_ar": "التدفق النقدي عن الأنشطة التمويلية",
+    "include": [],
+    "exclude": [],
+    "measure": "",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FI481",
+    "type": "line",
+    "label_ar": "منح تمويلية",
+    "include": [
+     "481"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "482",
+    "flag": "CODE FIXED",
+    "note": "Template indirect method uses 482 (إيرادات تحويلية متنوعة in the chart). Grants are 481, as in the direct method."
+   },
+   {
+    "line_id": "FI2611",
+    "type": "line",
+    "label_ar": "المتحصلات النقدية من إصدار أسهم وأدوات حقوق الملكية",
+    "include": [
+     "2611"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "2611",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FILN",
+    "type": "line",
+    "label_ar": "قروض مستلمة",
+    "include": [
+     "2351",
+     "2151"
+    ],
+    "exclude": [],
+    "measure": "cash_in",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "2351",
+    "flag": "CODE WIDENED",
+    "note": "Template lists only short-term loans 2351; long-term loans received (2151) added."
+   },
+   {
+    "line_id": "TFI",
+    "type": "subtotal",
+    "label_ar": "مجموع المقبوضات التمويلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "FI481+FI2611+FILN",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FO381",
+    "type": "line",
+    "label_ar": "المساهمة في نفقات الوحدات الاقتصادية الرئيسة أو التابعة",
+    "include": [
+     "381"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "382",
+    "flag": "CODE FIXED",
+    "note": "Template indirect method uses 382 (مصروفات تحويلية متنوعة in the chart). Chart code is 381, as in the direct method."
+   },
+   {
+    "line_id": "FO2611",
+    "type": "line",
+    "label_ar": "المدفوعات النقدية من استرداد الأسهم وأدوات حقوق الملكية",
+    "include": [
+     "2611"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2611",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FOLN",
+    "type": "line",
+    "label_ar": "تسديد القروض المستلمة",
+    "include": [
+     "2351",
+     "2151"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2351",
+    "flag": "CODE WIDENED",
+    "note": "2151 added."
+   },
+   {
+    "line_id": "FO2328",
+    "type": "line",
+    "label_ar": "الأرباح الموزعة",
+    "include": [
+     "2328"
+    ],
+    "exclude": [],
+    "measure": "cash_out",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2328",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "TFO",
+    "type": "subtotal",
+    "label_ar": "مجموع المدفوعات التمويلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "FO381+FO2611+FOLN+FO2328",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NFIN",
+    "type": "total",
+    "label_ar": "صافي التدفق النقدي عن الأنشطة التمويلية",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "TFI-TFO",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "NET",
+    "type": "total",
+    "label_ar": "صافي التدفق النقدي عن الأنشطة الثلاث",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "NOP+NINV+NFIN",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "FX",
+    "type": "line",
+    "label_ar": "أثر التغيرات في سعر الصرف على النقد ومعادلاته",
+    "include": [
+     "4355",
+     "3355"
+    ],
+    "exclude": [],
+    "measure": "cash_fx",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "4395",
+    "flag": "CODE FIXED",
+    "note": "Template uses 4395, which in the chart is أرباح إعادة تقييم الإنتاج الحيواني. FX gains/losses are 4355/3355; measure only their non-cash revaluation of 134."
+   },
+   {
+    "line_id": "CASH_O",
+    "type": "line",
+    "label_ar": "رصيد النقد ومعادلاته أول المدة",
+    "include": [
+     "134"
+    ],
+    "exclude": [],
+    "measure": "opening",
+    "basis": "Dr",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "CASH_C",
+    "type": "total",
+    "label_ar": "رصيد النقد ومعادلاته آخر المدة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "CASH_O+NET+FX",
+    "template_code": "",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "CHK",
+    "type": "check",
+    "label_ar": "تحقق: الرصيد المحسوب = رصيد 134 الفعلي آخر المدة",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "CASH_C-CASH_ACT",
+    "template_code": "",
+    "flag": "",
+    "note": "CASH_ACT = closing balance of 134. Must be 0."
+   },
+   {
+    "line_id": "UNCL",
+    "type": "check",
+    "label_ar": "حركات نقدية غير مصنفة",
+    "include": [],
+    "exclude": [],
+    "measure": "cash_unclassified",
+    "basis": "",
+    "formula": "",
+    "template_code": "",
+    "flag": "",
+    "note": "Any cash movement whose offsetting account is not listed in any line. Must be 0; otherwise extend the mapping."
+   }
+  ],
+  "SOCE": [
+   {
+    "line_id": "R261",
+    "type": "row",
+    "label_ar": "رأس المال (عدا 2615)",
+    "include": [
+     "261"
+    ],
+    "exclude": [
+     "2615"
+    ],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "261",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2611",
+    "type": "row",
+    "label_ar": "رأس المال المدفوع",
+    "include": [
+     "2611"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2611",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2612",
+    "type": "row",
+    "label_ar": "رأس المال المتبرع به",
+    "include": [
+     "2612"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2612",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2613",
+    "type": "row",
+    "label_ar": "رأس المال صافي موجودات",
+    "include": [
+     "2613"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2613",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2614",
+    "type": "row",
+    "label_ar": "رأس المال الاجتماعي",
+    "include": [
+     "2614"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2614",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2615",
+    "type": "row",
+    "label_ar": "الحصص خارج السيطرة",
+    "include": [
+     "2615"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2615",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R262",
+    "type": "row",
+    "label_ar": "رأس المال الإضافي",
+    "include": [
+     "262"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "262",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2621",
+    "type": "row",
+    "label_ar": "علاوة إصدار الأسهم والسندات",
+    "include": [
+     "2621"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2621",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2622",
+    "type": "row",
+    "label_ar": "احتياطيات رأسمالية",
+    "include": [
+     "2622"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2622",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R26221",
+    "type": "row",
+    "label_ar": "احتياطي التوسعات",
+    "include": [
+     "26221"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "26221",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R26222",
+    "type": "row",
+    "label_ar": "احتياطي عام",
+    "include": [
+     "26222"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "26222",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R26223",
+    "type": "row",
+    "label_ar": "احتياطي استبدال الأصول غير المتداولة",
+    "include": [
+     "26223"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "26223",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2625",
+    "type": "row",
+    "label_ar": "احتياطي قانوني",
+    "include": [
+     "2625"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2625",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2627",
+    "type": "row",
+    "label_ar": "احتياطيات متنوعة",
+    "include": [
+     "2627"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2627",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R263",
+    "type": "row",
+    "label_ar": "الأرباح المحتجزة",
+    "include": [
+     "263"
+    ],
+    "exclude": [
+     "2633"
+    ],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "263",
+    "flag": "CODE NARROWED",
+    "note": "Excludes 2633, which has its own row/column; the template shows it separately, so including it here would count it twice."
+   },
+   {
+    "line_id": "R2631",
+    "type": "row",
+    "label_ar": "الفائض المتراكم",
+    "include": [
+     "2631"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2631",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2632",
+    "type": "row",
+    "label_ar": "العجز المتراكم",
+    "include": [
+     "2632"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2632",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2633",
+    "type": "row",
+    "label_ar": "التغير بالسياسات المحاسبية والتقديرات وتصحيح الأخطاء",
+    "include": [
+     "2633"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2633",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R264",
+    "type": "row",
+    "label_ar": "الدخل الشامل الآخر",
+    "include": [
+     "264"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "264",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2641",
+    "type": "row",
+    "label_ar": "فائض إعادة تقييم الأصول",
+    "include": [
+     "2641"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2641",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2642",
+    "type": "row",
+    "label_ar": "حصة المنشأة في الدخل الشامل الآخر للمنشآت الزميلة",
+    "include": [
+     "2642"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2642",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2643",
+    "type": "row",
+    "label_ar": "مكاسب وخسائر من خلال الدخل الشامل الآخر",
+    "include": [
+     "2643"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2643",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2644",
+    "type": "row",
+    "label_ar": "مكاسب وخسائر أسعار الصرف للعمليات الأجنبية",
+    "include": [
+     "2644"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "2644",
+    "flag": "",
+    "note": ""
+   },
+   {
+    "line_id": "R2645",
+    "type": "row",
+    "label_ar": "مكاسب وخسائر تدوير الوفر الضريبي",
+    "include": [
+     "2645"
+    ],
+    "exclude": [],
+    "measure": "equity_movements",
+    "basis": "Cr",
+    "formula": "",
+    "template_code": "265",
+    "flag": "CODE FIXED",
+    "note": "Template uses 265; chart code is 2645."
+   },
+   {
+    "line_id": "TOTAL",
+    "type": "total",
+    "label_ar": "المجموع",
+    "include": [],
+    "exclude": [],
+    "measure": "formula",
+    "basis": "",
+    "formula": "R261+R2615+R262+R263+R2633+R264",
+    "template_code": "",
+    "flag": "",
+    "note": "Sum of the top-level rows only (children are detail)."
+   }
+  ]
+ },
+ "soce_columns": [
+  {
+   "id": "OPEN",
+   "label_ar": "الرصيد كما في 1/1",
+   "rule": "Opening balance of the row account(s)."
+  },
+  {
+   "id": "OCI",
+   "label_ar": "التغير في الدخل الشامل الآخر",
+   "rule": "Movements in 264x during the period."
+  },
+  {
+   "id": "PROFIT",
+   "label_ar": "ربح (خسارة) الفترة",
+   "rule": "Year-end transfer of the period result (269 / closing entry) into 2631/2632."
+  },
+  {
+   "id": "DIV",
+   "label_ar": "توزيعات أرباح",
+   "rule": "Entries whose offsetting account is 2328 دائنو توزيع الأرباح."
+  },
+  {
+   "id": "RES",
+   "label_ar": "التغير في الاحتياطي",
+   "rule": "Transfers between 263 and 262x reserves."
+  },
+  {
+   "id": "CAP",
+   "label_ar": "التغير في رأس المال",
+   "rule": "Capital issues/redemptions (2611, 2621) and transfers into capital."
+  },
+  {
+   "id": "WRITEOFF",
+   "label_ar": "إطفاء خسائر متراكمة",
+   "rule": "Transfers that offset 2632 العجز المتراكم against reserves or capital."
+  },
+  {
+   "id": "POLICY",
+   "label_ar": "صافي التغير بالسياسات المحاسبية",
+   "rule": "Entries posted to 2633 and their transfer to 2631/2632."
+  },
+  {
+   "id": "NCI",
+   "label_ar": "صافي الزيادة في حقوق الأقلية",
+   "rule": "Movements in 2615."
+  },
+  {
+   "id": "CLOSE",
+   "label_ar": "الرصيد كما في 12/31",
+   "rule": "Closing balance; must equal OPEN plus all movement columns."
+  }
+ ]
+}
