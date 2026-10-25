@@ -3,6 +3,7 @@
 namespace App\Filament\Owner\Resources\Customers\Pages;
 
 use App\Billing\PlanChanges;
+use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Customers\CustomerResource;
 use App\Models\Plan;
 use App\Tenancy\NewTenant;
@@ -24,6 +25,7 @@ class ListCustomers extends ListRecords
     protected function getHeaderActions(): array
     {
         return [Action::make('newCustomer')->label(__('New customer'))->icon('heroicon-o-plus')
+            ->visible(fn () => OwnerRole::current()?->managesCustomers())
             ->schema([
                 Section::make()->columns(2)->schema([
                     TextInput::make('company')->label(__('Company name'))->required()->maxLength(140),

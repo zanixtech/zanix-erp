@@ -2,6 +2,7 @@
 
 namespace App\Filament\Owner\Resources\Backups;
 
+use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Backups\Pages\ListBackups;
 use App\Models\TenantBackup;
 use Filament\Actions\Action;
@@ -19,6 +20,11 @@ class BackupResource extends Resource
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-archive-box';
 
     protected static ?int $navigationSort = 3;
+
+    public static function canAccess(): bool
+    {
+        return (bool) OwnerRole::current()?->isOwner();
+    }
 
     public static function getModelLabel(): string
     {

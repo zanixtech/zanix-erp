@@ -1,5 +1,7 @@
 <?php
 
+use App\Billing\Gateways\CashGateway;
+
 return [
 
     /*
@@ -39,6 +41,11 @@ return [
 
     // pg_dump for customer backups (spec §8.2); the full path if it isn't on the PATH.
     'pg_dump' => env('ZANIX_PG_DUMP', 'pg_dump'),
+
+    // How customers pay Zanix (spec §8.4): cash at launch; card and wallet gateways are added here.
+    'payment_gateways' => [
+        CashGateway::class,
+    ],
 
     // Brand colours (spec §4.14). Source of truth: brand/zanix-brand-assets/brand-colors.css
     'colors' => [
