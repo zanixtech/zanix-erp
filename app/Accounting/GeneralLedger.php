@@ -21,7 +21,8 @@ class GeneralLedger
 
     /**
      * @param  list<array{account_id: int, debit?: string, credit?: string, debit_in_account_currency?: string,
-     *     credit_in_account_currency?: string, exchange_rate?: string, cost_center_id?: ?int, remarks?: ?string, voucher_detail_id?: ?int}>  $lines
+     *     credit_in_account_currency?: string, exchange_rate?: string, cost_center_id?: ?int, remarks?: ?string, voucher_detail_id?: ?int,
+     *     party_type?: ?string, party_id?: ?int}>  $lines
      */
     public function post(Document $voucher, int $companyId, string $postingDate, array $lines, ?User $user = null): void
     {
@@ -66,6 +67,8 @@ class GeneralLedger
                 'voucher_no' => (string) ($voucher->getAttribute('name') ?? $voucher->getKey()),
                 'voucher_detail_id' => $line['voucher_detail_id'] ?? null,
                 'remarks' => $line['remarks'] ?? null,
+                'party_type' => $line['party_type'] ?? null,
+                'party_id' => $line['party_id'] ?? null,
                 'created_by' => $user?->id,
             ]);
         }
@@ -85,7 +88,7 @@ class GeneralLedger
         foreach ($entries as $entry) {
             GlEntry::query()->create([
                 ...$entry->only(['company_id', 'posting_date', 'fiscal_year_id', 'account_id', 'cost_center_id', 'account_currency_id', 'exchange_rate',
-                    'voucher_type', 'voucher_id', 'voucher_no', 'voucher_detail_id']),
+                    'voucher_type', 'voucher_id', 'voucher_no', 'voucher_detail_id', 'party_type', 'party_id']),
                 'debit' => $entry->credit, 'credit' => $entry->debit,
                 'debit_in_account_currency' => $entry->credit_in_account_currency, 'credit_in_account_currency' => $entry->debit_in_account_currency,
                 'remarks' => __('Cancelled :name', ['name' => $entry->voucher_no]),

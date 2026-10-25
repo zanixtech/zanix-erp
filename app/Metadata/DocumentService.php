@@ -11,6 +11,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Support\Digits;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -54,7 +55,7 @@ class DocumentService
         }
 
         $company = $this->companyFor($docType, $input, $user);
-        $translations = is_array($input['_translations'] ?? null) ? $input['_translations'] : [];
+        $translations = is_array($input['_translations'] ?? null) ? Digits::normalize($input['_translations']) : [];
         $data = array_merge($this->defaults->for($docType, $user, $company), $this->writable($docType, $input));
         $data = $this->validate($docType, $docType->controllerInstance()->prepare($data), null);
         $docType->controllerInstance()->validate($data, null);
@@ -102,7 +103,7 @@ class DocumentService
         }
 
         $changes = $this->writable($docType, $input);
-        $translations = is_array($input['_translations'] ?? null) ? $input['_translations'] : [];
+        $translations = is_array($input['_translations'] ?? null) ? Digits::normalize($input['_translations']) : [];
 
         // The document number of a series doc type never changes after creation.
         if ($docType->naming_rule === NamingRule::Series) {
@@ -420,6 +421,9 @@ class DocumentService
     /** @param array<string, mixed> $input */
     private function writable(DocType $docType, array $input): array
     {
+        // Digits are always 0-9 when stored (spec §4.4), whatever the caller: form, API, import or a copy.
+        $input = Digits::normalize($input);
+
         $writable = $docType->dataFields()->reject(fn (DocField $f) => $f->is_read_only)->pluck('fieldname')->all();
 
         if ($docType->naming_rule === NamingRule::ManualOrSeries) {

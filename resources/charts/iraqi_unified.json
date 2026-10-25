@@ -9,7 +9,10 @@
         "equity_root": "26",
         "inventory": "13171",
         "stock_adjustment": "1326812",
-        "cogs": "3641"
+        "cogs": "3641",
+        "receivable": "13214",
+        "payable": "23214",
+        "income": "4211"
     },
     "accounts": [
         {

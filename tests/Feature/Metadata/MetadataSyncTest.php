@@ -19,8 +19,8 @@ class MetadataSyncTest extends MetadataTestCase
         $company = DocType::named('company');
 
         $this->assertSame('companies', $company->table_name);
-        $this->assertSame(['name', 'abbreviation', 'column_break_1', 'default_currency_id', 'tax_id', 'accounting_section', 'retained_earnings_account_id', 'stock_section', 'stock_valuation_method', 'allow_negative_stock', 'default_inventory_account_id', 'stock_adjustment_account_id', 'default_cogs_account_id', 'opening_stock_account_id'], $company->fields->pluck('fieldname')->all());
-        $this->assertSame([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], $company->fields->pluck('position')->all());
+        $this->assertSame(['name', 'abbreviation', 'column_break_1', 'default_currency_id', 'tax_id', 'accounting_section', 'retained_earnings_account_id', 'stock_section', 'stock_valuation_method', 'allow_negative_stock', 'default_inventory_account_id', 'stock_adjustment_account_id', 'default_cogs_account_id', 'opening_stock_account_id', 'selling_section', 'default_receivable_account_id', 'default_payable_account_id', 'default_income_account_id'], $company->fields->pluck('fieldname')->all());
+        $this->assertSame([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], $company->fields->pluck('position')->all());
         $this->assertTrue($company->field('name')->is_required);
         $this->assertTrue($company->field('name')->is_indexed);
     }
@@ -49,7 +49,7 @@ class MetadataSyncTest extends MetadataTestCase
         $this->assertSame('VAT number', $company->field('tax_id')->displayLabel());
         $this->assertTrue($company->field('tax_id')->is_required);
         $this->assertSame('اسم الشركة', $company->field('name')->label['ar'], 'Human translations are kept');
-        $this->assertSame(['name', 'custom_region', 'abbreviation', 'column_break_1', 'default_currency_id', 'tax_id', 'accounting_section', 'retained_earnings_account_id', 'stock_section', 'stock_valuation_method', 'allow_negative_stock', 'default_inventory_account_id', 'stock_adjustment_account_id', 'default_cogs_account_id', 'opening_stock_account_id'], $company->fields->pluck('fieldname')->all());
+        $this->assertSame(['name', 'custom_region', 'abbreviation', 'column_break_1', 'default_currency_id', 'tax_id', 'accounting_section', 'retained_earnings_account_id', 'stock_section', 'stock_valuation_method', 'allow_negative_stock', 'default_inventory_account_id', 'stock_adjustment_account_id', 'default_cogs_account_id', 'opening_stock_account_id', 'selling_section', 'default_receivable_account_id', 'default_payable_account_id', 'default_income_account_id'], $company->fields->pluck('fieldname')->all());
     }
 
     public function test_a_new_standard_field_lands_after_the_field_it_follows_in_code(): void
@@ -62,7 +62,7 @@ class MetadataSyncTest extends MetadataTestCase
         app(MetadataSync::class)->sync();
 
         $this->assertSame(
-            ['tax_id', 'name', 'abbreviation', 'website', 'column_break_1', 'default_currency_id', 'accounting_section', 'retained_earnings_account_id', 'stock_section', 'stock_valuation_method', 'allow_negative_stock', 'default_inventory_account_id', 'stock_adjustment_account_id', 'default_cogs_account_id', 'opening_stock_account_id'],
+            ['tax_id', 'name', 'abbreviation', 'website', 'column_break_1', 'default_currency_id', 'accounting_section', 'retained_earnings_account_id', 'stock_section', 'stock_valuation_method', 'allow_negative_stock', 'default_inventory_account_id', 'stock_adjustment_account_id', 'default_cogs_account_id', 'opening_stock_account_id', 'selling_section', 'default_receivable_account_id', 'default_payable_account_id', 'default_income_account_id'],
             DocType::named('company')->fields->pluck('fieldname')->all(),
         );
     }

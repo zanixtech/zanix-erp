@@ -7,6 +7,7 @@ use App\Inventory\InventoryDocTypes;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\DocTypes\CoreDocTypes;
 use App\Permissions\Permissions;
+use App\Selling\SellingDocTypes;
 use Illuminate\Support\ServiceProvider;
 
 class MetadataServiceProvider extends ServiceProvider
@@ -18,6 +19,7 @@ class MetadataServiceProvider extends ServiceProvider
             CoreDocTypes::register($registry);
             AccountingDocTypes::register($registry);
             InventoryDocTypes::register($registry);
+            SellingDocTypes::register($registry);
 
             return $registry;
         });

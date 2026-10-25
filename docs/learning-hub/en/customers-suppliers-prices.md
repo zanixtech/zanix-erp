@@ -1,0 +1,36 @@
+---
+title: Customers, suppliers and prices
+module: selling
+screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, d/supplier_group]
+---
+
+# Customers, suppliers and prices
+
+## Customers
+
+**Selling → Customer → New.**
+
+- **ID (customer code)** and **Customer Name** are separate, like items: type a code, or set up a naming series so codes are numbered automatically. The name can have a value in each language (translate button), so Arabic invoices show the Arabic name.
+- **Customer Group:** for example *Individual* or *Commercial*; groups can hold other groups (**Selling → Customer Group**).
+- **Tax ID:** the unified tax number from the tax office, printed on invoices.
+- **Phone**, **Email** and **Address**. Customers can be found by name (in any language), code or phone number.
+- **Price List:** the prices this customer normally gets, for example *Wholesale*.
+- **Credit Limits:** one row per company with the most this customer may owe that company. Leave the amount empty, or add no row, for unlimited. Sales over the limit will be blocked unless a manager approves them.
+
+## Suppliers
+
+**Buying → Supplier → New**, with the same kind of code, name, group, tax ID and contact details, plus the **currency** the supplier bills in (for example USD) and the **price list** you buy at.
+
+## Price lists and item prices
+
+A **price list** is a set of prices in one currency, for selling, buying or both. Every company starts with *Standard Selling* and *Standard Buying*; add others such as *Retail* and *Wholesale* under **Selling → Price List**.
+
+**Selling → Item Price → New:** the item, the price list and the price.
+
+- **Unit:** leave it empty for a price per stock unit. Other units are converted, so with a bottle at 500 and *Carton = 24*, a carton costs 12,000. Give a unit its own price to override that (for example a carton at 11,000).
+- **Valid From:** leave it empty for "always", or enter a date to set next month's price ahead. The latest price valid on a date is used.
+- **Variants** without their own price use their template's price.
+
+## Accounts
+
+Under **Setup → Company → Selling and Buying**: the **Receivable Account** (what customers owe), the **Payable Account** (what the company owes suppliers) and the **Sales Account**. They are filled in from the chart of accounts: in the Iraqi chart, 13214 مدينون قطاع خاص, 23214 دائنون قطاع خاص and 4211 إيراد مبيعات بضائع بغرض البيع. Entries to these accounts remember the customer or supplier, so each one's balance can be followed.
