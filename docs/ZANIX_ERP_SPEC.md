@@ -338,6 +338,11 @@ Also:
 - **Offline stays POS only** (decided 2026-10-17 after considering Iraq's exam-day internet shutdowns: not all providers go down, so restaurants and other screens need internet).
 - **Offline sales are cash only.** Credit limits cannot be checked offline, so sales on credit are not allowed until the till is back online.
 - **Hardware: standard only.** Keyboard-emulating barcode scanners and any printer the OS can print to. Specific hardware integrations are out of scope for now.
+- **POS screen (decided 2026-10-25 with Aga):**
+  - **Scanning must be instant:** the till keeps the catalogue (items, barcodes, units, prices) in the browser and looks scans up locally, with no server call per scan; the server is called once, when the sale is paid. The same copy serves offline mode.
+  - **Several carts at once:** the cashier can **hold** a customer's cart (e.g. they forgot something) and serve the next customer, then resume it. Held carts survive a page reload; closing the shift warns about held carts; holding doesn't reserve stock.
+  - **Price check:** scan an item to see its name, price, promotion and stock without adding it to a cart.
+  - **Returns at the till:** scan the receipt's barcode (or find the sale), choose items, refund in cash or the original method within the cashier's shift; refunds need a manager PIN (§6.3). Receipts print the sale number as a barcode. *[Open: returns without a receipt.]*
 
 ### 6.5 Restaurants
 - Tables, **kitchen order screen**, **split bills**.
