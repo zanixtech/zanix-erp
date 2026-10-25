@@ -17,7 +17,9 @@
         "exchange_gain": "4355",
         "exchange_loss": "3355",
         "cash": "1343",
-        "stock_received_not_billed": "23263"
+        "stock_received_not_billed": "23263",
+        "cheques_received": "13224",
+        "cheques_issued": "23224"
     },
     "accounts": [
         {

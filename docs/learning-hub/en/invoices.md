@@ -101,6 +101,17 @@ An invoice can't be cancelled while payments are allocated to it; cancel the pay
 
 Every company starts with a **Cash** payment method on its cash account. Add others (FIB, ZainCash, bank transfer…) under **Accounting → Payment Method**.
 
+## Cheques
+
+To receive or pay by cheque, add a money row on the Payment with the bank's payment method and type the **Cheque No.**, the **Cheque Date** written on it (empty: the payment date) and the bank it is drawn on. The cheque settles the invoices straight away, but the money waits in the company's **Cheques Received** account (or **Cheques Issued** for cheques you give) until the bank pays it. In the Iraqi chart these are 13224 and 23224.
+
+Each cheque appears under **Accounting → Cheque**, **In Hand** until you mark it:
+
+- **Cleared:** the bank paid it. Choose the date; the money moves into the bank account.
+- **Bounced:** the bank refused it. Its payment is cancelled, so the invoices it paid are owed again (also after it was marked Cleared). When the payment also had other money, cancel and amend the payment yourself instead.
+
+Three days before a cheque's date, the people who handle payments are reminded (in Zanix and on Telegram) to deposit it, or to make sure the bank has the money for a cheque you issued. Cheques are kept in the company's currency.
+
 ## Using advances and credit
 
 Money a customer paid before an invoice existed (an **advance**) and credit left on their account by a return are both kept on the customer. When a later invoice is submitted, click **Use advances and credit** on it: Zanix takes them off what the invoice still owes, oldest first, and lists them under **Advances and Credit Used**. Nothing is posted again; the money was already on the customer's account. Supplier invoices work the same way with advances paid to the supplier.

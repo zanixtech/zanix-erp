@@ -100,6 +100,10 @@ final class CoreDocTypes
                 Field::link('exchange_loss_account_id', 'account', 'Exchange Loss Account')->linkFilters(['is_group' => false]),
                 Field::link('stock_received_not_billed_account_id', 'account', 'Received Not Billed Account')->linkFilters(['is_group' => false, 'root_type' => 'Liability'])
                     ->description('Goods received before the supplier\'s invoice wait here until it arrives.'),
+                Field::link('cheques_received_account_id', 'account', 'Cheques Received Account')->linkFilters(['is_group' => false, 'root_type' => 'Asset'])
+                    ->description('Cheques from customers wait here until they clear into the bank.'),
+                Field::link('cheques_issued_account_id', 'account', 'Cheques Issued Account')->linkFilters(['is_group' => false, 'root_type' => 'Liability'])
+                    ->description('Cheques given to suppliers wait here until the bank pays them.'),
             ]));
 
         $registry->register('auto_repeat', fn () => DocTypeDefinition::make('auto_repeat', 'auto_repeats')

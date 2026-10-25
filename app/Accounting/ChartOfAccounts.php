@@ -53,7 +53,8 @@ class ChartOfAccounts
                 'stock_adjustment_account_id' => 'stock_adjustment', 'stock_surplus_account_id' => 'stock_surplus', 'default_cogs_account_id' => 'cogs', 'opening_stock_account_id' => 'opening_balance',
                 'default_receivable_account_id' => 'receivable', 'default_payable_account_id' => 'payable', 'default_income_account_id' => 'income',
                 'exchange_gain_account_id' => 'exchange_gain', 'exchange_loss_account_id' => 'exchange_loss',
-                'stock_received_not_billed_account_id' => 'stock_received_not_billed'] as $column => $role) {
+                'stock_received_not_billed_account_id' => 'stock_received_not_billed',
+                'cheques_received_account_id' => 'cheques_received', 'cheques_issued_account_id' => 'cheques_issued'] as $column => $role) {
                 if (! $company->{$column} && ($account = self::role($company, $role))) {
                     $company->forceFill([$column => $account->id])->save();
                 }

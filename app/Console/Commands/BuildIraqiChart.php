@@ -84,7 +84,9 @@ class BuildIraqiChart extends Command
                 // Exchange differences: gains 4355, losses 3355; cash in hand 1343.
                 'exchange_gain' => '4355', 'exchange_loss' => '3355', 'cash' => '1343',
                 // Goods received before the supplier's invoice: an accrued liability, 23263 مصاريف مستحقة.
-                'stock_received_not_billed' => '23263'],
+                'stock_received_not_billed' => '23263',
+                // Cheques waiting to clear: private-sector notes receivable and payable.
+                'cheques_received' => '13224', 'cheques_issued' => '23224'],
             'accounts' => $accounts,
         ];
 

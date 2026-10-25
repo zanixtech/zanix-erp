@@ -56,6 +56,10 @@ class PaymentEntryController extends DocumentController
                 ->where('payment_methods.id', $line['payment_method_id'] ?? 0)->first(['accounts.account_currency_id']);
             $currency = $account?->account_currency_id ?: $company->default_currency_id;
             $line['currency_id'] = $currency;
+            $line['cheque_no'] = filled($line['cheque_no'] ?? null) ? trim((string) $line['cheque_no']) : null;
+            if ($line['cheque_no'] && blank($line['cheque_date'] ?? null)) {
+                $line['cheque_date'] = $date;
+            }
             if ((int) $currency === (int) $company->default_currency_id) {
                 $line['exchange_rate'] = '1';
             } elseif (blank($line['exchange_rate'] ?? null)) {
@@ -122,6 +126,9 @@ class PaymentEntryController extends DocumentController
             if (! is_numeric($line['amount'] ?? null) || bccomp((string) $line['amount'], '0', 3) <= 0) {
                 $errors["lines.{$i}.amount"] = __('Row :n: the amount must be more than 0.', ['n' => $i + 1]);
             }
+            if (filled($line['cheque_no'] ?? null) && (int) ($line['currency_id'] ?? 0) !== (int) $company->default_currency_id) {
+                $errors["lines.{$i}.cheque_no"] = __('Row :n: cheques are kept in the company\'s currency. Choose a payment method in that currency, or leave the cheque number empty.', ['n' => $i + 1]);
+            }
             if (! is_numeric($line['exchange_rate'] ?? null) || bccomp((string) $line['exchange_rate'], '0', 9) <= 0) {
                 $errors["lines.{$i}.exchange_rate"] = __('Row :n: there is no exchange rate for this currency today. Enter it here or under Accounting → Currency Exchange.', ['n' => $i + 1]);
             }
@@ -168,6 +175,11 @@ class PaymentEntryController extends DocumentController
                 throw ValidationException::withMessages(['company_id' => __('Set the company\'s :account account (Setup → Company → Selling and Buying) first.', ['account' => $label])]);
             }
         }
+        $cheques = $this->documents->rows($document, 'lines')->filter(fn ($l) => filled($l->cheque_no));
+        $chequeAccount = $document->payment_type === 'Receive' ? 'cheques_received_account_id' : 'cheques_issued_account_id';
+        if ($cheques->isNotEmpty() && ! $company->{$chequeAccount}) {
+            throw ValidationException::withMessages(['company_id' => __('Set the company\'s cheques :kind account (Setup → Company → Selling and Buying) first.', ['kind' => $document->payment_type === 'Receive' ? __('received') : __('issued')])]);
+        }
         if (bccomp((string) $document->exchange_difference, '0', 3) !== 0 && (! $company->exchange_gain_account_id || ! $company->exchange_loss_account_id)) {
             throw ValidationException::withMessages(['company_id' => __('Set the company\'s exchange gain and loss accounts (Setup → Company → Selling and Buying) first.')]);
         }
@@ -188,7 +200,10 @@ class PaymentEntryController extends DocumentController
         $lines = [];
 
         foreach ($this->documents->rows($document, 'lines') as $line) {
-            $account = DB::table('payment_methods')->where('id', $line->payment_method_id)->value('account_id');
+            // A cheque waits in the cheques account until it clears into the method's account.
+            $account = filled($line->cheque_no)
+                ? ($receive ? $company->cheques_received_account_id : $company->cheques_issued_account_id)
+                : DB::table('payment_methods')->where('id', $line->payment_method_id)->value('account_id');
             $base = (string) $line->base_amount;
             $lines[] = ['account_id' => (int) $account, 'debit' => $receive ? $base : '0', 'credit' => $receive ? '0' : $base,
                 'debit_in_account_currency' => $receive ? (string) $line->amount : '0', 'credit_in_account_currency' => $receive ? '0' : (string) $line->amount,
@@ -216,6 +231,7 @@ class PaymentEntryController extends DocumentController
 
         $this->ledger->post($document, $company->id, $document->posting_date->toDateString(), $lines, auth()->user());
         $this->settle($document, 1);
+        ChequeController::createFor($document);
     }
 
     public function onCancel(Document $document): void
@@ -223,6 +239,7 @@ class PaymentEntryController extends DocumentController
         $this->ledger->reverse($document, auth()->user());
         $this->settle($document, -1);
         app(Credits::class)->releaseSource('payment_entry', (int) $document->getKey());
+        app(ChequeController::class)->cancelFor($document);
     }
 
     /** Lowers (or, cancelled, restores) what the invoices still owe, their schedules and status. */

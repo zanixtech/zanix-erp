@@ -7,6 +7,7 @@ use App\Metadata\DocTypeRegistry;
 use App\Metadata\FieldDefinition as Field;
 use App\Metadata\FieldType;
 use App\Metadata\NamingRule;
+use App\Selling\Controllers\ChequeController;
 use App\Selling\Controllers\CustomerController;
 use App\Selling\Controllers\DeliveryNoteController;
 use App\Selling\Controllers\ItemPriceController;
@@ -268,6 +269,30 @@ final class SellingDocTypes
                 Field::link('currency_id', 'currency', 'Currency')->readOnly()->inListView(),
                 Field::make('exchange_rate', FieldType::Float, 'Exchange Rate')->inListView()->description('Empty: your rate for the day.'),
                 Field::make('base_amount', FieldType::Currency, 'Amount (Company Currency)')->readOnly()->inListView(),
+                Field::data('cheque_no', 'Cheque No.')->inListView()->description('Paid by cheque: its number. It waits as a cheque until it clears.'),
+                Field::make('cheque_date', FieldType::Date, 'Cheque Date')->inListView()->description('The date written on the cheque; empty: the payment date.'),
+                Field::data('cheque_bank', 'Bank')->description('The bank the cheque is drawn on.'),
+            ]));
+
+        $registry->register('cheque', fn () => DocTypeDefinition::make('cheque', 'cheques')
+            ->module('accounting')->label('Cheque')->naming(NamingRule::Series)->titleField('cheque_no')
+            ->dateField('cheque_date')->totalField('amount')->companyScoped()
+            ->controller(ChequeController::class)
+            ->fields([
+                Field::select('direction', ['Received', 'Issued'], 'Direction')->readOnly()->inListView()->inFilter(),
+                Field::data('cheque_no', 'Cheque No.')->readOnly()->inListView()->inSearch(),
+                Field::make('cheque_date', FieldType::Date, 'Cheque Date')->readOnly()->inListView()->inFilter(),
+                Field::data('cheque_bank', 'Bank')->readOnly(),
+                Field::link('customer_id', 'customer', 'Customer')->readOnly()->inListView()->inFilter(),
+                Field::link('supplier_id', 'supplier', 'Supplier')->readOnly()->inListView()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
+                Field::make('cleared_date', FieldType::Date, 'Cleared On')->readOnly(),
+                Field::link('payment_entry_id', 'payment_entry', 'Payment')->readOnly(),
+                Field::link('payment_method_id', 'payment_method', 'Bank Account')->readOnly()->description('Where the cheque clears.'),
+                Field::link('company_id', 'company', 'Company')->readOnly()->inFilter(),
+                Field::make('payment_line_id', FieldType::Int, 'Payment Line')->readOnly()->hidden(),
             ]));
 
         $registry->register('payment_entry_reference', fn () => DocTypeDefinition::make('payment_entry_reference', 'payment_entry_references')
