@@ -6,10 +6,16 @@ use App\Accounting\GeneralLedger;
 use App\Accounting\Taxes\TaxCalculator;
 use App\Inventory\BatchSerial;
 use App\Inventory\StockLedger;
+use App\Metadata\DocStatus;
+use App\Metadata\DocumentAction;
 use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\Company;
+use App\Models\DocType;
 use App\Models\Document;
+use App\Models\User;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -129,6 +135,34 @@ abstract class InvoiceController extends TransactionController
         }
         $this->ledger->reverse($document, auth()->user());
         DB::table($this->kind().'_invoices')->where('id', $document->getKey())->update(['status' => 'Cancelled']);
+    }
+
+    public function actions(): array
+    {
+        $type = $this->kind().'_return';
+
+        return [new DocumentAction('makeReturn', __('Make Return'), 'heroicon-o-arrow-uturn-left',
+            fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted
+                && DB::table($this->kind().'_invoice_items')->where(['parent_type' => $this->kind().'_invoice', 'parent_id' => $d->getKey()])->whereColumn('returned_qty', '<', 'qty')->exists()
+                && app(Permissions::class)->can($u, DocType::named($type), PermissionType::Create),
+            fn (Document $d, User $u) => $this->makeReturn($d, $u),
+            __('Return created as a draft with everything that can still be returned. Lower the quantities if only part comes back.'))];
+    }
+
+    /** A draft return of what is left on the invoice. */
+    public function makeReturn(Document $invoice, User $user): Document
+    {
+        $rows = DB::table($this->kind().'_invoice_items')->where(['parent_type' => $this->kind().'_invoice', 'parent_id' => $invoice->getKey()])
+            ->whereColumn('returned_qty', '<', 'qty')->orderBy('idx')->get();
+
+        return $this->documents->create(DocType::named($this->kind().'_return'), [
+            $this->partyField() => $invoice->{$this->partyField()}, 'company_id' => $invoice->company_id, 'return_against_id' => $invoice->getKey(),
+            'posting_date' => now()->toDateString(), 'update_stock' => (bool) $invoice->update_stock || $rows->contains(fn ($r) => $r->dn_detail_id ?? null),
+            'items' => $rows->map(fn ($r) => array_filter([
+                'invoice_detail_id' => $r->id, 'item_id' => $r->item_id, 'qty' => bcsub((string) $r->qty, (string) $r->returned_qty, 6),
+                'warehouse_id' => $r->warehouse_id, 'batch_id' => $r->batch_id, 'serial_nos' => $r->serial_nos,
+            ], fn ($v) => $v !== null))->all(),
+        ], $user);
     }
 
     protected function movesStock(object $item, array|Document $invoice): bool

@@ -82,6 +82,17 @@ abstract class AgingReport extends AccountingReport
                 'posting_date' => (string) $advance->posting_date, 'due_date' => __('Advance'), 'days' => '', 'outstanding' => $amount] + array_merge($buckets, ['not_due' => $amount]);
         }
 
+        // Return credit not used on its invoice stays on the account too.
+        $returns = DB::table(($this->receivable() ? 'sales_returns' : 'purchase_returns').' as r')->join("{$parties} as p", 'p.id', '=', "r.{$party}")
+            ->where(['r.company_id' => $company->id, 'r.docstatus' => 1, 'r.refund_mode' => 'Credit on account'])->whereColumn('r.applied_to_invoice', '<', 'r.grand_total')
+            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("r.{$party}", $filters['party_id']))
+            ->get(['r.id', 'r.name', 'r.posting_date', 'r.grand_total', 'r.applied_to_invoice', 'r.conversion_rate', "p.{$name} as party", 'p.name as code']);
+        foreach ($returns as $return) {
+            $amount = bcmul(bcadd(bcmul(bcsub((string) $return->grand_total, (string) $return->applied_to_invoice, 3), (string) $return->conversion_rate, 9), '0.0005', 3), '-1', 3);
+            $rows[] = ['party' => $return->code.' · '.$return->party, 'voucher' => $return->name, '_url' => EditDocument::getUrl(['doctype' => $this->receivable() ? 'sales_return' : 'purchase_return', 'id' => $return->id]),
+                'posting_date' => (string) $return->posting_date, 'due_date' => __('Credit'), 'days' => '', 'outstanding' => $amount] + array_merge($buckets, ['not_due' => $amount]);
+        }
+
         if (! empty($filters['summary'])) {
             $rows = collect($rows)->groupBy('party')->map(fn ($group, $partyName) => ['party' => $partyName]
                 + collect(['outstanding', ...array_keys($buckets)])->mapWithKeys(fn ($k) => [$k => $group->reduce(fn (string $s, $r) => bcadd($s, (string) $r[$k], 3), '0')])->all())

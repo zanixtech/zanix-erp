@@ -56,6 +56,17 @@ You can't receive or bill more than was ordered, and documents used by later one
 
 Drafts can be saved without prices; every line needs a price when the document is submitted.
 
+## Returns
+
+When a customer brings goods back, open their invoice and click **Make Return**. A draft **Sales Return** opens with everything that can still be returned, at the invoice's prices and taxes. Lower the quantities if only part comes back, choose the warehouse, and choose how to settle it:
+
+- **Credit on account:** the return first lowers what the customer still owes on that invoice; anything beyond that stays as credit on their account (it appears as a negative amount in Accounts Receivable).
+- **Refund:** the money is paid back now, from the payment method you choose (for example Cash).
+
+With **Update Stock**, the goods come back into the warehouse at the cost they left at, so the cost of the sale is reversed exactly. You can never return more than was invoiced (earlier returns count), and cancelling a return undoes everything.
+
+**Purchase returns** work the same way from a purchase invoice: the goods go back to the supplier and leave stock, and what you owe the supplier goes down (or the supplier refunds you). If the goods' current cost differs from what was paid, the difference goes to stock adjustment.
+
 ## Item defaults
 
 On an item, **Defaults per Company** sets, for each company, the item's usual **warehouse**, **sales account** and **expense account**. Empty values use the company's.

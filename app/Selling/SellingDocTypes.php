@@ -18,9 +18,11 @@ use App\Selling\Controllers\PurchaseInvoiceController;
 use App\Selling\Controllers\PurchaseOrderController;
 use App\Selling\Controllers\PurchaseReceiptController;
 use App\Selling\Controllers\PurchaseRequestController;
+use App\Selling\Controllers\PurchaseReturnController;
 use App\Selling\Controllers\QuotationController;
 use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\Controllers\SalesOrderController;
+use App\Selling\Controllers\SalesReturnController;
 use App\Selling\Controllers\SupplierController;
 
 /** Parties and prices for Selling and Buying (spec §6.3). */
@@ -173,6 +175,7 @@ final class SellingDocTypes
                     Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
                     Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::make('returned_qty', FieldType::Float, 'Returned')->readOnly(),
                     ...($kind === 'sales' ? [
                         Field::make('so_detail_id', FieldType::Int, 'Sales Order Line')->hidden(),
                         Field::make('dn_detail_id', FieldType::Int, 'Delivery Note Line')->hidden(),
@@ -434,6 +437,70 @@ final class SellingDocTypes
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));
+        }
+
+        foreach (['sales' => ['customer_id', 'customer', 'Customer', SalesReturnController::class, 'selling', 'sales_invoice'],
+            'purchase' => ['supplier_id', 'supplier', 'Supplier', PurchaseReturnController::class, 'buying', 'purchase_invoice']] as $kind => [$party, $partyType, $partyLabel, $controller, $module, $invoice]) {
+            $registry->register("{$kind}_return_item", fn () => DocTypeDefinition::make("{$kind}_return_item", "{$kind}_return_items")
+                ->module($module)->label(ucfirst($kind).' Return Item')->child()
+                ->fields([
+                    Field::link('item_id', 'item', 'Item')->required()->inListView(),
+                    Field::data('item_name', 'Item Name')->readOnly(),
+                    Field::make('qty', FieldType::Float, 'Quantity Returned')->required()->inListView(),
+                    Field::link('uom_id', 'uom', 'Unit')->inListView(),
+                    Field::make('rate', FieldType::Currency, 'Rate')->inListView()->description('The price on the invoice.'),
+                    Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
+                    Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
+                    Field::make('discount_percentage', FieldType::Float, 'Discount (%)')->readOnly(),
+                    Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
+                    Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
+                    Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
+                    Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::link('account_id', 'account', 'Account')->readOnly(),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->readOnly(),
+                    Field::make('invoice_detail_id', FieldType::Int, 'Invoice Line')->hidden(),
+                ]));
+
+            $registry->register("{$kind}_return", fn () => DocTypeDefinition::make("{$kind}_return", "{$kind}_returns")
+                ->module($module)->label(ucfirst($kind).' Return')->naming(NamingRule::Series)
+                ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
+                ->controller($controller)
+                ->fields([
+                    Field::link($party, $partyType, $partyLabel)->required()->inListView()->inFilter(),
+                    Field::link('return_against_id', $invoice, 'Return Against')->required()->inListView()->inFilter()
+                        ->description('Use "Make Return" on the invoice; it fills in what can be returned.'),
+                    Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                    Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    Field::column('column_break_1'),
+                    Field::select('refund_mode', ['Credit on account', 'Refund'], 'Settle As')->required()->default('Credit on account')->inListView()->inFilter()
+                        ->description($kind === 'sales'
+                            ? 'Credit on account: lowers what the customer owes (the invoice first). Refund: money paid back now.'
+                            : 'Credit on account: lowers what you owe the supplier (the invoice first). Refund: the supplier pays the money back now.'),
+                    Field::link('payment_method_id', 'payment_method', 'Refund By')->linkFilters(['company_id' => '$company_id']),
+                    Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
+                        ->description($kind === 'sales' ? 'On: the goods come back into stock.' : 'On: the goods leave stock, back to the supplier.'),
+                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::section('items_section', 'Items'),
+                    Field::table('items', "{$kind}_return_item", 'Items')->required(),
+                    Field::section('taxes_section', 'Taxes'),
+                    Field::table('taxes', 'invoice_tax', 'Taxes'),
+                    Field::section('totals_section', 'Totals'),
+                    Field::make('net_total', FieldType::Currency, 'Net Total')->readOnly(),
+                    Field::make('total_taxes', FieldType::Currency, 'Total Taxes')->readOnly(),
+                    Field::make('grand_total', FieldType::Currency, 'Grand Total')->readOnly()->inListView(),
+                    Field::column('column_break_2'),
+                    Field::data('status')->length(30)->readOnly()->inListView(),
+                    Field::make('applied_to_invoice', FieldType::Currency, 'Applied to the Invoice')->readOnly(),
+                    Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
+                    Field::link('currency_id', 'currency', 'Currency')->readOnly(),
+                    Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')->readOnly(),
+                    Field::link('price_list_id', 'price_list', 'Price List')->hidden(),
+                    Field::link('tax_template_id', 'tax_template', 'Taxes Template')->hidden(),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->hidden(),
+                    Field::make('remarks', FieldType::Text, 'Remarks'),
+                ]));
         }
     }
 }

@@ -1,0 +1,187 @@
+<?php
+
+namespace App\Selling\Controllers;
+
+use App\Accounting\GeneralLedger;
+use App\Accounting\Taxes\TaxCalculator;
+use App\Inventory\BatchSerial;
+use App\Inventory\StockLedger;
+use App\Metadata\DocumentService;
+use App\Models\Company;
+use App\Models\Document;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Returns (spec §6.3): goods back against an invoice, at its prices and
+ * taxes and its exchange rate, never more than was invoiced. Settled as
+ * credit on the party's account (lowering what is still owed on that invoice
+ * first) or as a refund paid now.
+ */
+abstract class ReturnController extends TransactionController
+{
+    public function __construct(
+        protected readonly DocumentService $documents,
+        protected readonly GeneralLedger $ledger,
+        protected readonly StockLedger $stock,
+    ) {}
+
+    /** The ledger lines (and stock) for the submitted return. */
+    abstract protected function post(Document $return, Company $company, object $invoice): void;
+
+    protected function invoiceType(): string
+    {
+        return $this->kind().'_invoice';
+    }
+
+    protected function invoiceAccountField(): string
+    {
+        return $this->kind() === 'sales' ? 'income_account_id' : 'expense_account_id';
+    }
+
+    public function prepare(array $data): array
+    {
+        $invoice = filled($data['return_against_id'] ?? null) ? DB::table($this->invoiceType().'s')->find($data['return_against_id']) : null;
+        if ($invoice) {
+            // A return is priced like its invoice, in its currency and at its rate.
+            foreach (['company_id', $this->partyField(), 'currency_id', 'conversion_rate', 'price_list_id', 'tax_template_id', 'cost_center_id'] as $field) {
+                $data[$field] = $invoice->{$field};
+            }
+            if (empty($data['taxes'])) {
+                $data['taxes'] = DB::table('invoice_taxes')->where(['parent_type' => $this->invoiceType(), 'parent_id' => $invoice->id])->orderBy('idx')
+                    ->get(['account_id', 'rate', 'description', 'included_in_price'])->map(fn ($t) => (array) $t)->all();
+            }
+            foreach ($data['items'] ?? [] as $i => $row) {
+                $line = filled($row['invoice_detail_id'] ?? null) ? DB::table($this->invoiceType().'_items')->find($row['invoice_detail_id']) : null;
+                if ($line) {
+                    $data['items'][$i] = array_merge($row, [
+                        'item_id' => $line->item_id, 'uom_id' => $line->uom_id, 'rate' => (string) $line->rate, 'discount_percentage' => null,
+                        'account_id' => $line->{$this->invoiceAccountField()}, 'cost_center_id' => $line->cost_center_id,
+                        'warehouse_id' => ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $line->warehouse_id),
+                    ]);
+                }
+            }
+        }
+
+        return $this->prepareLines($data);
+    }
+
+    protected function documentErrors(array $data, ?Document $existing): array
+    {
+        $invoice = DB::table($this->invoiceType().'s')->find($data['return_against_id'] ?? null);
+        if (! $invoice || (int) $invoice->docstatus !== 1 || (int) $invoice->company_id !== (int) $data['company_id']) {
+            return ['return_against_id' => __('Choose a submitted invoice of this company.')];
+        }
+
+        $errors = [];
+        foreach ($data['items'] ?? [] as $i => $row) {
+            $line = DB::table($this->invoiceType().'_items')->find($row['invoice_detail_id'] ?? null);
+            if (! $line || (int) $line->parent_id !== (int) $invoice->id) {
+                $errors["items.{$i}.item_id"] = __('Row :n: only lines of :name can be returned. Use "Make Return" on the invoice.', ['n' => $i + 1, 'name' => $invoice->name]);
+
+                continue;
+            }
+            $left = bcsub((string) $line->qty, (string) $line->returned_qty, 6);
+            if (is_numeric($row['qty'] ?? null) && bccomp((string) $row['qty'], $left, 6) > 0) {
+                $errors["items.{$i}.qty"] = __('Row :n: only :left can still be returned (:sold on the invoice).', ['n' => $i + 1, 'left' => rtrim(rtrim($left, '0'), '.') ?: '0', 'sold' => rtrim(rtrim((string) $line->qty, '0'), '.')]);
+            }
+        }
+        if (($data['refund_mode'] ?? '') === 'Refund') {
+            $method = DB::table('payment_methods')->find($data['payment_method_id'] ?? null);
+            if (! $method || (int) $method->company_id !== (int) $data['company_id'] || ! $method->is_enabled) {
+                $errors['payment_method_id'] = __('Choose how the money is refunded (a payment method of this company).');
+            }
+        }
+
+        return $errors;
+    }
+
+    protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array
+    {
+        if (empty($data['update_stock']) || ! $item->is_stock_item) {
+            return [];
+        }
+        $warehouse = DB::table('warehouses')->find($row['warehouse_id'] ?? null);
+        if (! $warehouse || (int) $warehouse->company_id !== $company->id || $warehouse->is_group || $warehouse->is_transit) {
+            return ["items.{$i}.warehouse_id" => __('Row :n: choose the warehouse (or one above the table).', ['n' => $n])];
+        }
+
+        return app(BatchSerial::class)->rowErrors("items.{$i}", $n, $item, $row + [
+            'qty_in_stock_unit' => $row['stock_qty'] ?? '0', 'from_warehouse_id' => $this->kind() === 'sales' ? null : $warehouse->id,
+        ], Carbon::parse($data['posting_date'])->toDateString());
+    }
+
+    public function onSubmit(Document $document): void
+    {
+        $company = Company::query()->findOrFail($document->company_id);
+        $invoice = DB::table($this->invoiceType().'s')->where('id', $document->return_against_id)->lockForUpdate()->first();
+
+        foreach ($this->documents->rows($document, 'items') as $row) {
+            $line = DB::table($this->invoiceType().'_items')->where('id', $row->invoice_detail_id)->lockForUpdate()->first();
+            $returned = bcadd((string) $line->returned_qty, (string) $row->qty, 6);
+            if (bccomp($returned, (string) $line->qty, 6) > 0) {
+                throw ValidationException::withMessages(['items' => __(':item: more would be returned than was invoiced. Another return may have been made meanwhile.', ['item' => $row->item_name])]);
+            }
+            DB::table($this->invoiceType().'_items')->where('id', $line->id)->update(['returned_qty' => $returned]);
+        }
+
+        $this->post($document, $company, $invoice);
+
+        // Credit lowers what is still owed on the invoice first; the rest stays on the account.
+        $applied = '0.000';
+        if ($document->refund_mode === 'Credit on account') {
+            $applied = bccomp((string) $invoice->outstanding_amount, (string) $document->grand_total, 3) < 0 ? (string) $invoice->outstanding_amount : (string) $document->grand_total;
+            $this->settleInvoice($invoice, $applied);
+        }
+        DB::table($this->kind().'_returns')->where('id', $document->getKey())->update(['applied_to_invoice' => $applied, 'status' => 'Submitted']);
+    }
+
+    public function onCancel(Document $document): void
+    {
+        $invoice = DB::table($this->invoiceType().'s')->where('id', $document->return_against_id)->lockForUpdate()->first();
+        foreach ($this->documents->rows($document, 'items') as $row) {
+            DB::table($this->invoiceType().'_items')->where('id', $row->invoice_detail_id)->decrement('returned_qty', (float) $row->qty);
+        }
+        if ($document->update_stock) {
+            $this->stock->cancel($document);
+            app(BatchSerial::class)->cancel(DB::table('stock_ledger_entries')->where(['voucher_type' => $this->kind().'_return', 'voucher_id' => $document->getKey()])->pluck('id')->all());
+        }
+        $this->ledger->reverse($document, auth()->user());
+        $this->settleInvoice($invoice, bcmul((string) $document->applied_to_invoice, '-1', 3));
+        DB::table($this->kind().'_returns')->where('id', $document->getKey())->update(['status' => 'Cancelled']);
+    }
+
+    private function settleInvoice(object $invoice, string $applied): void
+    {
+        if (bccomp($applied, '0', 3) === 0) {
+            return;
+        }
+        $outstanding = bcsub((string) $invoice->outstanding_amount, $applied, 3);
+        $full = bcsub((string) $invoice->grand_total, (string) $invoice->withholding_amount, 3);
+        DB::table($this->invoiceType().'s')->where('id', $invoice->id)->update(['outstanding_amount' => $outstanding, 'status' => match (true) {
+            bccomp($outstanding, '0', 3) <= 0 => 'Paid', bccomp($outstanding, $full, 3) < 0 => 'Partly Paid', default => 'Unpaid',
+        }]);
+        PaymentEntryController::refreshSchedule($this->invoiceType(), (int) $invoice->id, $outstanding);
+    }
+
+    protected function base(string $amount, Document $return): string
+    {
+        return TaxCalculator::round(bcmul($amount, (string) $return->conversion_rate, 9));
+    }
+
+    /** The refund leg: money paid back now (sales) or received back (purchases). */
+    protected function refundLines(Document $return, Company $company, string $total, array $party, string $partyAccount): array
+    {
+        if ($return->refund_mode !== 'Refund') {
+            return [];
+        }
+        $account = (int) DB::table('payment_methods')->where('id', $return->payment_method_id)->value('account_id');
+        $sales = $this->kind() === 'sales';
+
+        return [
+            ['account_id' => (int) $partyAccount, 'debit' => $sales ? $total : '0', 'credit' => $sales ? '0' : $total, 'cost_center_id' => $return->cost_center_id, 'remarks' => __('Refund')] + $party,
+            ['account_id' => $account, 'debit' => $sales ? '0' : $total, 'credit' => $sales ? $total : '0', 'cost_center_id' => $return->cost_center_id, 'remarks' => __('Refund')],
+        ];
+    }
+}
