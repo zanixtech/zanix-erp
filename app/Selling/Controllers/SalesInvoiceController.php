@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
 use App\Printing\Money;
+use App\Selling\Loyalty;
 use App\Selling\Referrals;
 use App\Selling\SellingChain;
 use App\Selling\StockOut;
@@ -56,6 +57,12 @@ class SalesInvoiceController extends InvoiceController
         if ($person && blank($data['commission_rate'] ?? null)) {
             $data['commission_rate'] = $person->commission_rate;
         }
+        // Loyalty points (spec §6.3): what the customer has, and the value of those spent here.
+        $loyalty = app(Loyalty::class);
+        $program = $loyalty->program(filled($data['customer_id'] ?? null) ? (int) $data['customer_id'] : null);
+        $data['loyalty_balance'] = $program ? $loyalty->balance((int) $data['customer_id'], Carbon::parse($data['posting_date'] ?? now())->toDateString()) : null;
+        $data['loyalty_amount'] = $program && (int) ($data['redeem_points'] ?? 0) > 0 ? bcmul((string) (int) $data['redeem_points'], (string) $program->point_value, 3) : '0.000';
+
         $data['total_commission'] = $person && is_numeric($data['commission_rate'] ?? null)
             ? bcadd(bcdiv(bcmul(bcmul((string) ($data['net_total'] ?? '0'), (string) ($data['conversion_rate'] ?: '1'), 9), (string) $data['commission_rate'], 9), '100', 9), '0.0005', 3)
             : '0.000';
@@ -78,6 +85,16 @@ class SalesInvoiceController extends InvoiceController
     {
         $this->warnBelowCost($data);
         $errors = [];
+        if ((int) ($data['redeem_points'] ?? 0) > 0) {
+            $company = Company::query()->find($data['company_id']);
+            $errors += match (true) {
+                ! app(Loyalty::class)->program((int) $data['customer_id']) => ['redeem_points' => __('This customer isn\'t in a loyalty program. Choose one on the customer first.')],
+                (int) $data['redeem_points'] > (int) $data['loyalty_balance'] => ['redeem_points' => __('The customer has :points points to spend.', ['points' => (int) $data['loyalty_balance']])],
+                (int) $data['currency_id'] !== (int) $company?->default_currency_id => ['redeem_points' => __('Points can be spent on invoices in the company\'s currency only.')],
+                bccomp((string) $data['loyalty_amount'], bcsub((string) $data['grand_total'], (string) ($data['withholding_amount'] ?? '0'), 3), 3) > 0 => ['redeem_points' => __('The points are worth more than the invoice. Spend fewer points.')],
+                default => [],
+            };
+        }
         if (filled($data['commission_rate'] ?? null) && (! is_numeric($data['commission_rate']) || bccomp((string) $data['commission_rate'], '0', 9) < 0 || bccomp((string) $data['commission_rate'], '100', 9) > 0)) {
             $errors['commission_rate'] = __('The commission is a percentage from 0 to 100.');
         }
@@ -143,6 +160,11 @@ class SalesInvoiceController extends InvoiceController
         app(Referrals::class)->onSubmit($document);
     }
 
+    protected function afterPosting(Document $invoice): void
+    {
+        app(Loyalty::class)->onInvoiceSubmit($invoice);
+    }
+
     public function beforeCancel(Document $document): void
     {
         parent::beforeCancel($document);
@@ -153,6 +175,7 @@ class SalesInvoiceController extends InvoiceController
     {
         parent::onCancel($document);
         app(Referrals::class)->onCancel($document);
+        app(Loyalty::class)->onCancel('sales_invoice', (int) $document->getKey());
         app(SellingChain::class)->apply($document, -1, self::TARGETS);
         if ($document->update_stock) {
             app(SellingChain::class)->apply($document, -1, ['so_detail_id' => ['sales_order_items', 'delivered_qty', 'sales_order']]);

@@ -19,6 +19,7 @@ use App\Reports\Selling\AccountsPayableReport;
 use App\Reports\Selling\AccountsReceivableReport;
 use App\Reports\Selling\LatePayersReport;
 use App\Reports\Selling\LinkedPartyBalanceReport;
+use App\Reports\Selling\LoyaltyReport;
 use App\Reports\Selling\ReferralReport;
 use App\Reports\Selling\SalesCommissionReport;
 use App\Reports\Selling\VanSalesReport;
@@ -48,6 +49,7 @@ final class ReportRegistry
         LatePayersReport::class,
         VanSalesReport::class,
         SalesCommissionReport::class,
+        LoyaltyReport::class,
         StockBalanceReport::class,
         StockLedgerReport::class,
         GoodsInTransitReport::class,

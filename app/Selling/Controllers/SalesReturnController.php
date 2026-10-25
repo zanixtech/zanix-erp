@@ -5,6 +5,7 @@ namespace App\Selling\Controllers;
 use App\Inventory\BatchSerial;
 use App\Models\Company;
 use App\Models\Document;
+use App\Selling\Loyalty;
 use Illuminate\Support\Facades\DB;
 
 /** Sales Return (credit note): the sale reversed, goods back into stock at the cost they left at. */
@@ -96,5 +97,17 @@ class SalesReturnController extends ReturnController
         }
 
         return $lines;
+    }
+
+    public function onSubmit(Document $document): void
+    {
+        parent::onSubmit($document);
+        app(Loyalty::class)->onReturnSubmit($document);
+    }
+
+    public function onCancel(Document $document): void
+    {
+        parent::onCancel($document);
+        app(Loyalty::class)->onCancel('sales_return', (int) $document->getKey());
     }
 }

@@ -11,6 +11,7 @@ use App\Selling\Controllers\ChequeController;
 use App\Selling\Controllers\CustomerController;
 use App\Selling\Controllers\DeliveryNoteController;
 use App\Selling\Controllers\ItemPriceController;
+use App\Selling\Controllers\LoyaltyProgramController;
 use App\Selling\Controllers\PartyGroupController;
 use App\Selling\Controllers\PaymentEntryController;
 use App\Selling\Controllers\PaymentTermsController;
@@ -99,6 +100,7 @@ final class SellingDocTypes
                     ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
                 Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms')->description('For example "Pay within 30 days".'),
                 Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->description('Their usual salesperson; new invoices start with them.'),
+                Field::link('loyalty_program_id', 'loyalty_program', 'Loyalty Program')->inFilter()->description('Retail customers in a program earn points on their invoices.'),
                 Field::link('linked_supplier_id', 'supplier', 'Also a Supplier')
                     ->description('When this customer also sells to you: link their supplier record to see one net balance (Reports → Linked Party Balances).'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
@@ -261,6 +263,11 @@ final class SellingDocTypes
                             ->description('Empty: the customer\'s usual salesperson.'),
                         Field::make('commission_rate', FieldType::Float, 'Commission (%)')->description('Empty: the salesperson\'s rate.'),
                         Field::make('total_commission', FieldType::Currency, 'Commission')->readOnly()->description('In the company\'s currency.'),
+                        Field::section('loyalty_section', 'Loyalty Points'),
+                        Field::make('loyalty_balance', FieldType::Int, 'Points Available')->readOnly(),
+                        Field::make('redeem_points', FieldType::Int, 'Points to Spend')->description('Their value comes off what the customer owes.'),
+                        Field::make('loyalty_amount', FieldType::Currency, 'Points Value')->readOnly(),
+                        Field::make('loyalty_points', FieldType::Int, 'Points Earned')->readOnly(),
                         Field::section('referral_section', 'Referral'),
                         Field::data('referral_code', 'Referral Code')->description('A code the customer gave (from a person, partner or campaign). Its discount comes off the whole invoice.'),
                         Field::link('referral_code_id', 'referral_code', 'Referral')->readOnly()->hidden(),
@@ -294,6 +301,21 @@ final class SellingDocTypes
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));
         }
+
+        $registry->register('loyalty_program', fn () => DocTypeDefinition::make('loyalty_program', 'loyalty_programs')
+            ->module('selling')->label('Loyalty Program')->titleField('program_name')->enabledField('is_enabled')
+            ->companyScoped()->controller(LoyaltyProgramController::class)
+            ->fields([
+                Field::data('program_name', 'Program')->required()->inListView()->inSearch(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::make('amount_per_point', FieldType::Currency, 'Spend for 1 Point')->required()->inListView()
+                    ->description('For example 10,000: every 10,000 spent (net, before taxes) earns 1 point.'),
+                Field::make('point_value', FieldType::Currency, 'Value of 1 Point')->required()->inListView()->description('What a point is worth when spent, e.g. 100.'),
+                Field::make('expiry_days', FieldType::Int, 'Points Expire After (Days)')->description('Empty: they never expire.'),
+                Field::link('expense_account_id', 'account', 'Points Expense Account')->required()
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id'])->description('Points spent are charged here.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
 
         $registry->register('sales_person', fn () => DocTypeDefinition::make('sales_person', 'sales_persons')
             ->module('selling')->label('Sales Person')->titleField('person_name')->enabledField('is_enabled')

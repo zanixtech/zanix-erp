@@ -61,6 +61,16 @@ On a sales invoice, type the code under **Referral**. The discount appears as **
 
 Cancelling the invoice cancels a reward that wasn't paid or given yet. A return refunds the discounted price. **Reports → Referral Codes** shows sales, discount given and rewards owed and paid, per code or per source.
 
+## Loyalty points
+
+Retail customers can collect points. Create a program under **Selling → Loyalty Program**: how much must be spent for **1 point** (for example 10,000), what **1 point is worth** when spent (for example 100), after how many days points **expire** (empty: never), and the expense account spent points are charged to. Then choose the program on each customer who joins.
+
+- **Earning:** when a sales invoice is submitted, the customer earns 1 point for every amount spent, counted on what they really pay (the net total before taxes, less points spent).
+- **Spending:** on the invoice, **Points Available** shows what they have; type **Points to Spend**. Their value comes off what the customer owes (the invoice shows **Points Value**) and is booked as an expense, like a discount the company gives. With **Paid Now**, the cash taken is what the points left. Points are used oldest first.
+- **Returns** take back their share of the points the invoice earned; cancelling an invoice gives back the points it spent and removes those it earned.
+
+**Reports → Loyalty Points** shows each customer's points earned, spent, taken back, expired and left, and what they're worth.
+
 ## Accounts
 
 Under **Setup → Company → Selling and Buying**: the **Receivable Account** (what customers owe), the **Payable Account** (what the company owes suppliers) and the **Sales Account**. They are filled in from the chart of accounts: in the Iraqi chart, 13214 مدينون قطاع خاص, 23214 دائنون قطاع خاص and 4211 إيراد مبيعات بضائع بغرض البيع. Entries to these accounts remember the customer or supplier, so each one's balance can be followed.

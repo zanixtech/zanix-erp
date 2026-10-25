@@ -114,8 +114,12 @@ abstract class InvoiceController extends TransactionController
         $company = Company::query()->findOrFail($document->company_id);
         $this->post($document, $company);
         DB::table($this->kind().'_invoices')->where('id', $document->getKey())->update(['status' => 'Unpaid']);
+        $this->afterPosting($document);
         $this->payNow($document);
     }
+
+    /** What else settles part of the invoice at once (before "paid now" takes the rest). */
+    protected function afterPosting(Document $invoice): void {}
 
     /** "Paid now" (spec §6.1): the invoice's Payment, made and submitted in the background, so the accounting stays the same. */
     private function payNow(Document $invoice): void
