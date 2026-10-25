@@ -46,8 +46,21 @@ class SalesInvoiceController extends InvoiceController
         if (filled($data['set_warehouse_id'] ?? null) && DB::table('warehouses')->where(['id' => $data['set_warehouse_id'], 'is_van' => true])->exists()) {
             $data['update_stock'] = true;
         }
+        $data = parent::prepare($data);
 
-        return parent::prepare($data);
+        // Sales commission (spec §6.3): the customer's salesperson and their rate, unless the invoice says otherwise.
+        if (blank($data['sales_person_id'] ?? null) && filled($data['customer_id'] ?? null)) {
+            $data['sales_person_id'] = DB::table('customers')->where('id', $data['customer_id'])->value('sales_person_id');
+        }
+        $person = filled($data['sales_person_id'] ?? null) ? DB::table('sales_persons')->find($data['sales_person_id']) : null;
+        if ($person && blank($data['commission_rate'] ?? null)) {
+            $data['commission_rate'] = $person->commission_rate;
+        }
+        $data['total_commission'] = $person && is_numeric($data['commission_rate'] ?? null)
+            ? bcadd(bcdiv(bcmul(bcmul((string) ($data['net_total'] ?? '0'), (string) ($data['conversion_rate'] ?: '1'), 9), (string) $data['commission_rate'], 9), '100', 9), '0.0005', 3)
+            : '0.000';
+
+        return $data;
     }
 
     /** A referral code's discount comes off the whole invoice, after every other discount (spec §6.3). */
@@ -65,6 +78,9 @@ class SalesInvoiceController extends InvoiceController
     {
         $this->warnBelowCost($data);
         $errors = [];
+        if (filled($data['commission_rate'] ?? null) && (! is_numeric($data['commission_rate']) || bccomp((string) $data['commission_rate'], '0', 9) < 0 || bccomp((string) $data['commission_rate'], '100', 9) > 0)) {
+            $errors['commission_rate'] = __('The commission is a percentage from 0 to 100.');
+        }
         if (filled($data['referral_code'] ?? null) && ($error = app(Referrals::class)->error((string) $data['referral_code'],
             app(Referrals::class)->find($data['referral_code'], (int) $data['company_id']), Carbon::parse($data['posting_date'])->toDateString(), $existing?->getKey()))) {
             $errors['referral_code'] = $error;

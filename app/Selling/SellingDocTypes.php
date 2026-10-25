@@ -26,6 +26,7 @@ use App\Selling\Controllers\ReferralCodeController;
 use App\Selling\Controllers\ReferralRewardController;
 use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\Controllers\SalesOrderController;
+use App\Selling\Controllers\SalesPersonController;
 use App\Selling\Controllers\SalesReturnController;
 use App\Selling\Controllers\SupplierController;
 
@@ -97,6 +98,7 @@ final class SellingDocTypes
                 Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
                     ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
                 Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms')->description('For example "Pay within 30 days".'),
+                Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->description('Their usual salesperson; new invoices start with them.'),
                 Field::link('linked_supplier_id', 'supplier', 'Also a Supplier')
                     ->description('When this customer also sells to you: link their supplier record to see one net balance (Reports → Linked Party Balances).'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
@@ -254,6 +256,11 @@ final class SellingDocTypes
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
                     ] : []),
                     ...($kind === 'sales' ? [
+                        Field::section('commission_section', 'Sales Commission'),
+                        Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->linkFilters(['is_enabled' => true])
+                            ->description('Empty: the customer\'s usual salesperson.'),
+                        Field::make('commission_rate', FieldType::Float, 'Commission (%)')->description('Empty: the salesperson\'s rate.'),
+                        Field::make('total_commission', FieldType::Currency, 'Commission')->readOnly()->description('In the company\'s currency.'),
                         Field::section('referral_section', 'Referral'),
                         Field::data('referral_code', 'Referral Code')->description('A code the customer gave (from a person, partner or campaign). Its discount comes off the whole invoice.'),
                         Field::link('referral_code_id', 'referral_code', 'Referral')->readOnly()->hidden(),
@@ -287,6 +294,16 @@ final class SellingDocTypes
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));
         }
+
+        $registry->register('sales_person', fn () => DocTypeDefinition::make('sales_person', 'sales_persons')
+            ->module('selling')->label('Sales Person')->titleField('person_name')->enabledField('is_enabled')
+            ->controller(SalesPersonController::class)
+            ->fields([
+                Field::data('person_name', 'Name')->required()->unique()->inListView()->inSearch(),
+                Field::make('commission_rate', FieldType::Float, 'Commission (%)')->inListView()->description('Of the net sales (before taxes) on their invoices.'),
+                Field::make('phone', FieldType::Phone, 'Phone')->length(40),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
 
         $registry->register('referral_code', fn () => DocTypeDefinition::make('referral_code', 'referral_codes')
             ->module('selling')->label('Referral Code')->titleField('code')->enabledField('is_enabled')

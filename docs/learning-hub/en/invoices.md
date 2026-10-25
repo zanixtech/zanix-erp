@@ -40,6 +40,12 @@ A sales van is a warehouse that sells from its own stock. Open the van's warehou
 
 **Reports → Van Sales** shows a van's day per item (opening, loaded, sold, returned by customers, unloaded, adjusted, closing), its sales, the cash collected and the cash it still holds. Routes, visit plans and GPS will come with the mobile app.
 
+### Sales commission
+
+Add your salespeople under **Selling → Sales Person**, each with their **Commission (%)**, and choose each customer's usual **Sales Person**. A sales invoice starts with the customer's salesperson and their rate; change either under **Sales Commission** on the invoice. The invoice shows the **Commission**: the rate times its net total (before taxes), in the company's currency.
+
+**Reports → Sales Commission** lists, per salesperson and period, their invoices, net sales, returns (which take their share of the commission back) and the commission. Switch on **Only invoices fully paid** to pay commission on collected sales only. Pay it through payroll or a journal entry.
+
 ## From quotation to invoice
 
 You can sell in one step (an invoice), or in the steps your business uses:
