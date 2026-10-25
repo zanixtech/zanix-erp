@@ -218,7 +218,7 @@ class DocumentService
                 'amended_from' => $document->getKey(),
             ])->save();
 
-            foreach ($docType->tableFields() as $table) {
+            foreach ($docType->tableFields()->reject(fn (DocField $f) => $f->is_read_only) as $table) {
                 $rows = $this->rows($document, $table->fieldname)
                     ->map(fn (Document $row) => Arr::except($row->getAttributes(), ['id', 'parent_id', 'created_at', 'updated_at']))
                     ->all();
@@ -442,7 +442,7 @@ class DocumentService
         $data = Arr::only($input, $writable);
 
         foreach ($docType->tableFields() as $table) {
-            if (! array_key_exists($table->fieldname, $input)) {
+            if (! array_key_exists($table->fieldname, $input) || $table->is_read_only) {
                 continue;
             }
 

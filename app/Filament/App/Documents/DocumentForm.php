@@ -172,7 +172,10 @@ class DocumentForm
             ])
             ->defaultItems(0)
             ->addActionLabel(__('Add row'))
-            ->reorderable()
+            ->reorderable(! $field->is_read_only)
+            // A read-only table is filled by the document's rules: shown when it has rows, never sent back.
+            ->addable(! $field->is_read_only)->deletable(! $field->is_read_only)->dehydrated(! $field->is_read_only)
+            ->visible(fn ($state) => ! $field->is_read_only || filled($state))
             ->columnSpanFull();
     }
 

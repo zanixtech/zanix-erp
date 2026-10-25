@@ -16,6 +16,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Selling\Credits;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -134,6 +135,7 @@ abstract class InvoiceController extends TransactionController
             app(BatchSerial::class)->cancel((clone $sles)->pluck('id')->all());
         }
         $this->ledger->reverse($document, auth()->user());
+        app(Credits::class)->releaseInvoice($this->kind().'_invoice', (int) $document->getKey());
         DB::table($this->kind().'_invoices')->where('id', $document->getKey())->update(['status' => 'Cancelled']);
     }
 
@@ -146,7 +148,14 @@ abstract class InvoiceController extends TransactionController
                 && DB::table($this->kind().'_invoice_items')->where(['parent_type' => $this->kind().'_invoice', 'parent_id' => $d->getKey()])->whereColumn('returned_qty', '<', 'qty')->exists()
                 && app(Permissions::class)->can($u, DocType::named($type), PermissionType::Create),
             fn (Document $d, User $u) => $this->makeReturn($d, $u),
-            __('Return created as a draft with everything that can still be returned. Lower the quantities if only part comes back.'))];
+            __('Return created as a draft with everything that can still be returned. Lower the quantities if only part comes back.')),
+            new DocumentAction('useCredit', __('Use advances and credit'), 'heroicon-o-banknotes',
+                fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted && bccomp((string) $d->outstanding_amount, '0', 3) > 0
+                    && app(Permissions::class)->can($u, DocType::named('payment_entry'), PermissionType::Create)
+                    && app(Credits::class)->available($this->kind().'_invoice', (object) $d->getAttributes())->isNotEmpty(),
+                fn (Document $d, User $u) => app(Credits::class)->apply($d),
+                __('The party\'s earlier payments and return credit were taken off this invoice, oldest first. See "Advances and Credit Used".')),
+        ];
     }
 
     /** A draft return of what is left on the invoice. */

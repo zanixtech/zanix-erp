@@ -73,9 +73,9 @@ abstract class AgingReport extends AccountingReport
 
         // Advances: payments not allocated to any invoice reduce what the party owes.
         $advances = DB::table('payment_entries as e')->join("{$parties} as p", 'p.id', '=', "e.{$party}")
-            ->where(['e.company_id' => $company->id, 'e.docstatus' => 1])->where('e.unallocated_amount', '>', 0)
+            ->where(['e.company_id' => $company->id, 'e.docstatus' => 1])->whereRaw('e.unallocated_amount - e.advance_used > 0')
             ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("e.{$party}", $filters['party_id']))
-            ->get(['e.id', 'e.name', 'e.posting_date', 'e.unallocated_amount', "p.{$name} as party", 'p.name as code']);
+            ->get(['e.id', 'e.name', 'e.posting_date', DB::raw('e.unallocated_amount - e.advance_used as unallocated_amount'), "p.{$name} as party", 'p.name as code']);
         foreach ($advances as $advance) {
             $amount = bcmul((string) $advance->unallocated_amount, '-1', 3);
             $rows[] = ['party' => $advance->code.' · '.$advance->party, 'voucher' => $advance->name, '_url' => EditDocument::getUrl(['doctype' => 'payment_entry', 'id' => $advance->id]),
@@ -84,9 +84,9 @@ abstract class AgingReport extends AccountingReport
 
         // Return credit not used on its invoice stays on the account too.
         $returns = DB::table(($this->receivable() ? 'sales_returns' : 'purchase_returns').' as r')->join("{$parties} as p", 'p.id', '=', "r.{$party}")
-            ->where(['r.company_id' => $company->id, 'r.docstatus' => 1, 'r.refund_mode' => 'Credit on account'])->whereColumn('r.applied_to_invoice', '<', 'r.grand_total')
+            ->where(['r.company_id' => $company->id, 'r.docstatus' => 1, 'r.refund_mode' => 'Credit on account'])->whereRaw('r.applied_to_invoice + r.credit_used < r.grand_total')
             ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("r.{$party}", $filters['party_id']))
-            ->get(['r.id', 'r.name', 'r.posting_date', 'r.grand_total', 'r.applied_to_invoice', 'r.conversion_rate', "p.{$name} as party", 'p.name as code']);
+            ->get(['r.id', 'r.name', 'r.posting_date', 'r.grand_total', DB::raw('r.applied_to_invoice + r.credit_used as applied_to_invoice'), 'r.conversion_rate', "p.{$name} as party", 'p.name as code']);
         foreach ($returns as $return) {
             $amount = bcmul(bcadd(bcmul(bcsub((string) $return->grand_total, (string) $return->applied_to_invoice, 3), (string) $return->conversion_rate, 9), '0.0005', 3), '-1', 3);
             $rows[] = ['party' => $return->code.' · '.$return->party, 'voucher' => $return->name, '_url' => EditDocument::getUrl(['doctype' => $this->receivable() ? 'sales_return' : 'purchase_return', 'id' => $return->id]),

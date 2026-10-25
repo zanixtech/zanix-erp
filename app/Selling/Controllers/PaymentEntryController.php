@@ -16,6 +16,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Selling\Credits;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -45,7 +46,7 @@ class PaymentEntryController extends DocumentController
         $receive = ($data['payment_type'] ?? 'Receive') === 'Receive';
         $receive ? $data['supplier_id'] = null : $data['customer_id'] = null;
         if (! $receive) {
-            $data['withholding_amount'] = null;
+            $data['withholding_amount'] = '0.000';
         }
         $date = Carbon::parse($data['posting_date'] ?? now())->toDateString();
 
@@ -221,6 +222,7 @@ class PaymentEntryController extends DocumentController
     {
         $this->ledger->reverse($document, auth()->user());
         $this->settle($document, -1);
+        app(Credits::class)->releaseSource('payment_entry', (int) $document->getKey());
     }
 
     /** Lowers (or, cancelled, restores) what the invoices still owe, their schedules and status. */

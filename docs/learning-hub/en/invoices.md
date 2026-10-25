@@ -101,6 +101,14 @@ An invoice can't be cancelled while payments are allocated to it; cancel the pay
 
 Every company starts with a **Cash** payment method on its cash account. Add others (FIB, ZainCash, bank transfer…) under **Accounting → Payment Method**.
 
+## Using advances and credit
+
+Money a customer paid before an invoice existed (an **advance**) and credit left on their account by a return are both kept on the customer. When a later invoice is submitted, click **Use advances and credit** on it: Zanix takes them off what the invoice still owes, oldest first, and lists them under **Advances and Credit Used**. Nothing is posted again; the money was already on the customer's account. Supplier invoices work the same way with advances paid to the supplier.
+
+If the invoice is cancelled, the advances and credit become free again. If the payment or return is cancelled, the invoices it was used on owe that amount again.
+
+This works for invoices in the company's currency. For an invoice in another currency, use a Payment, which handles the exchange difference.
+
 ## Who owes what
 
 **Reports → Accounts Receivable** lists what each customer still owes, invoice by invoice, with the due date, days overdue and the amount in each age column (not due yet, 1–30, 31–60, 61–90 and over 90 days). Advances appear as negative amounts. Switch on **One line per customer** for a summary. **Accounts Payable** does the same for what the company owes suppliers.

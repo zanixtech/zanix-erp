@@ -9,6 +9,7 @@ use App\Inventory\StockLedger;
 use App\Metadata\DocumentService;
 use App\Models\Company;
 use App\Models\Document;
+use App\Selling\Credits;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -149,6 +150,7 @@ abstract class ReturnController extends TransactionController
         }
         $this->ledger->reverse($document, auth()->user());
         $this->settleInvoice($invoice, bcmul((string) $document->applied_to_invoice, '-1', 3));
+        app(Credits::class)->releaseSource($this->kind().'_return', (int) $document->getKey());
         DB::table($this->kind().'_returns')->where('id', $document->getKey())->update(['status' => 'Cancelled']);
     }
 

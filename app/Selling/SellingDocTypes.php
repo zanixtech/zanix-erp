@@ -145,6 +145,16 @@ final class SellingDocTypes
                 Field::make('outstanding', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
             ]));
 
+        $registry->register('credit_allocation', fn () => DocTypeDefinition::make('credit_allocation', 'credit_allocations')
+            ->module('accounting')->label('Advance or Credit Used')->child()
+            ->fields([
+                Field::make('posting_date', FieldType::Date, 'Date')->readOnly()->inListView(),
+                Field::data('source_name', 'From')->readOnly()->inListView(),
+                Field::data('source_type', 'Kind')->length(40)->readOnly()->hidden(),
+                Field::make('source_id', FieldType::Int, 'Source')->readOnly()->hidden(),
+                Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+            ]));
+
         $registry->register('invoice_tax', fn () => DocTypeDefinition::make('invoice_tax', 'invoice_taxes')
             ->module('accounting')->label('Invoice Tax')->child()
             ->fields([
@@ -236,6 +246,8 @@ final class SellingDocTypes
                     ] : []),
                     Field::section('schedule_section', 'Payment Schedule'),
                     Field::table('payment_schedule', 'payment_schedule', 'Payment Schedule'),
+                    Field::table('advances', 'credit_allocation', 'Advances and Credit Used')->readOnly()
+                        ->description('Earlier payments and return credit taken off this invoice (Use advances and credit).'),
                     ...(in_array($name, ['quotation', 'sales_order'], true) ? [
                         Field::section('approval_section', 'Manager Approval'),
                         Field::make('approval_pin', FieldType::Password, 'Manager PIN')
@@ -507,6 +519,7 @@ final class SellingDocTypes
                     Field::column('column_break_2'),
                     Field::data('status')->length(30)->readOnly()->inListView(),
                     Field::make('applied_to_invoice', FieldType::Currency, 'Applied to the Invoice')->readOnly(),
+                    Field::make('credit_used', FieldType::Currency, 'Credit Used on Other Invoices')->readOnly(),
                     Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
                     Field::link('currency_id', 'currency', 'Currency')->readOnly(),
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')->readOnly(),
