@@ -63,6 +63,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
 
         // The POS screen's calls (spec §6.4).
         Route::prefix('pos-api')->group(function () {
+            Route::get('/customers', [PosController::class, 'customers'])->name('zanix.pos.customers');
             Route::get('/catalogue/{profile}', [PosController::class, 'catalogue'])->whereNumber('profile')->name('zanix.pos.catalogue');
             Route::post('/shifts/{shift}/quote', [PosController::class, 'quote'])->whereNumber('shift')->name('zanix.pos.quote');
             Route::post('/shifts/{shift}/checkout', [PosController::class, 'checkout'])->whereNumber('shift')->name('zanix.pos.checkout');

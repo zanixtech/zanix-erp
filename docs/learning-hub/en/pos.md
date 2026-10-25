@@ -1,7 +1,7 @@
 ---
 title: Point of sale (POS)
 module: pos
-screens: [d/pos_profile, d/pos_shift]
+screens: [pos, d/pos_profile, d/pos_shift]
 ---
 
 # Point of sale (POS)
@@ -22,5 +22,20 @@ Every cashier works in a **shift**.
 1. **Open:** **POS → POS Shift → New**, choose the till, and type the **Opening** money in the drawer for each method (usually only cash). Saving opens the shift. A cashier can have one open shift per till.
 2. **Sell:** sales made at the till are counted in the shift: what each payment method took, and refunds paid back.
 3. **Close:** count the money and type the **Counted** amount for every method (0 where there is nothing), then **submit** the shift. Zanix shows for each method the **Expected** amount (opening + money taken − money paid back) and the **Difference**. A negative difference is money missing; explain it under Remarks.
+
+## Selling at the till
+
+Open **POS → Point of Sale**. If you have no open shift, choose the till, type the cash in the drawer and click **Open shift**.
+
+- **Scanning:** scan with any barcode scanner, or type a code or part of a name and press Enter. The till keeps its items and prices on the computer, so a scan appears at once, without waiting for the internet. Type `3*` before a barcode to sell 3.
+- **The cart:** change quantities with − and +, type a line discount (your role's maximum discount applies; a manager types their PIN when it's more), remove a line with ×. Promotions, free items, the referral discount, points and taxes are worked out in the background and shown on the lines and totals.
+- **Customer:** walk-in by default; click **Customer** to choose one (needed to sell on account or to use loyalty points).
+- **Hold (F4):** a customer forgot something? Hold their cart and serve the next customer. Held carts wait as tabs at the top; click one to carry on. They are kept on the till even if the page reloads, but the goods aren't reserved until the sale is paid.
+- **Pay (F9):** type what each method takes (cash is filled with the total; the quick buttons give round notes). Cash beyond the total is change. A walk-in customer pays in full. **Complete sale** (or Enter) saves the sale and prints the receipt.
+- **Price check (F2):** scan an item to see its name, price, promotion and stock here, without adding it.
+- **Return (F8):** scan the barcode on the receipt (or type the sale number), type how many of each line come back, choose how to refund and click **Refund**. A manager approves refunds with their PIN. The refund counts in your shift.
+- **Esc** goes back to selling. Batch and serial items are sold from a sales invoice for now.
+
+Close the shift with **Close shift** (you're warned about held carts) and count the money as described above.
 
 **Reports → Cashier Shifts** lists the shifts of a period with their sales and, per payment method, the opening, expected and counted money and the differences.

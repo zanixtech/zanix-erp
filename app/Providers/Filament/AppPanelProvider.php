@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\App\Pages\PosPage;
 use App\Filament\App\Pages\Security\ApiTokensPage;
 use App\Filament\App\Pages\Security\ApprovalPinPage;
 use App\Filament\App\Pages\Security\MySessions;
@@ -20,6 +21,8 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Support\Facades\FilamentAsset;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
@@ -72,6 +75,10 @@ class AppPanelProvider extends PanelProvider
                     ->url(fn () => MySessions::getUrl()),
             ])
             ->spa()
+            // The till loads in full so its script is ready before Alpine starts.
+            ->spaUrlExceptions(['*/pos'])
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => '<link rel="stylesheet" href="'.e(FilamentAsset::getStyleHref('zanix-pos', 'app')).'">'
+                .'<script src="'.e(FilamentAsset::getScriptSrc('zanix-pos', 'app')).'"></script>', scopes: PosPage::class)
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\Filament\App\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\Filament\App\Pages')
             ->pages([

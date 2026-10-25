@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Metadata\LinkOptions;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
@@ -26,6 +27,14 @@ class PosController
         abort_unless($profile && app(Permissions::class)->can($this->user($request), DocType::named('sales_invoice'), PermissionType::Create), 404);
 
         return response()->json($catalogue->build($profile, app()->getLocale(), $request->query('since')));
+    }
+
+    /** Customers to choose at the till. */
+    public function customers(Request $request, string $subdomain): JsonResponse
+    {
+        abort_unless(app(Permissions::class)->can($this->user($request), DocType::named('customer'), PermissionType::Read), 404);
+
+        return response()->json(collect(app(LinkOptions::class)->search('customer', (string) $request->query('q')))->map(fn ($name, $id) => ['id' => (int) $id, 'name' => $name])->values()->take(20));
     }
 
     public function quote(Request $request, string $subdomain, int $shift, PosSales $sales): JsonResponse

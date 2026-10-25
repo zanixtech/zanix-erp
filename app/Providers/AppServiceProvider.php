@@ -33,13 +33,16 @@ class AppServiceProvider extends ServiceProvider
         // Zanix loader kit + glue (digit normalisation, Livewire loading states). The URL's ?v= is a
         // fingerprint of these files, so browsers fetch a changed file at once instead of keeping a
         // cached copy for a week (the default version is Filament's, which doesn't change with ours).
-        $files = ['zanix-loader.css', 'zanix-filament.css', 'zanix-loader.js', 'zanix-erp.js'];
+        $files = ['zanix-loader.css', 'zanix-filament.css', 'zanix-loader.js', 'zanix-erp.js', 'pos.js', 'pos.css'];
         FilamentAsset::appVersion(substr(hash('xxh128', implode('', array_map(fn (string $f) => (string) @filemtime(resource_path("zanix/{$f}")).@filesize(resource_path("zanix/{$f}")), $files))), 0, 12));
         FilamentAsset::register([
             Css::make('zanix-loader', resource_path('zanix/zanix-loader.css')),
             Css::make('zanix-filament', resource_path('zanix/zanix-filament.css')),
             Js::make('zanix-loader', resource_path('zanix/zanix-loader.js')),
             Js::make('zanix-erp', resource_path('zanix/zanix-erp.js')),
+            // The POS screen's own script and styles, loaded on that page only.
+            Css::make('zanix-pos', resource_path('zanix/pos.css'))->loadedOnRequest(),
+            Js::make('zanix-pos', resource_path('zanix/pos.js'))->loadedOnRequest(),
         ], 'app');
     }
 }

@@ -47,6 +47,7 @@ class PosShiftTest extends MetadataTestCase
     public function test_a_shift_opens_takes_sales_and_closes_with_the_differences(): void
     {
         $shift = $this->open('50000');
+        $this->assertSame('50000.000', (string) $this->documents->rows($shift, 'counts')->first()->opening_amount, 'The opening cash is kept from the start');
         $this->assertSame(['Open', $this->admin->name, [$this->cash, $this->fib]], [$shift->status, $shift->cashier, $this->documents->rows($shift, 'counts')->pluck('payment_method_id')->map(fn ($id) => (int) $id)->all()]);
 
         $this->sale($shift, '120000', $this->cash);

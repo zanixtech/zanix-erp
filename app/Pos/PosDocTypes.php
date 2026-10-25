@@ -42,7 +42,8 @@ final class PosDocTypes
         $registry->register('pos_shift_count', fn () => DocTypeDefinition::make('pos_shift_count', 'pos_shift_counts')
             ->module('pos')->label('Shift Count')->child()
             ->fields([
-                Field::link('payment_method_id', 'payment_method', 'Payment Method')->readOnly()->inListView(),
+                // Not read-only: it pairs each amount with its method. The rows themselves always follow the till's methods.
+                Field::link('payment_method_id', 'payment_method', 'Payment Method')->inListView(),
                 Field::make('opening_amount', FieldType::Currency, 'Opening')->inListView(),
                 Field::make('expected_amount', FieldType::Currency, 'Expected')->readOnly()->inListView(),
                 Field::make('counted_amount', FieldType::Currency, 'Counted')->inListView(),
