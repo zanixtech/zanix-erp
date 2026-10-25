@@ -42,7 +42,7 @@ A sales van is a warehouse that sells from its own stock. Open the van's warehou
 
 ### Sales commission
 
-Add your salespeople under **Selling → Sales Person**, each with their **Commission (%)**, and choose each customer's usual **Sales Person**. A sales invoice starts with the customer's salesperson and their rate; change either under **Sales Commission** on the invoice. The invoice shows the **Commission**: the rate times its net total (before taxes), in the company's currency.
+Add your salespeople under **Selling → Sales Person**, each with their **Commission (%)**, and choose each customer's usual **Sales Person**. A sales invoice starts with the customer's salesperson and their rate; change either under **Sales Commission** on the invoice. The invoice shows the **Commission**: the rate times its net total (before taxes), in the company's currency. If you change the salesperson after the rate was filled in, the rate stays as it was: clear **Commission (%)** and save to take the new salesperson's rate.
 
 **Reports → Sales Commission** lists, per salesperson and period, their invoices, net sales, returns (which take their share of the commission back) and the commission. Switch on **Only invoices fully paid** to pay commission on collected sales only. Pay it through payroll or a journal entry.
 
