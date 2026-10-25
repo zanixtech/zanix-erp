@@ -63,7 +63,7 @@ class PosController
 
     public function refund(Request $request, string $subdomain, int $shift, PosSales $sales): JsonResponse
     {
-        $request->validate(['client_id' => ['required', 'uuid'], 'invoice_id' => ['required', 'integer']]);
+        $request->validate(['client_id' => ['required', 'uuid'], 'invoice_id' => ['required_unless:without_receipt,true', 'nullable', 'integer']]);
         $return = $sales->refund($this->shift($request, $shift), $request->all(), $this->user($request));
 
         return response()->json(['id' => $return->getKey(), 'name' => $return->name, 'grand_total' => (string) $return->grand_total]);

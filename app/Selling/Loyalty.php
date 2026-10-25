@@ -75,6 +75,9 @@ class Loyalty
     public function onReturnSubmit(Document $return): void
     {
         $invoice = DB::table('sales_invoices')->find($return->return_against_id);
+        if (! $invoice) {
+            return; // without a receipt there is no earning to take back
+        }
         $earned = DB::table('loyalty_point_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoice->id, 'is_cancelled' => false])->where('points', '>', 0)->first();
         if (! $earned || bccomp((string) $invoice->net_total, '0', 3) <= 0) {
             return;

@@ -2,6 +2,7 @@
 
 namespace App\Pos;
 
+use App\Inventory\BatchSerial;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -131,6 +132,9 @@ class PosSales
         if ($existing = Document::for(DocType::named('sales_return'))->newQuery()->where('pos_client_id', $request['client_id'])->first()) {
             return $existing;
         }
+        if (! empty($request['without_receipt'])) {
+            return $this->refundWithoutReceipt($shift, $request, $user);
+        }
         $invoice = Document::for(DocType::named('sales_invoice'))->newQuery()->where(['company_id' => $shift->company_id, 'docstatus' => 1])->findOrFail($request['invoice_id']);
         $wanted = collect($request['lines'] ?? [])->filter(fn ($l) => is_numeric($l['qty'] ?? null) && bccomp((string) $l['qty'], '0', 6) > 0)->keyBy(fn ($l) => (int) $l['invoice_detail_id']);
         if ($wanted->isEmpty()) {
@@ -149,6 +153,71 @@ class PosSales
         });
     }
 
+    /** No receipt (spec §6.4): the goods come back at today's price, always approved by a manager's PIN. */
+    private function refundWithoutReceipt(object $shift, array $request, User $user): Document
+    {
+        $profile = DB::table('pos_profiles')->find($shift->pos_profile_id);
+        if (empty($request['lines'])) {
+            throw ValidationException::withMessages(['lines' => __('Scan what comes back.')]);
+        }
+
+        return DB::transaction(function () use ($shift, $request, $user, $profile) {
+            $return = $this->documents->create(DocType::named('sales_return'), [
+                'customer_id' => ($request['customer_id'] ?? null) ?: $profile->customer_id, 'company_id' => $shift->company_id, 'posting_date' => now()->toDateString(),
+                'without_receipt' => true, 'refund_mode' => 'Refund', 'payment_method_id' => $request['payment_method_id'] ?? null, 'update_stock' => true,
+                'set_warehouse_id' => $profile->warehouse_id, 'price_list_id' => $profile->price_list_id, 'approval_pin' => $request['approval_pin'] ?? null,
+                'items' => array_map(fn ($l) => array_filter(['item_id' => (int) $l['item_id'], 'qty' => (string) $l['qty'], 'warehouse_id' => $profile->warehouse_id,
+                    'serial_nos' => ! empty($l['serial_nos']) ? implode("\n", (array) $l['serial_nos']) : null], fn ($v) => $v !== null), array_values($request['lines'])),
+            ], $user);
+            DB::table('sales_returns')->where('id', $return->getKey())->update(['pos_shift_id' => $shift->id, 'pos_client_id' => $request['client_id']]);
+
+            return $this->documents->submit($return->refresh(), $user);
+        });
+    }
+
+    /**
+     * A batch item's line, split over the batches that will leave: earliest expiry first, never expired
+     * (spec §6.4). Other lines are kept, with their serial numbers one per line.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function lines(array $cart, object $profile): array
+    {
+        $today = now()->toDateString();
+        $out = [];
+        foreach (array_values($cart['lines'] ?? []) as $line) {
+            $item = DB::table('items')->find((int) $line['item_id']);
+            $base = array_filter(['item_id' => (int) $line['item_id'], 'discount_percentage' => $line['discount_percentage'] ?? null, 'warehouse_id' => $profile->warehouse_id,
+                'serial_nos' => ! empty($line['serial_nos']) ? implode("\n", (array) $line['serial_nos']) : null], fn ($v) => $v !== null);
+            if (! $item?->has_batch_no) {
+                $out[] = $base + ['qty' => (string) $line['qty']];
+
+                continue;
+            }
+            $left = bcadd((string) $line['qty'], '0', 6);
+            $batches = DB::table('batches')->where(['item_id' => $item->id, 'is_enabled' => true])
+                ->where(fn ($q) => $q->whereNull('expiry_date')->orWhere('expiry_date', '>=', $today))->orderByRaw('expiry_date asc nulls last')->orderBy('id')->get();
+            foreach ($batches as $batch) {
+                $have = app(BatchSerial::class)->batchQty((int) $batch->id, (int) $profile->warehouse_id, $today);
+                if (bccomp($have, '0', 6) <= 0) {
+                    continue;
+                }
+                $take = bccomp($have, $left, 6) < 0 ? $have : $left;
+                $out[] = $base + ['qty' => $take, 'batch_id' => (int) $batch->id];
+                $left = bcsub($left, $take, 6);
+                if (bccomp($left, '0', 6) <= 0) {
+                    break;
+                }
+            }
+            if (bccomp($left, '0', 6) > 0) {
+                throw ValidationException::withMessages(['lines' => __('Only :have of :item is in stock here in batches that haven\'t expired.', [
+                    'have' => rtrim(rtrim(bcsub((string) $line['qty'], $left, 6), '0'), '.') ?: '0', 'item' => $item->item_name])]);
+            }
+        }
+
+        return $out;
+    }
+
     private function invoiceData(object $shift, array $cart): array
     {
         $profile = DB::table('pos_profiles')->find($shift->pos_profile_id);
@@ -157,8 +226,7 @@ class PosSales
             'customer_id' => ($cart['customer_id'] ?? null) ?: $profile->customer_id, 'company_id' => $shift->company_id, 'posting_date' => now()->toDateString(),
             'set_warehouse_id' => $profile->warehouse_id, 'update_stock' => true, 'price_list_id' => $profile->price_list_id,
             'referral_code' => $cart['referral_code'] ?? null, 'redeem_points' => $cart['redeem_points'] ?? null,
-            'items' => array_map(fn ($l) => array_filter(['item_id' => (int) $l['item_id'], 'qty' => (string) $l['qty'],
-                'discount_percentage' => $l['discount_percentage'] ?? null, 'warehouse_id' => $profile->warehouse_id], fn ($v) => $v !== null), array_values($cart['lines'] ?? [])),
+            'items' => $this->lines($cart, $profile),
         ], fn ($v) => $v !== null && $v !== '');
     }
 }

@@ -93,6 +93,8 @@ When a customer brings goods back, open their invoice and click **Make Return**.
 
 With **Update Stock**, the goods come back into the warehouse at the cost they left at, so the cost of the sale is reversed exactly. You can never return more than was invoiced (earlier returns count), and cancelling a return undoes everything.
 
+**Without a receipt:** a customer who has no receipt can still return goods: create a **Sales Return**, tick **Without Receipt** and add the items; they're priced at today's price. A manager must type their PIN to approve it, always. Batch items need their receipt.
+
 **Purchase returns** work the same way from a purchase invoice: the goods go back to the supplier and leave stock, and what you owe the supplier goes down (or the supplier refunds you). If the goods' current cost differs from what was paid, the difference goes to stock adjustment.
 
 ## Manager approval

@@ -342,7 +342,9 @@ Also:
   - **Scanning must be instant:** the till keeps the catalogue (items, barcodes, units, prices) in the browser and looks scans up locally, with no server call per scan; the server is called once, when the sale is paid. The same copy serves offline mode.
   - **Several carts at once:** the cashier can **hold** a customer's cart (e.g. they forgot something) and serve the next customer, then resume it. Held carts survive a page reload; closing the shift warns about held carts; holding doesn't reserve stock.
   - **Price check:** scan an item to see its name, price, promotion and stock without adding it to a cart.
-  - **Returns at the till:** scan the receipt's barcode (or find the sale), choose items, refund in cash or the original method within the cashier's shift; refunds need a manager PIN (§6.3). Receipts print the sale number as a barcode. *[Open: returns without a receipt.]*
+  - **Returns at the till:** scan the receipt's barcode (or find the sale), choose items, refund in cash or the original method within the cashier's shift; refunds need a manager PIN (§6.3). Receipts print the sale number as a barcode.
+  - **Returns without a receipt are allowed, approved by a manager** (decided 2026-10-25): always with a manager's PIN, refunded at today's price, the goods back into stock, and the return marked "without receipt".
+  - **Batch and serial items sell at the till:** the batch is picked automatically, earliest expiry first, never expired; serial items are sold by scanning the serial number (the till keeps the serials in stock at that shop).
 
 ### 6.5 Restaurants
 - Tables, **kitchen order screen**, **split bills**.

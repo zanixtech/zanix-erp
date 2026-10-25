@@ -92,3 +92,4 @@
   body:has(.zx-pos) .fi-main-ctn { margin-inline-start: 0 !important; max-width: none !important; }
   body:has(.zx-pos) .fi-header { display: none; }
 }
+.zx-pos-scan.is-serial input { border-color: #6B46C1; }

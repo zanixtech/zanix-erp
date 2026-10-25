@@ -132,7 +132,7 @@ class PosPage extends Page
                 'total' => __('Total'), 'taxes' => __('Taxes'), 'toPay' => __('To pay'), 'customer' => __('Customer'), 'change' => __('Change'),
                 'pay' => __('Pay'), 'hold' => __('Hold'), 'held' => __('Held'), 'newCart' => __('New cart'), 'priceCheck' => __('Price check'),
                 'return' => __('Return'), 'closeShift' => __('Close shift'), 'notFound' => __('No item ":code".'), 'free' => __('free'),
-                'needsDetail' => __(':item needs a batch or serial number: sell it from a sales invoice for now.'), 'noPrice' => __(':item has no price in this till\'s price list.'),
+                'noPrice' => __(':item has no price in this till\'s price list.'),
                 'disabled' => __(':item is disabled.'), 'stock' => __('In stock here'), 'scanToCheck' => __('Scan the item to check its price.'),
                 'referral' => __('Referral code'), 'points' => __('Points to spend'), 'pointsAvailable' => __('points available'),
                 'searchCustomer' => __('Search customers'), 'complete' => __('Complete sale'), 'paid' => __('Paid'), 'left' => __('Left to pay'),
@@ -141,6 +141,9 @@ class PosPage extends Page
                 'refund' => __('Refund'), 'refunded' => __('Refunded :amount.'), 'sold' => __('Sale :name done.'), 'heldWarn' => __(':count carts are on hold. Close the shift anyway?'),
                 'catalogueReady' => __(':count items ready'), 'loading' => __('Loading items…'), 'offline' => __('No connection'), 'remove' => __('Remove'),
                 'keys' => __('F2 price check · F4 hold · F8 return · F9 pay · Esc back'),
+                'scanSerial' => __('Scan the serial number of :item'), 'serialNotHere' => __(':serial isn\'t a serial number of :item in stock here.'),
+                'serialTwice' => __(':serial is already in the cart.'), 'noReceipt' => __('No receipt'), 'scanReturned' => __('Scan what comes back'),
+                'batchNeedsReceipt' => __(':item is a batch item: its return needs the receipt.'),
             ],
         ];
     }

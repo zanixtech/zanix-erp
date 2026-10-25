@@ -15,9 +15,9 @@
 
 <div class="zx-pos-main">
     <section class="zx-pos-left">
-        <div class="zx-pos-scan" :class="{ 'is-price': mode === 'price', 'is-return': mode === 'return' }">
+        <div class="zx-pos-scan" :class="{ 'is-price': mode === 'price', 'is-return': mode === 'return', 'is-serial': awaitSerial }">
             <input x-ref="scan" type="text" autocomplete="off" spellcheck="false" x-model="search"
-                   :placeholder="mode === 'price' ? cfg.t.scanToCheck : (mode === 'return' ? cfg.t.receiptNo : cfg.t.scan)"
+                   :placeholder="awaitSerial ? cfg.t.scanSerial.replace(':item', awaitSerial.name) : (mode === 'price' ? cfg.t.scanToCheck : (mode === 'return' ? (returnSale?.noReceipt ? cfg.t.scanReturned : cfg.t.receiptNo) : cfg.t.scan))"
                    @keydown.enter.prevent="enter()" @keydown.arrow-down.prevent="moveSuggestion(1)" @keydown.arrow-up.prevent="moveSuggestion(-1)" @input="suggest()">
             <ul class="zx-pos-suggest" x-show="suggestions.length" x-cloak>
                 <template x-for="(item, i) in suggestions" :key="item.id">
@@ -40,16 +40,20 @@
         </div>
 
         {{-- Return --}}
+        <div class="zx-pos-row" x-show="mode === 'return' && !returnSale" x-cloak>
+            <button type="button" class="zx-pos-btn" @click="noReceipt()" x-text="cfg.t.noReceipt"></button>
+        </div>
         <div class="zx-pos-return" x-show="mode === 'return' && returnSale" x-cloak>
             <div class="zx-pos-card-title" x-text="returnSale?.name + ' · ' + (returnSale?.customer || '') + ' · ' + (returnSale?.posting_date || '')"></div>
             <table class="zx-pos-table">
                 <tbody>
                 <template x-for="line in (returnSale?.lines || [])" :key="line.invoice_detail_id">
                     <tr>
-                        <td x-text="line.item_name"></td>
+                        <td><span x-text="line.item_name"></span><span class="zx-muted" x-show="line.serials && line.serials.length" x-text="' · ' + (line.serials || []).join(', ')"></span></td>
                         <td class="zx-num" x-text="money(line.rate)"></td>
-                        <td class="zx-num zx-muted" x-text="'/ ' + Number(line.returnable)"></td>
-                        <td class="zx-num"><input type="text" inputmode="decimal" class="zx-pos-qty" x-model="returnQty[line.invoice_detail_id]" :placeholder="cfg.t.returnQty"></td>
+                        <template x-if="!returnSale.noReceipt"><td class="zx-num zx-muted" x-text="'/ ' + Number(line.returnable)"></td></template>
+                        <template x-if="!returnSale.noReceipt"><td class="zx-num"><input type="text" inputmode="decimal" class="zx-pos-qty" x-model="returnQty[line.invoice_detail_id]" :placeholder="cfg.t.returnQty"></td></template>
+                        <template x-if="returnSale.noReceipt"><td class="zx-num"><input type="text" inputmode="decimal" class="zx-pos-qty" x-model="line.qty" :readonly="!!line.serials"></td></template>
                     </tr>
                 </template>
                 </tbody>

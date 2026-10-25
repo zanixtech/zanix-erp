@@ -11,6 +11,7 @@
   var items = new Map();      // id -> item
   var byBarcode = new Map();  // barcode -> item
   var byCode = new Map();     // CODE -> item
+  var bySerial = new Map();   // serial number in stock here -> item id
 
   function index(list, full) {
     if (full) { items.clear(); byBarcode.clear(); byCode.clear(); }
@@ -76,6 +77,7 @@
       returnMethod: cfg.methods[0] ? cfg.methods[0].id : null,
       amounts: {},
       busy: false,
+      awaitSerial: null,
       customerSearch: false,
       customerQuery: '',
       customers: [],
@@ -99,6 +101,7 @@
         idbGet(key).then(function (stored) {
           if (stored && stored.items) {
             index(stored.items, true);
+            bySerial = new Map(stored.serials || []);
             self.version = stored.version;
             self.status = cfg.t.catalogueReady.replace(':count', items.size);
             self.refreshCatalogue();
@@ -112,19 +115,22 @@
         var self = this;
         return this.call('GET', cfg.urls.catalogue + (since ? '?since=' + encodeURIComponent(since) : '')).then(function (data) {
           index(data.items, data.full);
+          bySerial = new Map((data.serials || []).map(function (s) { return [String(s[0]), s[1]]; }));
           self.version = data.version;
           self.status = cfg.t.catalogueReady.replace(':count', items.size);
           idbPut('profile-' + cfg.profile.id, { version: data.version, items: Array.from(items.values()).map(function (i) {
-            return { id: i.id, code: i.code, name: i.name, barcodes: i.barcodes, uom: i.uom, price: i.price, enabled: i.enabled, needs_detail: i.needs_detail };
-          }) });
+            return { id: i.id, code: i.code, name: i.name, barcodes: i.barcodes, uom: i.uom, price: i.price, enabled: i.enabled, batch: i.batch, serial: i.serial };
+          }), serials: Array.from(bySerial.entries()) });
         }).catch(function () { self.status = items.size ? cfg.t.catalogueReady.replace(':count', items.size) + ' · ' + cfg.t.offline : cfg.t.offline; });
       },
 
       /* ---------- Scanning ---------- */
       enter: function () {
         var text = (window.ZanixDigits ? ZanixDigits.normalize(this.search) : this.search).trim();
-        if (this.mode === 'return') { this.findSale(text); return; }
+        if (this.awaitSerial) { this.search = ''; this.takeSerial(text); return; }
+        if (this.mode === 'return' && !(this.returnSale && this.returnSale.noReceipt)) { this.findSale(text); return; }
         if (!text) { if (this.mode === 'pay') this.complete(); return; }
+        if (this.mode !== 'return' && bySerial.has(text)) { this.search = ''; this.addSerial(items.get(bySerial.get(text)), text); return; }
         var qty = 1;
         var m = text.match(/^(\d+(?:\.\d+)?)\*(.+)$/); // "3*barcode" sells 3
         if (m) { qty = num(m[1]); text = m[2].trim(); }
@@ -151,8 +157,10 @@
       add: function (item, qty) {
         if (this.mode === 'price') { this.priceCheck(item); return; }
         if (!item.enabled) { this.say('error', cfg.t.disabled.replace(':item', item.name)); return; }
-        if (item.needs_detail) { this.say('error', cfg.t.needsDetail.replace(':item', item.name)); return; }
         if (item.price === null) { this.say('error', cfg.t.noPrice.replace(':item', item.name)); return; }
+        if (this.mode === 'return') { this.addReturn(item, qty); return; }
+        // A serial item is sold one unit at a time, by its serial number.
+        if (item.serial) { this.awaitSerial = item; this.say('info', cfg.t.scanSerial.replace(':item', item.name)); return; }
         if (this.mode === 'pay') this.mode = 'sell';
         var i = this.cart.lines.findIndex(function (l) { return l.item_id === item.id; });
         if (i === -1) {
@@ -165,8 +173,42 @@
         this.message = null;
         this.changed();
       },
-      step: function (i, d) { var q = num(this.cart.lines[i].qty) + d; if (q <= 0) { this.remove(i); return; } this.cart.lines[i].qty = q; this.changed(); },
-      setQty: function (i, v) { var q = num(v); if (q <= 0) { this.remove(i); return; } this.cart.lines[i].qty = q; this.changed(); },
+      takeSerial: function (serial) {
+        var item = this.awaitSerial;
+        this.awaitSerial = null;
+        if (!serial) return;
+        if (this.mode === 'return') { this.addReturn(item, 1, serial); return; }
+        if (bySerial.get(serial) !== item.id) { this.say('error', cfg.t.serialNotHere.replace(':serial', serial).replace(':item', item.name)); return; }
+        this.addSerial(item, serial);
+      },
+      addSerial: function (item, serial) {
+        if (!item) return;
+        if (this.mode === 'pay') this.mode = 'sell';
+        var taken = this.cart.lines.some(function (l) { return (l.serials || []).indexOf(serial) !== -1; });
+        if (taken) { this.say('error', cfg.t.serialTwice.replace(':serial', serial)); return; }
+        var i = this.cart.lines.findIndex(function (l) { return l.item_id === item.id; });
+        if (i === -1) {
+          this.cart.lines.push({ item_id: item.id, code: item.code, name: item.name, price: item.price, qty: 1, discount: '', serials: [serial] });
+          i = this.cart.lines.length - 1;
+        } else {
+          this.cart.lines[i].serials.push(serial);
+          this.cart.lines[i].qty = this.cart.lines[i].serials.length;
+        }
+        this.lastIndex = i;
+        this.message = null;
+        this.changed();
+      },
+      step: function (i, d) {
+        var line = this.cart.lines[i];
+        if (line.serials) { // one serial per unit: adding asks for the next serial; taking away drops the last one
+          if (d > 0) { this.awaitSerial = items.get(line.item_id); this.say('info', cfg.t.scanSerial.replace(':item', line.name)); this.focusScan(); return; }
+          line.serials.pop();
+          if (!line.serials.length) { this.remove(i); return; }
+          line.qty = line.serials.length;
+          this.changed();
+          return;
+        } var q = num(this.cart.lines[i].qty) + d; if (q <= 0) { this.remove(i); return; } this.cart.lines[i].qty = q; this.changed(); },
+      setQty: function (i, v) { if (this.cart.lines[i].serials) { this.changed(); return; } var q = num(v); if (q <= 0) { this.remove(i); return; } this.cart.lines[i].qty = q; this.changed(); },
       setDiscount: function (i, v) { this.cart.lines[i].discount = v === '' ? '' : String(Math.min(100, Math.max(0, num(v)))); this.changed(); },
       remove: function (i) { this.cart.lines.splice(i, 1); this.lastIndex = -1; this.changed(); },
 
@@ -182,7 +224,7 @@
           customer_id: this.cart.customer ? this.cart.customer.id : null,
           referral_code: this.cart.referral || null,
           redeem_points: this.cart.points ? num(this.cart.points) : null,
-          lines: this.cart.lines.map(function (l) { return { item_id: l.item_id, qty: String(l.qty), discount_percentage: l.discount === '' ? null : l.discount }; }),
+          lines: this.cart.lines.map(function (l) { return { item_id: l.item_id, qty: String(l.qty), discount_percentage: l.discount === '' ? null : l.discount, serial_nos: l.serials || null }; }),
         };
       },
       requestQuote: function () {
@@ -305,14 +347,30 @@
       },
       returnTotal: function () {
         var self = this;
+        if (this.returnSale && this.returnSale.noReceipt) return this.returnSale.lines.reduce(function (s, l) { return s + num(l.qty) * num(l.rate); }, 0);
         return this.returnSale ? this.returnSale.lines.reduce(function (s, l) { return s + Math.min(num(self.returnQty[l.invoice_detail_id]), num(l.returnable)) * num(l.rate); }, 0) : 0;
+      },
+      /** No receipt: scan what comes back; priced at today's price, a manager approves (spec §6.4). */
+      noReceipt: function () { this.mode = 'return'; this.returnSale = { noReceipt: true, name: cfg.t.noReceipt, lines: [] }; this.focusScan(); },
+      addReturn: function (item, qty, serial) {
+        if (!this.returnSale || !this.returnSale.noReceipt) return;
+        if (item.batch) { this.say('error', cfg.t.batchNeedsReceipt.replace(':item', item.name)); return; }
+        if (item.serial && !serial) { this.awaitSerial = item; this.say('info', cfg.t.scanSerial.replace(':item', item.name)); return; }
+        var lines = this.returnSale.lines;
+        var line = lines.find(function (l) { return l.item_id === item.id; });
+        if (!line) { line = { item_id: item.id, item_name: item.name, rate: item.price, qty: 0, serials: item.serial ? [] : null, invoice_detail_id: 'n' + item.id }; lines.push(line); }
+        if (serial) { if (line.serials.indexOf(serial) === -1) line.serials.push(serial); line.qty = line.serials.length; } else { line.qty = num(line.qty) + qty; }
+        this.focusScan();
       },
       refund: function (approvalPin, clientId) {
         var self = this;
         clientId = clientId || uuid();
-        var lines = this.returnSale.lines.map(function (l) { return { invoice_detail_id: l.invoice_detail_id, qty: String(num(self.returnQty[l.invoice_detail_id])) }; })
-          .filter(function (l) { return num(l.qty) > 0; });
-        this.call('POST', cfg.urls.refund, { client_id: clientId, invoice_id: this.returnSale.id, payment_method_id: this.returnMethod, lines: lines, approval_pin: approvalPin || null })
+        var noReceipt = !!this.returnSale.noReceipt;
+        var lines = noReceipt
+          ? this.returnSale.lines.map(function (l) { return { item_id: l.item_id, qty: String(l.qty), serial_nos: l.serials }; }).filter(function (l) { return num(l.qty) > 0; })
+          : this.returnSale.lines.map(function (l) { return { invoice_detail_id: l.invoice_detail_id, qty: String(num(self.returnQty[l.invoice_detail_id])) }; }).filter(function (l) { return num(l.qty) > 0; });
+        this.call('POST', cfg.urls.refund, { client_id: clientId, invoice_id: noReceipt ? null : this.returnSale.id, without_receipt: noReceipt,
+          customer_id: this.cart.customer ? this.cart.customer.id : null, payment_method_id: this.returnMethod, lines: lines, approval_pin: approvalPin || null })
           .then(function (ret) {
             self.pin.open = false;
             self.say('success', cfg.t.refunded.replace(':amount', self.money(ret.grand_total)));
@@ -345,7 +403,7 @@
         if (keys[e.key]) { e.preventDefault(); this.setMode(keys[e.key]); return; }
         if (e.key === 'F4') { e.preventDefault(); this.hold(); return; }
         if (e.key === 'F9') { e.preventDefault(); this.mode === 'pay' ? this.complete() : this.startPay(); return; }
-        if (e.key === 'Escape') { this.mode = 'sell'; this.priceCard = null; this.returnSale = null; this.suggestions = []; this.customerSearch = false; this.focusScan(); }
+        if (e.key === 'Escape') { this.awaitSerial = null; this.mode = 'sell'; this.priceCard = null; this.returnSale = null; this.suggestions = []; this.customerSearch = false; this.focusScan(); }
       },
       askPin: function (reasons, retry) {
         var self = this;

@@ -54,7 +54,7 @@ class PosSalesTest extends MetadataTestCase
     public function test_the_catalogue_has_barcodes_and_prices_and_then_only_changes(): void
     {
         $items = collect($this->getJson(self::HOST."/catalogue/{$this->profile->id}")->assertOk()->json('items'))->keyBy('code');
-        $this->assertSame(['Ceiling fan', ['6260000000017'], '60000.000', false], [$items['FAN']['name'], $items['FAN']['barcodes'], $items['FAN']['price'], $items['FAN']['needs_detail']]);
+        $this->assertSame(['Ceiling fan', ['6260000000017'], '60000.000', false, false], [$items['FAN']['name'], $items['FAN']['barcodes'], $items['FAN']['price'], $items['FAN']['batch'], $items['FAN']['serial']]);
 
         $this->assertSame([], $this->getJson(self::HOST."/catalogue/{$this->profile->id}?since=".urlencode(now()->addMinute()->toIso8601String()))->json('items'));
     }

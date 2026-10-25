@@ -100,7 +100,7 @@ abstract class TransactionController extends DocumentController
             return;
         }
         $approvedBy = $document->approved_by;
-        if (! $document->approved_by_id && app(Approvals::class)->canApprove($user)) {
+        if (! $document->approved_by_id && app(Approvals::class)->canApprove($user) && ! $this->needsManagerPin($document)) {
             $approvedBy = $user->name; // a manager approves their own
         } elseif (! $document->approved_by_id) {
             throw ValidationException::withMessages(['approval_pin' => implode(' ', $reasons).' '.__('Ask a manager to type their approval PIN in "Manager PIN", save, then submit again.')]);
@@ -110,7 +110,12 @@ abstract class TransactionController extends DocumentController
         ]);
     }
 
-    /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
+    /** When even a manager must type their PIN (e.g. a return without a receipt), rather than approving their own. */
+    protected function needsManagerPin(Document $document): bool
+    {
+        return false;
+    }
+
     /** @return array{0: array, 1: string} the document and its discount off the whole (none by default) */
     protected function documentDiscount(array $data, string $gross): array
     {
@@ -140,6 +145,7 @@ abstract class TransactionController extends DocumentController
         return true;
     }
 
+    /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
     protected function prepareLines(array $data): array
     {
         $data = $this->readApprovalPin($data);

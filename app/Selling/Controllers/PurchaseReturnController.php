@@ -25,7 +25,7 @@ class PurchaseReturnController extends ReturnController
         return 'supplier';
     }
 
-    protected function post(Document $return, Company $company, object $invoice): void
+    protected function post(Document $return, Company $company, ?object $invoice): void
     {
         $date = $return->posting_date->toDateString();
         $rows = $this->documents->rows($return, 'items')->values();

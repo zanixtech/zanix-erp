@@ -681,8 +681,10 @@ final class SellingDocTypes
                 ->controller($controller)
                 ->fields([
                     Field::link($party, $partyType, $partyLabel)->required()->inListView()->inFilter(),
-                    Field::link('return_against_id', $invoice, 'Return Against')->required()->inListView()->inFilter()
+                    Field::link('return_against_id', $invoice, 'Return Against')->inListView()->inFilter()
                         ->description('Use "Make Return" on the invoice; it fills in what can be returned.'),
+                    ...($kind === 'sales' ? [Field::make('without_receipt', FieldType::Check, 'Without Receipt')->inFilter()
+                        ->description('The customer has no receipt: priced at today\'s price, and always approved by a manager\'s PIN.')] : []),
                     Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
                     Field::column('column_break_1'),

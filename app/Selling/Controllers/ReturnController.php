@@ -29,7 +29,7 @@ abstract class ReturnController extends TransactionController
     ) {}
 
     /** The ledger lines (and stock) for the submitted return. */
-    abstract protected function post(Document $return, Company $company, object $invoice): void;
+    abstract protected function post(Document $return, Company $company, ?object $invoice): void;
 
     protected function appliesPricingRules(): bool
     {
@@ -39,6 +39,12 @@ abstract class ReturnController extends TransactionController
     protected function invoiceType(): string
     {
         return $this->kind().'_invoice';
+    }
+
+    /** The line's account: copied from the invoice line, or (without a receipt) the usual sales or expense account. */
+    protected function accountField(): ?string
+    {
+        return 'account_id';
     }
 
     protected function invoiceAccountField(): string
@@ -76,8 +82,17 @@ abstract class ReturnController extends TransactionController
         return $this->prepareLines($data);
     }
 
+    /** A sales return without a receipt (spec §6.4): no invoice to follow, priced at today's prices. */
+    protected function withoutReceipt(array|Document $data): bool
+    {
+        return $this->kind() === 'sales' && ! empty(is_array($data) ? ($data['without_receipt'] ?? null) : $data->without_receipt);
+    }
+
     protected function documentErrors(array $data, ?Document $existing): array
     {
+        if ($this->withoutReceipt($data)) {
+            return $this->noReceiptErrors($data);
+        }
         $invoice = DB::table($this->invoiceType().'s')->find($data['return_against_id'] ?? null);
         if (! $invoice || (int) $invoice->docstatus !== 1 || (int) $invoice->company_id !== (int) $data['company_id']) {
             return ['return_against_id' => __('Choose a submitted invoice of this company.')];
@@ -94,6 +109,24 @@ abstract class ReturnController extends TransactionController
             $left = bcsub((string) $line->qty, (string) $line->returned_qty, 6);
             if (is_numeric($row['qty'] ?? null) && bccomp((string) $row['qty'], $left, 6) > 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: only :left can still be returned (:sold on the invoice).', ['n' => $i + 1, 'left' => rtrim(rtrim($left, '0'), '.') ?: '0', 'sold' => rtrim(rtrim((string) $line->qty, '0'), '.')]);
+            }
+        }
+        if (($data['refund_mode'] ?? '') === 'Refund') {
+            $method = DB::table('payment_methods')->find($data['payment_method_id'] ?? null);
+            if (! $method || (int) $method->company_id !== (int) $data['company_id'] || ! $method->is_enabled) {
+                $errors['payment_method_id'] = __('Choose how the money is refunded (a payment method of this company).');
+            }
+        }
+
+        return $errors;
+    }
+
+    private function noReceiptErrors(array $data): array
+    {
+        $errors = filled($data['return_against_id'] ?? null) ? ['without_receipt' => __('A return with its invoice has a receipt: untick "Without Receipt".')] : [];
+        foreach ($data['items'] ?? [] as $i => $row) {
+            if (DB::table('items')->where('id', $row['item_id'] ?? 0)->value('has_batch_no')) {
+                $errors["items.{$i}.item_id"] = __('Row :n: a batch item needs its receipt, to know which batch comes back.', ['n' => $i + 1]);
             }
         }
         if (($data['refund_mode'] ?? '') === 'Refund') {
@@ -126,7 +159,7 @@ abstract class ReturnController extends TransactionController
         $company = Company::query()->findOrFail($document->company_id);
         $invoice = DB::table($this->invoiceType().'s')->where('id', $document->return_against_id)->lockForUpdate()->first();
 
-        foreach ($this->documents->rows($document, 'items') as $row) {
+        foreach ($invoice ? $this->documents->rows($document, 'items') : [] as $row) {
             $line = DB::table($this->invoiceType().'_items')->where('id', $row->invoice_detail_id)->lockForUpdate()->first();
             $returned = bcadd((string) $line->returned_qty, (string) $row->qty, 6);
             if (bccomp($returned, (string) $line->qty, 6) > 0) {
@@ -139,7 +172,7 @@ abstract class ReturnController extends TransactionController
 
         // Credit lowers what is still owed on the invoice first; the rest stays on the account.
         $applied = '0.000';
-        if ($document->refund_mode === 'Credit on account') {
+        if ($invoice && $document->refund_mode === 'Credit on account') {
             $applied = bccomp((string) $invoice->outstanding_amount, (string) $document->grand_total, 3) < 0 ? (string) $invoice->outstanding_amount : (string) $document->grand_total;
             $this->settleInvoice($invoice, $applied);
         }
@@ -149,7 +182,7 @@ abstract class ReturnController extends TransactionController
     public function onCancel(Document $document): void
     {
         $invoice = DB::table($this->invoiceType().'s')->where('id', $document->return_against_id)->lockForUpdate()->first();
-        foreach ($this->documents->rows($document, 'items') as $row) {
+        foreach ($invoice ? $this->documents->rows($document, 'items') : [] as $row) {
             DB::table($this->invoiceType().'_items')->where('id', $row->invoice_detail_id)->decrement('returned_qty', (float) $row->qty);
         }
         if ($document->update_stock) {
@@ -157,7 +190,7 @@ abstract class ReturnController extends TransactionController
             app(BatchSerial::class)->cancel(DB::table('stock_ledger_entries')->where(['voucher_type' => $this->kind().'_return', 'voucher_id' => $document->getKey()])->pluck('id')->all());
         }
         $this->ledger->reverse($document, auth()->user());
-        $this->settleInvoice($invoice, bcmul((string) $document->applied_to_invoice, '-1', 3));
+        $invoice && $this->settleInvoice($invoice, bcmul((string) $document->applied_to_invoice, '-1', 3));
         app(Credits::class)->releaseSource($this->kind().'_return', (int) $document->getKey());
         DB::table($this->kind().'_returns')->where('id', $document->getKey())->update(['status' => 'Cancelled']);
     }

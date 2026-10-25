@@ -34,7 +34,10 @@ Open **POS → Point of Sale**. If you have no open shift, choose the till, type
 - **Pay (F9):** type what each method takes (cash is filled with the total; the quick buttons give round notes). Cash beyond the total is change. A walk-in customer pays in full. **Complete sale** (or Enter) saves the sale and prints the receipt.
 - **Price check (F2):** scan an item to see its name, price, promotion and stock here, without adding it.
 - **Return (F8):** scan the barcode on the receipt (or type the sale number), type how many of each line come back, choose how to refund and click **Refund**. A manager approves refunds with their PIN. The refund counts in your shift.
-- **Esc** goes back to selling. Batch and serial items are sold from a sales invoice for now.
+- **Return without a receipt:** in return mode click **No receipt**, scan what comes back (it is priced at today's price) and click **Refund**. A manager always types their PIN for it, even when the cashier could approve refunds; the return is marked *Without Receipt*. Batch items need their receipt, to know which batch came back.
+- **Batch items** (for example medicine): just scan them; the till takes the batch that expires first, never an expired one, and splits the line when one batch doesn't have enough.
+- **Serial items** (for example phones): scan the **serial number** and the item is added with it. Scanning the product's barcode asks for the serial. The same serial can't be added twice.
+- **Esc** goes back to selling.
 
 Close the shift with **Close shift** (you're warned about held carts) and count the money as described above.
 

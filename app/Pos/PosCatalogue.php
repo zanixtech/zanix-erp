@@ -51,9 +51,12 @@ class PosCatalogue
                 'uom' => $item->uom_name,
                 'price' => $prices[$item->id] ?? ($item->variant_of_id ? ($prices[$item->variant_of_id] ?? null) : null),
                 'enabled' => (bool) $item->is_enabled,
-                // Batch and serial items need the batch or serial chosen: sold from a sales invoice for now.
-                'needs_detail' => (bool) ($item->has_batch_no || $item->has_serial_no),
+                'batch' => (bool) $item->has_batch_no,  // the server picks the batch, earliest expiry first
+                'serial' => (bool) $item->has_serial_no, // sold by scanning the serial number
             ])->values()->all(),
+            // Serial numbers in stock at the till's warehouse: scanning one adds its item with that serial. Always sent whole.
+            'serials' => DB::table('serial_nos')->where(['warehouse_id' => $profile->warehouse_id, 'status' => 'Active'])->get(['serial_no', 'item_id'])
+                ->map(fn ($s) => [$s->serial_no, (int) $s->item_id])->all(),
         ];
     }
 }

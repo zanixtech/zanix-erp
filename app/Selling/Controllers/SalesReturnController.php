@@ -26,7 +26,7 @@ class SalesReturnController extends ReturnController
         return 'customer';
     }
 
-    protected function post(Document $return, Company $company, object $invoice): void
+    protected function post(Document $return, Company $company, ?object $invoice): void
     {
         $date = $return->posting_date->toDateString();
         $rows = $this->documents->rows($return, 'items')->values();
@@ -55,12 +55,24 @@ class SalesReturnController extends ReturnController
         DB::table('sales_returns')->where('id', $return->getKey())->update(['base_grand_total' => $total]);
     }
 
-    /** Each returned line comes back at the cost it left stock at (from the invoice or its delivery note). */
+    /** Each returned line comes back at the cost it left stock at (from the invoice or its delivery note); without a receipt, at today's cost. */
     private function backIntoStock(Document $return, Company $company, $rows, string $date): array
     {
         $moves = [];
         foreach ($rows as $row) {
-            $line = DB::table('sales_invoice_items')->find($row->invoice_detail_id);
+            $line = $row->invoice_detail_id ? DB::table('sales_invoice_items')->find($row->invoice_detail_id) : null;
+            if (! $line) {
+                // Without a receipt: back at what the item costs in that warehouse now.
+                $item = DB::table('items')->find($row->item_id);
+                if ($item?->is_stock_item && bccomp((string) $row->stock_qty, '0', 6) > 0) {
+                    $rate = DB::table('bins')->where(['item_id' => $row->item_id, 'warehouse_id' => $row->warehouse_id])->value('valuation_rate')
+                        ?? DB::table('bins')->where('item_id', $row->item_id)->where('valuation_rate', '>', 0)->orderByDesc('updated_at')->value('valuation_rate') ?? '0';
+                    $moves[] = ['item_id' => (int) $row->item_id, 'warehouse_id' => (int) $row->warehouse_id, 'qty' => bcadd((string) $row->stock_qty, '0', 6), 'batch_id' => null,
+                        'incoming_rate' => (string) $rate, 'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) $company->default_cogs_account_id, 'cost_center_id' => $row->cost_center_id];
+                }
+
+                continue;
+            }
             $out = DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_detail_id' => $line->id, 'is_cancelled' => false])->where('actual_qty', '<', 0)->get();
             if ($out->isEmpty() && $line->dn_detail_id) {
                 $out = DB::table('stock_ledger_entries')->where(['voucher_type' => 'delivery_note', 'voucher_detail_id' => $line->dn_detail_id, 'is_cancelled' => false])->where('actual_qty', '<', 0)->get();
@@ -110,5 +122,10 @@ class SalesReturnController extends ReturnController
     {
         parent::onCancel($document);
         app(Loyalty::class)->onCancel('sales_return', (int) $document->getKey());
+    }
+
+    protected function needsManagerPin(Document $document): bool
+    {
+        return (bool) $document->without_receipt;
     }
 }

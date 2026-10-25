@@ -81,6 +81,9 @@ class Approvals
             $reasons[] = $over;
         }
 
+        if ($type === 'sales_return' && $document->without_receipt) {
+            $reasons[] = __('The customer has no receipt.');
+        }
         if ($type === 'sales_return' && $document->refund_mode === 'Refund') {
             $reasons[] = __('A refund of :amount is paid back.', ['amount' => Money::format((string) $document->grand_total, (int) (Company::query()->find($document->company_id)?->defaultCurrency?->fraction_digits ?? 0))]);
         }
