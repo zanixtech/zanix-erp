@@ -17,6 +17,7 @@ use App\Reports\Accounting\PettyCashReport;
 use App\Reports\Accounting\TrialBalanceReport;
 use App\Reports\Selling\AccountsPayableReport;
 use App\Reports\Selling\AccountsReceivableReport;
+use App\Reports\Selling\LatePayersReport;
 use App\Reports\Selling\LinkedPartyBalanceReport;
 use App\Reports\Selling\ReferralReport;
 use App\Reports\Stock\BatchBalanceReport;
@@ -42,6 +43,7 @@ final class ReportRegistry
         AccountsPayableReport::class,
         LinkedPartyBalanceReport::class,
         ReferralReport::class,
+        LatePayersReport::class,
         StockBalanceReport::class,
         StockLedgerReport::class,
         GoodsInTransitReport::class,

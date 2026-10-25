@@ -259,6 +259,15 @@ final class SellingDocTypes
                         Field::link('referral_code_id', 'referral_code', 'Referral')->readOnly()->hidden(),
                         Field::make('referral_discount', FieldType::Currency, 'Referral Discount')->readOnly(),
                     ] : []),
+                    ...($kind === 'sales' ? [
+                        Field::section('instalment_section', 'Instalments'),
+                        Field::make('instalment_count', FieldType::Int, 'Monthly Instalments')->inFilter()
+                            ->description('For a sale paid by instalments, e.g. 10. The payment schedule becomes the down payment and one payment a month.'),
+                        Field::make('down_payment', FieldType::Currency, 'Down Payment')->description('Paid at the sale. With "Paid Now", this is what is taken now.'),
+                        Field::make('instalment_start', FieldType::Date, 'First Instalment Due')->description('Empty: one month after the invoice date.'),
+                        Field::make('remind_customer', FieldType::Check, 'Email the Customer Before Each Due Date')->default('1')
+                            ->description('Staff are always reminded. The customer is emailed when they have an email address and your email is set up.'),
+                    ] : []),
                     Field::section('paid_now_section', 'Paid Now'),
                     Field::link('paid_now_method_id', 'payment_method', 'Paid With')->linkFilters(['company_id' => '$company_id', 'is_enabled' => true])
                         ->description($kind === 'sales' ? 'When the customer pays now: how. Submitting makes the Payment by itself.' : 'When you pay the supplier now: how. Submitting makes the Payment by itself.'),

@@ -124,7 +124,9 @@ abstract class InvoiceController extends TransactionController
             return;
         }
         $outstanding = (string) DB::table($this->kind().'_invoices')->where('id', $invoice->getKey())->value('outstanding_amount');
-        $amount = filled($invoice->paid_now_amount) ? (string) $invoice->paid_now_amount : $outstanding;
+        // An instalment sale takes its down payment now; otherwise the whole invoice.
+        $amount = filled($invoice->paid_now_amount) ? (string) $invoice->paid_now_amount
+            : ($invoice->instalment_count ? (string) ($invoice->down_payment ?? '0') : $outstanding);
         if (bccomp($amount, $outstanding, 3) > 0) {
             throw ValidationException::withMessages(['paid_now_amount' => __('Only :left is owed on this invoice. Lower the amount paid now.', ['left' => $outstanding])]);
         }
@@ -142,6 +144,28 @@ abstract class InvoiceController extends TransactionController
         $this->documents->submit($payment->refresh());
     }
 
+    /** Instalment sales (spec §6.3): the down payment now, then equal monthly payments; the last takes the rounding. */
+    private function instalments(array $data, string $date, string $payable): array
+    {
+        $count = (int) $data['instalment_count'];
+        $down = is_numeric($data['down_payment'] ?? null) ? bcadd((string) $data['down_payment'], '0', 3) : '0.000';
+        $decimals = (int) (DB::table('currencies')->where('id', $data['currency_id'] ?? 0)->value('fraction_digits') ?? 0);
+        $rest = bcsub($payable, $down, 3);
+        $each = bcadd(bcdiv($rest, (string) $count, 9), '0.'.str_repeat('0', $decimals).'5', $decimals);
+        $start = filled($data['instalment_start'] ?? null) ? Carbon::parse($data['instalment_start']) : Carbon::parse($date)->addMonthNoOverflow();
+        $portion = fn (string $amount) => bccomp($payable, '0', 3) > 0 ? bcdiv(bcmul($amount, '100', 9), $payable, 9) : '0';
+
+        $rows = bccomp($down, '0', 3) > 0 ? [['due_date' => $date, 'invoice_portion' => $portion($down), 'payment_amount' => $down, 'outstanding' => $down]] : [];
+        $left = $rest;
+        for ($k = 0; $k < $count; $k++) {
+            $amount = $k === $count - 1 ? $left : $each;
+            $left = bcsub($left, $amount, 3);
+            $rows[] = ['due_date' => $start->copy()->addMonthsNoOverflow($k)->toDateString(), 'invoice_portion' => $portion($amount), 'payment_amount' => bcadd($amount, '0', 3), 'outstanding' => bcadd($amount, '0', 3)];
+        }
+
+        return $rows;
+    }
+
     /** Payments made by "Paid now" on this invoice. */
     private function paidNowPayments(Document $invoice)
     {
@@ -151,6 +175,17 @@ abstract class InvoiceController extends TransactionController
 
     protected function documentErrors(array $data, ?Document $existing): array
     {
+        if (filled($data['instalment_count'] ?? null)) {
+            if (! ctype_digit((string) $data['instalment_count']) || (int) $data['instalment_count'] < 1 || (int) $data['instalment_count'] > 120) {
+                return ['instalment_count' => __('Enter the number of monthly instalments, from 1 to 120.')];
+            }
+            if (is_numeric($data['down_payment'] ?? null) && (bccomp((string) $data['down_payment'], '0', 3) < 0 || bccomp((string) $data['down_payment'], (string) $data['outstanding_amount'], 3) >= 0)) {
+                return ['down_payment' => __('The down payment must be less than the invoice total, leaving something for the instalments.')];
+            }
+            if (filled($data['instalment_start'] ?? null) && $data['instalment_start'] < Carbon::parse($data['posting_date'])->toDateString()) {
+                return ['instalment_start' => __('The first instalment can\'t be due before the invoice date.')];
+            }
+        }
         if (blank($data['paid_now_method_id'] ?? null)) {
             return filled($data['paid_now_amount'] ?? null) ? ['paid_now_method_id' => __('Choose how it was paid, or clear the amount paid now.')] : [];
         }
@@ -289,6 +324,9 @@ abstract class InvoiceController extends TransactionController
     private function schedule(array $data, string $date): array
     {
         $payable = $data['outstanding_amount'];
+        if ((int) ($data['instalment_count'] ?? 0) > 0) {
+            return $this->instalments($data, $date, $payable);
+        }
         $terms = filled($data['payment_terms_template_id'] ?? null)
             ? DB::table('payment_terms')->where(['parent_type' => 'payment_terms_template', 'parent_id' => $data['payment_terms_template_id']])->orderBy('idx')->get()
             : collect();

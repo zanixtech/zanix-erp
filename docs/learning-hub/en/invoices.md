@@ -24,6 +24,12 @@ When the customer pays on the spot, choose how under **Paid Now → Paid With** 
 
 Purchase invoices have the same option for paying a supplier at once. The method must be in the invoice's currency.
 
+### Instalment sales
+
+To sell on instalments (for example a 1,200,000 IQD fridge with 200,000 now and 10 monthly payments of 100,000), fill **Instalments** on the invoice: the number of **Monthly Instalments**, the **Down Payment**, and optionally when the **First Instalment** is due (empty: a month after the invoice). The payment schedule becomes the down payment today and one payment a month; amounts are rounded to the currency and the last one takes the rest. With **Paid Now**, the down payment is taken at once.
+
+Three days before each instalment, the people who handle payments are reminded in Zanix and on Telegram, with the customer's phone number. The customer is emailed too when they have an email address and your email is set up (untick **Email the Customer** to stop that). Payments settle the oldest instalments first. **Reports → Late Payers** lists customers with instalments past due: how many, how much, the oldest due date and how many days late.
+
 ## From quotation to invoice
 
 You can sell in one step (an invoice), or in the steps your business uses:
