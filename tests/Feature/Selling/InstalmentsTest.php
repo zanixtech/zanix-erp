@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Selling;
 
-use App\Mail\InstalmentDueMail;
+use App\Mail\NoticeMail;
 use App\Messaging\EmailSettings;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
@@ -65,7 +65,7 @@ class InstalmentsTest extends MetadataTestCase
         $this->artisan('zanix:selling:remind-instalments')->assertSuccessful();
 
         Notification::assertSentToTimes($this->admin, InstalmentsDue::class, 1);
-        Mail::assertSent(InstalmentDueMail::class, fn (InstalmentDueMail $mail) => $mail->hasTo('sara@example.com') && str_contains($mail->messageText, '100,000'));
+        Mail::assertSent(NoticeMail::class, fn (NoticeMail $mail) => $mail->hasTo('sara@example.com') && str_contains($mail->messageText, '100,000'));
         Mail::assertSentCount(1);
     }
 

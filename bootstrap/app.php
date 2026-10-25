@@ -27,6 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Marker group for routes served on both the main domain and tenant
         // subdomains (stancl/tenancy UniversalRoutes feature).
         $middleware->group('universal', []);
+
+        // Signed-out portal users go to the portal's sign-in, staff to the ERP's.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('portal', 'portal/*') ? '/portal/login' : '/login');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

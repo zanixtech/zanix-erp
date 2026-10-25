@@ -6,8 +6,8 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
-/** A customer's reminder that an instalment is due soon (spec §6.3). */
-class InstalmentDueMail extends Mailable
+/** A short plain message to a customer, e.g. an instalment reminder or a portal invitation. */
+class NoticeMail extends Mailable
 {
     public function __construct(
         public readonly string $subjectLine,

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\OwnerUser;
+use App\Models\PortalUser;
 use App\Models\User;
 
 return [
@@ -50,6 +51,12 @@ return [
             'driver' => 'session',
             'provider' => 'owner_users',
         ],
+
+        // A customer's own people (tenant database), used by the customer portal.
+        'portal' => [
+            'driver' => 'session',
+            'provider' => 'portal_users',
+        ],
     ],
 
     /*
@@ -78,6 +85,11 @@ return [
         'owner_users' => [
             'driver' => 'eloquent',
             'model' => OwnerUser::class,
+        ],
+
+        'portal_users' => [
+            'driver' => 'eloquent',
+            'model' => PortalUser::class,
         ],
 
         // 'users' => [

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Language;
+use App\Models\PortalUser;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
@@ -22,7 +23,7 @@ class SetLocale
         $user = Filament::auth()->user();
 
         $candidates = [
-            $user instanceof User ? $user->locale : null,
+            $user instanceof User || $user instanceof PortalUser ? $user->locale : null,
             tenancy()->initialized ? Setting::get('default_locale') : null,
             config('app.locale'),
         ];

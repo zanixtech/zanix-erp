@@ -3,6 +3,7 @@
 use App\Api\OpenApiBuilder;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
+use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\EnforceSessionSecurity;
@@ -23,6 +24,16 @@ Route::domain(config('zanix.domain'))->group(function () {
         ->withoutMiddleware(PreventRequestForgery::class)
         ->name('zanix.telegram.webhook');
 });
+
+// Customer portal (spec §6.3): the invite link, and invoice PDFs for signed-in portal users.
+Route::domain('{subdomain}.'.config('zanix.domain'))
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, SetLocale::class])
+    ->prefix('portal')
+    ->group(function () {
+        Route::get('/invite/{token}', [PortalController::class, 'invite'])->name('zanix.portal.invite');
+        Route::post('/invite/{token}', [PortalController::class, 'acceptInvite'])->middleware('throttle:10,1');
+        Route::get('/invoices/{id}/pdf', [PortalController::class, 'invoice'])->whereNumber('id')->middleware('auth:portal')->name('zanix.portal.invoice');
+    });
 
 // Tenant subdomains: small endpoints outside the panel.
 Route::domain('{subdomain}.'.config('zanix.domain'))

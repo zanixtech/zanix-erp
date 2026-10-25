@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Mail\InstalmentDueMail;
+use App\Mail\NoticeMail;
 use App\Messaging\EmailNotConfigured;
 use App\Messaging\TenantMailer;
 use App\Models\Company;
@@ -55,7 +55,7 @@ class RemindInstalments extends Command
 
                     foreach ($group->filter(fn ($r) => $r->remind_customer && filled($r->email)) as $row) {
                         try {
-                            $mailer->send((new InstalmentDueMail(
+                            $mailer->send((new NoticeMail(
                                 __('Instalment due on :date', ['date' => $row->due_date]),
                                 __("Dear :customer,\n\nThis is a reminder that an instalment of :amount for invoice :invoice is due on :date.\n\nThank you,\n:company", [
                                     'customer' => $row->customer_name, 'amount' => $money($row), 'invoice' => $row->invoice, 'date' => $row->due_date, 'company' => $company?->name,

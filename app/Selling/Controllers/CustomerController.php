@@ -2,8 +2,16 @@
 
 namespace App\Selling\Controllers;
 
+use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
+use App\Models\DocType;
 use App\Models\Document;
+use App\Models\User;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
+use App\Portal\PortalInvites;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -35,5 +43,26 @@ class CustomerController extends DocumentController
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    public function actions(): array
+    {
+        return [new DocumentAction('inviteToPortal', __('Invite to portal'), 'heroicon-o-user-plus',
+            fn (Document $d, User $u) => (bool) $d->is_enabled && app(Permissions::class)->can($u, DocType::named('customer'), PermissionType::Write),
+            function (Document $d, User $u, array $data) {
+                $result = app(PortalInvites::class)->invite((int) $d->getKey(), (string) $data['name'], (string) $data['email'], (string) request()->route('subdomain', tenant()?->domains()->value('domain')));
+                $result['emailed']
+                    ? Notification::make()->success()->title(__('Invitation emailed to :email.', ['email' => $result['user']->email]))->send()
+                    : Notification::make()->warning()->persistent()->title(__('Your email isn\'t set up, so nothing was sent.'))
+                        ->body(__('Send :name this link (it works once, for 7 days): :link', ['name' => $result['user']->name, 'link' => $result['link']]))->send();
+
+                return null;
+            },
+            '',
+            form: [
+                TextInput::make('name')->label(__('Name'))->required()->maxLength(140),
+                TextInput::make('email')->label(__('Email'))->required()->email()->maxLength(190)->helperText(__('They sign in to the customer portal with it and see this customer\'s invoices.')),
+            ],
+        )];
     }
 }
