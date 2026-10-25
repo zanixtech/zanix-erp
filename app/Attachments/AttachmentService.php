@@ -31,7 +31,7 @@ class AttachmentService
 
     public const LOGO_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 
-    private const DISK = 'local';
+    public const DISK = 'local';
 
     public function __construct(private readonly Permissions $permissions, private readonly AuditTrail $audit) {}
 

@@ -31,4 +31,10 @@ A customer with no plan has no limits (for example Zanix's own company or the de
   - **Delete now:** type the customer's name to confirm; a final backup is taken first.
 - **Backups** lists the final backups (kept 90 days, then removed) with **Download**. They are PostgreSQL dumps: `pg_restore` brings one back.
 
-Coming next: the dashboard and data export, payments, releases, monitoring and portal roles.
+## Dashboard
+
+The portal opens on the dashboard: **active customers**, **on trial** (and how many trials end this week), **read-only** (trial over or not renewed), **new this month**, and **monthly revenue** from the plans of active customers (a yearly plan counts as a twelfth; real payments replace this once they're recorded in the portal). Below: new customers per month for the last year, and the trials ending in the next 14 days, to call them before they end.
+
+Customers export their own data from inside Zanix (Settings → Export all data), also during the 30 days after cancelling.
+
+Coming next: payments, releases, monitoring and portal roles.

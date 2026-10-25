@@ -1,6 +1,7 @@
 <?php
 
 use App\Api\OpenApiBuilder;
+use App\Exports\DataExport;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\PortalController;
@@ -13,6 +14,7 @@ use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 
@@ -63,6 +65,15 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/print/{doctype}/{id}', PrintController::class)
             ->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])
             ->name('zanix.print');
+
+        // A full data export (spec §8.3), for administrators.
+        Route::get('/exports/{file}', function (string $subdomain, string $file) {
+            abort_unless(auth()->user()?->is_admin, 403);
+            $disk = Storage::disk(DataExport::DISK);
+            abort_unless($disk->exists('exports/'.$file), 404);
+
+            return $disk->download('exports/'.$file);
+        })->where('file', 'zanix-export-\d{8}-\d{6}\.zip')->name('zanix.export.download');
 
         // Barcode labels for items (spec §6.2).
         Route::get('/labels', LabelController::class)->name('zanix.labels');

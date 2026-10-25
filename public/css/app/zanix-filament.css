@@ -173,3 +173,5 @@ html.dark .zx-rate-reminder { background: #3A2E12; border-color: #6B5320; color:
 .zx-choose-users label { display: flex; gap: 8px; align-items: center; }
 .zx-plan-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: rgb(183 121 31 / .12); color: #7c4a03; }
 .dark .zx-plan-banner { color: #fcd34d; }
+.zx-export-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.zx-export-list a { color: var(--primary-600); font-weight: 500; }

@@ -76,6 +76,10 @@ When your plan changes to one with fewer users than you have, administrators see
 
 A new Zanix starts with a **14-day free trial**; in its last week a note at the top of every page says how many days are left. When the trial (or a paid period, after one day of grace) ends without being renewed, Zanix becomes **read-only**: you can still sign in, see everything, print and export, but nothing can be changed until the subscription is renewed with Zanix. If the subscription is cancelled, Zanix stays read-only for 30 days so you can export your data, and is then deleted. A suspended account can't be used until Zanix resumes it.
 
+## Export all your data
+
+Administrators can download everything in Zanix at any time: **Settings → Export all data → Prepare an export**. It is made in the background; a notification with **Download** arrives when it's ready. The ZIP holds a CSV file for every kind of record (Excel and LibreOffice open them, Kurdish and Arabic included), their lines, the users (without passwords) and all attached files, with a README. Each export can be downloaded for 7 days. This also works when Zanix is read-only or cancelled.
+
 ## Security log
 
 **Security log** lists every change to access: users created, roles created, renamed or deleted, permissions added or removed (for example *"Cashier: Sales Invoice +Create −Delete"*), roles or restrictions given or taken away, administrator access, users enabled or disabled, and passwords set by an administrator. Each entry shows who made the change, who it affected, and when. Sign-ins will be added with the security features.
