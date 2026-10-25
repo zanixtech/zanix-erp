@@ -29,4 +29,4 @@ Laravel 13, Filament 5 (default theme, Zanix Red primary), Livewire 4, PostgreSQ
 - Migrations are additive (expand, then contract in a later release).
 
 ## Local development
-Herd serves `zanix.test` and `*.zanix.test`. `php artisan migrate`, `php artisan zanix:owner:create`, `php artisan zanix:tenant:create acme`. Tests: `php artisan test` (needs local PostgreSQL; database `zanix_testing`).
+Herd serves `zanix.test` and `*.zanix.test`. `php artisan migrate`, `php artisan zanix:owner:create`, `php artisan zanix:tenant:create acme`. Tests: `php artisan test --parallel` (needs local PostgreSQL; database `zanix_testing`; each process gets its own copy and tenant prefix).

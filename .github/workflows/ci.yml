@@ -48,4 +48,5 @@ jobs:
         run: vendor/bin/pint --test
 
       - name: Tests
-        run: php artisan test
+        # In parallel: each process has its own central test database and tenant prefix (tests/TestCase.php).
+        run: php artisan test --parallel --processes=4
