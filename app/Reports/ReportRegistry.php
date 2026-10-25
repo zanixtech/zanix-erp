@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Reports\Accounting\BalanceSheetReport;
+use App\Reports\Accounting\BankReconciliationReport;
 use App\Reports\Accounting\BudgetVarianceReport;
 use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\Accounting\IncomeStatementReport;
@@ -30,6 +31,7 @@ final class ReportRegistry
         IncomeStatementReport::class,
         IraqiStatementsReport::class,
         BudgetVarianceReport::class,
+        BankReconciliationReport::class,
         AccountsReceivableReport::class,
         AccountsPayableReport::class,
         StockBalanceReport::class,

@@ -3,6 +3,7 @@
 namespace App\Accounting;
 
 use App\Accounting\Controllers\AccountController;
+use App\Accounting\Controllers\BankStatementController;
 use App\Accounting\Controllers\BudgetController;
 use App\Accounting\Controllers\CostCenterController;
 use App\Accounting\Controllers\CurrencyExchangeController;
@@ -80,6 +81,47 @@ final class AccountingDocTypes
                 Field::make('exchange_rate', FieldType::Float, 'Rate')->required()->inListView()
                     ->description('How much 1 of the "from" currency is in the "to" currency, e.g. 1 USD = 1470 IQD. Your own market rate.'),
                 Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+            ]));
+
+        $registry->register('bank_statement_line', fn () => DocTypeDefinition::make('bank_statement_line', 'bank_statement_lines')
+            ->module('accounting')->label('Bank Statement Line')->child()
+            ->fields([
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->inListView(),
+                Field::data('description', 'Description')->length(255)->inListView(),
+                Field::data('reference', 'Reference')->inListView(),
+                Field::make('deposit', FieldType::Currency, 'Deposit')->inListView()->description('Money into the account.'),
+                Field::make('withdrawal', FieldType::Currency, 'Withdrawal')->inListView()->description('Money out of the account.'),
+                Field::data('matched_voucher', 'Matched Entry')->inListView()
+                    ->description('The payment, cheque or journal entry in Zanix that moved this money (Match automatically fills it).'),
+                Field::data('matched_type', 'Entry Type')->length(64)->readOnly()->hidden(),
+                Field::make('gl_entry_id', FieldType::Int, 'Ledger Entry')->readOnly()->hidden(),
+            ]));
+
+        $registry->register('bank_statement', fn () => DocTypeDefinition::make('bank_statement', 'bank_statements')
+            ->module('accounting')->label('Bank Statement')->naming(NamingRule::Series)
+            ->dateField('to_date')->companyScoped()->submittable()
+            ->controller(BankStatementController::class)
+            ->fields([
+                Field::link('account_id', 'account', 'Bank Account')->required()->inListView()->inFilter()
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::make('from_date', FieldType::Date, 'From')->required(),
+                Field::make('to_date', FieldType::Date, 'To')->required()->inListView()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('opening_balance', FieldType::Currency, 'Opening Balance')->description('As printed on the statement.'),
+                Field::make('closing_balance', FieldType::Currency, 'Closing Balance')->description('As printed on the statement.'),
+                Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
+                Field::section('lines_section', 'Statement Lines'),
+                Field::table('lines', 'bank_statement_line', 'Lines')
+                    ->description('Type the lines or use Import CSV, then Match automatically. Every line must match an entry before you submit.'),
+                Field::section('totals_section', 'Totals'),
+                Field::make('total_deposits', FieldType::Currency, 'Deposits')->readOnly(),
+                Field::make('total_withdrawals', FieldType::Currency, 'Withdrawals')->readOnly(),
+                Field::column('column_break_2'),
+                Field::make('difference', FieldType::Currency, 'Difference')->readOnly()
+                    ->description('Opening + deposits − withdrawals − closing. 0 when the lines are complete.'),
+                Field::make('unmatched', FieldType::Int, 'Lines Not Matched')->readOnly()->inListView(),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
 
         $registry->register('payment_method', fn () => DocTypeDefinition::make('payment_method', 'payment_methods')

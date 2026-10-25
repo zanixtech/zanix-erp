@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\Document;
 use App\Models\GlEntry;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -81,6 +82,14 @@ class GeneralLedger
 
         if ($entries->isEmpty()) {
             return;
+        }
+
+        // The bank has confirmed this money on a reconciled statement: that comes first.
+        $statements = DB::table('bank_statement_lines')->join('bank_statements', 'bank_statements.id', '=', 'bank_statement_lines.parent_id')
+            ->where(['bank_statement_lines.parent_type' => 'bank_statement', 'bank_statements.docstatus' => 1])
+            ->whereIn('bank_statement_lines.gl_entry_id', $entries->pluck('id'))->pluck('bank_statements.name')->unique();
+        if ($statements->isNotEmpty()) {
+            throw ValidationException::withMessages(['docstatus' => __(':name is matched on bank statement :statements. Cancel the statement first, then this.', ['name' => $entries->first()->voucher_no, 'statements' => $statements->join(', ')])]);
         }
 
         $this->fiscalYears->requireOpen($entries->first()->company_id, $entries->first()->posting_date, cancelling: true);

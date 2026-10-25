@@ -106,6 +106,16 @@ Lines in an account kept in another currency are converted at your daily rate. T
 
 *Reports (general ledger, trial balance, balance sheet, income statement) come next.*
 
+## Bank reconciliation
+
+To check the books against the bank, open **Accounting → Bank Statement → New**, choose the bank account and the statement's dates, and type the opening and closing balances printed on it. Add the lines: type them, or click **Import CSV** after saving to load the bank's export (a header row with *Date*, *Description*, *Reference* and either *Deposit* and *Withdrawal* or one signed *Amount* column; dates like 2026-10-25 or 25/10/2026).
+
+Click **Match automatically**. Each line is matched to the payment, cleared cheque or journal entry on that account with the same amount and a close date (up to 14 days earlier in the books, 3 days later); when the statement mentions a payment's reference or cheque number, that one wins. Check the matches, and type the entry number under **Matched Entry** for any the bank describes differently.
+
+You can submit when every line is matched and the opening balance plus the lines gives the closing balance. Money the bank took that isn't in the books yet (for example bank charges) needs a journal entry first, then match it. Once submitted, the matched entries can't be cancelled until the statement is cancelled.
+
+**Reports → Bank Reconciliation** shows the account's balance in the books, the entries the bank hasn't confirmed yet, and the balance the bank should show on that date.
+
 ## Reports
 
 Reports are in the **Reports** menu. Choose the filters at the top; the report updates as you change them. **Export CSV** gives every row with exact amounts (it opens in Excel with Arabic and Kurdish intact); **Download PDF** gives a printable copy in your language. Cancelled documents never appear: they and the entries that reversed them cancel each other out.
