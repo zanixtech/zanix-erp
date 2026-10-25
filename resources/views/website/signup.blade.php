@@ -28,6 +28,14 @@
                 <label>{{ __('Password (at least 10 characters)') }}<input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
                 <label>{{ __('Password again') }}<input type="password" name="password_confirmation" required minlength="10" autocomplete="new-password"></label>
             </div>
+            <fieldset class="charts">
+                <legend>{{ __('Chart of accounts') }}</legend>
+                @foreach ($charts as $key => $chart)
+                    <label class="chart-option"><input type="radio" name="chart" value="{{ $key }}" @checked(old('chart', array_key_first($charts)) === $key)>
+                        <span><strong>{{ $chart['name'] }}</strong><small>{{ $chart['help'] }}</small></span></label>
+                @endforeach
+                <small>{{ __('You can add or rename accounts later.') }}</small>
+            </fieldset>
             <div class="two">
                 <label>{{ __('Main currency') }}<select name="currency">@foreach ($currencies as $code)<option value="{{ $code }}" @selected(old('currency', 'IQD') === $code)>{{ $code }}</option>@endforeach</select></label>
                 @if ($plans->isNotEmpty())

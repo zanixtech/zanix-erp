@@ -18,7 +18,8 @@ use function Laravel\Prompts\text;
     {--admin-name= : Full name of the first admin}
     {--admin-email= : Email of the first admin (used to sign in)}
     {--admin-password= : Password of the first admin (min. 10 characters)}
-    {--currency=IQD : Default currency of the first company}')]
+    {--currency=IQD : Default currency of the first company}
+    {--chart= : Chart of accounts: iraqi_unified or standard (default from ZANIX_DEFAULT_CHART)}')]
 #[Description('Provision a new tenant: database, migrations, subdomain, first company and admin user')]
 class CreateTenant extends Command
 {
@@ -31,6 +32,7 @@ class CreateTenant extends Command
             adminEmail: $this->option('admin-email') ?? text('Admin email', required: true),
             adminPassword: $this->option('admin-password') ?? password('Admin password (min. 10 characters)', required: true),
             currency: $this->option('currency'),
+            chart: $this->option('chart'),
         );
 
         try {

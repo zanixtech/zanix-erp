@@ -5,6 +5,7 @@ namespace App\Filament\Owner\Resources\Customers\Pages;
 use App\Billing\PlanChanges;
 use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Customers\CustomerResource;
+use App\Http\Controllers\WebsiteController;
 use App\Models\Plan;
 use App\Tenancy\NewTenant;
 use App\Tenancy\TenantProvisioner;
@@ -36,6 +37,8 @@ class ListCustomers extends ListRecords
                     TextInput::make('admin_password')->label(__('First password'))->required()->password()->revealable()->minLength(10)
                         ->helperText(__('Give it to the administrator; they change it after signing in.')),
                     Select::make('currency')->label(__('Main currency'))->required()->default('IQD')->options(['IQD' => 'IQD', 'USD' => 'USD']),
+                    Select::make('chart')->label(__('Chart of accounts'))->required()->default(config('zanix.default_chart'))
+                        ->options(collect(WebsiteController::charts())->map(fn ($c) => $c['name'])->all()),
                     Select::make('locale')->label(__('Language'))->required()->default('ckb')->options(['ckb' => 'کوردی', 'ar' => 'العربية', 'en' => 'English']),
                     Select::make('plan_id')->label(__('Plan'))->options(fn () => Plan::query()->where('is_active', true)->orderBy('sort')->pluck('name', 'id')->all())
                         ->helperText(__('Empty: no limits.')),
@@ -46,7 +49,7 @@ class ListCustomers extends ListRecords
                 try {
                     $tenant = app(TenantProvisioner::class)->provision(new NewTenant(
                         subdomain: strtolower(trim($data['subdomain'])), companyName: trim($data['company']), adminName: trim($data['admin_name']),
-                        adminEmail: strtolower(trim($data['admin_email'])), adminPassword: $data['admin_password'], currency: $data['currency'], locale: $data['locale'],
+                        adminEmail: strtolower(trim($data['admin_email'])), adminPassword: $data['admin_password'], currency: $data['currency'], locale: $data['locale'], chart: $data['chart'] ?? null,
                     ));
                 } catch (ValidationException $e) {
                     Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();

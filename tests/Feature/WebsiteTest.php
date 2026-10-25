@@ -42,6 +42,18 @@ class WebsiteTest extends MetadataTestCase
         $this->assertSame(1, DB::table('notifications')->where(['notifiable_type' => $owner->getMorphClass(), 'notifiable_id' => $owner->id])->count(), 'The team hears about it');
         $this->get(self::SITE.'/signup/ready/'.$tenant->id)->assertOk()->assertSee('rwanga.'.config('zanix.domain'))->assertSee($tenant->url('login'), false);
         $this->assertSame('rebin@rwanga.example', $tenant->run(fn () => DB::table('users')->value('email')));
+        $this->assertSame('iraqi_unified', $tenant->run(fn () => DB::table('companies')->value('chart_template')));
+    }
+
+    public function test_the_customer_chooses_the_chart_of_accounts(): void
+    {
+        $this->get(self::SITE.'/signup')->assertOk()->assertSee('Chart of accounts')->assertSee('Iraqi unified chart')->assertSee('Standard (simple)');
+        $this->post(self::SITE.'/signup', $this->form(['chart' => 'made_up']))->assertSessionHasErrors('chart');
+
+        $this->post(self::SITE.'/signup', $this->form(['chart' => 'standard']))->assertRedirect();
+
+        $tenant = Tenant::query()->where('name', 'Rwanga Foods')->sole();
+        $this->assertSame(['standard', 'Cash'], $tenant->run(fn () => [DB::table('companies')->value('chart_template'), DB::table('accounts')->where('account_number', '1110')->value('account_name')]));
     }
 
     public function test_bots_and_taken_or_reserved_addresses_are_refused(): void
@@ -57,7 +69,7 @@ class WebsiteTest extends MetadataTestCase
     private function form(array $override = []): array
     {
         return $override + ['company' => 'Rwanga Foods', 'subdomain' => 'rwanga', 'name' => 'Rebin Aziz', 'email' => 'rebin@rwanga.example', 'phone' => '07501112233',
-            'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1', 'currency' => 'IQD', 'website' => '',
+            'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1', 'currency' => 'IQD', 'chart' => 'iraqi_unified', 'website' => '',
             'started' => Crypt::encryptString((string) now()->subSeconds(30)->timestamp)];
     }
 }

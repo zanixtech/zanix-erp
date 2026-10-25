@@ -35,3 +35,4 @@ Thumbs.db
 /public/js/filament
 /public/js/zanix
 /public/fonts/filament
+/storage/tenant*

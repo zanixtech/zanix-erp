@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Accounting\ChartOfAccounts;
 use App\Billing\PlanChanges;
 use App\Models\Language;
 use App\Models\OwnerUser;
@@ -43,6 +44,7 @@ class WebsiteController
             'plans' => $this->plans(), 'chosen' => $request->query('plan'), 'demo' => $this->demoUrl(),
             'currencies' => collect(['IQD', 'USD'])->intersect(CurrencyCatalog::activeCodes())->values()->all(),
             'started' => Crypt::encryptString((string) now()->timestamp), // a form filled in under 3 seconds is a bot
+            'charts' => self::charts(),
         ]);
     }
 
@@ -52,7 +54,7 @@ class WebsiteController
         $data = $request->validate([
             'company' => ['required', 'string', 'max:140'], 'subdomain' => ['required', 'string', 'max:40'],
             'name' => ['required', 'string', 'max:140'], 'email' => ['required', 'email', 'max:190'], 'phone' => ['required', 'string', 'max:40'],
-            'password' => ['required', 'string', 'min:10', 'confirmed'], 'currency' => ['required', 'in:IQD,USD'],
+            'password' => ['required', 'string', 'min:10', 'confirmed'], 'currency' => ['required', 'in:IQD,USD'], 'chart' => ['required', 'in:'.implode(',', array_keys(ChartOfAccounts::templates()))],
             'plan_id' => ['nullable', 'integer'], 'billing_cycle' => ['nullable', 'in:monthly,yearly'],
         ], [], ['subdomain' => __('address'), 'company' => __('company name')]);
 
@@ -68,7 +70,7 @@ class WebsiteController
 
         $tenant = app(TenantProvisioner::class)->provision(new NewTenant(
             subdomain: $data['subdomain'], companyName: $data['company'], adminName: $data['name'], adminEmail: $data['email'],
-            adminPassword: $data['password'], currency: $data['currency'], locale: app()->getLocale(),
+            adminPassword: $data['password'], currency: $data['currency'], locale: app()->getLocale(), chart: $data['chart'],
         ));
         $tenant->forceFill(['phone' => $data['phone'], 'signed_up_from' => 'website'])->save(); // kept in the tenant's data column
         if (($plan = $this->plans()->firstWhere('id', (int) ($data['plan_id'] ?? 0))) !== null) {
@@ -122,5 +124,17 @@ class WebsiteController
         } catch (Throwable $e) {
             Log::warning('Could not tell the team about a signup', ['tenant' => $tenant->id, 'error' => $e->getMessage()]);
         }
+    }
+
+    /** @return array<string, array{name: string, help: string}> the charts of accounts a new customer chooses from (the default first) */
+    public static function charts(): array
+    {
+        $help = [
+            'iraqi_unified' => __('The Iraqi Unified Accounting System (النظام المحاسبي الموحد), with the official Arabic financial statements. For companies that report to Iraqi tax and audit authorities.'),
+            'standard' => __('A short, simple international chart in English. For small businesses that don\'t need the Iraqi official format.'),
+        ];
+
+        return collect(ChartOfAccounts::templates())->sortBy(fn ($name, $key) => $key === config('zanix.default_chart') ? 0 : 1)
+            ->map(fn ($name, $key) => ['name' => $key === 'iraqi_unified' ? __('Iraqi unified chart') : __('Standard (simple)'), 'help' => $help[$key] ?? $name])->all();
     }
 }

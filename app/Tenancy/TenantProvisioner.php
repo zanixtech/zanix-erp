@@ -2,6 +2,7 @@
 
 namespace App\Tenancy;
 
+use App\Accounting\ChartOfAccounts;
 use App\Enums\TenantStatus;
 use App\Metadata\MetadataSync;
 use App\Models\Company;
@@ -57,7 +58,7 @@ class TenantProvisioner
                     'default_currency_id' => $currency->id,
                 ]);
 
-                app(CompanySetup::class)->forCompany($company);
+                app(CompanySetup::class)->forCompany($company, $data->chart);
 
                 User::create([
                     'name' => $data->adminName,
@@ -101,6 +102,7 @@ class TenantProvisioner
             'adminPassword' => $data->adminPassword,
             'currency' => Str::upper($data->currency),
             'locale' => $data->locale,
+            'chart' => $data->chart ?: config('zanix.default_chart'),
         ]));
 
         Validator::make((array) $data, [
@@ -116,10 +118,12 @@ class TenantProvisioner
             'adminPassword' => ['required', 'min:10'],
             'currency' => ['required', Rule::in(CurrencyCatalog::activeCodes())],
             'locale' => ['required', 'max:10'],
+            'chart' => ['required', Rule::in(array_keys(ChartOfAccounts::templates()))],
         ], [
             'subdomain.regex' => __('The subdomain may only contain lowercase letters (a-z), digits and hyphens, and cannot start or end with a hyphen. Example: "zanix-trading".'),
             'subdomain.not_in' => __('The subdomain ":input" is reserved by Zanix. Choose another one, for example your company name.'),
             'currency.in' => __('":input" is not a currency code in use today. Use a three-letter ISO code, for example IQD or USD.'),
+            'chart.in' => __('There is no chart of accounts called ":input". Choose one of: :charts.', ['charts' => implode(', ', array_keys(ChartOfAccounts::templates()))]),
             'subdomain.unique' => __('The subdomain ":input" is already used by another company. Choose another one.'),
         ])->validate();
 

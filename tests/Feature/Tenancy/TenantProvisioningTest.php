@@ -73,6 +73,17 @@ class TenantProvisioningTest extends TenantTestCase
         }
     }
 
+    public function test_an_unknown_chart_of_accounts_is_rejected(): void
+    {
+        try {
+            $this->provisionTenant('rwanga', ['chart' => 'made_up']);
+            $this->fail('An unknown chart should be refused.');
+        } catch (ValidationException $e) {
+            $this->assertSame('There is no chart of accounts called "made_up". Choose one of: iraqi_unified, standard.', $e->errors()['chart'][0]);
+        }
+        $this->assertSame(0, Tenant::query()->count());
+    }
+
     public function test_a_taken_subdomain_is_rejected(): void
     {
         $this->provisionTenant('acme');

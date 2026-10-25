@@ -242,7 +242,7 @@ Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
 
 ### 5.1 Setup wizard
 - Runs after signup.
-- A **default chart of accounts is applied automatically** (editable later). The wizard asks the user for everything else (company details, currency and so on).
+- The customer **chooses the chart of accounts at signup**: the Iraqi unified chart (the default) or the standard simple chart (decided with Aga 2026-10-25). The same choice is in the owner portal's New customer and on the command line. Accounts can be added or renamed later. The wizard asks the user for everything else (company details, currency and so on).
 - **Owners / partners:** the wizard asks how many owners the business has and each one's share (for example two owners at 50/50). It creates each partner's capital and withdrawal accounts (§6.1) and saves the shares on a partner record that can be changed later.
 - **Optional sample data** (example items and customers to try things out), which can be deleted later.
 

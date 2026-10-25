@@ -13,5 +13,6 @@ final readonly class NewTenant
         public string $adminPassword,
         public string $currency = 'IQD',
         public string $locale = 'en',
+        public ?string $chart = null, // resources/charts/<chart>.json; null: config('zanix.default_chart')
     ) {}
 }
