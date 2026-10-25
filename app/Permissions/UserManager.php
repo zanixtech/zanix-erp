@@ -2,6 +2,7 @@
 
 namespace App\Permissions;
 
+use App\Billing\PlanLimits;
 use App\Models\DocType;
 use App\Models\Role;
 use App\Models\User;
@@ -21,6 +22,7 @@ class UserManager
     public function create(array $data): User
     {
         $data = $this->validate($data, null, passwordRequired: true);
+        app(PlanLimits::class)->checkUsers();
 
         return DB::transaction(function () use ($data) {
             $user = User::query()->create($data + ['is_active' => true]);
@@ -35,6 +37,9 @@ class UserManager
     {
         $data = $this->validate($data, $user, passwordRequired: false);
         $this->guardSelfLockout($user, $data);
+        if (! $user->is_active && ! empty($data['is_active'])) {
+            app(PlanLimits::class)->checkUsers(); // switching a user back on counts against the plan too
+        }
 
         return DB::transaction(function () use ($user, $data) {
             $wasAdmin = $user->is_admin;

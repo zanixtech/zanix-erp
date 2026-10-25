@@ -2,6 +2,7 @@
 
 namespace App\Permissions;
 
+use App\Billing\PlanLimits;
 use App\Metadata\FieldType;
 use App\Models\DocField;
 use App\Models\DocType;
@@ -31,6 +32,10 @@ class Permissions
 
     public function can(User $user, DocType $docType, PermissionType $permission): bool
     {
+        // A module outside the customer's plan doesn't exist for anyone, administrators included (spec §8.1).
+        if (! app(PlanLimits::class)->allowsModule($docType->module)) {
+            return false;
+        }
         if ($user->is_admin) {
             return true;
         }

@@ -167,3 +167,9 @@ html.dark .zx-rate-reminder { background: #3A2E12; border-color: #6B5320; color:
 .zx-crm-due { font-size: .8rem; opacity: .75; }
 .zx-crm-due.is-today { color: #B7791F; opacity: 1; font-weight: 600; }
 .zx-crm-due.is-late { color: #C8102E; opacity: 1; font-weight: 600; }
+
+/* Plan downgrade: choose users (spec §8.1) */
+.zx-choose-users { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.zx-choose-users label { display: flex; gap: 8px; align-items: center; }
+.zx-plan-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: rgb(183 121 31 / .12); color: #7c4a03; }
+.dark .zx-plan-banner { color: #fcd34d; }

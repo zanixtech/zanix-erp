@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\App\Pages\ChooseUsersPage;
 use App\Filament\App\Pages\PosPage;
 use App\Filament\App\Pages\Security\ApiTokensPage;
 use App\Filament\App\Pages\Security\ApprovalPinPage;
@@ -77,6 +78,9 @@ class AppPanelProvider extends PanelProvider
             ->spa()
             // The till loads in full so its script is ready before Alpine starts.
             ->spaUrlExceptions(['*/pos'])
+            // A waiting downgrade (spec §8.1): administrators see where to choose who keeps access.
+            ->renderHook(PanelsRenderHook::PAGE_START, fn () => ChooseUsersPage::canAccess() && ! request()->routeIs('*.plan-users')
+                ? '<div class="zx-plan-banner">'.e(__('Your plan is changing and allows fewer users. Choose who keeps access.')).' <a href="'.e(ChooseUsersPage::getUrl()).'"><strong>'.e(__('Choose now')).'</strong></a></div>' : '')
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => '<link rel="stylesheet" href="'.e(FilamentAsset::getStyleHref('zanix-pos', 'app')).'">'
                 .'<script src="'.e(FilamentAsset::getScriptSrc('zanix-pos', 'app')).'"></script>', scopes: PosPage::class)
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\Filament\App\Resources')

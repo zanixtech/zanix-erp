@@ -2,6 +2,7 @@
 
 namespace App\Accounting\Controllers;
 
+use App\Billing\PlanLimits;
 use App\Metadata\DocumentController;
 use App\Models\Account;
 use App\Models\Company;
@@ -14,6 +15,9 @@ class CompanyController extends DocumentController
 {
     public function validate(array $data, ?Document $existing): void
     {
+        if (! $existing) {
+            app(PlanLimits::class)->checkCompanies();
+        }
         $account = filled($data['retained_earnings_account_id'] ?? null) ? Account::query()->find($data['retained_earnings_account_id']) : null;
 
         if ($account && (! $existing || $account->company_id !== $existing->getKey() || $account->is_group || $account->root_type !== 'Equity')) {

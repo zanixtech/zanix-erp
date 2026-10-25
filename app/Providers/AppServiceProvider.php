@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Billing\PlanLimits;
 use App\Filament\ZanixLoadingIndicator;
 use App\Security\SecurityEventSubscriber;
 use Filament\Support\Assets\Css;
@@ -18,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->singleton(PlanLimits::class);
         //
     }
 

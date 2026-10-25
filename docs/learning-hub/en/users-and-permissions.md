@@ -66,6 +66,12 @@ On the user's page, under **Restrictions**, choose the companies, branches, ware
 
 Leave a restriction empty for no limit.
 
+## Your plan
+
+Your Zanix plan sets how many **active users** and **companies** you can have, your storage for attachments, and which modules you get (Setup and Accounting are always included). Modules outside your plan don't appear at all. Adding a user or a company beyond the plan is refused with a message; switch off a user you no longer need, or ask Zanix for a bigger plan.
+
+When your plan changes to one with fewer users than you have, administrators see a note at the top of every page: **Choose now**. Tick the users who keep access (at least one administrator); the others are switched off, not deleted, so their history stays and they can be switched on again later. The new plan applies once you've chosen.
+
 ## Security log
 
 **Security log** lists every change to access: users created, roles created, renamed or deleted, permissions added or removed (for example *"Cashier: Sales Invoice +Create −Delete"*), roles or restrictions given or taken away, administrator access, users enabled or disabled, and passwords set by an administrator. Each entry shows who made the change, who it affected, and when. Sign-ins will be added with the security features.

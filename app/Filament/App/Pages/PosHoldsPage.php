@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Billing\PlanLimits;
 use App\Models\DocType;
 use App\Models\User;
 use App\Pos\HeldSale;
@@ -37,7 +38,7 @@ class PosHoldsPage extends Page implements HasTable
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(Approvals::class)->canApprove($user);
+        return $user instanceof User && app(PlanLimits::class)->allowsModule('pos') && app(Approvals::class)->canApprove($user);
     }
 
     public static function getRelativeRouteName(Panel $panel): string

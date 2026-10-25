@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TenantStatus;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
 use Stancl\Tenancy\Database\Concerns\HasDatabase;
@@ -18,6 +19,9 @@ use Stancl\Tenancy\Database\Models\Tenant as BaseTenant;
  * @property TenantStatus $status
  * @property string $app_version
  * @property Carbon|null $trial_ends_at
+ * @property ?int $plan_id
+ * @property string $billing_cycle
+ * @property ?int $pending_plan_id
  */
 class Tenant extends BaseTenant implements TenantWithDatabase
 {
@@ -31,7 +35,17 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     /** Columns stored as real columns instead of inside the "data" JSON. */
     public static function getCustomColumns(): array
     {
-        return ['id', 'name', 'status', 'app_version', 'trial_ends_at', 'storage_limit_mb', 'created_at', 'updated_at'];
+        return ['id', 'name', 'status', 'app_version', 'trial_ends_at', 'storage_limit_mb', 'plan_id', 'billing_cycle', 'pending_plan_id', 'created_at', 'updated_at'];
+    }
+
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
+    }
+
+    public function pendingPlan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class, 'pending_plan_id');
     }
 
     public function subdomain(): ?string
