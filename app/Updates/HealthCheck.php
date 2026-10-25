@@ -11,6 +11,14 @@ use RuntimeException;
 /** After an update (spec §4.8): the tenant's database answers with the new schema, and its sign-in page loads. */
 class HealthCheck
 {
+    /** Lets the check's own request past the tenant's "being updated" pause. */
+    public const HEADER = 'X-Zanix-Health';
+
+    public static function signature(Tenant $tenant): string
+    {
+        return hash_hmac('sha256', $tenant->id.'|health', (string) config('app.key'));
+    }
+
     public function check(Tenant $tenant): void
     {
         $tenant->run(function () {
@@ -22,7 +30,7 @@ class HealthCheck
         });
 
         if (config('zanix.update_http_check') && app(Releases::class)->enabled()) {
-            $response = Http::timeout(30)->withoutRedirecting()->get($tenant->url('login'));
+            $response = Http::timeout(30)->withoutRedirecting()->withHeaders([self::HEADER => self::signature($tenant)])->get($tenant->url('login'));
             if (! $response->successful()) {
                 throw new RuntimeException('The sign-in page answered '.$response->status().' after the update.');
             }

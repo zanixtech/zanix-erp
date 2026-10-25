@@ -110,11 +110,16 @@ class UpdatesTest extends MetadataTestCase
         $this->tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => '1.1.0']);
 
         $this->get(self::APP.'/')->assertStatus(503)->assertSee('Zanix is being updated')->assertSee('1.1.0');
-        Sanctum::actingAs($this->admin);
-        $this->getJson(self::APP.'/api/v1/doctypes')->assertStatus(503);
+
+        $this->get(self::APP.'/login', [HealthCheck::HEADER => HealthCheck::signature($this->tenant)])->assertRedirect(); // the health check gets through
+        $this->get(self::APP.'/login', [HealthCheck::HEADER => 'guess'])->assertStatus(503);
 
         $this->tenant->update(['updating_since' => now()->subHours(2)->toIso8601String()]);
         $this->get(self::APP.'/')->assertOk(); // a pause over an hour old no longer blocks
+
+        $this->tenant->update(['updating_since' => now()->toIso8601String()]);
+        Sanctum::actingAs($this->admin);
+        $this->getJson(self::APP.'/api/v1/doctypes')->assertStatus(503);
     }
 
     public function test_mandatory_updates_are_applied_after_the_deadline(): void
