@@ -30,7 +30,7 @@ For one customer only; the others are not affected.
 
 - Every deploy has its own folder in `releases/`, and `current` points to the newest. Customers on an older version are listed in `shared/tenant-versions.json`, and `public/index.php` sends their requests to their release's code. A deploy never removes a folder a customer still uses.
 - An older release still in use runs its own scheduled tasks and queued jobs (started every minute by the current release). Central tasks, such as billing and mandatory updates, run only in the current release.
-- `deploy/deploy.sh <site> <ref>`: a tag like `v1.4.0` is the version; a branch gets `VERSION+commit` (for example `0.1.0+1d56b9c`). `ZANIX_UPDATE_ALL=1` moves every customer at once (staging).
+- `deploy/deploy.sh <site> <ref>`: a tag like `v1.4.0` is the version; a branch gets `VERSION+commit` (for example `0.1.0+1d56b9c`). `ZANIX_UPDATE_ALL=1` moves every customer at once (staging). Deploying the same commit again gives the same version: its customers simply move to the new folder (same code).
 - Migrations must stay additive (expand, then contract in a later release), because older releases keep running against the same central database.
 
 ## Setting up the GitHub pipeline (once)
