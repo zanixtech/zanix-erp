@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Models\DocType;
 use App\Models\User;
 use App\Pos\HeldSale;
 use App\Pos\PosSales;
@@ -46,7 +47,7 @@ class PosHoldsPage extends Page implements HasTable
 
     public static function getNavigationGroup(): ?string
     {
-        return __('POS');
+        return DocType::moduleLabel('pos');
     }
 
     public static function getNavigationLabel(): string

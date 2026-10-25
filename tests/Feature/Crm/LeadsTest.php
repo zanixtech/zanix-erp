@@ -4,6 +4,8 @@ namespace Tests\Feature\Crm;
 
 use App\Crm\Controllers\LeadController;
 use App\Filament\App\Pages\CrmPipelinePage;
+use App\Filament\App\Pages\Documents\ListDocuments;
+use App\Filament\App\Pages\PosPage;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -88,6 +90,15 @@ class LeadsTest extends MetadataTestCase
 
         $row = app(CrmReport::class)->run(['company_id' => $this->company->id, 'from_date' => now()->startOfYear()->toDateString(), 'to_date' => now()->endOfYear()->toDateString(), 'by' => 'source'], $this->admin)->rows[0];
         $this->assertSame(['Instagram', '2', '2', '500000'], [$row['group'], $row['leads'], $row['open'], $row['value']]);
+    }
+
+    public function test_each_module_has_one_sidebar_group_for_its_pages_and_documents(): void
+    {
+        $groups = collect(ListDocuments::getNavigationItems())->mapWithKeys(fn ($item) => [$item->getLabel() => $item->getGroup()]);
+
+        $this->assertSame(CrmPipelinePage::getNavigationGroup(), $groups['Lead']);
+        $this->assertSame(PosPage::getNavigationGroup(), $groups['POS Profile']);
+        $this->assertSame(['CRM', 'POS'], [$groups['Lead'], $groups['POS Shift']], 'Not "Crm" or "Pos"');
     }
 
     private function lead(array $values = []): Document

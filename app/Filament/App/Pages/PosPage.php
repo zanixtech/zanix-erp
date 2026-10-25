@@ -51,7 +51,7 @@ class PosPage extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        return __('POS');
+        return DocType::moduleLabel('pos');
     }
 
     public static function getNavigationLabel(): string

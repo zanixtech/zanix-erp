@@ -84,7 +84,7 @@ class ListDocuments extends Page implements HasTable
         return DocType::query()->where('is_child', false)->where('name', '!=', 'account')->orderBy('module')->orderBy('id')->get()
             ->filter(fn (DocType $docType) => $user && app(Permissions::class)->can($user, $docType, PermissionType::Read))
             ->map(fn (DocType $docType) => NavigationItem::make($docType->displayLabel())
-                ->group((string) str($docType->module)->headline())
+                ->group(DocType::moduleLabel($docType->module))
                 ->icon('heroicon-o-document-text')
                 ->url(static::getUrl(['doctype' => $docType->name]))
                 ->isActiveWhen(fn () => request()->route('doctype') === $docType->name))

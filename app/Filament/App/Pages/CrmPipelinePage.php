@@ -47,7 +47,7 @@ class CrmPipelinePage extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        return __('CRM');
+        return DocType::moduleLabel('crm');
     }
 
     public static function getNavigationLabel(): string
