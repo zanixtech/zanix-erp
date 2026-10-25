@@ -153,6 +153,18 @@ class UpdatesTest extends MetadataTestCase
         $this->assertSame([], json_decode(file_get_contents($root.'/shared/tenant-versions.json'), true)['hosts']);
     }
 
+    public function test_on_the_server_a_request_is_recorded_and_run_by_the_minute_task(): void
+    {
+        $this->fakeSite(['20260101-aaa'], current: '20260101-aaa');
+        Release::query()->create(['version' => '1.1.0', 'directory' => '20260201-gone', 'published_at' => now()]);
+
+        $this->tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => '1.1.0']); // as "Update now" leaves it
+        $this->artisan('zanix:updates:run-requested')->assertSuccessful();
+
+        $tenant = $this->tenant->fresh();
+        $this->assertSame(['1.0.0', null], [$tenant->app_version, $tenant->updating_since], 'Its code is gone: unpaused, not stuck');
+    }
+
     public function test_the_router_hands_a_tenant_to_its_release_and_serves_its_assets(): void
     {
         $root = $this->fakeSite(['20260101-aaa', '20260201-bbb'], current: '20260201-bbb');

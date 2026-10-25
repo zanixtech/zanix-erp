@@ -54,7 +54,7 @@ class TenantUpdater
                 try {
                     $this->backups->restore($tenant, $backup);
                 } catch (Throwable $restore) {
-                    report($restore); // the tenant stays paused: the team restores it by hand
+                    report($restore); // the tenant stays paused (without a target, so it isn't retried): the team restores it by hand
                     $this->failed($tenant, $release, $e, restored: false, from: $from);
                     $tenant->update(['app_version' => $from]);
                     $this->releases->writeMap();
@@ -68,7 +68,7 @@ class TenantUpdater
                 return false;
             }
 
-            $tenant->update(['updating_since' => null, 'update_target' => null]);
+            $tenant->update(['updating_since' => null, 'update_target' => null, 'update_by' => null]);
             $this->tell($tenant, Notification::make()->success()->title(__('Zanix was updated to :version.', ['version' => $release->version]))
                 ->body(__('See what is new in the release notes.')));
 
@@ -95,9 +95,7 @@ class TenantUpdater
         $reference = ErrorReference::current();
         Log::error('Tenant update failed', ['reference' => $reference, 'tenant' => $tenant->id, 'release' => $release->version, 'restored' => $restored, 'exception' => $e]);
         $stuck = ! $restored && $from !== null;
-        if (! $stuck) {
-            $tenant->update(['updating_since' => null, 'update_target' => null]);
-        }
+        $tenant->update($stuck ? ['update_target' => null, 'update_by' => null] : ['updating_since' => null, 'update_target' => null, 'update_by' => null]);
 
         $this->tell($tenant, Notification::make()->danger()->persistent()->title(__('The update to :version did not finish.', ['version' => $release->version]))
             ->body($stuck ? __('Zanix\'s team has been told and is restoring your data now. Reference: :ref.', ['ref' => $reference])

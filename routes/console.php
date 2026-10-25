@@ -19,4 +19,5 @@ Schedule::command('zanix:crm:remind-follow-ups')->dailyAt('08:30');
 $current = fn () => app(Releases::class)->isCurrent();
 Schedule::command('zanix:billing:daily')->dailyAt('01:30')->when($current);
 Schedule::command('zanix:updates:apply-mandatory')->hourly()->when($current)->withoutOverlapping();
+Schedule::command('zanix:updates:run-requested')->everyMinute()->when(fn () => app(Releases::class)->enabled() && app(Releases::class)->isCurrent())->withoutOverlapping()->runInBackground();
 Schedule::command('zanix:release:run-older')->everyMinute()->when(fn () => app(Releases::class)->enabled() && app(Releases::class)->isCurrent());
