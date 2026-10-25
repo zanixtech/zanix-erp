@@ -4,10 +4,14 @@ namespace Tests\Feature\Platform;
 
 use Filament\Facades\Filament;
 use Filament\Support\Colors\Color;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class BrandingTest extends TestCase
 {
+    // The panel pages read languages from the central database; it must exist even when this test runs first.
+    use RefreshDatabase;
+
     public function test_every_panel_uses_zanix_red_as_primary(): void
     {
         foreach (Filament::getPanels() as $panel) {
