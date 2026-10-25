@@ -10,6 +10,7 @@ use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
+use App\Http\Controllers\UpdateController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\EnforceSessionSecurity;
@@ -75,6 +76,10 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         // Sent by the browser while the user is active (typing doesn't call the server),
         // so idle sign-out only happens when the person is really away (spec §4.9).
         Route::post('/zx/heartbeat', fn () => response()->noContent())->name('zanix.heartbeat');
+
+        // A published release (spec §4.8): an administrator updates now, or is asked again next sign-in.
+        Route::post('/zx/update', [UpdateController::class, 'start'])->name('zanix.update');
+        Route::post('/zx/update/later', [UpdateController::class, 'later'])->name('zanix.update.later');
 
         // Download an attachment (spec §4.13).
         Route::get('/attachments/{attachment}', AttachmentController::class)

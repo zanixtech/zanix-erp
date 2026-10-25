@@ -21,6 +21,16 @@ return [
     // tenant database (spec §4.1, §4.8).
     'version' => trim((string) @file_get_contents(base_path('VERSION'))) ?: '0.0.0',
 
+    // Releases side by side (spec §4.8): the site folder holding releases/,
+    // shared/ and current. Unset (local, tests): one release serves everyone.
+    'releases_root' => env('ZANIX_RELEASES_ROOT'),
+
+    // After an update, also load the tenant's sign-in page over HTTP.
+    'update_http_check' => env('ZANIX_UPDATE_HTTP_CHECK', true),
+
+    // The PHP command line, for starting another release's artisan.
+    'php_cli' => env('ZANIX_PHP_CLI'),
+
     // Subdomains a customer can never take.
     'reserved_subdomains' => [
         'www', 'app', 'api', 'admin', 'owner', 'mail', 'smtp', 'imap', 'pop', 'ftp',
@@ -44,6 +54,9 @@ return [
 
     // pg_dump for customer backups (spec §8.2); the full path if it isn't on the PATH.
     'pg_dump' => env('ZANIX_PG_DUMP', 'pg_dump'),
+
+    // pg_restore, for putting a backup back when an update fails (spec §4.8).
+    'pg_restore' => env('ZANIX_PG_RESTORE', 'pg_restore'),
 
     // How customers pay Zanix (spec §8.4): cash at launch; card and wallet gateways are added here.
     'payment_gateways' => [

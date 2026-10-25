@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Metadata\AutoRepeat\AutoRepeatRunner;
 use App\Models\Tenant;
+use App\Updates\Releases;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -14,7 +15,7 @@ class RunAutoRepeat extends Command
 {
     public function handle(AutoRepeatRunner $runner): int
     {
-        Tenant::query()->when($this->option('tenant'), fn ($q, $ids) => $q->whereIn('id', $ids))->lazyById()
+        app(Releases::class)->tenantsHere($this->option('tenant') ?: null)
             ->each(fn (Tenant $tenant) => $tenant->run(fn () => $runner->run()));
 
         return self::SUCCESS;

@@ -6,6 +6,7 @@ use App\Crm\CrmDocTypes;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\FollowUpsDue;
+use App\Updates\Releases;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -17,7 +18,7 @@ class RemindFollowUps extends Command
 {
     public function handle(): int
     {
-        Tenant::query()->when($this->option('tenant'), fn ($q, $ids) => $q->whereIn('id', $ids))->lazyById()
+        app(Releases::class)->tenantsHere($this->option('tenant') ?: null)
             ->each(fn (Tenant $tenant) => $tenant->run(function () {
                 $due = DB::table('leads')->whereIn('stage', CrmDocTypes::OPEN)->whereNotNull('owner_id')->where('next_follow_up', '<=', now()->toDateString())
                     ->where(fn ($q) => $q->whereNull('reminded_for')->orWhereColumn('reminded_for', '!=', 'next_follow_up'))

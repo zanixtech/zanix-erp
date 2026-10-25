@@ -10,6 +10,8 @@ use App\Enums\TenantStatus;
 use App\Filament\Owner\Resources\Customers\Pages\ListCustomers;
 use App\Models\Plan;
 use App\Models\Tenant;
+use App\Updates\Releases;
+use App\Updates\UpdateLauncher;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
@@ -65,6 +67,8 @@ class CustomerResource extends Resource
                     ->description(fn (Tenant $r) => $r->pendingPlan ? __('Changing to :plan: waiting for the customer to choose users', ['plan' => $r->pendingPlan->name]) : null),
                 TextColumn::make('billing_cycle')->label(__('Billed'))->formatStateUsing(fn ($state) => $state === 'yearly' ? __('Yearly') : __('Monthly')),
                 TextColumn::make('created_at')->label(__('Since'))->date()->sortable(),
+                TextColumn::make('app_version')->label(__('Version'))->toggleable()
+                    ->description(fn (Tenant $r) => $r->updating_since ? __('Updating to :version', ['version' => $r->update_target]) : null),
             ])
             ->recordActions([ActionGroup::make([
                 Action::make('changePlan')->label(__('Change plan'))->icon('heroicon-o-arrows-right-left')
@@ -110,6 +114,21 @@ class CustomerResource extends Resource
                 ->action(function (Tenant $r, array $data) use ($done) {
                     $payment = app(Payments::class)->record($r, (string) $data['amount'], (int) $data['months'], $data['gateway'], $data['received_on'], $data['reference'] ?? null, $data['note'] ?? null, auth('owner')->user()?->name);
                     $done(__('Payment recorded: :customer is paid until :date.', ['customer' => $r->name, 'date' => $payment->covers_until->toDateString()]));
+                }),
+            Action::make('update')->label(__('Update now'))->icon('heroicon-o-arrow-path')
+                ->visible(fn (Tenant $r) => OwnerRole::current()?->managesCustomers() && ! $r->updating_since && app(Releases::class)->pendingFor($r))
+                ->requiresConfirmation()
+                ->modalDescription(fn (Tenant $r) => __(':customer moves to :version now: a backup first, a minute or two paused, and back as it was if anything fails.', ['customer' => $r->name, 'version' => app(Releases::class)->pendingFor($r)['release']->version ?? '']))
+                ->action(function (Tenant $r) use ($done) {
+                    $release = app(Releases::class)->pendingFor($r)['release'];
+                    try {
+                        app(UpdateLauncher::class)->start($r, $release, auth('owner')->user()?->name);
+                    } catch (\RuntimeException $e) {
+                        Notification::make()->danger()->title($e->getMessage())->send();
+
+                        return;
+                    }
+                    $done(__(':customer is being updated to :version.', ['customer' => $r->name, 'version' => $release->version]));
                 }),
             Action::make('suspend')->label(__('Suspend'))->icon('heroicon-o-pause-circle')->color('warning')
                 ->visible(fn (Tenant $r) => OwnerRole::current()?->managesCustomers() && ! in_array($r->status, [TenantStatus::Suspended, TenantStatus::Cancelled], true))

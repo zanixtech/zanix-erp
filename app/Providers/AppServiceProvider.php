@@ -10,6 +10,7 @@ use App\Models\UserDevice;
 use App\Models\UserSession;
 use App\Security\SecurityEventSubscriber;
 use App\Tenancy\TenantAccess;
+use App\Updates\Releases;
 use Filament\Support\Assets\Css;
 use Filament\Support\Assets\Js;
 use Filament\Support\Contracts\LoadingIndicator;
@@ -18,6 +19,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -36,6 +38,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(LoadingIndicator::class, ZanixLoadingIndicator::class);
 
         Event::subscribe(SecurityEventSubscriber::class);
+
+        // Releases side by side (spec §4.8): a job for a tenant on another release goes to that release's worker.
+        Event::listen(JobProcessing::class, fn (JobProcessing $event) => app(Releases::class)->passOn($event->job, $event->connectionName));
 
         // API: 120 requests a minute per token (per IP before authentication).
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->currentAccessToken()?->id ?: $request->ip()));

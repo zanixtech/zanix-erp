@@ -13,6 +13,7 @@ use App\Notifications\InstalmentsDue;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Printing\Money;
+use App\Updates\Releases;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -28,7 +29,7 @@ class RemindInstalments extends Command
     {
         $until = now()->addDays((int) $this->option('days'))->toDateString();
 
-        Tenant::query()->when($this->option('tenant'), fn ($q, $ids) => $q->whereIn('id', $ids))->lazyById()
+        app(Releases::class)->tenantsHere($this->option('tenant') ?: null)
             ->each(fn (Tenant $tenant) => $tenant->run(function () use ($permissions, $mailer, $until) {
                 $due = DB::table('payment_schedules as s')->join('sales_invoices as i', fn ($j) => $j->on('i.id', '=', 's.parent_id')->where('s.parent_type', 'sales_invoice'))
                     ->join('customers as c', 'c.id', '=', 'i.customer_id')

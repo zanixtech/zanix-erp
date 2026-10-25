@@ -13,6 +13,7 @@ use App\Filament\App\Pages\Security\TelegramPage;
 use App\Filament\App\Pages\SetupPage;
 use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
+use App\Http\Controllers\UpdateController;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\DemoRestrictions;
 use App\Http\Middleware\EnforceSessionSecurity;
@@ -22,6 +23,7 @@ use App\Messaging\TelegramBot;
 use App\Models\Language;
 use App\Setup\SetupWizard;
 use App\Tenancy\TenantBanner;
+use App\Updates\Releases;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
@@ -108,6 +110,12 @@ class AppPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::PAGE_START, fn (array $scopes) => SetupPage::canAccess() && ! in_array(SetupPage::class, $scopes)
                 ? '<div class="zx-plan-banner">'.e(SetupWizard::pending() ? __('Your company setup is not finished.') : __('This company still has the sample data from setup.'))
                     .' <a href="'.e(SetupPage::getUrl()).'"><strong>'.e(SetupWizard::pending() ? __('Finish setup') : __('Delete it')).'</strong></a></div>' : '')
+            // A published release (spec §4.8): administrators are offered the update.
+            ->renderHook(PanelsRenderHook::BODY_END, function () {
+                $pending = auth()->user()?->is_admin && tenant() ? app(Releases::class)->pendingFor(tenant()) : null;
+
+                return $pending && session(UpdateController::LATER) !== $pending['release']->version ? view('zanix.update-prompt', $pending)->render() : '';
+            })
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\Filament\App\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\Filament\App\Pages')
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\Filament\App\Widgets')

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Owner\Resources\Backups;
 
+use App\Billing\Backups;
 use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Backups\Pages\ListBackups;
 use App\Models\TenantBackup;
@@ -9,7 +10,6 @@ use Filament\Actions\Action;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Number;
 
 /** Customers' backups (spec §8.2–8.3): the final backup of a deleted customer, kept 90 days. */
@@ -47,7 +47,9 @@ class BackupResource extends Resource
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('tenant_name')->label(__('Customer'))->searchable()->description(fn (TenantBackup $r) => $r->subdomain),
-                TextColumn::make('reason')->label(__('Why'))->formatStateUsing(fn (string $state) => $state === 'deleted' ? __('Final backup on delete') : __($state)),
+                TextColumn::make('reason')->label(__('Why'))->formatStateUsing(fn (string $state) => match ($state) {
+                    'deleted' => __('Final backup on delete'), 'update' => __('Before an update'), default => __($state)
+                }),
                 TextColumn::make('created_at')->label(__('Made'))->dateTime('Y-m-d H:i'),
                 TextColumn::make('made_by')->label(__('By')),
                 TextColumn::make('size')->label(__('Size'))->formatStateUsing(fn (int $state) => Number::fileSize($state)),
@@ -55,7 +57,7 @@ class BackupResource extends Resource
             ])
             ->recordActions([
                 Action::make('download')->label(__('Download'))->icon('heroicon-o-arrow-down-tray')
-                    ->action(fn (TenantBackup $r) => Storage::disk('local')->download($r->path, basename($r->path))),
+                    ->action(fn (TenantBackup $r) => Backups::disk()->download($r->path, basename($r->path))),
             ]);
     }
 

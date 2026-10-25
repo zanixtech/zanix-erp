@@ -6,6 +6,7 @@ use App\Accounting\Assets\Depreciation;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Tenant;
+use App\Updates\Releases;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -21,7 +22,7 @@ class PostDepreciation extends Command
         $date = $this->option('date') ?: now()->toDateString();
         $failed = 0;
 
-        Tenant::query()->when($this->option('tenant'), fn ($q, $ids) => $q->whereIn('id', $ids))->lazyById()
+        app(Releases::class)->tenantsHere($this->option('tenant') ?: null)
             ->each(fn (Tenant $tenant) => $tenant->run(function () use ($depreciation, $date, $tenant, &$failed) {
                 if (! DocType::query()->where('name', 'asset')->exists()) {
                     return;

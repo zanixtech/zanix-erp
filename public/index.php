@@ -3,6 +3,11 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 
+// A tenant on an older release is served by that release's code (spec §4.8).
+if (require __DIR__.'/../bootstrap/release-router.php') {
+    return;
+}
+
 define('LARAVEL_START', microtime(true));
 
 // Determine if the application is in maintenance mode...

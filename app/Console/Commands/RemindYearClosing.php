@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Notifications\YearClosingDue;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Updates\Releases;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -20,7 +21,7 @@ class RemindYearClosing extends Command
 {
     public function handle(Permissions $permissions): int
     {
-        Tenant::query()->when($this->option('tenant'), fn ($q, $ids) => $q->whereIn('id', $ids))->lazyById()
+        app(Releases::class)->tenantsHere($this->option('tenant') ?: null)
             ->each(fn (Tenant $tenant) => $tenant->run(function () use ($permissions) {
                 $years = FiscalYear::query()->where('is_closed', false)->whereNull('closing_reminded_at')
                     ->where('year_end_date', '<', now()->toDateString())->get();

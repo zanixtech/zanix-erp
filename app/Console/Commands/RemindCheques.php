@@ -10,6 +10,7 @@ use App\Notifications\ChequesDue;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Printing\Money;
+use App\Updates\Releases;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -23,7 +24,7 @@ class RemindCheques extends Command
     {
         $until = now()->addDays((int) $this->option('days'))->toDateString();
 
-        Tenant::query()->when($this->option('tenant'), fn ($q, $ids) => $q->whereIn('id', $ids))->lazyById()
+        app(Releases::class)->tenantsHere($this->option('tenant') ?: null)
             ->each(fn (Tenant $tenant) => $tenant->run(function () use ($permissions, $until) {
                 $cheques = DB::table('cheques')->where('status', 'In Hand')->whereNull('reminded_at')->where('cheque_date', '<=', $until)
                     ->leftJoin('customers', 'customers.id', '=', 'cheques.customer_id')->leftJoin('suppliers', 'suppliers.id', '=', 'cheques.supplier_id')
