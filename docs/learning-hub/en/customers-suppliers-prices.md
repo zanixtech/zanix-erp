@@ -35,6 +35,16 @@ A **price list** is a set of prices in one currency, for selling, buying or both
 - **Valid From:** leave it empty for "always", or enter a date to set next month's price ahead. The latest price valid on a date is used.
 - **Variants** without their own price use their template's price.
 
+## Pricing rules and promotions
+
+**Selling → Pricing Rule → New** gives a discount or free goods automatically, for example *buy 2 get 1 free*, or *10% off one brand this week*.
+
+- **Apply On:** one item (a template item covers all its variants), a **brand** (set on the item; add brands under Stock → Brand), an item group (including the groups inside it), or all items.
+- **Who and when:** optionally only for one customer or customer group (or supplier, for buying rules), between two dates, and from a minimum quantity on the line.
+- **What it gives:** a discount in %, an amount off each unit, a fixed price per unit, or **free items**: buy the minimum quantity and get the free quantity of the same item (or another one). With **Repeat**, buying 4 gives 2 free, 6 gives 3, and so on.
+
+When a quotation, order, delivery note or invoice is saved, each line gets the best rule: the highest **priority** first, then the most specific (item, brand, group, all). The line shows the rule, and free items are added as their own lines at price 0 (they follow the quantity when you change it). A discount you type yourself on a line is kept. The rule's own discount never needs a manager's PIN; only what a user adds on top counts against their maximum discount. Returns take back what the invoice charged and don't apply rules.
+
 ## Accounts
 
 Under **Setup → Company → Selling and Buying**: the **Receivable Account** (what customers owe), the **Payable Account** (what the company owes suppliers) and the **Sales Account**. They are filled in from the chart of accounts: in the Iraqi chart, 13214 مدينون قطاع خاص, 23214 دائنون قطاع خاص and 4211 إيراد مبيعات بضائع بغرض البيع. Entries to these accounts remember the customer or supplier, so each one's balance can be followed.

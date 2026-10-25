@@ -146,12 +146,17 @@ final class InventoryDocTypes
                     ->description('How many stock units are in one of this unit, e.g. 24 when a carton holds 24 pieces.'),
             ]));
 
+        $registry->register('brand', fn () => DocTypeDefinition::make('brand', 'brands')
+            ->module('stock')->label('Brand')->titleField('brand_name')
+            ->fields([Field::data('brand_name', 'Brand')->required()->unique()->inListView()->inSearch()]));
+
         $registry->register('item', fn () => DocTypeDefinition::make('item', 'items')
             ->module('stock')->label('Item')->naming(NamingRule::ManualOrSeries)->titleField('item_name')->enabledField('is_enabled')
             ->controller(ItemController::class)
             ->fields([
                 Field::data('item_name', 'Item Name')->required()->translatable()->inListView()->inSearch(),
                 Field::link('item_group_id', 'item_group', 'Item Group')->required()->inListView()->inFilter(),
+                Field::link('brand_id', 'brand', 'Brand')->inFilter(),
                 Field::link('stock_uom_id', 'uom', 'Stock Unit')->required()->inListView()
                     ->description('The unit stock is counted in, usually the smallest one you sell (e.g. Piece).'),
                 Field::column('column_break_1'),

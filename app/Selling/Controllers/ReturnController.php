@@ -31,6 +31,11 @@ abstract class ReturnController extends TransactionController
     /** The ledger lines (and stock) for the submitted return. */
     abstract protected function post(Document $return, Company $company, object $invoice): void;
 
+    protected function appliesPricingRules(): bool
+    {
+        return false;
+    }
+
     protected function invoiceType(): string
     {
         return $this->kind().'_invoice';

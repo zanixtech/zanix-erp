@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Permissions\SecurityLog;
 use App\Selling\Approvals;
 use App\Selling\PriceLookup;
+use App\Selling\PricingRules;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -110,6 +111,12 @@ abstract class TransactionController extends DocumentController
     }
 
     /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
+    /** Returns don't: they take back what the invoice charged. */
+    protected function appliesPricingRules(): bool
+    {
+        return true;
+    }
+
     protected function prepareLines(array $data): array
     {
         $data = $this->readApprovalPin($data);
@@ -142,6 +149,13 @@ abstract class TransactionController extends DocumentController
 
         $listToInvoice = $listCurrency && (int) $listCurrency !== (int) $data['currency_id']
             ? $this->rate($company, (int) $listCurrency, (int) $data['currency_id'], $date) : '1';
+        $rules = $this->appliesPricingRules() ? app(PricingRules::class) : null;
+        $context = ['applies_to' => $this->kind() === 'sales' ? 'Selling' : 'Buying', 'company_id' => $company->id, 'date' => $date,
+            'customer_id' => $this->kind() === 'sales' ? $party?->id : null, 'customer_group_id' => $this->kind() === 'sales' ? $party?->customer_group_id : null,
+            'supplier_id' => $this->kind() === 'sales' ? null : $party?->id];
+        if ($rules) {
+            $data['items'] = $rules->withFreeItems($data['items'] ?? [], $context);
+        }
         $items = DB::table('items')->whereIn('id', array_filter(array_column($data['items'] ?? [], 'item_id')))->get()->keyBy('id');
         $lines = [];
         foreach ($data['items'] ?? [] as $i => $row) {
@@ -161,6 +175,9 @@ abstract class TransactionController extends DocumentController
 
             $price = $data['price_list_id'] ? app(PriceLookup::class)->rate($item->id, (int) $data['price_list_id'], (int) $row['uom_id'], $date) : null;
             $row['price_list_rate'] = $price && $listToInvoice ? TaxCalculator::round(bcmul($price['rate'], $listToInvoice, 9)) : null;
+            if ($rules && empty($row['is_free_item'])) {
+                $row = $rules->applyDiscount($row, $item, $context, $listToInvoice ?: '1');
+            }
             if (is_numeric($row['discount_percentage'] ?? null) && $row['price_list_rate'] !== null) {
                 $row['rate'] = TaxCalculator::round(bcdiv(bcmul($row['price_list_rate'], bcsub('100', (string) $row['discount_percentage'], 9), 9), '100', 9));
             } elseif (blank($row['rate'] ?? null)) {

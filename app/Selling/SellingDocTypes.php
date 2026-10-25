@@ -15,6 +15,7 @@ use App\Selling\Controllers\PartyGroupController;
 use App\Selling\Controllers\PaymentEntryController;
 use App\Selling\Controllers\PaymentTermsController;
 use App\Selling\Controllers\PriceListController;
+use App\Selling\Controllers\PricingRuleController;
 use App\Selling\Controllers\PurchaseInvoiceController;
 use App\Selling\Controllers\PurchaseOrderController;
 use App\Selling\Controllers\PurchaseReceiptController;
@@ -183,6 +184,9 @@ final class SellingDocTypes
                     Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
                     Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
                     Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
+                    Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link($account, 'account', $accountLabel)->linkFilters(array_filter(['is_group' => false, 'company_id' => '$company_id', 'root_type' => $root])),
                     Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                     Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
@@ -266,6 +270,37 @@ final class SellingDocTypes
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));
         }
+
+        $registry->register('pricing_rule', fn () => DocTypeDefinition::make('pricing_rule', 'pricing_rules')
+            ->module('selling')->label('Pricing Rule')->titleField('title')->enabledField('is_enabled')
+            ->companyScoped()->controller(PricingRuleController::class)
+            ->fields([
+                Field::data('title', 'Title')->required()->inListView()->inSearch()->description('For example "Buy 2 get 1 free" or "10% off Bosch this week".'),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::select('applies_to', ['Selling', 'Buying'], 'Applies To')->required()->default('Selling')->inListView()->inFilter(),
+                Field::select('apply_on', ['Item', 'Brand', 'Item Group', 'All Items'], 'Apply On')->required()->default('Item')->inListView()->inFilter(),
+                Field::link('item_id', 'item', 'Item')->inFilter()->description('Apply On Item. A template item covers all its variants.'),
+                Field::link('brand_id', 'brand', 'Brand')->inFilter(),
+                Field::link('item_group_id', 'item_group', 'Item Group')->inFilter()->description('Includes the groups inside it.'),
+                Field::column('column_break_1'),
+                Field::link('customer_id', 'customer', 'Only for Customer'),
+                Field::link('customer_group_id', 'customer_group', 'Only for Customer Group'),
+                Field::link('supplier_id', 'supplier', 'Only for Supplier'),
+                Field::make('valid_from', FieldType::Date, 'Valid From')->inListView()->inFilter(),
+                Field::make('valid_upto', FieldType::Date, 'Valid Until')->inListView()->inFilter(),
+                Field::make('min_qty', FieldType::Float, 'Minimum Quantity')->description('On one line, in the stock unit. For free items: buy this many.'),
+                Field::make('priority', FieldType::Int, 'Priority')->default('0')->description('When several rules fit, the highest priority wins; then the most specific (item, brand, group, all).'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('give_section', 'What the Rule Gives'),
+                Field::select('rule_type', ['Discount %', 'Discount Amount', 'Fixed Rate', 'Free Item'], 'Rule')->required()->default('Discount %')->inListView(),
+                Field::make('discount_percentage', FieldType::Float, 'Discount (%)'),
+                Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->description('Off each unit, in the price list\'s currency.'),
+                Field::make('fixed_rate', FieldType::Currency, 'Fixed Rate')->description('The price per unit, in the price list\'s currency.'),
+                Field::column('column_break_2'),
+                Field::link('free_item_id', 'item', 'Free Item')->description('Empty: the same item.'),
+                Field::make('free_qty', FieldType::Float, 'Free Quantity')->description('For example buy 2 (minimum quantity) get 1 free.'),
+                Field::make('repeat_free', FieldType::Check, 'Repeat')->default('1')->description('Buy 4 gets 2 free, buy 6 gets 3 … Off: once per line.'),
+            ]));
 
         $registry->register('payment_entry_line', fn () => DocTypeDefinition::make('payment_entry_line', 'payment_entry_lines')
             ->module('accounting')->label('Payment Line')->child()
@@ -370,6 +405,9 @@ final class SellingDocTypes
                     Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
                     Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
                     Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
+                    Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                     $name === 'sales_order' ? Field::make('delivered_qty', FieldType::Float, 'Delivered')->readOnly() : null,
                     $name !== 'quotation' ? Field::make('billed_qty', FieldType::Float, 'Billed')->readOnly() : null,
@@ -458,6 +496,9 @@ final class SellingDocTypes
                     Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
                     Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
                     Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
+                    Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                     $name === 'purchase_order' ? Field::make('received_qty', FieldType::Float, 'Received')->readOnly() : null,
                     Field::make('billed_qty', FieldType::Float, 'Billed')->readOnly(),
@@ -520,6 +561,9 @@ final class SellingDocTypes
                     Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
                     Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
                     Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
+                    Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link('account_id', 'account', 'Account')->readOnly(),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->readOnly(),
                     Field::make('invoice_detail_id', FieldType::Int, 'Invoice Line')->hidden(),
