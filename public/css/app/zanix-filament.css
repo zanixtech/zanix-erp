@@ -151,3 +151,19 @@ html.dark .zx-report-table tbody tr:hover { background: #2E2629; }
 .zx-rate-reminder ul { display: grid; gap: .4rem; }
 .zx-rate-reminder li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .9rem; }
 html.dark .zx-rate-reminder { background: #3A2E12; border-color: #6B5320; color: #F5D9A0; }
+
+/* CRM pipeline (spec §6.7) */
+.zx-crm-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.zx-crm-mine { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; }
+.zx-crm-board { display: grid; grid-template-columns: repeat(6, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.zx-crm-column { background: rgb(0 0 0 / .03); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 200px; }
+.dark .zx-crm-column { background: rgb(255 255 255 / .04); }
+.zx-crm-column.is-over { outline: 2px dashed var(--primary-600); }
+.zx-crm-column header { display: flex; justify-content: space-between; font-weight: 600; font-size: .9rem; padding: 2px 4px; }
+.zx-crm-count { opacity: .6; font-weight: 400; }
+.zx-crm-card { display: flex; flex-direction: column; gap: 3px; padding: 10px; border-radius: 10px; background: var(--color-white, #fff); border: 1px solid rgb(0 0 0 / .08); cursor: grab; font-size: .875rem; }
+.dark .zx-crm-card { background: var(--gray-900, #18181b); border-color: rgb(255 255 255 / .1); }
+.zx-crm-meta { display: flex; gap: 8px; flex-wrap: wrap; opacity: .65; font-size: .8rem; }
+.zx-crm-due { font-size: .8rem; opacity: .75; }
+.zx-crm-due.is-today { color: #B7791F; opacity: 1; font-weight: 600; }
+.zx-crm-due.is-late { color: #C8102E; opacity: 1; font-weight: 600; }

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Accounting\AccountingDocTypes;
+use App\Crm\CrmDocTypes;
 use App\Inventory\InventoryDocTypes;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\DocTypes\CoreDocTypes;
@@ -22,6 +23,7 @@ class MetadataServiceProvider extends ServiceProvider
             InventoryDocTypes::register($registry);
             SellingDocTypes::register($registry);
             PosDocTypes::register($registry);
+            CrmDocTypes::register($registry);
 
             return $registry;
         });

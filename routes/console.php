@@ -13,3 +13,4 @@ Schedule::command('zanix:auto-repeat')->dailyAt('06:00');
 Schedule::command('zanix:accounting:remind-cheques')->dailyAt('08:00');
 Schedule::command('zanix:assets:depreciate')->dailyAt('02:00');
 Schedule::command('zanix:selling:remind-instalments')->dailyAt('09:00');
+Schedule::command('zanix:crm:remind-follow-ups')->dailyAt('08:30');
