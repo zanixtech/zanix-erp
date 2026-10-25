@@ -22,9 +22,16 @@ class PricingRules
     /** @var array<string, Collection> */
     private array $loaded = [];
 
+    /** While true, no rule applies: an offline till sale is recorded at the prices the till charged (spec §6.4). */
+    public static bool $paused = false;
+
     /** @param array{applies_to: string, company_id: int, date: string, customer_id: ?int, customer_group_id: ?int, supplier_id: ?int} $context */
     public function best(array $context, object $item, string $stockQty, bool $free): ?object
     {
+        if (self::$paused) {
+            return null;
+        }
+
         return $this->rules($context)
             ->filter(fn ($r) => ($r->rule_type === 'Free Item') === $free)
             ->filter(fn ($r) => $r->min_qty === null || bccomp($stockQty, (string) $r->min_qty, 6) >= 0)

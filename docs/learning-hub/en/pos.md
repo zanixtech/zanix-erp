@@ -39,6 +39,22 @@ Open **POS → Point of Sale**. If you have no open shift, choose the till, type
 - **Serial items** (for example phones): scan the **serial number** and the item is added with it. Scanning the product's barcode asks for the serial. The same serial can't be added twice.
 - **Esc** goes back to selling.
 
+## When the internet is down
+
+The till keeps selling. The top of the screen shows **No connection**, and:
+
+- **Cash only.** Sales on account, FIB, cards, referral codes and loyalty points need the connection.
+- Prices come from the till's price list with your line discounts and the company's usual taxes; promotions apply again once you're online.
+- Each sale is kept on the till and prints an **offline receipt** with a code like `OFF-5000CA5C` (and its barcode, for returns later).
+- You can even reload the page; the till comes back from the computer's copy.
+- When the internet is back, the waiting sales are sent by themselves, oldest first, with the time they were made. Returns need the connection.
+- **The earliest sale wins.** If two tills sold the same last item while one was offline, the later sale still goes through (even if your company doesn't allow stock below zero) and is flagged for a manager.
+- A sale that can't be recorded at all (for example a serial number that was already sold) is **held, never lost**.
+
+The shift can only close once its offline sales are sent.
+
+**For managers:** **POS → Offline Sales to Review** lists held sales with the reason; fix it and click **Retry**, or record the sale yourself and **Mark resolved**. **Reports → Till Sales to Review** lists sales flagged for a look; open one and click **Mark reviewed**.
+
 Close the shift with **Close shift** (you're warned about held carts) and count the money as described above.
 
 **Reports → Cashier Shifts** lists the shifts of a period with their sales and, per payment method, the opening, expected and counted money and the differences.

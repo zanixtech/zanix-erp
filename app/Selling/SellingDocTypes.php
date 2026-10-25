@@ -258,7 +258,12 @@ final class SellingDocTypes
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
                     ] : []),
                     ...($kind === 'sales' ? [
+                        Field::section('pos_review_section', 'Till Review'),
+                        Field::make('pos_review', FieldType::Text, 'Needs Review')->readOnly()
+                            ->description('Why a manager should look at this till sale (e.g. sold offline after the stock was gone). Mark reviewed when done.'),
+                        Field::data('pos_reviewed_by', 'Reviewed By')->readOnly(),
                         Field::section('commission_section', 'Sales Commission'),
+
                         Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->linkFilters(['is_enabled' => true])
                             ->description('Empty: the customer\'s usual salesperson.'),
                         Field::make('commission_rate', FieldType::Float, 'Commission (%)')->description('Empty: the salesperson\'s rate.'),

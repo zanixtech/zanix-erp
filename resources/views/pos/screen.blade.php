@@ -8,6 +8,8 @@
         </template>
     </div>
     <div class="zx-pos-status">
+        <span class="zx-pos-offline" x-show="!online" x-cloak x-text="cfg.t.offline + ' · ' + cfg.t.offlineMode"></span>
+        <span class="zx-pos-waiting" x-show="waiting" x-cloak x-text="cfg.t.waiting.replace(':count', waiting)"></span>
         <span x-text="status"></span>
         <span class="zx-pos-shift" x-text="cfg.profile.name + ' · ' + cfg.shift.name"></span>
     </div>

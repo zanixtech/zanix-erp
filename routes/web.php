@@ -26,6 +26,11 @@ Route::domain(config('zanix.domain'))->group(function () {
         ->name('zanix.telegram.webhook');
 });
 
+// The POS till's service worker (spec §6.4: offline mode): keeps the till page and its files for when the internet is down.
+Route::domain('{subdomain}.'.config('zanix.domain'))->get('/pos-sw.js', fn () => response(file_get_contents(resource_path('zanix/pos-sw.js')), 200, [
+    'Content-Type' => 'application/javascript', 'Service-Worker-Allowed' => '/', 'Cache-Control' => 'no-cache',
+]))->name('zanix.pos.sw');
+
 // Customer portal (spec §6.3): the invite link, and invoice PDFs for signed-in portal users.
 Route::domain('{subdomain}.'.config('zanix.domain'))
     ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, SetLocale::class])
@@ -66,6 +71,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::get('/customers', [PosController::class, 'customers'])->name('zanix.pos.customers');
             Route::get('/catalogue/{profile}', [PosController::class, 'catalogue'])->whereNumber('profile')->name('zanix.pos.catalogue');
             Route::post('/shifts/{shift}/quote', [PosController::class, 'quote'])->whereNumber('shift')->name('zanix.pos.quote');
+            Route::post('/shifts/{shift}/offline', [PosController::class, 'offline'])->whereNumber('shift')->name('zanix.pos.offline');
             Route::post('/shifts/{shift}/checkout', [PosController::class, 'checkout'])->whereNumber('shift')->name('zanix.pos.checkout');
             Route::get('/shifts/{shift}/price/{item}', [PosController::class, 'price'])->whereNumber(['shift', 'item'])->name('zanix.pos.price');
             Route::get('/shifts/{shift}/sale', [PosController::class, 'sale'])->whereNumber('shift')->name('zanix.pos.sale');

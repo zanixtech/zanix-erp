@@ -123,7 +123,10 @@ class PosPage extends Page
                 'customers' => $route('zanix.pos.customers'),
                 'receipt' => $route('zanix.pos.receipt', ['invoice' => 0]),
                 'shift' => EditDocument::getUrl(['doctype' => 'pos_shift', 'id' => $shift->id]),
+                'offline' => $route('zanix.pos.offline', ['shift' => $shift->id]),
+                'sw' => $route('zanix.pos.sw'),
             ],
+            'company' => ['name' => $company->name, 'taxId' => $company->tax_id],
             'csrf' => csrf_token(),
             'rtl' => in_array(app()->getLocale(), ['ckb', 'ar'], true),
             't' => [
@@ -144,6 +147,16 @@ class PosPage extends Page
                 'scanSerial' => __('Scan the serial number of :item'), 'serialNotHere' => __(':serial isn\'t a serial number of :item in stock here.'),
                 'serialTwice' => __(':serial is already in the cart.'), 'noReceipt' => __('No receipt'), 'scanReturned' => __('Scan what comes back'),
                 'batchNeedsReceipt' => __(':item is a batch item: its return needs the receipt.'),
+                'formPinInstruction' => __('Ask a manager to type their approval PIN in "Manager PIN", save, then submit again.'),
+                'offlineMode' => __('selling in cash; sales are kept here and sent when the internet is back'),
+                'waiting' => __(':count offline sales waiting to be sent'), 'offlineCashOnly' => __('Offline, sales are cash only. Take cash, or wait for the connection.'),
+                'offlineNoExtras' => __('Referral codes and loyalty points need the connection. Remove them, or wait.'),
+                'offlineSold' => __('Offline sale :code kept on this till; it is sent when the internet is back.'),
+                'offlineStoreFailed' => __('This browser couldn\'t keep the sale. Don\'t give the goods; try again or use another till.'),
+                'offlineReceipt' => __('Offline sale'), 'keepReceipt' => __('Keep this receipt for returns.'), 'taxId' => __('Tax ID'),
+                'offlineHeld' => __('Offline sale :code couldn\'t be recorded and is held for a manager: :error'),
+                'offlineSignIn' => __('Sign in again to send the :count offline sales.'), 'offlineNoReturns' => __('Returns need the connection.'),
+                'offlineWaiting' => __(':count offline sales still have to be sent. The shift can close once they are (the internet must be back).'),
             ],
         ];
     }

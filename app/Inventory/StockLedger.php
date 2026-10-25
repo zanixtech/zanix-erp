@@ -22,6 +22,9 @@ class StockLedger
 {
     private const EPSILON = '0.000001';
 
+    /** While true, stock may go below zero even where the company blocks it: offline till sales (spec §6.4), which are flagged instead. */
+    public static bool $allowNegative = false;
+
     /** Movements whose own value change is posted by the caller, not corrected (e.g. a receipt re-costed by landed costs). */
     private array $skip = [];
 
@@ -179,7 +182,7 @@ class StockLedger
             }
             $difference = bcsub($new['value'], $state['value'], 3);
 
-            if (! $company->allow_negative_stock && bccomp($new['qty'], bcmul(self::EPSILON, '-1', 6), 6) < 0) {
+            if (! $company->allow_negative_stock && ! self::$allowNegative && bccomp($new['qty'], bcmul(self::EPSILON, '-1', 6), 6) < 0) {
                 $uom = DB::table('uoms')->where('id', $item->stock_uom_id)->value('uom_name');
                 throw ValidationException::withMessages(['items' => __('This would take :item in :warehouse to :qty :uom on :date (after :voucher). Stock can\'t go below zero in this company; receive it first, or date this entry later.', [
                     'item' => $item->name.' · '.$item->item_name, 'warehouse' => DB::table('warehouses')->where('id', $warehouseId)->value('warehouse_name'),

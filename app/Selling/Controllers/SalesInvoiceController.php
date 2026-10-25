@@ -2,10 +2,13 @@
 
 namespace App\Selling\Controllers;
 
+use App\Metadata\DocumentAction;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
+use App\Models\User;
 use App\Printing\Money;
+use App\Selling\Approvals;
 use App\Selling\Loyalty;
 use App\Selling\Referrals;
 use App\Selling\SellingChain;
@@ -158,6 +161,18 @@ class SalesInvoiceController extends InvoiceController
         }
         $this->quotations($document);
         app(Referrals::class)->onSubmit($document);
+    }
+
+    public function actions(): array
+    {
+        return [...parent::actions(), new DocumentAction('markReviewed', __('Mark reviewed'), 'heroicon-o-check-badge',
+            fn (Document $d, User $u) => filled($d->pos_review) && ! $d->pos_reviewed_at && app(Approvals::class)->canApprove($u),
+            function (Document $d, User $u) {
+                DB::table('sales_invoices')->where('id', $d->getKey())->update(['pos_reviewed_by' => $u->name, 'pos_reviewed_at' => now()]);
+
+                return $d->refresh();
+            },
+            __('Marked as reviewed.'))];
     }
 
     protected function afterPosting(Document $invoice): void

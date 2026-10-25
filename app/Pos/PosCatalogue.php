@@ -54,9 +54,23 @@ class PosCatalogue
                 'batch' => (bool) $item->has_batch_no,  // the server picks the batch, earliest expiry first
                 'serial' => (bool) $item->has_serial_no, // sold by scanning the serial number
             ])->values()->all(),
+            // The company's default sales taxes, so a sale made offline still adds them (rates per item are applied when it syncs).
+            'taxes' => $this->taxes((int) $profile->company_id),
             // Serial numbers in stock at the till's warehouse: scanning one adds its item with that serial. Always sent whole.
             'serials' => DB::table('serial_nos')->where(['warehouse_id' => $profile->warehouse_id, 'status' => 'Active'])->get(['serial_no', 'item_id'])
                 ->map(fn ($s) => [$s->serial_no, (int) $s->item_id])->all(),
         ];
+    }
+
+    /** @return list<array{rate: string, included: bool}> */
+    private function taxes(int $companyId): array
+    {
+        if (! DB::table('companies')->where('id', $companyId)->value('taxes_enabled')) {
+            return [];
+        }
+        $template = DB::table('tax_templates')->where(['company_id' => $companyId, 'tax_type' => 'Sales', 'is_default' => true, 'is_enabled' => true])->value('id');
+
+        return $template ? DB::table('tax_template_rows')->where(['parent_type' => 'tax_template', 'parent_id' => $template])->orderBy('idx')->get(['rate', 'included_in_price'])
+            ->map(fn ($r) => ['rate' => (string) $r->rate, 'included' => (bool) $r->included_in_price])->all() : [];
     }
 }

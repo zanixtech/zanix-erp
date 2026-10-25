@@ -15,6 +15,7 @@ use App\Reports\Accounting\IncomeStatementReport;
 use App\Reports\Accounting\IraqiStatementsReport;
 use App\Reports\Accounting\PettyCashReport;
 use App\Reports\Accounting\TrialBalanceReport;
+use App\Reports\Pos\PosReviewReport;
 use App\Reports\Pos\PosShiftsReport;
 use App\Reports\Selling\AccountsPayableReport;
 use App\Reports\Selling\AccountsReceivableReport;
@@ -52,6 +53,7 @@ final class ReportRegistry
         SalesCommissionReport::class,
         LoyaltyReport::class,
         PosShiftsReport::class,
+        PosReviewReport::class,
         StockBalanceReport::class,
         StockLedgerReport::class,
         GoodsInTransitReport::class,

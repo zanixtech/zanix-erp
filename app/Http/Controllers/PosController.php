@@ -51,6 +51,14 @@ class PosController
             'receipt_url' => route('zanix.pos.receipt', ['subdomain' => $subdomain, 'invoice' => $invoice->getKey(), 'change' => $change])]);
     }
 
+    /** Sales made while the till was offline, sent when it is back; a closed shift still takes its own. */
+    public function offline(Request $request, string $subdomain, int $shift, PosSales $sales): JsonResponse
+    {
+        $request->validate(['client_id' => ['required', 'uuid'], 'lines' => ['required', 'array', 'min:1'], 'sold_at' => ['required', 'date']]);
+
+        return response()->json($sales->syncOffline($this->shift($request, $shift, allowClosed: true), $request->all()));
+    }
+
     public function price(Request $request, string $subdomain, int $shift, int $item, PosSales $sales): JsonResponse
     {
         return response()->json($sales->priceCheck($this->shift($request, $shift), $item));
@@ -100,11 +108,11 @@ class PosController
     }
 
     /** The cashier's own shift, still open. */
-    private function shift(Request $request, int $id): object
+    private function shift(Request $request, int $id, bool $allowClosed = false): object
     {
         $shift = DB::table('pos_shifts')->find($id);
         abort_unless($shift && (int) $shift->cashier_id === $this->user($request)->getKey(), 404);
-        if ((int) $shift->docstatus !== 0) {
+        if ((int) $shift->docstatus !== 0 && ! ($allowClosed && (int) $shift->docstatus === 1)) {
             throw ValidationException::withMessages(['shift' => __('Shift :shift is closed. Open a new shift to sell.', ['shift' => $shift->name])]);
         }
 

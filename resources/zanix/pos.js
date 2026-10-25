@@ -12,6 +12,7 @@
   var byBarcode = new Map();  // barcode -> item
   var byCode = new Map();     // CODE -> item
   var bySerial = new Map();   // serial number in stock here -> item id
+  var taxes = [];             // the company's default sales taxes, for offline totals
 
   function index(list, full) {
     if (full) { items.clear(); byBarcode.clear(); byCode.clear(); }
@@ -28,8 +29,11 @@
   function idb() {
     return new Promise(function (resolve, reject) {
       if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
-      var open = indexedDB.open('zanix-pos', 1);
-      open.onupgradeneeded = function () { open.result.createObjectStore('catalogue'); };
+      var open = indexedDB.open('zanix-pos', 2);
+      open.onupgradeneeded = function () {
+        if (!open.result.objectStoreNames.contains('catalogue')) open.result.createObjectStore('catalogue');
+        if (!open.result.objectStoreNames.contains('outbox')) open.result.createObjectStore('outbox', { keyPath: 'client_id' }); // offline sales waiting to be sent
+      };
       open.onsuccess = function () { resolve(open.result); };
       open.onerror = function () { reject(open.error); };
     });
@@ -44,6 +48,32 @@
   function idbPut(key, value) {
     return idb().then(function (db) { db.transaction('catalogue', 'readwrite').objectStore('catalogue').put(value, key); }).catch(function () {});
   }
+
+  function outbox(mode, fn) {
+    return idb().then(function (db) { return new Promise(function (resolve, reject) {
+      var tx = db.transaction('outbox', mode);
+      var req = fn(tx.objectStore('outbox'));
+      tx.oncomplete = function () { resolve(req && req.result); };
+      tx.onerror = function () { reject(tx.error); };
+    }); });
+  }
+  var Outbox = {
+    all: function () { return outbox('readonly', function (s) { return s.getAll(); }).then(function (list) { return (list || []).sort(function (a, b) { return a.sold_at < b.sold_at ? -1 : 1; }); }); },
+    put: function (sale) { return outbox('readwrite', function (s) { return s.put(sale); }); },
+    remove: function (id) { return outbox('readwrite', function (s) { return s.delete(id); }); },
+  };
+
+  /* Code 128 (set B) as SVG, for the barcode on an offline receipt (same as App\Support\Code128). */
+  var C128 = ['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
+  function code128(text) {
+    var values = [104], sum = 104;
+    for (var i = 0; i < text.length; i++) { var v = text.charCodeAt(i) - 32; values.push(v); sum += v * (i + 1); }
+    values.push(sum % 103, 106);
+    var x = 10, bars = '';
+    values.forEach(function (v) { C128[v].split('').forEach(function (w, j) { if (j % 2 === 0) bars += '<rect x="' + x + '" y="0" width="' + w + '" height="48"/>'; x += +w; }); });
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (x + 10) + ' 48" width="' + ((x + 10) * 1.6) + '" height="48" shape-rendering="crispEdges"><g fill="#000">' + bars + '</g></svg>';
+  }
+  function esc(s) { return String(s ?? '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   function uuid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -71,6 +101,9 @@
       lastIndex: -1,
       message: null,
       status: cfg.t.loading,
+      online: navigator.onLine,
+      waiting: 0,      // offline sales in the outbox
+      syncing: false,
       priceCard: null,
       returnSale: null,
       returnQty: {},
@@ -92,6 +125,83 @@
         setInterval(this.refreshCatalogue.bind(this), 5 * 60 * 1000);
         this.requestQuote();
         this.focusScan();
+        // Offline mode (spec §6.4): the page and its files stay on the till; sales wait in the outbox until the internet is back.
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register(cfg.urls.sw, { scope: '/' }).catch(function () {});
+        var self = this;
+        window.addEventListener('online', function () { self.online = true; self.sync(); });
+        window.addEventListener('offline', function () { self.online = false; });
+        setInterval(function () { if (self.waiting) self.sync(); }, 20000);
+        Outbox.all().then(function (list) { self.waiting = list.length; if (list.length) self.sync(); }).catch(function () {});
+      },
+
+      /* ---------- Offline ---------- */
+      /** What an offline sale comes to: catalogue prices, the cashier's line discounts, the default taxes added on top. */
+      offlineDue: function () {
+        var net = this.localTotal(this.cart);
+        var added = taxes.filter(function (t) { return !t.included; }).reduce(function (s, t) { return s + net * num(t.rate) / 100; }, 0);
+        return this.round(net + added);
+      },
+      completeOffline: function () {
+        var self = this;
+        var cash = cfg.methods.find(function (m) { return m.cash; });
+        var other = cfg.methods.some(function (m) { return !m.cash && num(self.amounts[m.id]) > 0; });
+        if (other || !cash) { this.say('error', cfg.t.offlineCashOnly); return; }
+        if (this.cart.referral || this.cart.points) { this.say('error', cfg.t.offlineNoExtras); return; }
+        var due = this.offlineDue(), paid = num(this.amounts[cash.id]);
+        if (paid < due) { this.say('error', cfg.t.left + ': ' + this.money(due - paid)); return; }
+        var sale = {
+          client_id: this.cart.id, sold_at: new Date().toISOString(), customer_id: this.cart.customer ? this.cart.customer.id : null, cash: String(due),
+          lines: this.cart.lines.map(function (l) { return { item_id: l.item_id, qty: String(l.qty), rate: String(self.round(num(l.price) * (1 - num(l.discount) / 100))), serial_nos: l.serials || null }; }),
+        };
+        var receipt = this.offlineReceipt(sale, paid - due);
+        Outbox.put(sale).then(function () {
+          self.waiting++;
+          self.$refs.printer.srcdoc = receipt;
+          self.say('success', cfg.t.offlineSold.replace(':code', self.offlineCode(sale.client_id)) + (paid > due ? ' · ' + cfg.t.change + ': ' + self.money(paid - due) : ''));
+          self.cart = self.newCart();
+          self.quote = null;
+          self.mode = 'sell';
+          self.save();
+          self.focusScan();
+        }).catch(function () { self.say('error', cfg.t.offlineStoreFailed); });
+      },
+      offlineCode: function (id) { return 'OFF-' + id.replace(/-/g, '').slice(0, 8).toUpperCase(); },
+      offlineReceipt: function (sale, change) {
+        var self = this, code = this.offlineCode(sale.client_id), total = 0;
+        var rows = sale.lines.map(function (l) {
+          var item = items.get(l.item_id) || { name: '#' + l.item_id }, amount = num(l.qty) * num(l.rate);
+          total += amount;
+          return '<tr><td colspan="2">' + esc(item.name) + (l.serial_nos ? ' · ' + esc(l.serial_nos.join(', ')) : '') + '</td></tr><tr><td class="m">' + num(l.qty) + ' × ' + self.money(l.rate) + '</td><td class="n">' + self.money(amount) + '</td></tr>';
+        }).join('');
+        var taxRows = taxes.filter(function (t) { return !t.included; }).map(function (t) { return '<tr><td>' + esc(cfg.t.taxes) + ' ' + num(t.rate) + '%</td><td class="n">' + self.money(total * num(t.rate) / 100) + '</td></tr>'; }).join('');
+        return '<!DOCTYPE html><html dir="' + (cfg.rtl ? 'rtl' : 'ltr') + '"><head><meta charset="utf-8"><style>@page{size:80mm auto;margin:0}body{width:72mm;margin:0 auto;padding:4mm 0;font:12px system-ui,sans-serif}h1{font-size:15px;text-align:center;margin:0}.c{text-align:center}.m{font-size:11px;color:#333}table{width:100%;border-collapse:collapse;margin-top:6px}td{padding:2px 0}.n{text-align:end;white-space:nowrap}.t td{font-weight:700;font-size:14px;border-top:1px dashed #000}svg{max-width:100%;height:40px}</style></head>'
+          + '<body onload="window.print()"><h1>' + esc(cfg.company.name) + '</h1>' + (cfg.company.taxId ? '<div class="c m">' + esc(cfg.t.taxId) + ': ' + esc(cfg.company.taxId) + '</div>' : '')
+          + '<div class="c m">' + esc(cfg.t.offlineReceipt) + ' · ' + code + ' · ' + new Date(sale.sold_at).toLocaleString('en-GB') + '</div><table>' + rows + taxRows
+          + '<tr class="t"><td>' + esc(cfg.t.toPay) + '</td><td class="n">' + this.money(sale.cash) + ' ' + esc(cfg.currency) + '</td></tr>'
+          + '<tr><td>' + esc(cfg.methods.find(function (m) { return m.cash; }).name) + '</td><td class="n">' + this.money(num(sale.cash) + change) + '</td></tr>'
+          + (change > 0 ? '<tr><td>' + esc(cfg.t.change) + '</td><td class="n">' + this.money(change) + '</td></tr>' : '')
+          + '</table><div class="c" style="margin-top:8px">' + code128(code) + '</div><div class="c m">' + esc(cfg.t.keepReceipt) + '</div></body></html>';
+      },
+      /** Sends the outbox, oldest first; a sale the server can't record is held there for a manager, never lost. */
+      sync: function () {
+        var self = this;
+        if (this.syncing) return;
+        this.syncing = true;
+        Outbox.all().then(function (list) {
+          var next = function (i) {
+            self.waiting = list.length - i;
+            if (i >= list.length) { self.syncing = false; return; }
+            self.call('POST', cfg.urls.offline, list[i]).then(function (result) {
+              self.online = true;
+              if (result.status === 'held') self.say('error', cfg.t.offlineHeld.replace(':code', self.offlineCode(list[i].client_id)).replace(':error', result.error));
+              return Outbox.remove(list[i].client_id).then(function () { next(i + 1); });
+            }).catch(function (e) {
+              self.syncing = false;
+              if (e.status === 401 || e.status === 419) self.say('error', cfg.t.offlineSignIn.replace(':count', list.length - i));
+            });
+          };
+          next(0);
+        }).catch(function () { self.syncing = false; });
       },
 
       /* ---------- Catalogue ---------- */
@@ -102,6 +212,7 @@
           if (stored && stored.items) {
             index(stored.items, true);
             bySerial = new Map(stored.serials || []);
+            taxes = stored.taxes || [];
             self.version = stored.version;
             self.status = cfg.t.catalogueReady.replace(':count', items.size);
             self.refreshCatalogue();
@@ -116,12 +227,14 @@
         return this.call('GET', cfg.urls.catalogue + (since ? '?since=' + encodeURIComponent(since) : '')).then(function (data) {
           index(data.items, data.full);
           bySerial = new Map((data.serials || []).map(function (s) { return [String(s[0]), s[1]]; }));
+          taxes = data.taxes || [];
+          self.online = true;
           self.version = data.version;
           self.status = cfg.t.catalogueReady.replace(':count', items.size);
           idbPut('profile-' + cfg.profile.id, { version: data.version, items: Array.from(items.values()).map(function (i) {
             return { id: i.id, code: i.code, name: i.name, barcodes: i.barcodes, uom: i.uom, price: i.price, enabled: i.enabled, batch: i.batch, serial: i.serial };
-          }), serials: Array.from(bySerial.entries()) });
-        }).catch(function () { self.status = items.size ? cfg.t.catalogueReady.replace(':count', items.size) + ' · ' + cfg.t.offline : cfg.t.offline; });
+          }), serials: Array.from(bySerial.entries()), taxes: taxes });
+        }).catch(function () { self.online = false; self.status = items.size ? cfg.t.catalogueReady.replace(':count', items.size) : cfg.t.loading; });
       },
 
       /* ---------- Scanning ---------- */
@@ -218,7 +331,7 @@
       save: function () { try { localStorage.setItem(storeKey, JSON.stringify({ cart: this.cart, held: this.held })); } catch (e) {} },
       lineAmount: function (l) { return num(l.qty) * num(l.price) * (1 - num(l.discount) / 100); },
       localTotal: function (cart) { var self = this; return cart.lines.reduce(function (s, l) { return s + self.lineAmount(l); }, 0); },
-      due: function () { return this.quote ? num(this.quote.due) : this.localTotal(this.cart); },
+      due: function () { return this.quote ? num(this.quote.due) : (this.online ? this.localTotal(this.cart) : this.offlineDue()); },
       payload: function () {
         return {
           customer_id: this.cart.customer ? this.cart.customer.id : null,
@@ -231,6 +344,7 @@
         var self = this;
         clearTimeout(quoteTimer);
         if (!this.cart.lines.length) { this.quote = null; return; }
+        if (!this.online) { this.quote = null; return; }
         var rev = this.cart.rev, id = this.cart.id;
         this.quote = this.quote && this.quote._cart === id && this.quote._rev === rev ? this.quote : null;
         quoteTimer = setTimeout(function () {
@@ -300,6 +414,7 @@
       complete: function (approvalPin) {
         var self = this;
         if (this.busy || !this.cart.lines.length) return;
+        if (!this.online) { this.completeOffline(); return; }
         var body = this.payload();
         body.client_id = this.cart.id;
         body.approval_pin = approvalPin || null;
@@ -318,6 +433,7 @@
         }).catch(function (e) {
           self.busy = false;
           if (e.errors && e.errors.approval_pin) { self.askPin(e.errors.approval_pin[0], function (pin) { self.complete(pin); }); return; }
+          if (e.network) { self.online = false; self.completeOffline(); return; } // the connection dropped: keep the sale on the till
           self.say('error', e.message);
         });
       },
@@ -331,13 +447,14 @@
           self.priceCard = data;
           clearTimeout(self._cardTimer);
           self._cardTimer = setTimeout(function () { self.priceCard = null; }, 8000);
-        }).catch(function (e) { self.priceCard = { item_name: item.name, price: item.price, stock: '?' }; self.say('error', e.message); });
+        }).catch(function (e) { self.priceCard = { item_name: item.name, price: item.price, stock: '?' }; if (!e.network) self.say('error', e.message); });
       },
 
       /* ---------- Returns ---------- */
       findSale: function (number) {
         var self = this;
         if (!number) return;
+        if (!this.online) { this.say('error', cfg.t.offlineNoReturns); return; }
         this.search = '';
         this.call('GET', cfg.urls.sale + '?number=' + encodeURIComponent(number)).then(function (sale) {
           self.returnSale = sale;
@@ -407,7 +524,8 @@
       },
       askPin: function (reasons, retry) {
         var self = this;
-        this.pin = { open: true, value: '', reasons: reasons, retry: function () { retry(self.pin.value); } };
+        // The form's own instruction ("save, then submit again") doesn't apply at the till: only the reasons are shown.
+        this.pin = { open: true, value: '', reasons: String(reasons).replace(cfg.t.formPinInstruction, '').trim(), retry: function () { retry(self.pin.value); } };
         this.$nextTick(function () { self.$refs.pinInput.focus(); });
       },
       say: function (type, text) {
@@ -418,6 +536,7 @@
       },
       focusScan: function () { var self = this; this.$nextTick(function () { if (self.mode !== 'pay' && !self.customerSearch && !self.pin.open && self.$refs.scan) self.$refs.scan.focus(); }); },
       closeShift: function () {
+        if (this.waiting) { this.say('error', cfg.t.offlineWaiting.replace(':count', this.waiting)); this.sync(); return; }
         if (this.held.length && !confirm(cfg.t.heldWarn.replace(':count', this.held.length))) return;
         window.location.href = cfg.urls.shift;
       },
@@ -435,7 +554,7 @@
           headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrf, 'X-Requested-With': 'XMLHttpRequest' },
           body: body ? JSON.stringify(body) : undefined,
           credentials: 'same-origin',
-        }).then(function (r) {
+        }).catch(function () { throw { network: true, message: cfg.t.offline }; }).then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (data) {
             if (r.ok) return data;
             var errors = data.errors || null;
