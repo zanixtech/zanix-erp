@@ -4,6 +4,7 @@ use App\Api\OpenApiBuilder;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\PortalController;
+use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\EnforceSessionSecurity;
@@ -59,4 +60,15 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
 
         // Barcode labels for items (spec §6.2).
         Route::get('/labels', LabelController::class)->name('zanix.labels');
+
+        // The POS screen's calls (spec §6.4).
+        Route::prefix('pos-api')->group(function () {
+            Route::get('/catalogue/{profile}', [PosController::class, 'catalogue'])->whereNumber('profile')->name('zanix.pos.catalogue');
+            Route::post('/shifts/{shift}/quote', [PosController::class, 'quote'])->whereNumber('shift')->name('zanix.pos.quote');
+            Route::post('/shifts/{shift}/checkout', [PosController::class, 'checkout'])->whereNumber('shift')->name('zanix.pos.checkout');
+            Route::get('/shifts/{shift}/price/{item}', [PosController::class, 'price'])->whereNumber(['shift', 'item'])->name('zanix.pos.price');
+            Route::get('/shifts/{shift}/sale', [PosController::class, 'sale'])->whereNumber('shift')->name('zanix.pos.sale');
+            Route::post('/shifts/{shift}/refund', [PosController::class, 'refund'])->whereNumber('shift')->name('zanix.pos.refund');
+            Route::get('/receipt/{invoice}', [PosController::class, 'receipt'])->whereNumber('invoice')->name('zanix.pos.receipt');
+        });
     });

@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Pos;
+
+use Illuminate\Support\Facades\DB;
+
+/**
+ * What a till keeps in the browser so scanning needs no server call (spec
+ * §6.4): every item it can sell, its barcodes and its price in the till's
+ * price list. Fetched once, then only what changed since.
+ */
+class PosCatalogue
+{
+    /** @return array{version: string, items: list<array<string, mixed>>, full: bool} */
+    public function build(object $profile, string $locale, ?string $since = null): array
+    {
+        $listId = $profile->price_list_id ?: DB::table('price_lists')->where(['selling' => true, 'is_enabled' => true])->orderBy('id')->value('id');
+        $today = now()->toDateString();
+        $changedItems = $since ? DB::table('items')->where('updated_at', '>', $since)->pluck('id')
+            ->merge(DB::table('item_prices')->where('price_list_id', $listId)->where('updated_at', '>', $since)->pluck('item_id'))
+            ->merge(DB::table('item_barcodes')->where('parent_type', 'item')->where('updated_at', '>', $since)->pluck('parent_id'))->unique()->values() : null;
+
+        $items = DB::table('items')->join('uoms', 'uoms.id', '=', 'items.stock_uom_id')
+            ->where('items.has_variants', false)->when($changedItems !== null, fn ($q) => $q->whereIn('items.id', $changedItems))
+            ->get(['items.*', 'uoms.uom_name']);
+
+        // The newest valid price per item (its own, else its template's), in the stock unit.
+        $prices = DB::table('item_prices')->where('price_list_id', $listId)->where(fn ($q) => $q->whereNull('valid_from')->orWhere('valid_from', '<=', $today))
+            ->orderByRaw('valid_from asc nulls first')->get(['item_id', 'uom_id', 'price_list_rate'])
+            ->reduce(function (array $map, $p) use ($items) {
+                $stockUom = $items->firstWhere('id', $p->item_id)?->stock_uom_id;
+                if ($p->uom_id === null || (int) $p->uom_id === (int) $stockUom || $stockUom === null) {
+                    $map[$p->item_id] = (string) $p->price_list_rate;
+                }
+
+                return $map;
+            }, []);
+        $barcodes = DB::table('item_barcodes')->where('parent_type', 'item')->whereIn('parent_id', $items->pluck('id'))->get(['parent_id', 'barcode'])->groupBy('parent_id');
+        // Names in the cashier's language, in one query.
+        $names = DB::table('data_translations')->where(['doc_type' => 'item', 'fieldname' => 'item_name', 'locale' => $locale])
+            ->whereIn('doc_id', $items->pluck('id'))->pluck('value', 'doc_id');
+
+        return [
+            'version' => now()->toIso8601String(),
+            'full' => $since === null,
+            'items' => $items->map(fn ($item) => [
+                'id' => (int) $item->id,
+                'code' => $item->name,
+                'name' => (string) ($names[$item->id] ?? $item->item_name),
+                'barcodes' => $barcodes->get($item->id, collect())->pluck('barcode')->values()->all(),
+                'uom' => $item->uom_name,
+                'price' => $prices[$item->id] ?? ($item->variant_of_id ? ($prices[$item->variant_of_id] ?? null) : null),
+                'enabled' => (bool) $item->is_enabled,
+                // Batch and serial items need the batch or serial chosen: sold from a sales invoice for now.
+                'needs_detail' => (bool) ($item->has_batch_no || $item->has_serial_no),
+            ])->values()->all(),
+        ];
+    }
+}

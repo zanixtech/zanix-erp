@@ -110,8 +110,10 @@ class Approvals
         $owed = GlEntry::query()->where(['company_id' => $document->company_id, 'party_type' => 'customer', 'party_id' => $document->customer_id, 'is_cancelled' => false])
             ->selectRaw('coalesce(sum(debit),0) - coalesce(sum(credit),0) as b')->value('b');
         $after = bcadd(bcadd((string) $owed, '0', 3), (string) $document->base_grand_total, 3);
-        // What is paid now never becomes owed.
-        if ($document->paid_now_method_id ?? null) {
+        // What is paid now never becomes owed (the invoice's "paid now", or what the till took).
+        if (filled($document->pos_paid_amount ?? null)) {
+            $after = bcsub($after, bcmul((string) $document->pos_paid_amount, (string) $document->conversion_rate, 3), 3);
+        } elseif ($document->paid_now_method_id ?? null) {
             $paid = filled($document->paid_now_amount) ? bcmul((string) $document->paid_now_amount, (string) $document->conversion_rate, 3) : (string) $document->base_grand_total;
             $after = bcsub($after, $paid, 3);
         }
