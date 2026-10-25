@@ -12,6 +12,7 @@ use App\Reports\Accounting\BudgetVarianceReport;
 use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\Accounting\IncomeStatementReport;
 use App\Reports\Accounting\IraqiStatementsReport;
+use App\Reports\Accounting\PettyCashReport;
 use App\Reports\Accounting\TrialBalanceReport;
 use App\Reports\Selling\AccountsPayableReport;
 use App\Reports\Selling\AccountsReceivableReport;
@@ -32,6 +33,7 @@ final class ReportRegistry
         IraqiStatementsReport::class,
         BudgetVarianceReport::class,
         BankReconciliationReport::class,
+        PettyCashReport::class,
         AccountsReceivableReport::class,
         AccountsPayableReport::class,
         StockBalanceReport::class,

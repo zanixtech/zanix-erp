@@ -57,14 +57,14 @@ A user with several roles gets everything those roles allow together. If someone
 
 Restrictions limit **which records** a user sees, independent of their roles. Example: a cashier in the Erbil shop should only see Erbil.
 
-On the user's page, under **Restrictions**, choose the branches (or companies) they may use. Then:
+On the user's page, under **Restrictions**, choose the companies, branches, warehouses or petty cash boxes they may use. Then:
 
 - Lists only show records of those branches. Records with no branch filled in are still shown.
 - Dropdowns only offer those branches.
 - If they're limited to exactly one branch, it's filled in for them on new records.
 - Records of other branches don't exist for them; opening one shows "not found".
 
-Leave a restriction empty for no limit. Warehouses will be added here when Inventory is available.
+Leave a restriction empty for no limit.
 
 ## Security log
 

@@ -103,7 +103,7 @@ Every company starts with a **Cash** payment method on its cash account. Add oth
 
 ## Cheques
 
-To receive or pay by cheque, add a money row on the Payment with the bank's payment method and type the **Cheque No.**, the **Cheque Date** written on it (empty: the payment date) and the bank it is drawn on. The cheque settles the invoices straight away, but the money waits in the company's **Cheques Received** account (or **Cheques Issued** for cheques you give) until the bank pays it. In the Iraqi chart these are 13224 and 23224.
+To receive or pay by cheque, add a money row on the Payment with the bank's payment method and type the **Cheque No.**, the **Cheque Date** written on it (empty: the payment date) and the bank it is drawn on. The cheque settles the invoices straight away, but the money waits in the company's **Cheques Received** account (or **Cheques Issued** for cheques you give) until the bank pays it. In the Iraqi chart these are 13441 (cheques under collection) and 23224.
 
 Each cheque appears under **Accounting → Cheque**, **In Hand** until you mark it:
 

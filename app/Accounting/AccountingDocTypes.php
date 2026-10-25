@@ -11,6 +11,8 @@ use App\Accounting\Controllers\FiscalYearController;
 use App\Accounting\Controllers\JournalEntryController;
 use App\Accounting\Controllers\PartnerController;
 use App\Accounting\Controllers\PaymentMethodController;
+use App\Accounting\Controllers\PettyCashBoxController;
+use App\Accounting\Controllers\PettyCashVoucherController;
 use App\Accounting\Controllers\YearClosingController;
 use App\Accounting\Taxes\ItemTaxTemplateController;
 use App\Accounting\Taxes\TaxTemplateController;
@@ -81,6 +83,50 @@ final class AccountingDocTypes
                 Field::make('exchange_rate', FieldType::Float, 'Rate')->required()->inListView()
                     ->description('How much 1 of the "from" currency is in the "to" currency, e.g. 1 USD = 1470 IQD. Your own market rate.'),
                 Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+            ]));
+
+        $registry->register('petty_cash_box', fn () => DocTypeDefinition::make('petty_cash_box', 'petty_cash_boxes')
+            ->module('accounting')->label('Petty Cash Box')->titleField('box_name')->enabledField('is_enabled')
+            ->companyScoped()->controller(PettyCashBoxController::class)
+            ->fields([
+                Field::data('box_name', 'Box Name')->required()->inListView()->inSearch()->description('For example "Erbil shop" or "Hawre (driver)".'),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::link('account_id', 'account', 'Cash Account')->required()->inListView()
+                    ->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('A cash account for this box alone, e.g. "Petty Cash - Erbil shop". Add it in the chart of accounts first.'),
+                Field::data('custodian', 'Custodian')->inListView()->description('Who keeps the box. To let them see only this box, restrict them to it under Users → Restrictions.'),
+                Field::column('column_break_1'),
+                Field::link('branch_id', 'branch', 'Branch')->inFilter(),
+                Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Spending is charged here unless a line chooses another.'),
+                Field::make('float_amount', FieldType::Currency, 'Float')->description('What the box holds when full. Top up brings it back to this.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('petty_cash_expense', fn () => DocTypeDefinition::make('petty_cash_expense', 'petty_cash_expenses')
+            ->module('accounting')->label('Petty Cash Expense')->child()
+            ->fields([
+                Field::link('account_id', 'account', 'Expense Account')->required()->inListView()
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id']),
+                Field::data('description', 'Description')->length(255)->inListView(),
+                Field::make('amount', FieldType::Currency, 'Amount')->required()->inListView(),
+                Field::link('cost_center_id', 'cost_center', 'Cost Center')->inListView()->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+            ]));
+
+        $registry->register('petty_cash_voucher', fn () => DocTypeDefinition::make('petty_cash_voucher', 'petty_cash_vouchers')
+            ->module('accounting')->label('Petty Cash Voucher')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('total')->companyScoped()->submittable()
+            ->controller(PettyCashVoucherController::class)
+            ->fields([
+                Field::link('petty_cash_box_id', 'petty_cash_box', 'Petty Cash Box')->required()->inListView()->inFilter()->linkFilters(['is_enabled' => true]),
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::data('paid_to', 'Paid To')->inListView()->inSearch(),
+                Field::column('column_break_1'),
+                Field::link('company_id', 'company', 'Company')->readOnly()->inFilter()->description('The box\'s company.'),
+                Field::make('total', FieldType::Currency, 'Total')->readOnly()->inListView(),
+                Field::section('expenses_section', 'Expenses'),
+                Field::table('expenses', 'petty_cash_expense', 'Expenses')->required()->description('Attach the receipts to the voucher.'),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
 
         $registry->register('bank_statement_line', fn () => DocTypeDefinition::make('bank_statement_line', 'bank_statement_lines')

@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 class Permissions
 {
     /** Doc types a user can be restricted to (when they exist in the tenant). */
-    public const RESTRICTABLE = ['company', 'branch', 'warehouse'];
+    public const RESTRICTABLE = ['company', 'branch', 'warehouse', 'petty_cash_box'];
 
     /** @var array<string, array<int, array<string, bool>>> per user: doc type id => permission => allowed */
     private array $cache = [];

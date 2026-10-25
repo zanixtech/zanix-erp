@@ -46,7 +46,7 @@ return new class extends Migration
         });
 
         // Companies on a chart Zanix knows get its cheques accounts.
-        $roles = ['standard' => ['1135', '2115'], 'iraqi_unified' => ['13224', '23224']];
+        $roles = ['standard' => ['1135', '2115'], 'iraqi_unified' => ['13441', '23224']];
         foreach (DB::table('companies')->whereNotNull('chart_template')->get(['id', 'chart_template']) as $company) {
             if ([$received, $issued] = $roles[$company->chart_template] ?? [null, null]) {
                 $account = fn (string $number) => DB::table('accounts')->where(['company_id' => $company->id, 'account_number' => $number])->value('id');

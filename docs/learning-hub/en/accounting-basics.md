@@ -106,6 +106,16 @@ Lines in an account kept in another currency are converted at your daily rate. T
 
 *Reports (general ledger, trial balance, balance sheet, income statement) come next.*
 
+## Petty cash
+
+A petty cash box is a small amount of cash kept by an employee or a branch for small expenses. Each box needs **its own cash account**: the standard chart has *1115 Petty Cash* for the first one; add others in the chart of accounts (in the Iraqi chart, under 1341 نقدية بالصندوق). Then create the box under **Accounting → Petty Cash Box** with its account, custodian, branch and **float** (what it holds when full).
+
+- **Top up:** on the box, click **Top up**, choose where the money comes from (the main cash or a bank) and the amount (filled with what brings the box back to its float). A draft journal entry opens; submit it when the cash is handed over.
+- **Spending:** **Accounting → Petty Cash Voucher → New**: choose the box, who was paid, and one line per expense (expense account, description, amount, cost center). Attach the receipts. When submitted, the expenses are charged and the box's cash goes down. A box can't spend more than it holds.
+- **Who sees what:** to let a custodian see only their own box and its vouchers, restrict them to it under **Users → Restrictions**.
+
+**Reports → Petty Cash** shows each box's cash, what was spent this month, and how much tops it up to its float.
+
 ## Bank reconciliation
 
 To check the books against the bank, open **Accounting → Bank Statement → New**, choose the bank account and the statement's dates, and type the opening and closing balances printed on it. Add the lines: type them, or click **Import CSV** after saving to load the bank's export (a header row with *Date*, *Description*, *Reference* and either *Deposit* and *Withdrawal* or one signed *Amount* column; dates like 2026-10-25 or 25/10/2026).
