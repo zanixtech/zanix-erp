@@ -18,6 +18,12 @@ screens: [d/sales_invoice, d/purchase_invoice, d/payment_terms_template]
 
 When you submit, the customer owes the **grand total** (the **Outstanding** amount, which payments will reduce), the sale goes to the sales account (the item's for this company, or the company's), taxes go to their accounts, and the stock and its cost leave the warehouse. The invoice shows **Unpaid**. Cancelling reverses everything.
 
+### Paid now
+
+When the customer pays on the spot, choose how under **Paid Now → Paid With** (for example Cash or FIB) before you submit. Zanix makes and submits the **Payment** by itself, and the invoice shows **Paid**. To take only part now, type the **Amount Paid Now**; the rest stays owed. The payment is a normal Payment (it shows which invoice made it), so reports and the cash account are the same as when you enter it yourself. Cancelling the invoice cancels its payment too. What is paid now doesn't count against the customer's credit limit.
+
+Purchase invoices have the same option for paying a supplier at once. The method must be in the invoice's currency.
+
 ## From quotation to invoice
 
 You can sell in one step (an invoice), or in the steps your business uses:

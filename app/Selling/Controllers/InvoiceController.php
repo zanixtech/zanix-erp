@@ -114,6 +114,61 @@ abstract class InvoiceController extends TransactionController
         $company = Company::query()->findOrFail($document->company_id);
         $this->post($document, $company);
         DB::table($this->kind().'_invoices')->where('id', $document->getKey())->update(['status' => 'Unpaid']);
+        $this->payNow($document);
+    }
+
+    /** "Paid now" (spec §6.1): the invoice's Payment, made and submitted in the background, so the accounting stays the same. */
+    private function payNow(Document $invoice): void
+    {
+        if (! $invoice->paid_now_method_id) {
+            return;
+        }
+        $outstanding = (string) DB::table($this->kind().'_invoices')->where('id', $invoice->getKey())->value('outstanding_amount');
+        $amount = filled($invoice->paid_now_amount) ? (string) $invoice->paid_now_amount : $outstanding;
+        if (bccomp($amount, $outstanding, 3) > 0) {
+            throw ValidationException::withMessages(['paid_now_amount' => __('Only :left is owed on this invoice. Lower the amount paid now.', ['left' => $outstanding])]);
+        }
+        if (bccomp($amount, '0', 3) <= 0) {
+            return;
+        }
+        $sales = $this->kind() === 'sales';
+        $payment = $this->documents->create(DocType::named('payment_entry'), [
+            'payment_type' => $sales ? 'Receive' : 'Pay', $this->partyField() => $invoice->{$this->partyField()}, 'company_id' => $invoice->company_id,
+            'posting_date' => $invoice->posting_date->toDateString(),
+            'lines' => [['payment_method_id' => $invoice->paid_now_method_id, 'amount' => $amount, 'exchange_rate' => $invoice->conversion_rate]],
+            'references' => [['reference_name' => $invoice->name, 'allocated_amount' => $amount]],
+        ]);
+        DB::table('payment_entries')->where('id', $payment->getKey())->update(['paid_with_type' => $this->kind().'_invoice', 'paid_with_id' => $invoice->getKey(), 'paid_with' => $invoice->name]);
+        $this->documents->submit($payment->refresh());
+    }
+
+    /** Payments made by "Paid now" on this invoice. */
+    private function paidNowPayments(Document $invoice)
+    {
+        return Document::for(DocType::named('payment_entry'))->newQuery()
+            ->where(['paid_with_type' => $this->kind().'_invoice', 'paid_with_id' => $invoice->getKey(), 'docstatus' => 1])->get();
+    }
+
+    protected function documentErrors(array $data, ?Document $existing): array
+    {
+        if (blank($data['paid_now_method_id'] ?? null)) {
+            return filled($data['paid_now_amount'] ?? null) ? ['paid_now_method_id' => __('Choose how it was paid, or clear the amount paid now.')] : [];
+        }
+        $method = DB::table('payment_methods')->join('accounts', 'accounts.id', '=', 'payment_methods.account_id')
+            ->where('payment_methods.id', $data['paid_now_method_id'])->first(['payment_methods.*', 'accounts.account_currency_id']);
+        $company = Company::query()->find($data['company_id']);
+        if (! $method || (int) $method->company_id !== (int) $data['company_id'] || ! $method->is_enabled) {
+            return ['paid_now_method_id' => __('Choose an enabled payment method of this company.')];
+        }
+        if ((int) ($method->account_currency_id ?: $company?->default_currency_id) !== (int) ($data['currency_id'] ?? 0)) {
+            return ['paid_now_method_id' => __(':method is in another currency than the invoice. Choose a method in the invoice\'s currency, or record a Payment afterwards.', ['method' => $method->method_name])];
+        }
+        if (filled($data['paid_now_amount'] ?? null) && (! is_numeric($data['paid_now_amount']) || bccomp((string) $data['paid_now_amount'], '0', 3) <= 0
+            || bccomp((string) $data['paid_now_amount'], (string) ($data['grand_total'] ?? '0'), 3) > 0)) {
+            return ['paid_now_amount' => __('The amount paid now must be more than 0 and no more than the invoice total. Leave it empty for the whole invoice.')];
+        }
+
+        return [];
     }
 
     public function beforeCancel(Document $document): void
@@ -121,6 +176,9 @@ abstract class InvoiceController extends TransactionController
         $payments = DB::table('payment_entry_references')->join('payment_entries', 'payment_entries.id', '=', 'payment_entry_references.parent_id')
             ->where(['payment_entry_references.parent_type' => 'payment_entry', 'payment_entry_references.reference_type' => $this->kind().'_invoice',
                 'payment_entry_references.reference_id' => $document->getKey(), 'payment_entries.docstatus' => 1])
+            // Its own "paid now" payment doesn't block (it is cancelled with it); careful with NULLs.
+            ->where(fn ($q) => $q->whereNull('payment_entries.paid_with_id')->orWhere('payment_entries.paid_with_id', '!=', $document->getKey())
+                ->orWhere('payment_entries.paid_with_type', '!=', $this->kind().'_invoice'))
             ->pluck('payment_entries.name')->unique();
         if ($payments->isNotEmpty()) {
             throw ValidationException::withMessages(['docstatus' => __('Payments are allocated to this invoice (:names). Cancel them first.', ['names' => $payments->join(', ')])]);
@@ -129,6 +187,10 @@ abstract class InvoiceController extends TransactionController
 
     public function onCancel(Document $document): void
     {
+        // Its own "paid now" payment goes with it.
+        foreach ($this->paidNowPayments($document) as $payment) {
+            $this->documents->cancel($payment);
+        }
         if ($document->update_stock) {
             $this->stock->cancel($document);
             $sles = DB::table('stock_ledger_entries')->where(['voucher_type' => $this->kind().'_invoice', 'voucher_id' => $document->getKey()]);

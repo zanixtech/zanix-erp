@@ -62,7 +62,7 @@ class PurchaseInvoiceController extends InvoiceController
 
     protected function documentErrors(array $data, ?Document $existing): array
     {
-        return SellingChain::linkErrors($data, ['po_detail_id' => ['purchase_order_items', 'purchase_orders'], 'pr_detail_id' => ['purchase_receipt_items', 'purchase_receipts']]);
+        return parent::documentErrors($data, $existing) + SellingChain::linkErrors($data, ['po_detail_id' => ['purchase_order_items', 'purchase_orders'], 'pr_detail_id' => ['purchase_receipt_items', 'purchase_receipts']]);
     }
 
     protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array

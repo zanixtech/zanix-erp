@@ -247,6 +247,10 @@ final class SellingDocTypes
                         Field::data('approved_by', 'Approved By')->readOnly(),
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
                     ] : []),
+                    Field::section('paid_now_section', 'Paid Now'),
+                    Field::link('paid_now_method_id', 'payment_method', 'Paid With')->linkFilters(['company_id' => '$company_id', 'is_enabled' => true])
+                        ->description($kind === 'sales' ? 'When the customer pays now: how. Submitting makes the Payment by itself.' : 'When you pay the supplier now: how. Submitting makes the Payment by itself.'),
+                    Field::make('paid_now_amount', FieldType::Currency, 'Amount Paid Now')->description('Empty: the whole invoice. Less: the rest stays owed.'),
                     Field::section('schedule_section', 'Payment Schedule'),
                     Field::table('payment_schedule', 'payment_schedule', 'Payment Schedule'),
                     Field::table('advances', 'credit_allocation', 'Advances and Credit Used')->readOnly()
@@ -342,6 +346,7 @@ final class SellingDocTypes
                 Field::make('unallocated_amount', FieldType::Currency, 'Advance (Not Allocated)')->readOnly(),
                 Field::make('exchange_difference', FieldType::Currency, 'Exchange Difference')->readOnly(),
                 Field::make('total_fees', FieldType::Currency, 'Transfer Fees')->readOnly(),
+                Field::data('paid_with', 'Made From Invoice')->readOnly()->description('Made by "Paid Now" on this invoice; cancelling the invoice cancels it.'),
                 Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
 

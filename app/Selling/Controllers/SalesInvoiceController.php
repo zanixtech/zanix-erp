@@ -42,7 +42,7 @@ class SalesInvoiceController extends InvoiceController
     {
         $this->warnBelowCost($data);
 
-        return SellingChain::linkErrors($data, [
+        return parent::documentErrors($data, $existing) + SellingChain::linkErrors($data, [
             'so_detail_id' => ['sales_order_items', 'sales_orders'], 'dn_detail_id' => ['delivery_note_items', 'delivery_notes'], 'quotation_detail_id' => ['quotation_items', 'quotations'],
         ]);
     }
