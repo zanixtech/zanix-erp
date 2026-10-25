@@ -4,10 +4,12 @@ namespace App\Demo;
 
 use App\Enums\TenantStatus;
 use App\Models\DocType;
+use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Permissions\PermissionType;
 use App\Permissions\RoleManager;
+use App\Setup\SetupWizard;
 use App\Tenancy\NewTenant;
 use App\Tenancy\TenantProvisioner;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +39,7 @@ class DemoReset
             $admin = User::query()->where('is_admin', true)->firstOrFail();
             auth()->setUser($admin);
             app(DemoSeeder::class)->run($admin);
+            Setting::put(SetupWizard::PENDING, false);
 
             $roles = app(RoleManager::class);
             $role = $roles->create('Demo');

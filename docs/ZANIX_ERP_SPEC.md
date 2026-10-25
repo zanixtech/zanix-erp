@@ -259,7 +259,7 @@ Each module below ships with its tests and its English Learning Hub page.
 - **Prices in another currency:** an item can be priced in one currency (for example USD) and sold in another (IQD); it converts automatically at today's rate.
 - **Mixed-currency payments:** one payment can be made in two currencies (for example $100 plus 50,000 IQD), both in POS and in the Payment document.
 - **Cancelled documents are reversed, never deleted.**
-- **Default chart of accounts:** the **Iraqi unified accounting system** (النظام المحاسبي الموحد) by default, with a **simple international chart** as a choice in the setup wizard.
+- **Default chart of accounts:** the **Iraqi unified accounting system** (النظام المحاسبي الموحد) by default, with a **simple international chart** as a choice at signup (§5.1).
 - **Closing the year:** an admin closes a fiscal year with a **closing entry that moves the year's profit or loss to retained earnings** (like ERPNext's Period Closing Voucher). Zanix **reminds the admin when it is time to close the year**.
 - **No cancelling documents dated in a closed fiscal year.** Example: in March 2027 nobody can cancel an invoice dated December 2026 once 2026 is closed. This is **not** period locking: new entries (including corrections dated in the open year) are still allowed.
 - **Period locking: NOT wanted.** Do not build closing/locking of past periods.

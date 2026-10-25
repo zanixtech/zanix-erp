@@ -11,9 +11,11 @@ use App\Metadata\NamingRule;
 use App\Models\Company;
 use App\Models\Currency;
 use App\Models\DocType;
+use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Security\SecuritySettings;
+use App\Setup\SetupWizard;
 use Filament\Facades\Filament;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -40,6 +42,7 @@ abstract class MetadataTestCase extends TenantTestCase
 
         // Two-factor for admins (on by default) is covered by the security tests.
         (new SecuritySettings(twoFactorForAdmins: false))->save();
+        Setting::put(SetupWizard::PENDING, false); // covered by SetupWizardTest
 
         $this->admin = User::query()->firstOrFail();
         $this->company = Company::query()->firstOrFail();

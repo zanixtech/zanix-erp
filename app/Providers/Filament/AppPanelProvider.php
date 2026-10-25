@@ -10,6 +10,7 @@ use App\Filament\App\Pages\Security\ApiTokensPage;
 use App\Filament\App\Pages\Security\ApprovalPinPage;
 use App\Filament\App\Pages\Security\MySessions;
 use App\Filament\App\Pages\Security\TelegramPage;
+use App\Filament\App\Pages\SetupPage;
 use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
 use App\Http\Middleware\BlockSuspendedTenant;
@@ -19,13 +20,13 @@ use App\Http\Middleware\RequireTwoFactorByPolicy;
 use App\LearningHub\LearningHub;
 use App\Messaging\TelegramBot;
 use App\Models\Language;
+use App\Setup\SetupWizard;
 use App\Tenancy\TenantBanner;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Http\Middleware\Authenticate;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Facades\FilamentAsset;
@@ -99,15 +100,16 @@ class AppPanelProvider extends PanelProvider
             // The customer's status (spec §8.1–8.3): trial days left, read-only and why, cancelled and when the data goes.
             ->renderHook(PanelsRenderHook::PAGE_START, fn () => ($note = TenantBanner::text()) ? '<div class="zx-plan-banner">'.e($note).'</div>' : '')
             // A waiting downgrade (spec §8.1): administrators see where to choose who keeps access.
-            ->renderHook(PanelsRenderHook::PAGE_START, fn () => ChooseUsersPage::canAccess() && ! request()->routeIs('*.plan-users')
+            ->renderHook(PanelsRenderHook::PAGE_START, fn (array $scopes) => ChooseUsersPage::canAccess() && ! in_array(ChooseUsersPage::class, $scopes)
                 ? '<div class="zx-plan-banner">'.e(__('Your plan is changing and allows fewer users. Choose who keeps access.')).' <a href="'.e(ChooseUsersPage::getUrl()).'"><strong>'.e(__('Choose now')).'</strong></a></div>' : '')
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => '<link rel="stylesheet" href="'.e(FilamentAsset::getStyleHref('zanix-pos', 'app')).'">'
                 .'<script src="'.e(FilamentAsset::getScriptSrc('zanix-pos', 'app')).'"></script>', scopes: PosPage::class)
+            // Setup (spec §5.1): an unfinished wizard, or sample data still there.
+            ->renderHook(PanelsRenderHook::PAGE_START, fn (array $scopes) => SetupPage::canAccess() && ! in_array(SetupPage::class, $scopes)
+                ? '<div class="zx-plan-banner">'.e(SetupWizard::pending() ? __('Your company setup is not finished.') : __('This company still has the sample data from setup.'))
+                    .' <a href="'.e(SetupPage::getUrl()).'"><strong>'.e(SetupWizard::pending() ? __('Finish setup') : __('Delete it')).'</strong></a></div>' : '')
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\Filament\App\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\Filament\App\Pages')
-            ->pages([
-                Dashboard::class,
-            ])
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\Filament\App\Widgets')
             ->widgets([
                 AccountWidget::class,

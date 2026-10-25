@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Setup\CompanySetup;
+use App\Setup\SetupWizard;
 use App\Support\CurrencyCatalog;
 use App\Support\Digits;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,7 @@ class TenantProvisioner
 
             $tenant->run(function () use ($data) {
                 Setting::put(Setting::APP_VERSION, config('zanix.version'));
+                Setting::put(SetupWizard::PENDING, true); // the administrator finishes setup first (spec §5.1)
                 app(MetadataSync::class)->sync();
 
                 $currency = Currency::query()->where('code', $data->currency)->firstOrFail();
