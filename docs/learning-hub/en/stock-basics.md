@@ -57,6 +57,20 @@ You can enter quantities in any of the item's units (for example 2 Carton); Zani
 
 **Accounting.** A receipt adds its value to the company's **stock account**; an issue takes its value out. The other side is the row's **Difference Account**, by default the company's **stock adjustment account** (choose, for example, an expense account for stock used in the office). Transfers don't change the accounts, because the stock stays on the same stock account. Cancelling an entry reverses the stock and the accounting.
 
+## Batch and serial numbers
+
+Tick **Has Batch Numbers** or **Has Serial Numbers** on an item to follow it more closely.
+
+**Batches** (for example medicine, food or paint): create each batch under **Stock → Batch** with its number, and its manufacturing and **expiry** dates. Every stock row of that item then needs its **Batch**. Zanix keeps each batch's quantity per warehouse:
+
+- you can't take more of a batch than the warehouse has of it, on that date or later;
+- stock from an **expired** batch can't be issued or transferred;
+- the dashboard lists batches with stock that expire within 30 days (or already have), and **Reports → Batch Balance** shows every batch with its quantity, expiry date and days left.
+
+**Serial numbers** (for example phones, appliances, machines): type them in the row's **Serial Numbers** box, one per line (commas work too), as many as the quantity. Receiving creates them; afterwards each one is followed wherever it goes. A serial number can't be received while it is already in stock, or issued or transferred from a warehouse it isn't in. **Stock → Serial Number** shows where each one is now and whether it is **Active** (in stock) or **Delivered**. Cancelling an entry puts its serial numbers back where they were.
+
+Stock counts don't take batch or serial items yet; enter their differences with a Material Receipt or Material Issue so every batch and serial number stays right.
+
 ## Stock counts and opening stock
 
 **Stock → Stock Count → New.** Choose the **warehouse** and the **count date**, then click **Save** and **Fetch items**: every item with stock in that warehouse is added, with its **quantity in the books**. Type the **counted quantity** for each item (and remove or add rows as needed), then **Submit**.
@@ -84,5 +98,6 @@ Once an item has stock movements, its stock unit can't change and it must keep s
 ## Stock reports
 
 - **Stock Balance:** the quantity, valuation rate and value of each item in each warehouse on a date. Choose a warehouse group to include every warehouse inside it.
+- **Batch Balance:** each batch's quantity per warehouse, with its expiry date and the days left (expired ones in bold).
 - **Goods in Transit:** what was sent through transit and hasn't been received, with the days on the road.
 - **Stock Ledger:** every movement in a period with the quantity in or out, the balance after it, the value change and a link to the entry.

@@ -3,6 +3,7 @@
 namespace App\Inventory\Controllers;
 
 use App\Accounting\GeneralLedger;
+use App\Inventory\BatchSerial;
 use App\Inventory\InventoryDocTypes as T;
 use App\Inventory\StockLedger;
 use App\Inventory\Valuation;
@@ -17,6 +18,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -65,6 +67,8 @@ class StockEntryController extends DocumentController
                 $row['final_warehouse_id'] = null;
             }
             $row['uom_id'] = ($row['uom_id'] ?? null) ?: $item?->stock_uom_id;
+            $row['batch_id'] = $item && ! $item->has_batch_no ? null : ($row['batch_id'] ?? null);
+            $row['serial_nos'] = $item && ! $item->has_serial_no ? null : (implode("\n", BatchSerial::parse($row['serial_nos'] ?? null)) ?: null);
             $row['conversion_factor'] = $item ? $this->factor($item, (int) $row['uom_id']) : '1';
             $qty = is_numeric($row['qty'] ?? null) ? (string) $row['qty'] : '0';
             $row['transfer_qty'] = bcmul($qty, (string) ($row['conversion_factor'] ?? '1'), 6);
@@ -132,6 +136,8 @@ class StockEntryController extends DocumentController
                 $errors["items.{$i}.uom_id"] = __('Row :n: :item has no conversion for this unit. Add it under the item\'s Other Units, or use its stock unit.', ['n' => $n, 'item' => $item->item_name]);
             }
 
+            $errors += $this->batchSerialErrors($i, $item, $row, $data);
+
             if ($type === T::RECEIPT && (! is_numeric($row['basic_rate'] ?? null) || bccomp((string) $row['basic_rate'], '0', 9) <= 0)) {
                 $errors["items.{$i}.basic_rate"] = __('Row :n: enter the cost per unit of what is received.', ['n' => $n]);
             }
@@ -196,6 +202,57 @@ class StockEntryController extends DocumentController
         return $errors;
     }
 
+    /** Batch and serial numbers of one row (spec §6.2). */
+    private function batchSerialErrors(int $i, object $item, array $row, array $data): array
+    {
+        $n = $i + 1;
+        $date = Carbon::parse($data['posting_date'])->toDateString();
+        $qty = bcadd((string) ($row['transfer_qty'] ?? '0'), '0', 6);
+        $from = $row['s_warehouse_id'] ?? null;
+        $errors = [];
+        $tool = app(BatchSerial::class);
+
+        if ($item->has_batch_no) {
+            $batch = DB::table('batches')->find($row['batch_id'] ?? null);
+            if (! $batch || (int) $batch->item_id !== (int) $item->id || ! $batch->is_enabled) {
+                return ["items.{$i}.batch_id" => __('Row :n: :item uses batch numbers; choose its batch.', ['n' => $n, 'item' => $item->item_name])];
+            }
+            if ($from && $batch->expiry_date && $batch->expiry_date < $date) {
+                $errors["items.{$i}.batch_id"] = __('Row :n: batch :batch expired on :date, so it can\'t be issued or transferred.', ['n' => $n, 'batch' => $batch->batch_no, 'date' => $batch->expiry_date]);
+            } elseif ($from && bccomp($left = $tool->batchQty($batch->id, (int) $from, $date), $qty, 6) < 0) {
+                $errors["items.{$i}.qty"] = __('Row :n: batch :batch has only :left in :warehouse on :date.', [
+                    'n' => $n, 'batch' => $batch->batch_no, 'left' => rtrim(rtrim($left, '0'), '.') ?: '0', 'warehouse' => DB::table('warehouses')->where('id', $from)->value('warehouse_name'), 'date' => $date,
+                ]);
+            }
+        }
+
+        if ($item->has_serial_no) {
+            $serials = BatchSerial::parse($row['serial_nos'] ?? null);
+            if (bccomp((string) count($serials), $qty, 6) !== 0) {
+                return $errors + ["items.{$i}.serial_nos" => __('Row :n: :item uses serial numbers: enter :qty, one per line (there are :count).', ['n' => $n, 'item' => $item->item_name, 'qty' => rtrim(rtrim($qty, '0'), '.'), 'count' => count($serials)])];
+            }
+            if (count($serials) !== count(array_unique($serials))) {
+                return $errors + ["items.{$i}.serial_nos" => __('Row :n: a serial number is listed twice.', ['n' => $n])];
+            }
+            foreach ($serials as $serial) {
+                $id = DB::table('serial_nos')->where(['item_id' => $item->id, 'serial_no' => $serial])->value('id');
+                $at = $id ? $tool->serialAt((int) $id, $date) : ['warehouse_id' => null, 'moves_later' => false];
+                $problem = match (true) {
+                    $at['moves_later'] => __(':serial has movements after :date; enter this one later or cancel those first.', ['serial' => $serial, 'date' => $date]),
+                    $from && ! $id => __(':serial isn\'t a serial number of this item.', ['serial' => $serial]),
+                    $from && $at['warehouse_id'] !== (int) $from => __(':serial isn\'t in :warehouse on :date.', ['serial' => $serial, 'warehouse' => DB::table('warehouses')->where('id', $from)->value('warehouse_name'), 'date' => $date]),
+                    ! $from && $at['warehouse_id'] !== null => __(':serial is already in stock (:warehouse).', ['serial' => $serial, 'warehouse' => DB::table('warehouses')->where('id', $at['warehouse_id'])->value('warehouse_name')]),
+                    default => null,
+                };
+                if ($problem) {
+                    return $errors + ["items.{$i}.serial_nos" => __('Row :n:', ['n' => $n]).' '.$problem];
+                }
+            }
+        }
+
+        return $errors;
+    }
+
     public function beforeSubmit(Document $document): void
     {
         if (! Company::query()->whereKey($document->company_id)->value('default_inventory_account_id')) {
@@ -212,7 +269,7 @@ class StockEntryController extends DocumentController
         $moves = [];
         $rowOf = [];
         foreach ($rows as $r => $row) {
-            $base = ['item_id' => (int) $row->item_id, 'voucher_detail_id' => $row->getKey(), 'expense_account_id' => $row->expense_account_id, 'cost_center_id' => $row->cost_center_id];
+            $base = ['item_id' => (int) $row->item_id, 'voucher_detail_id' => $row->getKey(), 'expense_account_id' => $row->expense_account_id, 'cost_center_id' => $row->cost_center_id, 'batch_id' => $row->batch_id];
             $qty = (string) $row->transfer_qty;
             if ($row->s_warehouse_id) {
                 $moves[] = $base + ['warehouse_id' => (int) $row->s_warehouse_id, 'qty' => bcmul($qty, '-1', 6)];
@@ -229,6 +286,7 @@ class StockEntryController extends DocumentController
         }
 
         $values = $this->stock->post($document, $company->id, $date, $moves);
+        $this->recordBatchesAndSerials($document, $rows);
 
         // Rows show what the stock cost; the entry's total is the value moved.
         $lines = [];
@@ -275,8 +333,37 @@ class StockEntryController extends DocumentController
     public function onCancel(Document $document): void
     {
         $this->stock->cancel($document);
+        $sles = DB::table('stock_ledger_entries')->where(['voucher_type' => 'stock_entry', 'voucher_id' => $document->getKey()]);
+        app(BatchSerial::class)->cancel((clone $sles)->pluck('id')->all());
+        $this->checkBatches((clone $sles)->whereNotNull('batch_id')->get(['batch_id', 'warehouse_id']));
         $this->ledger->reverse($document, auth()->user());
         $this->receive($document, -1);
+    }
+
+    /** Serial movements for each row, then no batch may go below zero anywhere. */
+    private function recordBatchesAndSerials(Document $document, $rows): void
+    {
+        $sles = DB::table('stock_ledger_entries')->where(['voucher_type' => 'stock_entry', 'voucher_id' => $document->getKey(), 'is_cancelled' => false])->orderBy('id')->get();
+        foreach ($rows as $row) {
+            if ($serials = BatchSerial::parse($row->serial_nos)) {
+                foreach ($sles->where('voucher_detail_id', $row->getKey())->sortBy(fn ($sle) => (float) $sle->actual_qty) as $sle) {
+                    app(BatchSerial::class)->move($sle, $serials, (int) $row->item_id, $row->batch_id ? (int) $row->batch_id : null);
+                }
+            }
+        }
+        $this->checkBatches($sles->whereNotNull('batch_id'));
+    }
+
+    private function checkBatches($pairs): void
+    {
+        foreach (collect($pairs)->unique(fn ($p) => $p->batch_id.'-'.$p->warehouse_id) as $pair) {
+            if ($short = app(BatchSerial::class)->firstShortage((int) $pair->batch_id, (int) $pair->warehouse_id)) {
+                throw ValidationException::withMessages(['items' => __('Batch :batch would go below zero in :warehouse on :date (after :voucher). Issue from another batch, or date this later.', [
+                    'batch' => DB::table('batches')->where('id', $pair->batch_id)->value('batch_no'), 'warehouse' => DB::table('warehouses')->where('id', $pair->warehouse_id)->value('warehouse_name'),
+                    'date' => $short['date'], 'voucher' => $short['voucher'],
+                ])]);
+            }
+        }
     }
 
     /** A receipt from transit adds (or, cancelled, removes) what arrived on the sending rows, and updates their status. */

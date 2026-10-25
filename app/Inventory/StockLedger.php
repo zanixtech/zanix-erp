@@ -42,7 +42,7 @@ class StockLedger
                 'company_id' => $companyId, 'item_id' => $move['item_id'], 'warehouse_id' => $move['warehouse_id'], 'posting_date' => $postingDate,
                 'voucher_type' => $type, 'voucher_id' => $voucher->getKey(), 'voucher_no' => (string) ($voucher->getAttribute('name') ?? $voucher->getKey()),
                 'voucher_detail_id' => $move['voucher_detail_id'] ?? null, 'actual_qty' => $move['qty'],
-                'reconcile_qty' => $move['reconcile_qty'] ?? null, 'reconcile_rate' => $move['reconcile_rate'] ?? null,
+                'reconcile_qty' => $move['reconcile_qty'] ?? null, 'reconcile_rate' => $move['reconcile_rate'] ?? null, 'batch_id' => $move['batch_id'] ?? null,
                 'incoming_rate' => bccomp($move['qty'], '0', 6) > 0 ? ($move['incoming_rate'] ?? null) : null,
                 'expense_account_id' => $move['expense_account_id'] ?? null, 'cost_center_id' => $move['cost_center_id'] ?? null,
                 'created_at' => now(), 'updated_at' => now(),

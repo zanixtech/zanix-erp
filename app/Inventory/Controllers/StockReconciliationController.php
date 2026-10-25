@@ -75,6 +75,11 @@ class StockReconciliationController extends DocumentController
 
                 continue;
             }
+            if ($item->has_batch_no || $item->has_serial_no) {
+                $errors["items.{$i}.item_id"] = __('Row :n: :item uses batch or serial numbers. Enter its difference with a Material Receipt or Material Issue, so each batch or serial is right.', ['n' => $n, 'item' => $item->item_name]);
+
+                continue;
+            }
             if (! $warehouse || (int) $warehouse->company_id !== $companyId || $warehouse->is_group) {
                 $errors["items.{$i}.warehouse_id"] = __('Row :n: choose a warehouse of this company that is not a group (or one above the table).', ['n' => $n]);
 

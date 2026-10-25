@@ -2,8 +2,10 @@
 
 namespace App\Inventory;
 
+use App\Inventory\Controllers\BatchController;
 use App\Inventory\Controllers\ItemController;
 use App\Inventory\Controllers\ItemGroupController;
+use App\Inventory\Controllers\SerialNoController;
 use App\Inventory\Controllers\StockEntryController;
 use App\Inventory\Controllers\StockReconciliationController;
 use App\Inventory\Controllers\WarehouseController;
@@ -64,6 +66,32 @@ final class InventoryDocTypes
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
             ]));
 
+        $registry->register('batch', fn () => DocTypeDefinition::make('batch', 'batches')
+            ->module('stock')->label('Batch')->titleField('batch_no')->subtitleField('expiry_date')->enabledField('is_enabled')
+            ->controller(BatchController::class)
+            ->fields([
+                Field::data('batch_no', 'Batch Number')->required()->inListView()->inSearch(),
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->inFilter()->linkFilters(['has_batch_no' => true]),
+                Field::column('column_break_1'),
+                Field::make('manufacturing_date', FieldType::Date, 'Manufacturing Date'),
+                Field::make('expiry_date', FieldType::Date, 'Expiry Date')->inListView()->inFilter()
+                    ->description('Stock from an expired batch can\'t be issued or transferred.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('serial_no', fn () => DocTypeDefinition::make('serial_no', 'serial_nos')
+            ->module('stock')->label('Serial Number')->titleField('serial_no')
+            ->controller(SerialNoController::class)
+            ->fields([
+                Field::data('serial_no', 'Serial Number')->required()->inListView()->inSearch(),
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->inFilter()->linkFilters(['has_serial_no' => true]),
+                Field::link('batch_id', 'batch', 'Batch')->readOnly(),
+                Field::column('column_break_1'),
+                Field::link('warehouse_id', 'warehouse', 'Warehouse')->readOnly()->inListView()->inFilter()
+                    ->description('Where it is now; empty when it is not in stock.'),
+                Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
+            ]));
+
         $registry->register('item_barcode', fn () => DocTypeDefinition::make('item_barcode', 'item_barcodes')
             ->module('stock')->label('Item Barcode')->child()
             ->fields([
@@ -115,6 +143,10 @@ final class InventoryDocTypes
                     ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView(),
                 Field::link('uom_id', 'uom', 'Unit')->inListView()->description('Empty: the item\'s stock unit.'),
+                Field::link('batch_id', 'batch', 'Batch')->inListView()->linkFilters(['item_id' => '$item_id'])
+                    ->description('For items with batch numbers. Receiving: type a new batch under Stock → Batch first.'),
+                Field::make('serial_nos', FieldType::Text, 'Serial Numbers')
+                    ->description('For items with serial numbers: one per line, as many as the quantity.'),
                 Field::make('basic_rate', FieldType::Currency, 'Rate')->inListView()
                     ->description('Cost per unit. Needed when receiving; worked out from stock when issuing or transferring.'),
                 Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),

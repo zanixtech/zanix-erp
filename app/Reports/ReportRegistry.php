@@ -11,6 +11,7 @@ use App\Reports\Accounting\BudgetVarianceReport;
 use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\Accounting\IncomeStatementReport;
 use App\Reports\Accounting\TrialBalanceReport;
+use App\Reports\Stock\BatchBalanceReport;
 use App\Reports\Stock\GoodsInTransitReport;
 use App\Reports\Stock\StockBalanceReport;
 use App\Reports\Stock\StockLedgerReport;
@@ -28,6 +29,7 @@ final class ReportRegistry
         StockBalanceReport::class,
         StockLedgerReport::class,
         GoodsInTransitReport::class,
+        BatchBalanceReport::class,
     ];
 
     /** @return array<string, Report> key => report */
