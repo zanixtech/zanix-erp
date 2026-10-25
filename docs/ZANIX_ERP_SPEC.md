@@ -448,7 +448,7 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 8. **Projects**
 9. **Manufacturing**
 
-**Paused for now (decided 2026-10-25 with Aga):** Restaurants and Garages (step 5), HR and Payroll, Projects and Manufacturing (steps 7–9) are set aside; the work continues with CRM and the before-launch items below, and comes back to them later.
+**Paused for now (decided 2026-10-25 with Aga):** Restaurants and Garages (step 5), HR and Payroll, Projects and Manufacturing (steps 7–9) are set aside; the work continues with CRM and the before-launch items below, and comes back to them later. Telegram monitoring alerts (§8.6) are paused too: the server has another monitoring tool for now.
 
 **Alongside, before launch:** owner portal (plans, customers, releases, monitoring), marketing website with demo and signup, Learning Hub, update system, ERPNext migration tool.
 
