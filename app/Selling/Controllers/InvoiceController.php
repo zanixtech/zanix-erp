@@ -233,6 +233,17 @@ abstract class InvoiceController extends DocumentController
         DB::table($this->kind().'_invoices')->where('id', $document->getKey())->update(['status' => 'Unpaid']);
     }
 
+    public function beforeCancel(Document $document): void
+    {
+        $payments = DB::table('payment_entry_references')->join('payment_entries', 'payment_entries.id', '=', 'payment_entry_references.parent_id')
+            ->where(['payment_entry_references.parent_type' => 'payment_entry', 'payment_entry_references.reference_type' => $this->kind().'_invoice',
+                'payment_entry_references.reference_id' => $document->getKey(), 'payment_entries.docstatus' => 1])
+            ->pluck('payment_entries.name')->unique();
+        if ($payments->isNotEmpty()) {
+            throw ValidationException::withMessages(['docstatus' => __('Payments are allocated to this invoice (:names). Cancel them first.', ['names' => $payments->join(', ')])]);
+        }
+    }
+
     public function onCancel(Document $document): void
     {
         if ($document->update_stock) {

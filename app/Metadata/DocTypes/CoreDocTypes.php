@@ -91,6 +91,9 @@ final class CoreDocTypes
                 Field::link('default_income_account_id', 'account', 'Sales Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Income'])
                     ->description('Sales are posted here unless an item or invoice line chooses another.'),
+                Field::link('exchange_gain_account_id', 'account', 'Exchange Gain Account')->linkFilters(['is_group' => false])
+                    ->description('Gains when a payment in another currency is worth more than its invoice.'),
+                Field::link('exchange_loss_account_id', 'account', 'Exchange Loss Account')->linkFilters(['is_group' => false]),
             ]));
 
         $registry->register('auto_repeat', fn () => DocTypeDefinition::make('auto_repeat', 'auto_repeats')

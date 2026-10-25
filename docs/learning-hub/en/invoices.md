@@ -31,3 +31,21 @@ On an item, **Defaults per Company** sets, for each company, the item's usual **
 ## Payment terms
 
 **Accounting → Payment Terms Template:** rows of a portion (%) and the number of days after the invoice it is due, for example *50% after 0 days* and *50% after 30 days*. The portions must add up to 100%. Set the usual terms on each customer and supplier.
+
+## Payments
+
+**Accounting → Payment → New.** Choose **Receive** (money from a customer) or **Pay** (money to a supplier), and the customer or supplier.
+
+- **Money:** one row per payment method and currency. For example a customer pays $100 in cash and 50,000 IQD by FIB: two rows. Each method's account decides its currency; amounts in another currency are converted at your rate for the day (or the rate you type).
+- **Invoices:** click **Get outstanding invoices** (after saving) to add everything the party still owes, oldest due first; the payment is allocated to them in that order. You can also type invoice numbers and amounts yourself, settle part of an invoice, or leave invoices out: whatever isn't allocated stays on the party's account as an **advance**.
+- **Tax withheld by the customer:** when a customer pays less because they withheld tax (for example 3.3%), enter it here. It counts towards the invoices and goes to the customer's withholding account.
+
+When you submit, the invoices' **Outstanding** amounts go down and they show **Partly Paid** or **Paid**; the payment schedule is paid oldest part first. An invoice in another currency is settled at the rate it was invoiced at; if today's rate gives more or less in the company's currency, the difference goes to the company's **exchange gain** or **exchange loss** account (in the Iraqi chart, 4355 and 3355).
+
+An invoice can't be cancelled while payments are allocated to it; cancel the payments first, and the invoice becomes unpaid again.
+
+Every company starts with a **Cash** payment method on its cash account. Add others (FIB, ZainCash, bank transfer…) under **Accounting → Payment Method**.
+
+## Who owes what
+
+**Reports → Accounts Receivable** lists what each customer still owes, invoice by invoice, with the due date, days overdue and the amount in each age column (not due yet, 1–30, 31–60, 61–90 and over 90 days). Advances appear as negative amounts. Switch on **One line per customer** for a summary. **Accounts Payable** does the same for what the company owes suppliers.

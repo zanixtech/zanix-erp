@@ -2,6 +2,7 @@
 
 namespace App\Selling;
 
+use App\Accounting\ChartOfAccounts;
 use App\Models\Company;
 use Illuminate\Support\Facades\DB;
 
@@ -21,7 +22,12 @@ class SellingSetup
             }
         }
 
-        foreach (['sales_invoice' => 'ACC-SINV-.YYYY.-.#####', 'purchase_invoice' => 'ACC-PINV-.YYYY.-.#####'] as $docType => $pattern) {
+        // A Cash payment method on the chart's cash account, to start with.
+        if (! DB::table('payment_methods')->where('company_id', $company->id)->exists() && ($cash = ChartOfAccounts::role($company, 'cash'))) {
+            DB::table('payment_methods')->insert(['company_id' => $company->id, 'method_name' => __('Cash'), 'account_id' => $cash->id, 'is_enabled' => true, 'created_at' => $now, 'updated_at' => $now]);
+        }
+
+        foreach (['sales_invoice' => 'ACC-SINV-.YYYY.-.#####', 'purchase_invoice' => 'ACC-PINV-.YYYY.-.#####', 'payment_entry' => 'ACC-PAY-.YYYY.-.#####'] as $docType => $pattern) {
             if ($typeId = DB::table('doc_types')->where('name', $docType)->value('id')) {
                 DB::table('naming_series')->where(['doc_type_id' => $typeId, 'pattern' => $pattern])->exists()
                     || DB::table('naming_series')->insert(['doc_type_id' => $typeId, 'company_id' => null, 'pattern' => $pattern, 'is_default' => true, 'created_at' => $now, 'updated_at' => $now]);

@@ -1,7 +1,7 @@
 {
   "name": "Standard (simple)",
   "description": "A simple chart for small and medium businesses.",
-  "roles": {"retained_earnings": "3300", "partner_capital_group": "3100", "partner_withdrawals_group": "3200", "inventory": "1140", "stock_adjustment": "5950", "cogs": "5100", "opening_balance": "3900", "receivable": "1130", "payable": "2110", "income": "4100"},
+  "roles": {"retained_earnings": "3300", "partner_capital_group": "3100", "partner_withdrawals_group": "3200", "inventory": "1140", "stock_adjustment": "5950", "cogs": "5100", "opening_balance": "3900", "receivable": "1130", "payable": "2110", "income": "4100", "exchange_gain": "5800", "exchange_loss": "5800", "cash": "1110"},
   "accounts": [
     {"number": "1000", "name": "Assets", "root_type": "Asset", "group": true, "children": [
       {"number": "1100", "name": "Current Assets", "group": true, "children": [

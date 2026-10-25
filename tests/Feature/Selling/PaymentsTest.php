@@ -1,0 +1,187 @@
+<?php
+
+namespace Tests\Feature\Selling;
+
+use App\Metadata\DocumentService;
+use App\Models\Account;
+use App\Models\DocType;
+use App\Models\Document;
+use App\Models\GlEntry;
+use App\Reports\Selling\AccountsReceivableReport;
+use App\Selling\Controllers\PaymentEntryController;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Tests\Feature\Metadata\MetadataTestCase;
+
+class PaymentsTest extends MetadataTestCase
+{
+    private DocumentService $documents;
+
+    private int $customer;
+
+    private int $service;
+
+    private int $cash;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->documents = app(DocumentService::class);
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+            'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
+        $this->service = $this->documents->create(DocType::named('item'), ['name' => 'INSTALL', 'item_name' => 'Installation', 'is_stock_item' => false,
+            'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Services')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Hour')->value('id')], $this->admin)->id;
+        $this->cash = (int) DB::table('payment_methods')->where(['company_id' => $this->company->id, 'method_name' => 'Cash'])->value('id');
+    }
+
+    public function test_one_payment_settles_several_invoices_oldest_first_and_keeps_the_rest_as_an_advance(): void
+    {
+        $first = $this->invoice('100000', '2026-01-10');
+        $second = $this->invoice('50000', '2026-02-10');
+
+        $payment = $this->documents->create(DocType::named('payment_entry'), ['customer_id' => $this->customer, 'lines' => [['payment_method_id' => $this->cash, 'amount' => '120000']]], $this->admin);
+        $payment = app(PaymentEntryController::class)->fetchOutstanding($payment, $this->admin);
+        $refs = $this->documents->rows($payment, 'references');
+        $this->assertSame([[$first->name, '100000.000'], [$second->name, '20000.000']], $refs->map(fn ($r) => [$r->reference_name, (string) $r->allocated_amount])->all());
+        $this->documents->submit($payment, $this->admin);
+
+        $this->assertSame(['Paid', '0.000'], [$first->refresh()->status, (string) $first->outstanding_amount]);
+        $this->assertSame(['Partly Paid', '30000.000'], [$second->refresh()->status, (string) $second->outstanding_amount]);
+        $this->assertSame('0.000', $payment->refresh()->unallocated_amount);
+        $this->assertSame('30000.000', $this->partyBalance(), 'Receivable 150,000 − 120,000 still owed');
+    }
+
+    public function test_an_advance_stays_on_the_customers_account(): void
+    {
+        $payment = $this->pay([['payment_method_id' => $this->cash, 'amount' => '75000']]);
+
+        $this->assertSame('75000.000', $payment->unallocated_amount);
+        $credit = GlEntry::query()->where(['voucher_type' => 'payment_entry', 'voucher_id' => $payment->id, 'party_type' => 'customer'])->value('credit');
+        $this->assertSame('75000.000', $credit);
+
+        $report = app(AccountsReceivableReport::class)->run(['company_id' => $this->company->id], $this->admin);
+        $this->assertSame('-75000.000', $report->totals['outstanding'], 'The advance reduces what the customer owes');
+    }
+
+    public function test_a_usd_invoice_paid_at_a_better_rate_posts_an_exchange_gain(): void
+    {
+        $usd = DB::table('currencies')->where('code', 'USD')->value('id');
+        $this->rate($usd, now()->subDays(10)->toDateString(), '1460');
+        $invoice = $this->invoice('100', now()->subDays(10)->toDateString(), ['currency_id' => $usd]);
+        $this->assertSame('146000.000', $invoice->refresh()->base_grand_total);
+
+        $this->rate($usd, now()->toDateString(), '1480');
+        $bank = Account::query()->create(['company_id' => $this->company->id, 'account_number' => '1123', 'account_name' => 'Cash USD',
+            'parent_account_id' => Account::query()->where(['company_id' => $this->company->id, 'account_number' => '1120'])->value('id'), 'root_type' => 'Asset', 'account_currency_id' => $usd]);
+        $usdCash = $this->documents->create(DocType::named('payment_method'), ['method_name' => 'Cash USD', 'account_id' => $bank->id, 'company_id' => $this->company->id], $this->admin)->id;
+
+        $payment = $this->pay([['payment_method_id' => $usdCash, 'amount' => '100']], [['reference_name' => $invoice->name]]);
+
+        $this->assertSame(['148000.000', '2000.000', '0.000'], [$payment->total_paid, $payment->exchange_difference, $payment->unallocated_amount]);
+        $this->assertSame('Paid', $invoice->refresh()->status);
+        $gl = GlEntry::query()->where(['voucher_type' => 'payment_entry', 'voucher_id' => $payment->id])->get()->keyBy('account_id');
+        $this->assertSame('146000.000', $gl[$this->account('1130')]->credit, 'Cleared at the booked rate');
+        $this->assertSame('2000.000', $gl[$this->account('5800')]->credit, 'The difference is a gain');
+        $this->assertSame('100.000', $gl[$bank->id]->debit_in_account_currency, 'The USD account received 100 dollars');
+    }
+
+    public function test_a_payment_in_two_currencies(): void
+    {
+        $usd = DB::table('currencies')->where('code', 'USD')->value('id');
+        $this->rate($usd, now()->toDateString(), '1470');
+        $bank = Account::query()->create(['company_id' => $this->company->id, 'account_number' => '1123', 'account_name' => 'Cash USD',
+            'parent_account_id' => Account::query()->where(['company_id' => $this->company->id, 'account_number' => '1120'])->value('id'), 'root_type' => 'Asset', 'account_currency_id' => $usd]);
+        $usdCash = $this->documents->create(DocType::named('payment_method'), ['method_name' => 'Cash USD', 'account_id' => $bank->id, 'company_id' => $this->company->id], $this->admin)->id;
+        $invoice = $this->invoice('197000', now()->toDateString());
+
+        $payment = $this->pay([['payment_method_id' => $usdCash, 'amount' => '100'], ['payment_method_id' => $this->cash, 'amount' => '50000']], [['reference_name' => $invoice->name]]);
+
+        $this->assertSame('197000.000', $payment->total_paid, '$100 × 1,470 + 50,000 IQD');
+        $this->assertSame('Paid', $invoice->refresh()->status);
+    }
+
+    public function test_customer_withholding_counts_towards_the_invoice(): void
+    {
+        $category = $this->documents->create(DocType::named('tax_withholding_category'), ['category_name' => 'Oil companies 3.3%', 'company_id' => $this->company->id,
+            'rate' => '3.3', 'account_id' => $this->account('1170')], $this->admin);
+        DB::table('customers')->where('id', $this->customer)->update(['tax_withholding_category_id' => $category->id]);
+        $invoice = $this->invoice('10000000', now()->toDateString());
+
+        $payment = $this->pay([['payment_method_id' => $this->cash, 'amount' => '9670000']], [['reference_name' => $invoice->name]], ['withholding_amount' => '330000']);
+
+        $this->assertSame('Paid', $invoice->refresh()->status, '9.67M paid + 330,000 withheld');
+        $this->assertSame('330000.000', GlEntry::query()->where(['voucher_id' => $payment->id, 'voucher_type' => 'payment_entry', 'account_id' => $this->account('1170')])->value('debit'));
+    }
+
+    public function test_payments_are_checked_and_cancelling_restores_the_invoice(): void
+    {
+        $invoice = $this->invoice('100000', now()->toDateString());
+
+        try {
+            $this->pay([['payment_method_id' => $this->cash, 'amount' => '50000']], [['reference_name' => $invoice->name, 'allocated_amount' => '150000'], ['reference_name' => 'NOPE']]);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertSame("Row 1: only 100000.000 is outstanding on {$invoice->name}.", $e->errors()['references.0.allocated_amount'][0]);
+            $this->assertSame('Row 2: NOPE isn\'t a submitted invoice of this customer.', $e->errors()['references.1.reference_name'][0]);
+        }
+
+        $payment = $this->pay([['payment_method_id' => $this->cash, 'amount' => '40000']], [['reference_name' => $invoice->name]]);
+        $this->assertSame('Partly Paid', $invoice->refresh()->status);
+
+        try {
+            $this->documents->cancel($invoice->refresh(), $this->admin);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertSame("Payments are allocated to this invoice ({$payment->name}). Cancel them first.", $e->errors()['docstatus'][0]);
+        }
+
+        $this->documents->cancel($payment->refresh(), $this->admin);
+        $this->assertSame(['Unpaid', '100000.000'], [$invoice->refresh()->status, (string) $invoice->outstanding_amount]);
+        $this->assertSame('100000.000', (string) DB::table('payment_schedules')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->sum('outstanding'));
+    }
+
+    public function test_the_receivable_report_ages_by_due_date(): void
+    {
+        $this->invoice('100000', now()->subDays(45)->toDateString());
+        $this->invoice('20000', now()->toDateString());
+
+        $report = app(AccountsReceivableReport::class)->run(['company_id' => $this->company->id], $this->admin);
+
+        $this->assertSame(['120000.000', '20000.000', '100000.000'], [$report->totals['outstanding'], $report->totals['not_due'], $report->totals['b60']]);
+        $this->assertSame('45', $report->rows[0]['days']);
+        $summary = app(AccountsReceivableReport::class)->run(['company_id' => $this->company->id, 'summary' => true], $this->admin);
+        $this->assertCount(1, $summary->rows);
+    }
+
+    private function invoice(string $rate, string $date, array $extra = []): Document
+    {
+        return $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), $extra + [
+            'customer_id' => $this->customer, 'posting_date' => $date, 'items' => [['item_id' => $this->service, 'qty' => '1', 'rate' => $rate]],
+        ], $this->admin), $this->admin);
+    }
+
+    private function pay(array $lines, array $references = [], array $extra = []): Document
+    {
+        return $this->documents->submit($this->documents->create(DocType::named('payment_entry'), $extra + [
+            'customer_id' => $this->customer, 'posting_date' => now()->toDateString(), 'lines' => $lines, 'references' => $references,
+        ], $this->admin), $this->admin)->refresh();
+    }
+
+    private function rate(int $currency, string $date, string $rate): void
+    {
+        $this->documents->create(DocType::named('currency_exchange'), ['rate_date' => $date, 'from_currency_id' => $currency, 'to_currency_id' => $this->company->default_currency_id, 'exchange_rate' => $rate], $this->admin);
+    }
+
+    private function account(string $number): int
+    {
+        return Account::query()->where(['company_id' => $this->company->id, 'account_number' => $number])->value('id');
+    }
+
+    private function partyBalance(): string
+    {
+        $receivable = GlEntry::query()->where(['party_type' => 'customer', 'party_id' => $this->customer, 'is_cancelled' => false])->selectRaw('coalesce(sum(debit),0) - coalesce(sum(credit),0) as b')->value('b');
+
+        return bcadd((string) $receivable, '0', 3);
+    }
+}

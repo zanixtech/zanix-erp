@@ -51,7 +51,8 @@ class ChartOfAccounts
             $company->forceFill(['chart_template' => $template])->save();
             foreach (['retained_earnings_account_id' => 'retained_earnings', 'default_inventory_account_id' => 'inventory',
                 'stock_adjustment_account_id' => 'stock_adjustment', 'stock_surplus_account_id' => 'stock_surplus', 'default_cogs_account_id' => 'cogs', 'opening_stock_account_id' => 'opening_balance',
-                'default_receivable_account_id' => 'receivable', 'default_payable_account_id' => 'payable', 'default_income_account_id' => 'income'] as $column => $role) {
+                'default_receivable_account_id' => 'receivable', 'default_payable_account_id' => 'payable', 'default_income_account_id' => 'income',
+                'exchange_gain_account_id' => 'exchange_gain', 'exchange_loss_account_id' => 'exchange_loss'] as $column => $role) {
                 if (! $company->{$column} && ($account = self::role($company, $role))) {
                     $company->forceFill([$column => $account->id])->save();
                 }

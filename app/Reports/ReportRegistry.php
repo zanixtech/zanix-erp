@@ -12,6 +12,8 @@ use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\Accounting\IncomeStatementReport;
 use App\Reports\Accounting\IraqiStatementsReport;
 use App\Reports\Accounting\TrialBalanceReport;
+use App\Reports\Selling\AccountsPayableReport;
+use App\Reports\Selling\AccountsReceivableReport;
 use App\Reports\Stock\BatchBalanceReport;
 use App\Reports\Stock\GoodsInTransitReport;
 use App\Reports\Stock\StockBalanceReport;
@@ -28,6 +30,8 @@ final class ReportRegistry
         IncomeStatementReport::class,
         IraqiStatementsReport::class,
         BudgetVarianceReport::class,
+        AccountsReceivableReport::class,
+        AccountsPayableReport::class,
         StockBalanceReport::class,
         StockLedgerReport::class,
         GoodsInTransitReport::class,

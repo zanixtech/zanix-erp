@@ -10,6 +10,7 @@ use App\Metadata\NamingRule;
 use App\Selling\Controllers\CustomerController;
 use App\Selling\Controllers\ItemPriceController;
 use App\Selling\Controllers\PartyGroupController;
+use App\Selling\Controllers\PaymentEntryController;
 use App\Selling\Controllers\PaymentTermsController;
 use App\Selling\Controllers\PriceListController;
 use App\Selling\Controllers\PurchaseInvoiceController;
@@ -215,5 +216,59 @@ final class SellingDocTypes
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));
         }
+
+        $registry->register('payment_entry_line', fn () => DocTypeDefinition::make('payment_entry_line', 'payment_entry_lines')
+            ->module('accounting')->label('Payment Line')->child()
+            ->fields([
+                Field::link('payment_method_id', 'payment_method', 'Payment Method')->required()->inListView()->linkFilters(['company_id' => '$company_id']),
+                Field::make('amount', FieldType::Currency, 'Amount')->required()->inListView()->description('In the payment method\'s currency.'),
+                Field::link('currency_id', 'currency', 'Currency')->readOnly()->inListView(),
+                Field::make('exchange_rate', FieldType::Float, 'Exchange Rate')->inListView()->description('Empty: your rate for the day.'),
+                Field::make('base_amount', FieldType::Currency, 'Amount (Company Currency)')->readOnly()->inListView(),
+            ]));
+
+        $registry->register('payment_entry_reference', fn () => DocTypeDefinition::make('payment_entry_reference', 'payment_entry_references')
+            ->module('accounting')->label('Payment Allocation')->child()
+            ->fields([
+                Field::data('reference_name', 'Invoice')->required()->inListView()->description('The invoice number, e.g. ACC-SINV-2026-00001.'),
+                Field::make('outstanding', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
+                Field::make('allocated_amount', FieldType::Currency, 'Allocated')->inListView()
+                    ->description('In the invoice\'s currency. Empty: as much as the payment covers, oldest first.'),
+                Field::make('invoice_rate', FieldType::Float, 'Invoice Rate')->readOnly(),
+                Field::make('base_allocated', FieldType::Currency, 'Allocated (Company Currency)')->readOnly(),
+                Field::data('reference_type', 'Invoice Type')->length(64)->readOnly(),
+                Field::make('reference_id', FieldType::Int, 'Invoice ID')->readOnly(),
+            ]));
+
+        $registry->register('payment_entry', fn () => DocTypeDefinition::make('payment_entry', 'payment_entries')
+            ->module('accounting')->label('Payment')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('total_paid')->companyScoped()->submittable()
+            ->controller(PaymentEntryController::class)
+            ->fields([
+                Field::select('payment_type', ['Receive', 'Pay'], 'Type')->required()->default('Receive')->inListView()->inFilter()
+                    ->description('Receive: money from a customer. Pay: money to a supplier.'),
+                Field::link('customer_id', 'customer', 'Customer')->inListView()->inFilter(),
+                Field::link('supplier_id', 'supplier', 'Supplier')->inListView()->inFilter(),
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::column('column_break_1'),
+                Field::data('reference_no', 'Reference No.')->inSearch()->description('Cheque, transfer or receipt number.'),
+                Field::make('reference_date', FieldType::Date, 'Reference Date'),
+                Field::make('withholding_amount', FieldType::Currency, 'Tax Withheld by Customer')
+                    ->description('When the customer pays less because they withheld tax (in the company\'s currency). Counts towards the invoices.'),
+                Field::section('money_section', 'Money'),
+                Field::table('lines', 'payment_entry_line', 'Money')->required()
+                    ->description('One row per method and currency, e.g. $100 in cash and 50,000 IQD by FIB.'),
+                Field::section('allocation_section', 'Invoices'),
+                Field::table('references', 'payment_entry_reference', 'Invoices')
+                    ->description('What this payment settles. Whatever is left is an advance on the account.'),
+                Field::section('totals_section', 'Totals'),
+                Field::make('total_paid', FieldType::Currency, 'Total Paid')->readOnly()->inListView(),
+                Field::make('total_allocated', FieldType::Currency, 'Allocated')->readOnly(),
+                Field::column('column_break_2'),
+                Field::make('unallocated_amount', FieldType::Currency, 'Advance (Not Allocated)')->readOnly(),
+                Field::make('exchange_difference', FieldType::Currency, 'Exchange Difference')->readOnly(),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
+            ]));
     }
 }

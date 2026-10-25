@@ -13,7 +13,10 @@
         "cogs": "3641",
         "receivable": "13214",
         "payable": "23214",
-        "income": "4211"
+        "income": "4211",
+        "exchange_gain": "4355",
+        "exchange_loss": "3355",
+        "cash": "1343"
     },
     "accounts": [
         {
