@@ -121,6 +121,15 @@ final class InventoryDocTypes
                     ->description('Template: leave empty for all values, or list some separated by commas. Variant: its value.'),
             ]));
 
+        $registry->register('item_default', fn () => DocTypeDefinition::make('item_default', 'item_defaults')
+            ->module('stock')->label('Item Default')->child()
+            ->fields([
+                Field::link('company_id', 'company', 'Company')->required()->inListView(),
+                Field::link('default_warehouse_id', 'warehouse', 'Warehouse')->inListView()->linkFilters(['is_group' => false]),
+                Field::link('income_account_id', 'account', 'Sales Account')->inListView()->linkFilters(['is_group' => false, 'root_type' => 'Income']),
+                Field::link('expense_account_id', 'account', 'Expense Account')->inListView()->linkFilters(['is_group' => false]),
+            ]));
+
         $registry->register('item_barcode', fn () => DocTypeDefinition::make('item_barcode', 'item_barcodes')
             ->module('stock')->label('Item Barcode')->child()
             ->fields([
@@ -158,6 +167,9 @@ final class InventoryDocTypes
                 Field::section('attributes_section', 'Attributes'),
                 Field::table('attributes', 'item_variant_attribute', 'Attributes')
                     ->description('Templates: the attributes their variants differ by. Variants: the value of each.'),
+                Field::section('defaults_section', 'Defaults per Company'),
+                Field::table('item_defaults', 'item_default', 'Defaults')
+                    ->description('The warehouse, sales account and expense account this item uses in each company. Empty: the company\'s.'),
                 Field::section('taxes_section', 'Taxes'),
                 Field::table('taxes', 'item_tax', 'Item Taxes')
                     ->description('This item\'s tax rates, one template per company. Empty: its item group\'s.'),

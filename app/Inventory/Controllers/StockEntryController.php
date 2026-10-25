@@ -142,7 +142,7 @@ class StockEntryController extends DocumentController
                 $errors["items.{$i}.uom_id"] = __('Row :n: :item has no conversion for this unit. Add it under the item\'s Other Units, or use its stock unit.', ['n' => $n, 'item' => $item->item_name]);
             }
 
-            $errors += $this->batchSerialErrors($i, $item, $row, $data);
+            $errors += app(BatchSerial::class)->rowErrors("items.{$i}", $i + 1, $item, $row + ['qty_in_stock_unit' => $row['transfer_qty'] ?? '0', 'from_warehouse_id' => $row['s_warehouse_id'] ?? null], Carbon::parse($data['posting_date'])->toDateString());
 
             if ($type === T::RECEIPT && (! is_numeric($row['basic_rate'] ?? null) || bccomp((string) $row['basic_rate'], '0', 9) <= 0)) {
                 $errors["items.{$i}.basic_rate"] = __('Row :n: enter the cost per unit of what is received.', ['n' => $n]);
@@ -201,57 +201,6 @@ class StockEntryController extends DocumentController
                 $left = bcsub((string) $sent->transfer_qty, (string) $sent->received_qty, 6);
                 if (bccomp((string) ($row['transfer_qty'] ?? '0'), $left, 6) > 0) {
                     $errors["items.{$i}.qty"] = __('Row :n: only :left :uom of this item are still on the road.', ['n' => $i + 1, 'left' => rtrim(rtrim($left, '0'), '.'), 'uom' => DB::table('uoms')->join('items', 'items.stock_uom_id', '=', 'uoms.id')->where('items.id', $sent->item_id)->value('uom_name')]);
-                }
-            }
-        }
-
-        return $errors;
-    }
-
-    /** Batch and serial numbers of one row (spec §6.2). */
-    private function batchSerialErrors(int $i, object $item, array $row, array $data): array
-    {
-        $n = $i + 1;
-        $date = Carbon::parse($data['posting_date'])->toDateString();
-        $qty = bcadd((string) ($row['transfer_qty'] ?? '0'), '0', 6);
-        $from = $row['s_warehouse_id'] ?? null;
-        $errors = [];
-        $tool = app(BatchSerial::class);
-
-        if ($item->has_batch_no) {
-            $batch = DB::table('batches')->find($row['batch_id'] ?? null);
-            if (! $batch || (int) $batch->item_id !== (int) $item->id || ! $batch->is_enabled) {
-                return ["items.{$i}.batch_id" => __('Row :n: :item uses batch numbers; choose its batch.', ['n' => $n, 'item' => $item->item_name])];
-            }
-            if ($from && $batch->expiry_date && $batch->expiry_date < $date) {
-                $errors["items.{$i}.batch_id"] = __('Row :n: batch :batch expired on :date, so it can\'t be issued or transferred.', ['n' => $n, 'batch' => $batch->batch_no, 'date' => $batch->expiry_date]);
-            } elseif ($from && bccomp($left = $tool->batchQty($batch->id, (int) $from, $date), $qty, 6) < 0) {
-                $errors["items.{$i}.qty"] = __('Row :n: batch :batch has only :left in :warehouse on :date.', [
-                    'n' => $n, 'batch' => $batch->batch_no, 'left' => rtrim(rtrim($left, '0'), '.') ?: '0', 'warehouse' => DB::table('warehouses')->where('id', $from)->value('warehouse_name'), 'date' => $date,
-                ]);
-            }
-        }
-
-        if ($item->has_serial_no) {
-            $serials = BatchSerial::parse($row['serial_nos'] ?? null);
-            if (bccomp((string) count($serials), $qty, 6) !== 0) {
-                return $errors + ["items.{$i}.serial_nos" => __('Row :n: :item uses serial numbers: enter :qty, one per line (there are :count).', ['n' => $n, 'item' => $item->item_name, 'qty' => rtrim(rtrim($qty, '0'), '.'), 'count' => count($serials)])];
-            }
-            if (count($serials) !== count(array_unique($serials))) {
-                return $errors + ["items.{$i}.serial_nos" => __('Row :n: a serial number is listed twice.', ['n' => $n])];
-            }
-            foreach ($serials as $serial) {
-                $id = DB::table('serial_nos')->where(['item_id' => $item->id, 'serial_no' => $serial])->value('id');
-                $at = $id ? $tool->serialAt((int) $id, $date) : ['warehouse_id' => null, 'moves_later' => false];
-                $problem = match (true) {
-                    $at['moves_later'] => __(':serial has movements after :date; enter this one later or cancel those first.', ['serial' => $serial, 'date' => $date]),
-                    $from && ! $id => __(':serial isn\'t a serial number of this item.', ['serial' => $serial]),
-                    $from && $at['warehouse_id'] !== (int) $from => __(':serial isn\'t in :warehouse on :date.', ['serial' => $serial, 'warehouse' => DB::table('warehouses')->where('id', $from)->value('warehouse_name'), 'date' => $date]),
-                    ! $from && $at['warehouse_id'] !== null => __(':serial is already in stock (:warehouse).', ['serial' => $serial, 'warehouse' => DB::table('warehouses')->where('id', $at['warehouse_id'])->value('warehouse_name')]),
-                    default => null,
-                };
-                if ($problem) {
-                    return $errors + ["items.{$i}.serial_nos" => __('Row :n:', ['n' => $n]).' '.$problem];
                 }
             }
         }

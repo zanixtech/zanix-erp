@@ -10,7 +10,10 @@ use App\Metadata\NamingRule;
 use App\Selling\Controllers\CustomerController;
 use App\Selling\Controllers\ItemPriceController;
 use App\Selling\Controllers\PartyGroupController;
+use App\Selling\Controllers\PaymentTermsController;
 use App\Selling\Controllers\PriceListController;
+use App\Selling\Controllers\PurchaseInvoiceController;
+use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\Controllers\SupplierController;
 
 /** Parties and prices for Selling and Buying (spec §6.3). */
@@ -80,6 +83,7 @@ final class SellingDocTypes
                 Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
                 Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
                     ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
+                Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms')->description('For example "Pay within 30 days".'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
                 Field::section('credit_section', 'Credit Limits'),
                 Field::table('credit_limits', 'customer_credit_limit', 'Credit Limits')
@@ -101,8 +105,115 @@ final class SellingDocTypes
                 Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['buying' => true]),
                 Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
                     ->description('Tax you deduct from what you pay this supplier (e.g. 3.3%).'),
+                Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms'),
                 Field::link('default_currency_id', 'currency', 'Currency')->description('The currency this supplier bills in, e.g. USD.'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
             ]));
+
+        $registry->register('payment_term', fn () => DocTypeDefinition::make('payment_term', 'payment_terms')
+            ->module('accounting')->label('Payment Term')->child()
+            ->fields([
+                Field::make('invoice_portion', FieldType::Float, 'Portion (%)')->required()->inListView(),
+                Field::make('credit_days', FieldType::Int, 'Days After Invoice')->required()->inListView(),
+                Field::data('description')->inListView()->description('For example Down payment, or 2nd instalment.'),
+            ]));
+
+        $registry->register('payment_terms_template', fn () => DocTypeDefinition::make('payment_terms_template', 'payment_terms_templates')
+            ->module('accounting')->label('Payment Terms Template')->titleField('template_name')
+            ->controller(PaymentTermsController::class)
+            ->fields([
+                Field::data('template_name', 'Template Name')->required()->unique()->translatable()->inListView()->inSearch()
+                    ->description('For example "Pay within 30 days" or "Half now, half in 60 days".'),
+                Field::table('terms', 'payment_term', 'Terms')->required()->description('Portions must add up to 100%.'),
+            ]));
+
+        $registry->register('payment_schedule', fn () => DocTypeDefinition::make('payment_schedule', 'payment_schedules')
+            ->module('accounting')->label('Payment Schedule')->child()
+            ->fields([
+                Field::make('due_date', FieldType::Date, 'Due Date')->readOnly()->inListView(),
+                Field::make('invoice_portion', FieldType::Float, 'Portion (%)')->readOnly()->inListView(),
+                Field::make('payment_amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                Field::make('outstanding', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
+            ]));
+
+        $registry->register('invoice_tax', fn () => DocTypeDefinition::make('invoice_tax', 'invoice_taxes')
+            ->module('accounting')->label('Invoice Tax')->child()
+            ->fields([
+                Field::link('account_id', 'account', 'Tax Account')->required()->inListView()->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('rate', FieldType::Float, 'Rate (%)')->required()->inListView(),
+                Field::data('description')->inListView(),
+                Field::make('included_in_price', FieldType::Check, 'Included in Price')->inListView(),
+                Field::make('tax_amount', FieldType::Currency, 'Tax Amount')->readOnly()->inListView(),
+            ]));
+
+        foreach (['sales' => ['income_account_id', 'Sales Account', 'Income', 'selling'], 'purchase' => ['expense_account_id', 'Expense Account', null, 'buying']] as $kind => [$account, $accountLabel, $root, $module]) {
+            $registry->register("{$kind}_invoice_item", fn () => DocTypeDefinition::make("{$kind}_invoice_item", "{$kind}_invoice_items")
+                ->module($module)->label(ucfirst($kind).' Invoice Item')->child()
+                ->fields([
+                    Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['has_variants' => false, 'is_enabled' => true]),
+                    Field::data('item_name', 'Item Name')->readOnly(),
+                    Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView(),
+                    Field::link('uom_id', 'uom', 'Unit')->inListView(),
+                    Field::make('discount_percentage', FieldType::Float, 'Discount (%)')->inListView(),
+                    Field::make('rate', FieldType::Currency, 'Rate')->inListView()->description('Empty: the price list price, less the discount.'),
+                    Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                    Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
+                    Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
+                    Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
+                    Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::link($account, 'account', $accountLabel)->linkFilters(array_filter(['is_group' => false, 'company_id' => '$company_id', 'root_type' => $root])),
+                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
+                    Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                ]));
+        }
+
+        foreach (['sales' => ['customer_id', 'customer', 'Customer', SalesInvoiceController::class, 'selling', 'Sales'],
+            'purchase' => ['supplier_id', 'supplier', 'Supplier', PurchaseInvoiceController::class, 'buying', 'Purchase']] as $kind => [$party, $partyType, $partyLabel, $controller, $module, $taxType]) {
+            $registry->register("{$kind}_invoice", fn () => DocTypeDefinition::make("{$kind}_invoice", "{$kind}_invoices")
+                ->module($module)->label(ucfirst($kind).' Invoice')->naming(NamingRule::Series)
+                ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
+                ->controller($controller)
+                ->fields(array_values(array_filter([
+                    Field::link($party, $partyType, $partyLabel)->required()->inListView()->inFilter(),
+                    Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                    Field::make('due_date', FieldType::Date, 'Due Date')->inListView()->inFilter()
+                        ->description('Empty: from the payment terms, or the invoice date.'),
+                    $kind === 'purchase' ? Field::data('bill_no', 'Supplier Invoice No.')->inSearch() : null,
+                    $kind === 'purchase' ? Field::make('bill_date', FieldType::Date, 'Supplier Invoice Date') : null,
+                    Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    Field::column('column_break_1'),
+                    Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
+                    Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')
+                        ->description('1 of this currency in the company\'s currency. Empty: your rate for the day.'),
+                    Field::link('price_list_id', 'price_list', 'Price List')->linkFilters([$kind === 'sales' ? 'selling' : 'buying' => true]),
+                    Field::link('tax_template_id', 'tax_template', 'Taxes')->linkFilters(['tax_type' => $taxType, 'company_id' => '$company_id']),
+                    Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms'),
+                    Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
+                        ->description($kind === 'sales' ? 'On: this invoice also takes the goods out of stock (no separate delivery).' : 'On: this invoice also adds the goods to stock (no separate receipt).'),
+                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                        ->description('For rows that leave it empty.'),
+                    Field::section('items_section', 'Items'),
+                    Field::table('items', "{$kind}_invoice_item", 'Items')->required(),
+                    Field::make('total', FieldType::Currency, 'Total')->readOnly(),
+                    Field::section('taxes_section', 'Taxes'),
+                    Field::table('taxes', 'invoice_tax', 'Taxes')->description('Filled from the tax template; change rates here for this invoice only.'),
+                    Field::section('totals_section', 'Totals'),
+                    Field::make('net_total', FieldType::Currency, 'Net Total')->readOnly(),
+                    Field::make('total_taxes', FieldType::Currency, 'Total Taxes')->readOnly(),
+                    $kind === 'purchase' ? Field::make('withholding_amount', FieldType::Currency, 'Tax Withheld')->readOnly() : null,
+                    Field::make('grand_total', FieldType::Currency, 'Grand Total')->readOnly()->inListView(),
+                    Field::column('column_break_2'),
+                    Field::make('outstanding_amount', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
+                    Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
+                    Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
+                    Field::make('total_qty', FieldType::Float, 'Total Quantity')->readOnly(),
+                    Field::section('schedule_section', 'Payment Schedule'),
+                    Field::table('payment_schedule', 'payment_schedule', 'Payment Schedule'),
+                    Field::make('remarks', FieldType::Text, 'Remarks'),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                ]))));
+        }
     }
 }
