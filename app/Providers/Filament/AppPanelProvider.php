@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Demo\Demo;
 use App\Filament\App\Pages\ChooseUsersPage;
 use App\Filament\App\Pages\HelpPage;
 use App\Filament\App\Pages\PosPage;
@@ -12,6 +13,7 @@ use App\Filament\App\Pages\Security\TelegramPage;
 use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
 use App\Http\Middleware\BlockSuspendedTenant;
+use App\Http\Middleware\DemoRestrictions;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\RequireTwoFactorByPolicy;
 use App\LearningHub\LearningHub;
@@ -91,6 +93,9 @@ class AppPanelProvider extends PanelProvider
 
                 return '<a href="'.e($url).'" class="zx-help-button" title="'.e(__('Help for this screen')).'" aria-label="'.e(__('Help for this screen')).'">?</a>';
             })
+            // The shared demo (spec §9.1): say so, and point to a trial of one's own.
+            ->renderHook(PanelsRenderHook::PAGE_START, fn () => Demo::active()
+                ? '<div class="zx-plan-banner">'.e(__('This is the shared Zanix demo: everyone sees and can change the same company, and it is reset from time to time.')).' <a href="'.e(config('zanix.scheme').'://'.config('zanix.domain').'/signup').'"><strong>'.e(__('Start your own free trial')).'</strong></a></div>' : '')
             // The customer's status (spec §8.1–8.3): trial days left, read-only and why, cancelled and when the data goes.
             ->renderHook(PanelsRenderHook::PAGE_START, fn () => ($note = TenantBanner::text()) ? '<div class="zx-plan-banner">'.e($note).'</div>' : '')
             // A waiting downgrade (spec §8.1): administrators see where to choose who keeps access.
@@ -115,6 +120,7 @@ class AppPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
                 EnforceSessionSecurity::class,
+                DemoRestrictions::class,
             ], isPersistent: true);
     }
 }

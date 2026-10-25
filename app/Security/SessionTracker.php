@@ -2,6 +2,7 @@
 
 namespace App\Security;
 
+use App\Demo\Demo;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Models\UserSession;
@@ -44,7 +45,8 @@ class SessionTracker
             'ip_address' => $request->ip(),
             'user_agent' => mb_substr((string) $request->userAgent(), 0, 500),
             // Over the device limit: wait until the user signs out another device.
-            'status' => $this->otherLiveSessions($user, null)->count() >= SecuritySettings::MAX_DEVICES ? UserSession::PENDING : UserSession::ACTIVE,
+            // (The shared demo user is everyone's at once: no limit there.)
+            'status' => ! Demo::isDemoUser($user) && $this->otherLiveSessions($user, null)->count() >= SecuritySettings::MAX_DEVICES ? UserSession::PENDING : UserSession::ACTIVE,
             'last_active_at' => now(),
         ]);
         session()->put(self::SESSION_KEY, $session->token);
@@ -52,7 +54,7 @@ class SessionTracker
         $this->log->record(SecurityLog::LOGIN_SUCCEEDED, ['device' => $label], $user, $user);
 
         // The very first sign-in isn't "new"; any later unknown browser is.
-        if ($isNewDevice && $hadDevices) {
+        if ($isNewDevice && $hadDevices && ! Demo::isDemoUser($user)) {
             $this->log->record(SecurityLog::LOGIN_NEW_DEVICE, ['device' => $label, 'ip' => $request->ip()], $user, $user);
             $user->notify(new NewDeviceSignIn($session));
         }

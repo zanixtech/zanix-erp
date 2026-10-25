@@ -26,9 +26,10 @@ use Throwable;
  */
 class TenantProvisioner
 {
-    public function provision(NewTenant $data): Tenant
+    /** $reservedAllowed: Zanix's own tenants (the demo) may use a reserved address; customers never. */
+    public function provision(NewTenant $data, bool $reservedAllowed = false): Tenant
     {
-        $data = $this->validate($data);
+        $data = $this->validate($data, $reservedAllowed);
 
         $tenant = null;
 
@@ -90,7 +91,7 @@ class TenantProvisioner
         return $tenant->load('domains');
     }
 
-    private function validate(NewTenant $data): NewTenant
+    private function validate(NewTenant $data, bool $reservedAllowed = false): NewTenant
     {
         $data = new NewTenant(...Digits::normalize([
             'subdomain' => Str::lower(trim($data->subdomain)),
@@ -106,7 +107,7 @@ class TenantProvisioner
             'subdomain' => [
                 'required', 'min:3', 'max:40',
                 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/',
-                Rule::notIn(config('zanix.reserved_subdomains')),
+                Rule::notIn($reservedAllowed ? [] : config('zanix.reserved_subdomains')),
                 Rule::unique('central.domains', 'domain'),
             ],
             'companyName' => ['required', 'max:140'],

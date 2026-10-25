@@ -1,6 +1,7 @@
 <?php
 
 use App\Api\OpenApiBuilder;
+use App\Demo\Demo;
 use App\Exports\DataExport;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
@@ -13,8 +14,10 @@ use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\SetLocale;
+use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
@@ -42,6 +45,18 @@ Route::domain(config('zanix.domain'))->group(function () {
 Route::domain('{subdomain}.'.config('zanix.domain'))->get('/pos-sw.js', fn () => response(file_get_contents(resource_path('zanix/pos-sw.js')), 200, [
     'Content-Type' => 'application/javascript', 'Service-Worker-Allowed' => '/', 'Cache-Control' => 'no-cache',
 ]))->name('zanix.pos.sw');
+
+// "Try demo" (spec §9.1): one click signs the visitor in to the shared demo company as its demo user.
+Route::domain('{subdomain}.'.config('zanix.domain'))
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class])
+    ->get('/demo', function () {
+        abort_unless(Demo::active(), 404);
+        $user = User::query()->where(['email' => Demo::EMAIL, 'is_active' => true])->firstOrFail();
+        Auth::guard('web')->login($user);
+        request()->session()->regenerate();
+
+        return redirect('/');
+    })->middleware('throttle:30,1')->name('zanix.demo');
 
 // Customer portal (spec §6.3): the invite link, and invoice PDFs for signed-in portal users.
 Route::domain('{subdomain}.'.config('zanix.domain'))
