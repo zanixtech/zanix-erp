@@ -250,6 +250,8 @@ final class AccountingDocTypes
                 Field::link('account_id', 'account', 'Account')->required()->inListView()
                     ->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
                     ->description('Money received with this method goes to this account.'),
+                Field::link('fee_account_id', 'account', 'Fee Account')->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id'])
+                    ->description('For exchange offices and banks that charge per transfer: the fee typed on a payment goes to this expense account.'),
                 Field::link('company_id', 'company', 'Company')->required()->inFilter(),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
             ]));

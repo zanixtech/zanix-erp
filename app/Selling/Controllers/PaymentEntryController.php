@@ -50,7 +50,7 @@ class PaymentEntryController extends DocumentController
         }
         $date = Carbon::parse($data['posting_date'] ?? now())->toDateString();
 
-        $paid = '0';
+        $paid = $fees = '0';
         foreach ($data['lines'] ?? [] as $i => $line) {
             $account = DB::table('payment_methods')->join('accounts', 'accounts.id', '=', 'payment_methods.account_id')
                 ->where('payment_methods.id', $line['payment_method_id'] ?? 0)->first(['accounts.account_currency_id']);
@@ -68,10 +68,14 @@ class PaymentEntryController extends DocumentController
             $line['base_amount'] = is_numeric($line['amount'] ?? null) && is_numeric($line['exchange_rate'] ?? null)
                 ? TaxCalculator::round(bcmul((string) $line['amount'], (string) $line['exchange_rate'], 9)) : '0.000';
             $paid = bcadd($paid, $line['base_amount'], 3);
+            $hasFee = is_numeric($line['fee'] ?? null) && bccomp((string) $line['fee'], '0', 3) !== 0;
+            $line['base_fee'] = $hasFee && is_numeric($line['exchange_rate'] ?? null) ? TaxCalculator::round(bcmul((string) $line['fee'], (string) $line['exchange_rate'], 9)) : null;
+            $fees = bcadd($fees, $line['base_fee'] ?? '0', 3);
             $data['lines'][$i] = $line;
         }
         $withheld = is_numeric($data['withholding_amount'] ?? null) ? bcadd((string) $data['withholding_amount'], '0', 3) : '0.000';
         $data['total_paid'] = $paid;
+        $data['total_fees'] = $fees;
 
         // Settle invoices: each one's allocation, cleared at its own rate; today's value counts against the money.
         $available = bcadd($paid, $withheld, 3);
@@ -125,6 +129,11 @@ class PaymentEntryController extends DocumentController
             }
             if (! is_numeric($line['amount'] ?? null) || bccomp((string) $line['amount'], '0', 3) <= 0) {
                 $errors["lines.{$i}.amount"] = __('Row :n: the amount must be more than 0.', ['n' => $i + 1]);
+            }
+            if (is_numeric($line['fee'] ?? null) && bccomp((string) $line['fee'], '0', 3) < 0) {
+                $errors["lines.{$i}.fee"] = __('Row :n: the fee can\'t be negative.', ['n' => $i + 1]);
+            } elseif (is_numeric($line['fee'] ?? null) && bccomp((string) $line['fee'], '0', 3) > 0 && $method && ! $method->fee_account_id) {
+                $errors["lines.{$i}.fee"] = __('Row :n: :method has no fee account. Set one on the payment method (Accounting → Payment Method), for example Bank Charges.', ['n' => $i + 1, 'method' => $method->method_name]);
             }
             if (filled($line['cheque_no'] ?? null) && (int) ($line['currency_id'] ?? 0) !== (int) $company->default_currency_id) {
                 $errors["lines.{$i}.cheque_no"] = __('Row :n: cheques are kept in the company\'s currency. Choose a payment method in that currency, or leave the cheque number empty.', ['n' => $i + 1]);
@@ -208,6 +217,13 @@ class PaymentEntryController extends DocumentController
             $lines[] = ['account_id' => (int) $account, 'debit' => $receive ? $base : '0', 'credit' => $receive ? '0' : $base,
                 'debit_in_account_currency' => $receive ? (string) $line->amount : '0', 'credit_in_account_currency' => $receive ? '0' : (string) $line->amount,
                 'exchange_rate' => (string) $line->exchange_rate, 'cost_center_id' => $company->default_cost_center_id];
+            // The exchange office's or bank's fee: out of the method's account, into its fee account.
+            if (bccomp((string) ($line->base_fee ?? '0'), '0', 3) > 0) {
+                $method = DB::table('payment_methods')->find($line->payment_method_id);
+                $lines[] = ['account_id' => (int) $method->fee_account_id, 'debit' => (string) $line->base_fee, 'credit' => '0', 'cost_center_id' => $company->default_cost_center_id, 'remarks' => __('Transfer fee')];
+                $lines[] = ['account_id' => (int) $method->account_id, 'debit' => '0', 'credit' => (string) $line->base_fee, 'debit_in_account_currency' => '0',
+                    'credit_in_account_currency' => (string) $line->fee, 'exchange_rate' => (string) $line->exchange_rate, 'cost_center_id' => $company->default_cost_center_id, 'remarks' => __('Transfer fee')];
+            }
         }
         if (bccomp((string) $document->withholding_amount, '0', 3) > 0) {
             $account = DB::table('customers')->join('tax_withholding_categories', 'tax_withholding_categories.id', '=', 'customers.tax_withholding_category_id')

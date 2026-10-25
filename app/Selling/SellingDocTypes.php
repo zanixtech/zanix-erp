@@ -94,6 +94,8 @@ final class SellingDocTypes
                 Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
                     ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
                 Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms')->description('For example "Pay within 30 days".'),
+                Field::link('linked_supplier_id', 'supplier', 'Also a Supplier')
+                    ->description('When this customer also sells to you: link their supplier record to see one net balance (Reports → Linked Party Balances).'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
                 Field::section('credit_section', 'Credit Limits'),
                 Field::table('credit_limits', 'customer_credit_limit', 'Credit Limits')
@@ -269,6 +271,9 @@ final class SellingDocTypes
                 Field::link('currency_id', 'currency', 'Currency')->readOnly()->inListView(),
                 Field::make('exchange_rate', FieldType::Float, 'Exchange Rate')->inListView()->description('Empty: your rate for the day.'),
                 Field::make('base_amount', FieldType::Currency, 'Amount (Company Currency)')->readOnly()->inListView(),
+                Field::make('fee', FieldType::Currency, 'Transfer Fee')->inListView()
+                    ->description('What the exchange office or bank charges for this transfer, in the same currency. It comes out of the method\'s account into its fee account.'),
+                Field::make('base_fee', FieldType::Currency, 'Fee (Company Currency)')->readOnly(),
                 Field::data('cheque_no', 'Cheque No.')->inListView()->description('Paid by cheque: its number. It waits as a cheque until it clears.'),
                 Field::make('cheque_date', FieldType::Date, 'Cheque Date')->inListView()->description('The date written on the cheque; empty: the payment date.'),
                 Field::data('cheque_bank', 'Bank')->description('The bank the cheque is drawn on.'),
@@ -336,6 +341,7 @@ final class SellingDocTypes
                 Field::column('column_break_2'),
                 Field::make('unallocated_amount', FieldType::Currency, 'Advance (Not Allocated)')->readOnly(),
                 Field::make('exchange_difference', FieldType::Currency, 'Exchange Difference')->readOnly(),
+                Field::make('total_fees', FieldType::Currency, 'Transfer Fees')->readOnly(),
                 Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
 

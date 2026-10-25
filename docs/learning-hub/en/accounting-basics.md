@@ -93,6 +93,8 @@ If nobody has entered today's rate, Zanix uses the most recent earlier rate and 
 
 List how money comes in (**Accounting → Payment Method**): Cash, FIB, ZainCash, FastPay, Qi Card, bank card, bank transfer … and link each to its own account (usually a Cash or Bank account). Shift closings and payments then show each method separately.
 
+**Exchange offices** work like bank accounts: add one as a payment method on its own account (in its currency, for example USD), and set its **Fee Account** (for example Bank Charges). On a Payment, type the office's **Transfer Fee** on the money row: for example paying a Turkish supplier $20,000 through an Erbil exchange office for a $60 fee. The supplier is paid exactly $20,000, the office's account goes down by $20,060, and the $60 goes to the fee account. Banks that charge per transfer work the same way.
+
 ## Journal entries
 
 A journal entry records any transaction directly in the accounts (**Accounting → Journal Entry → New**):

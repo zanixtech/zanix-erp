@@ -21,6 +21,10 @@ screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, 
 
 **Buying → Supplier → New**, with the same kind of code, name, group, tax ID and contact details, plus the **currency** the supplier bills in (for example USD) and the **price list** you buy at.
 
+## A customer who is also a supplier
+
+Some businesses both buy from you and sell to you. Open the customer and choose their supplier record under **Also a Supplier**. **Reports → Linked Party Balances** then shows, for each linked pair, what they owe you as a customer, what you owe them as a supplier, and the **net**: who owes whom. A supplier can be linked to one customer only.
+
 ## Price lists and item prices
 
 A **price list** is a set of prices in one currency, for selling, buying or both. Every company starts with *Standard Selling* and *Standard Buying*; add others such as *Retail* and *Wholesale* under **Selling → Price List**.
