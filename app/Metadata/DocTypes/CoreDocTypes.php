@@ -55,6 +55,8 @@ final class CoreDocTypes
                 Field::link('default_currency_id', 'currency', 'Default Currency')->required()->inListView()->inFilter(),
                 Field::data('tax_id', 'Tax ID')->inSearch()
                     ->description('The unified tax number issued by the tax office. Printed on invoices.'),
+                Field::make('taxes_enabled', FieldType::Check, 'Taxes Enabled')
+                    ->description('Off: no taxes are added to this company\'s documents.'),
                 Field::section('accounting_section', 'Accounting'),
                 Field::link('retained_earnings_account_id', 'account', 'Retained Earnings Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Equity'])

@@ -2,6 +2,7 @@
 
 namespace App\Inventory\Controllers;
 
+use App\Accounting\Taxes\TaxAccounts;
 use App\Inventory\Labels;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
@@ -60,6 +61,7 @@ class ItemController extends DocumentController
         }
 
         $errors += $this->variantErrors($data, $existing);
+        $errors += TaxAccounts::checkItemTaxes($data['taxes'] ?? []);
 
         // Once stock has moved, its unit and whether it is counted can't change (the ledger is in that unit).
         if ($existing && DB::table('stock_ledger_entries')->where('item_id', $existing->getKey())->exists()) {

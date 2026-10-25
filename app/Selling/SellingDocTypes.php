@@ -78,6 +78,8 @@ final class SellingDocTypes
                 Field::make('email', FieldType::Email, 'Email'),
                 Field::make('address', FieldType::Text, 'Address'),
                 Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
+                Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
+                    ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
                 Field::section('credit_section', 'Credit Limits'),
                 Field::table('credit_limits', 'customer_credit_limit', 'Credit Limits')
@@ -97,6 +99,8 @@ final class SellingDocTypes
                 Field::make('email', FieldType::Email, 'Email'),
                 Field::make('address', FieldType::Text, 'Address'),
                 Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['buying' => true]),
+                Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
+                    ->description('Tax you deduct from what you pay this supplier (e.g. 3.3%).'),
                 Field::link('default_currency_id', 'currency', 'Currency')->description('The currency this supplier bills in, e.g. USD.'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
             ]));

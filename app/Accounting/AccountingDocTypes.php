@@ -11,6 +11,9 @@ use App\Accounting\Controllers\JournalEntryController;
 use App\Accounting\Controllers\PartnerController;
 use App\Accounting\Controllers\PaymentMethodController;
 use App\Accounting\Controllers\YearClosingController;
+use App\Accounting\Taxes\ItemTaxTemplateController;
+use App\Accounting\Taxes\TaxTemplateController;
+use App\Accounting\Taxes\WithholdingCategoryController;
 use App\Metadata\DocTypeDefinition;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\FieldDefinition as Field;
@@ -190,6 +193,63 @@ final class AccountingDocTypes
                 Field::section('accounts_section', 'Accounts'),
                 Field::table('accounts', 'budget_account', 'Accounts')->required(),
                 Field::make('total_budget', FieldType::Currency, 'Total Budget')->readOnly()->inListView(),
+            ]));
+
+        $registry->register('tax_template_row', fn () => DocTypeDefinition::make('tax_template_row', 'tax_template_rows')
+            ->module('accounting')->label('Tax')->child()
+            ->fields([
+                Field::link('account_id', 'account', 'Tax Account')->required()->inListView()->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('rate', FieldType::Float, 'Rate (%)')->required()->inListView()
+                    ->description('The rate for items without their own (see Item Tax Template).'),
+                Field::data('description')->inListView()->description('Printed on invoices, e.g. Sales tax 10%.'),
+                Field::make('included_in_price', FieldType::Check, 'Included in Price')->inListView()
+                    ->description('On: prices already include this tax. Off: it is added on top.'),
+            ]));
+
+        $registry->register('tax_template', fn () => DocTypeDefinition::make('tax_template', 'tax_templates')
+            ->module('accounting')->label('Tax Template')->titleField('template_name')->enabledField('is_enabled')->companyScoped()
+            ->controller(TaxTemplateController::class)
+            ->fields([
+                Field::data('template_name', 'Template Name')->required()->inListView()->inSearch()->description('For example Sales tax, or No tax.'),
+                Field::select('tax_type', ['Sales', 'Purchase'], 'For')->required()->default('Sales')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inListView()->inFilter(),
+                Field::make('is_default', FieldType::Check, 'Default')->inListView()->description('Used on new documents of this kind.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::table('taxes', 'tax_template_row', 'Taxes')->required(),
+            ]));
+
+        $registry->register('item_tax_template_row', fn () => DocTypeDefinition::make('item_tax_template_row', 'item_tax_template_rows')
+            ->module('accounting')->label('Item Tax Rate')->child()
+            ->fields([
+                Field::link('account_id', 'account', 'Tax Account')->required()->inListView()->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('rate', FieldType::Float, 'Rate (%)')->required()->inListView()->description('0 for items exempt from this tax.'),
+            ]));
+
+        $registry->register('item_tax_template', fn () => DocTypeDefinition::make('item_tax_template', 'item_tax_templates')
+            ->module('accounting')->label('Item Tax Template')->titleField('template_name')->companyScoped()
+            ->controller(ItemTaxTemplateController::class)
+            ->fields([
+                Field::data('template_name', 'Template Name')->required()->inListView()->inSearch()
+                    ->description('For example Recharge cards 20%, or Tax exempt. Set it on items or item groups.'),
+                Field::link('company_id', 'company', 'Company')->required()->inListView()->inFilter(),
+                Field::table('rates', 'item_tax_template_row', 'Rates')->required(),
+            ]));
+
+        $registry->register('item_tax', fn () => DocTypeDefinition::make('item_tax', 'item_taxes')
+            ->module('accounting')->label('Item Tax')->child()
+            ->fields([
+                Field::link('item_tax_template_id', 'item_tax_template', 'Item Tax Template')->required()->inListView(),
+            ]));
+
+        $registry->register('tax_withholding_category', fn () => DocTypeDefinition::make('tax_withholding_category', 'tax_withholding_categories')
+            ->module('accounting')->label('Tax Withholding Category')->titleField('category_name')->companyScoped()
+            ->controller(WithholdingCategoryController::class)
+            ->fields([
+                Field::data('category_name', 'Category Name')->required()->inListView()->inSearch()->description('For example Contractors 3.3%.'),
+                Field::link('company_id', 'company', 'Company')->required()->inListView()->inFilter(),
+                Field::make('rate', FieldType::Float, 'Rate (%)')->required()->inListView(),
+                Field::link('account_id', 'account', 'Account')->required()->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Withholding tax payable (deducted from suppliers) or receivable (withheld by customers).'),
             ]));
     }
 }

@@ -73,6 +73,16 @@ The budget applies once it is **submitted**. To change amounts, cancel it and am
 
 **Reports → Budget vs Actual** shows each budget row with what was spent, what is left and the percentage used.
 
+## Taxes
+
+Taxes are **off** for a new company. Switch them on under **Setup → Company → Taxes Enabled**; while they are off, no taxes are added to that company's documents.
+
+- **Tax Template** (Accounting → Tax Template): a set of taxes for **Sales** or **Purchase**, each row with a **tax account**, a **rate** and a description printed on invoices. Tick **Included in Price** when your prices already include the tax: it is then taken out of the price instead of added on top, and the total stays exactly what the customer pays. Mark one template per kind as the **Default** for new documents.
+- **Item Tax Template**: different rates for some items. Iraqi sales tax only applies to some goods (for example 20% on recharge cards), so a common setup is a sales tax template with rate 0, plus an item tax template *Recharge cards 20%* set on the *Recharge cards* item group. An item uses its own item tax template if it has one, otherwise its item group's (or a group above it); variants use their template item's.
+- **Tax Withholding Category**: a rate and account for withholding tax, for example *Contractors 3.3%*. Set it on a **supplier** when you deduct tax from what you pay them, or on a **customer** who withholds tax from what they pay you. It is applied on invoices and payments.
+
+Each tax is rounded once for the whole document (to 3 decimals), never per line, so amounts are not lost to rounding.
+
 ## Exchange rates
 
 Your company types its **own daily rate** (**Accounting → Currency Exchange → New**): the date, *from* currency, *to* currency, and the rate. For example 1 USD = 1470 IQD, your market rate rather than the central bank's. One rate per pair per day; the opposite direction is worked out automatically.

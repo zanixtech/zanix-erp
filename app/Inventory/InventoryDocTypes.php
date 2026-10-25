@@ -48,6 +48,8 @@ final class InventoryDocTypes
                 Field::link('parent_item_group_id', 'item_group', 'Parent Group')->inListView()->linkFilters(['is_group' => true]),
                 Field::make('is_group', FieldType::Check, 'Is Group')->inListView()->inFilter()
                     ->description('Groups hold other groups; items go in any group.'),
+                Field::table('taxes', 'item_tax', 'Item Taxes')
+                    ->description('Tax rates for items in this group (and groups inside it), unless an item has its own.'),
             ]));
 
         $registry->register('warehouse', fn () => DocTypeDefinition::make('warehouse', 'warehouses')
@@ -156,6 +158,9 @@ final class InventoryDocTypes
                 Field::section('attributes_section', 'Attributes'),
                 Field::table('attributes', 'item_variant_attribute', 'Attributes')
                     ->description('Templates: the attributes their variants differ by. Variants: the value of each.'),
+                Field::section('taxes_section', 'Taxes'),
+                Field::table('taxes', 'item_tax', 'Item Taxes')
+                    ->description('This item\'s tax rates, one template per company. Empty: its item group\'s.'),
                 Field::section('barcodes_section', 'Barcodes'),
                 Field::table('barcodes', 'item_barcode', 'Barcodes')
                     ->description('An item can have several barcodes, separate from its code.'),
