@@ -26,6 +26,8 @@ abstract class MetadataTestCase extends TenantTestCase
 
     protected User $admin;
 
+    protected bool $cloneDefaultTenant = true;
+
     protected Company $company;
 
     protected function setUp(): void
