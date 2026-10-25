@@ -112,6 +112,11 @@ class StockEntryController extends DocumentController
 
                 continue;
             }
+            if ($item->has_variants) {
+                $errors["items.{$i}.item_id"] = __('Row :n: :item is a template; choose one of its variants.', ['n' => $n, 'item' => $item->item_name]);
+
+                continue;
+            }
 
             foreach (['s_warehouse_id' => [$type !== T::RECEIPT, __('From Warehouse')], 't_warehouse_id' => [$type !== T::ISSUE, __('To Warehouse')]] as $field => [$needed, $label]) {
                 $warehouse = $warehouses->get($row[$field] ?? null);

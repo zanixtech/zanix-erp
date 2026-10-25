@@ -5,6 +5,7 @@ namespace App\Reports\Stock;
 use App\Models\User;
 use App\Reports\ReportResult;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -33,12 +34,13 @@ class StockBalanceReport extends StockReport
             DatePicker::make('to_date')->label(__('As of'))->required()->live(onBlur: true),
             $this->warehouseField(),
             $this->itemField(),
+            Toggle::make('by_template')->label(__('Add variants up by template'))->live(),
         ];
     }
 
     public function defaults(User $user): array
     {
-        return ['company_id' => $this->baseDefaults($user)['company_id'], 'to_date' => now()->toDateString(), 'warehouse_id' => null, 'item_id' => null];
+        return ['company_id' => $this->baseDefaults($user)['company_id'], 'to_date' => now()->toDateString(), 'warehouse_id' => null, 'item_id' => null, 'by_template' => false];
     }
 
     public function run(array $filters, User $user): ReportResult
@@ -58,7 +60,21 @@ class StockBalanceReport extends StockReport
             ->join('items', 'items.id', '=', 'b.item_id')->join('warehouses', 'warehouses.id', '=', 'b.warehouse_id')->join('uoms', 'uoms.id', '=', 'items.stock_uom_id')
             ->whereRaw('(b.qty_after_transaction <> 0 or b.stock_value <> 0)')
             ->orderBy('items.name')->orderBy('warehouses.warehouse_name')
-            ->get(['items.name as code', 'items.item_name', 'warehouses.warehouse_name', 'uoms.uom_name', 'b.qty_after_transaction', 'b.valuation_rate', 'b.stock_value']);
+            ->leftJoin('items as t', 't.id', '=', 'items.variant_of_id')
+            ->get(['items.name as code', 'items.item_name', 't.name as template_code', 't.item_name as template_name', 'warehouses.warehouse_name', 'uoms.uom_name', 'b.qty_after_transaction', 'b.valuation_rate', 'b.stock_value']);
+
+        // Variants added up under their template (spec §6.2).
+        if (! empty($filters['by_template'])) {
+            $rows = $rows->groupBy(fn ($r) => ($r->template_code ?? $r->code).'|'.$r->warehouse_name)->map(function ($group) {
+                $first = $group->first();
+                $qty = $group->reduce(fn (string $s, $r) => bcadd($s, (string) $r->qty_after_transaction, 6), '0');
+                $value = $group->reduce(fn (string $s, $r) => bcadd($s, (string) $r->stock_value, 3), '0');
+
+                return (object) ['code' => $first->template_code ?? $first->code, 'item_name' => $first->template_name ?? $first->item_name, 'warehouse_name' => $first->warehouse_name,
+                    'uom_name' => $first->uom_name, 'qty_after_transaction' => $qty, 'stock_value' => $value,
+                    'valuation_rate' => bccomp($qty, '0', 6) ? bcdiv($value, $qty, 9) : '0'];
+            })->values();
+        }
 
         $total = '0';
         $out = [];

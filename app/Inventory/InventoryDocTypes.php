@@ -3,8 +3,10 @@
 namespace App\Inventory;
 
 use App\Inventory\Controllers\BatchController;
+use App\Inventory\Controllers\ItemAttributeController;
 use App\Inventory\Controllers\ItemController;
 use App\Inventory\Controllers\ItemGroupController;
+use App\Inventory\Controllers\ProductBundleController;
 use App\Inventory\Controllers\SerialNoController;
 use App\Inventory\Controllers\StockEntryController;
 use App\Inventory\Controllers\StockReconciliationController;
@@ -92,6 +94,31 @@ final class InventoryDocTypes
                 Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
             ]));
 
+        $registry->register('item_attribute_value', fn () => DocTypeDefinition::make('item_attribute_value', 'item_attribute_values')
+            ->module('stock')->label('Attribute Value')->child()
+            ->fields([
+                Field::data('attribute_value', 'Value')->required()->inListView(),
+                Field::data('abbreviation')->length(20)->required()->inListView()
+                    ->description('Short code added to variant item codes, e.g. RED or L.'),
+            ]));
+
+        $registry->register('item_attribute', fn () => DocTypeDefinition::make('item_attribute', 'item_attributes')
+            ->module('stock')->label('Item Attribute')->titleField('attribute_name')
+            ->controller(ItemAttributeController::class)
+            ->fields([
+                Field::data('attribute_name', 'Attribute')->required()->unique()->translatable()->inListView()->inSearch()
+                    ->description('For example Colour, Size, Material or Style.'),
+                Field::table('values', 'item_attribute_value', 'Values')->required(),
+            ]));
+
+        $registry->register('item_variant_attribute', fn () => DocTypeDefinition::make('item_variant_attribute', 'item_variant_attributes')
+            ->module('stock')->label('Item Variant Attribute')->child()
+            ->fields([
+                Field::link('attribute_id', 'item_attribute', 'Attribute')->required()->inListView(),
+                Field::data('attribute_value', 'Value')->length(500)->inListView()
+                    ->description('Template: leave empty for all values, or list some separated by commas. Variant: its value.'),
+            ]));
+
         $registry->register('item_barcode', fn () => DocTypeDefinition::make('item_barcode', 'item_barcodes')
             ->module('stock')->label('Item Barcode')->child()
             ->fields([
@@ -120,9 +147,15 @@ final class InventoryDocTypes
                     ->description('Off for services and other things you don\'t count, e.g. delivery.'),
                 Field::select('valuation_method', self::VALUATION_METHODS, 'Costing Method')
                     ->description('Leave empty to use the company\'s method.'),
+                Field::make('has_variants', FieldType::Check, 'Has Variants')->inFilter()
+                    ->description('A template: its variants (e.g. each colour and size) are the items that are bought, sold and counted.'),
+                Field::link('variant_of_id', 'item', 'Variant Of')->inFilter()->linkFilters(['has_variants' => true]),
                 Field::make('has_batch_no', FieldType::Check, 'Has Batch Numbers'),
                 Field::make('has_serial_no', FieldType::Check, 'Has Serial Numbers'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('attributes_section', 'Attributes'),
+                Field::table('attributes', 'item_variant_attribute', 'Attributes')
+                    ->description('Templates: the attributes their variants differ by. Variants: the value of each.'),
                 Field::section('barcodes_section', 'Barcodes'),
                 Field::table('barcodes', 'item_barcode', 'Barcodes')
                     ->description('An item can have several barcodes, separate from its code.'),
@@ -136,7 +169,7 @@ final class InventoryDocTypes
         $registry->register('stock_entry_detail', fn () => DocTypeDefinition::make('stock_entry_detail', 'stock_entry_details')
             ->module('stock')->label('Stock Entry Item')->child()
             ->fields([
-                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true]),
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true, 'has_variants' => false]),
                 Field::link('s_warehouse_id', 'warehouse', 'From Warehouse')->inListView()
                     ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 Field::link('t_warehouse_id', 'warehouse', 'To Warehouse')->inListView()
@@ -192,7 +225,7 @@ final class InventoryDocTypes
         $registry->register('stock_reconciliation_item', fn () => DocTypeDefinition::make('stock_reconciliation_item', 'stock_reconciliation_items')
             ->module('stock')->label('Stock Count Item')->child()
             ->fields([
-                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true]),
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true, 'has_variants' => false]),
                 Field::link('warehouse_id', 'warehouse', 'Warehouse')->inListView()
                     ->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 Field::make('qty', FieldType::Float, 'Counted Quantity')->required()->inListView()
@@ -224,6 +257,24 @@ final class InventoryDocTypes
                 Field::table('items', 'stock_reconciliation_item', 'Items')->required(),
                 Field::make('difference_amount', FieldType::Currency, 'Total Difference')->readOnly()->inListView(),
                 Field::make('remarks', FieldType::Text, 'Remarks'),
+            ]));
+
+        $registry->register('product_bundle_item', fn () => DocTypeDefinition::make('product_bundle_item', 'product_bundle_items')
+            ->module('stock')->label('Bundle Item')->child()
+            ->fields([
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true, 'has_variants' => false]),
+                Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView()->description('In the item\'s stock unit, per one bundle.'),
+            ]));
+
+        $registry->register('product_bundle', fn () => DocTypeDefinition::make('product_bundle', 'product_bundles')
+            ->module('stock')->label('Product Bundle')->titleField('bundle_name')->enabledField('is_enabled')
+            ->controller(ProductBundleController::class)
+            ->fields([
+                Field::link('item_id', 'item', 'Bundle Item')->required()->unique()->inListView()->linkFilters(['is_stock_item' => false])
+                    ->description('An item with "Keep Stock" off: the bundle is sold as this item, and its components leave stock.'),
+                Field::data('bundle_name', 'Bundle Name')->readOnly()->inListView()->inSearch(),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::table('items', 'product_bundle_item', 'Items in the Bundle')->required(),
             ]));
     }
 }

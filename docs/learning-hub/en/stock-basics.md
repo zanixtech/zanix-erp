@@ -24,6 +24,20 @@ screens: [d/item, d/warehouse, d/item_group, d/uom]
 - **Keep Stock:** switch it off for services and other things you don't count, such as delivery.
 - **Costing Method:** leave it empty to use the company's method, or choose FIFO or Moving Average for this item.
 
+## Variants (colour, size …)
+
+When an item comes in versions, for example a shirt in two colours and three sizes:
+
+1. Create the **attributes** under **Stock → Item Attribute**, for example *Colour* with *Red (RED)* and *Blue (BLU)*, and *Size* with *Small (S)* and *Large (L)*. The short code goes into the variants' item codes.
+2. Create the **template** item (for example *SHIRT · Shirt*), tick **Has Variants**, and list its attributes. Leave **Value** empty to use all of an attribute's values, or type some of them separated by commas.
+3. Save and click **Create variants**. Zanix creates every combination that doesn't exist yet, for example *SHIRT-RED-L · Shirt (Red / Large)*, copying the template's group, units and settings.
+
+Each variant is a normal item with its **own code, barcodes and stock** (and price, when Selling arrives). The template itself never holds stock. **Stock Balance** can show each variant, or add them up under their template with **Add variants up by template**. You can also make a variant by hand: choose the template under **Variant Of** and give a value for each attribute. Two variants can't have the same values, and an attribute value that variants use can't be removed.
+
+## Product bundles
+
+A bundle is several items sold as one product, for example *TV with stand*. Create an item for the bundle with **Keep Stock** off, then **Stock → Product Bundle → New**: choose that item and list the items in it with their quantities. The bundle has no stock of its own; when it is sold, its items leave stock and its cost is what they cost.
+
 ## Warehouses
 
 Warehouses belong to a company and can be arranged in groups, for example *All Warehouses › Erbil › Erbil Warehouse*. Stock is kept in warehouses that are not groups. Link a warehouse to a **branch** to show where it is.
