@@ -20,6 +20,7 @@ use App\Reports\Selling\AccountsReceivableReport;
 use App\Reports\Selling\LatePayersReport;
 use App\Reports\Selling\LinkedPartyBalanceReport;
 use App\Reports\Selling\ReferralReport;
+use App\Reports\Selling\VanSalesReport;
 use App\Reports\Stock\BatchBalanceReport;
 use App\Reports\Stock\GoodsInTransitReport;
 use App\Reports\Stock\StockBalanceReport;
@@ -44,6 +45,7 @@ final class ReportRegistry
         LinkedPartyBalanceReport::class,
         ReferralReport::class,
         LatePayersReport::class,
+        VanSalesReport::class,
         StockBalanceReport::class,
         StockLedgerReport::class,
         GoodsInTransitReport::class,

@@ -30,6 +30,16 @@ To sell on instalments (for example a 1,200,000 IQD fridge with 200,000 now and 
 
 Three days before each instalment, the people who handle payments are reminded in Zanix and on Telegram, with the customer's phone number. The customer is emailed too when they have an email address and your email is set up (untick **Email the Customer** to stop that). Payments settle the oldest instalments first. **Reports → Late Payers** lists customers with instalments past due: how many, how much, the oldest due date and how many days late.
 
+### Van sales
+
+A sales van is a warehouse that sells from its own stock. Open the van's warehouse (or create one) and tick **Sales Van**; fill in the **Sales Rep**, the warehouse it **Loads From**, and **Cash Collected With**: a payment method on the van's own cash account (for example *Van 1 Cash*, on an account like *Cash - Van 1*). Restrict the rep to the van's warehouse under **Users → Restrictions**, so their invoices use it.
+
+- **Load van** (on the van) opens a stock transfer from its warehouse into the van: add the items and submit.
+- The rep sells with normal sales invoices from the van; the goods always leave the van's stock. When the customer pays on the spot, choose the van's cash method under **Paid Now**; later collections are Payments with the same method.
+- At the end of the day, **Unload van** makes a draft transfer of everything left back to its warehouse, and **Hand in cash** makes a draft journal entry moving the van's cash to the main cash or bank. Submit them when the goods and money are counted.
+
+**Reports → Van Sales** shows a van's day per item (opening, loaded, sold, returned by customers, unloaded, adjusted, closing), its sales, the cash collected and the cash it still holds. Routes, visit plans and GPS will come with the mobile app.
+
 ## From quotation to invoice
 
 You can sell in one step (an invoice), or in the steps your business uses:

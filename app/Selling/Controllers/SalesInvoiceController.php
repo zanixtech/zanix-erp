@@ -40,6 +40,16 @@ class SalesInvoiceController extends InvoiceController
         return 'income_account_id';
     }
 
+    /** A sale from a sales van always takes the goods out of the van (spec §6.3). */
+    public function prepare(array $data): array
+    {
+        if (filled($data['set_warehouse_id'] ?? null) && DB::table('warehouses')->where(['id' => $data['set_warehouse_id'], 'is_van' => true])->exists()) {
+            $data['update_stock'] = true;
+        }
+
+        return parent::prepare($data);
+    }
+
     /** A referral code's discount comes off the whole invoice, after every other discount (spec §6.3). */
     protected function documentDiscount(array $data, string $gross): array
     {

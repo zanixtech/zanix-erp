@@ -69,6 +69,14 @@ final class InventoryDocTypes
                     ->description('Goods on the road between warehouses wait here until the receiving side confirms.'),
                 Field::link('branch_id', 'branch', 'Branch')->inFilter()->linkFilters(['company_id' => '$company_id']),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('van_section', 'Sales Van'),
+                Field::make('is_van', FieldType::Check, 'Sales Van')->inListView()->inFilter()
+                    ->description('A van that sells from its own stock. Restrict its rep to this warehouse under Users → Restrictions.'),
+                Field::data('sales_rep', 'Sales Rep'),
+                Field::link('van_payment_method_id', 'payment_method', 'Cash Collected With')->linkFilters(['company_id' => '$company_id'])
+                    ->description('A payment method on the van\'s own cash account, e.g. "Van 1 Cash". The rep\'s collections go there until handed in.'),
+                Field::link('load_from_warehouse_id', 'warehouse', 'Loads From')->linkFilters(['company_id' => '$company_id', 'is_group' => false])
+                    ->description('The warehouse the van is loaded from and unloaded back to.'),
             ]));
 
         $registry->register('batch', fn () => DocTypeDefinition::make('batch', 'batches')
