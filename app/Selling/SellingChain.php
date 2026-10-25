@@ -11,15 +11,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The selling chain (spec §6.3): each document is made from the one before
- * with one click, copying only what is left, and rows stay linked so the
- * order knows what was delivered and billed. Progress is recalculated from
- * the linked rows when documents are submitted or cancelled.
+ * The selling and buying chains (spec §6.3): each document is made from the
+ * one before with one click, copying only what is left, and rows stay linked
+ * so an order knows what was delivered or received, and billed. Progress is
+ * recalculated from the linked rows when documents are submitted or cancelled.
  */
 class SellingChain
 {
     /** Row link column on the target's rows, per source doc type. */
-    public const LINK = ['quotation' => 'quotation_detail_id', 'sales_order' => 'so_detail_id', 'delivery_note' => 'dn_detail_id'];
+    public const LINK = ['quotation' => 'quotation_detail_id', 'sales_order' => 'so_detail_id', 'delivery_note' => 'dn_detail_id',
+        'purchase_request' => 'mr_detail_id', 'purchase_order' => 'po_detail_id', 'purchase_receipt' => 'pr_detail_id'];
+
+    /** Order links a delivery or receipt line carries on to its invoice line. */
+    private const CARRY = ['so_detail_id', 'po_detail_id'];
 
     public function __construct(private readonly DocumentService $documents) {}
 
@@ -37,20 +41,23 @@ class SellingChain
         }
 
         return DB::transaction(function () use ($source, $target, $user, $remaining, $header, $link, $rows) {
-            $draft = $this->documents->create(DocType::named($target), $header + [
-                'customer_id' => $source->customer_id, 'company_id' => $source->company_id, 'posting_date' => now()->toDateString(),
-                'currency_id' => $source->currency_id, 'conversion_rate' => $source->conversion_rate, 'price_list_id' => $source->price_list_id,
-                'tax_template_id' => $source->tax_template_id, 'cost_center_id' => $source->cost_center_id,
+            $party = array_filter(['customer_id' => $source->getAttribute('customer_id'), 'supplier_id' => $source->getAttribute('supplier_id')]);
+            $draft = $this->documents->create(DocType::named($target), $header + $party + [
+                'company_id' => $source->company_id, 'posting_date' => now()->toDateString(),
+                'currency_id' => $source->getAttribute('currency_id'), 'conversion_rate' => $source->getAttribute('conversion_rate'), 'price_list_id' => $source->getAttribute('price_list_id'),
+                'tax_template_id' => $source->getAttribute('tax_template_id'), 'cost_center_id' => $source->getAttribute('cost_center_id'),
                 'set_warehouse_id' => $source->getAttribute('set_warehouse_id'),
                 'remarks' => __('From :name', ['name' => $source->name]),
-                'taxes' => $this->documents->rows($source, 'taxes')->map(fn ($t) => $t->only(['account_id', 'rate', 'description', 'included_in_price']))->all(),
+                'taxes' => $source->docType()->tableFields()->contains('fieldname', 'taxes')
+                    ? $this->documents->rows($source, 'taxes')->map(fn ($t) => $t->only(['account_id', 'rate', 'description', 'included_in_price']))->all() : [],
                 'items' => $rows->map(fn ($r) => array_filter([
-                    'item_id' => $r->item_id, 'qty' => $remaining($r), 'uom_id' => $r->uom_id, 'rate' => (string) $r->rate,
-                    'warehouse_id' => $r->getAttribute('warehouse_id'), 'cost_center_id' => $r->cost_center_id,
+                    'item_id' => $r->item_id, 'qty' => $remaining($r), 'uom_id' => $r->uom_id,
+                    'rate' => $r->getAttribute('rate') !== null ? (string) $r->rate : null, 'discount_percentage' => $r->getAttribute('discount_percentage'),
+                    'warehouse_id' => $r->getAttribute('warehouse_id'), 'cost_center_id' => $r->getAttribute('cost_center_id'),
                     'batch_id' => $r->getAttribute('batch_id'), 'serial_nos' => $r->getAttribute('serial_nos'),
+                    // A delivery or receipt line passes its order line on, so the order counts the invoice as billed.
+                    ...collect(self::CARRY)->mapWithKeys(fn ($c) => [$c => $r->getAttribute($c)])->all(),
                     $link => $r->getKey(),
-                    // An invoice from a delivery note also remembers the order line, so the order counts it as billed.
-                    'so_detail_id' => $link === 'dn_detail_id' ? $r->getAttribute('so_detail_id') : ($link === 'so_detail_id' ? $r->getKey() : null),
                 ], fn ($v) => $v !== null))->all(),
             ], $user);
 
@@ -74,9 +81,11 @@ class SellingChain
                     continue;
                 }
                 $source = DB::table($rowsTable)->join($docTable, "{$docTable}.id", '=', "{$rowsTable}.parent_id")->where("{$rowsTable}.id", $row[$column])
-                    ->first(["{$rowsTable}.item_id", "{$rowsTable}.uom_id", "{$docTable}.customer_id", "{$docTable}.company_id", "{$docTable}.docstatus", "{$docTable}.name"]);
-                if (! $source || (int) $source->docstatus !== 1 || (int) $source->customer_id !== (int) ($data['customer_id'] ?? 0) || (int) $source->company_id !== (int) ($data['company_id'] ?? 0)) {
-                    $errors["items.{$i}.item_id"] = __('Row :n: this line comes from a document that isn\'t a submitted one of this customer. Make it again from the order or delivery.', ['n' => $i + 1]);
+                    ->first(["{$rowsTable}.item_id", "{$rowsTable}.uom_id", "{$docTable}.*"]);
+                $partyField = $source && property_exists($source, 'customer_id') ? 'customer_id' : (($source && property_exists($source, 'supplier_id')) ? 'supplier_id' : null);
+                $samePart = ! $partyField || (int) $source->{$partyField} === (int) ($data[$partyField] ?? 0);
+                if (! $source || (int) $source->docstatus !== 1 || ! $samePart || (int) $source->company_id !== (int) ($data['company_id'] ?? 0)) {
+                    $errors["items.{$i}.item_id"] = __('Row :n: this line comes from a document that isn\'t a submitted one of this customer or supplier. Make it again from the source document.', ['n' => $i + 1]);
                 } elseif ((int) $source->item_id !== (int) $row['item_id'] || (int) $source->uom_id !== (int) ($row['uom_id'] ?? 0)) {
                     $errors["items.{$i}.item_id"] = __('Row :n: this line comes from :name, so keep its item and unit; change only the quantity.', ['n' => $i + 1, 'name' => $source->name]);
                 }
@@ -139,6 +148,33 @@ class SellingChain
 
             return bccomp($total, '0', 6) === 0 ? '100' : bcdiv(bcmul($counted->reduce(fn (string $s, $r) => bcadd($s, (string) $r->{$column}, 6), '0'), '100', 6), $total, 3);
         };
+
+        if ($type === 'purchase_request') {
+            $ordered = $percent('ordered_qty', false);
+            DB::table('purchase_requests')->where('id', $id)->update(['per_ordered' => $ordered, 'status' => match (true) {
+                bccomp($ordered, '100', 3) >= 0 => 'Ordered', bccomp($ordered, '0', 3) > 0 => 'Partly Ordered', default => 'Pending',
+            }]);
+
+            return;
+        }
+        if ($type === 'purchase_receipt') {
+            $billed = $percent('billed_qty', false);
+            DB::table('purchase_receipts')->where('id', $id)->update(['per_billed' => $billed, 'status' => bccomp($billed, '100', 3) >= 0 ? 'Completed' : 'To Bill']);
+
+            return;
+        }
+        if ($type === 'purchase_order') {
+            $received = $percent('received_qty', true);
+            $billed = $percent('billed_qty', false);
+            DB::table('purchase_orders')->where('id', $id)->update(['per_received' => $received, 'per_billed' => $billed, 'status' => match (true) {
+                bccomp($received, '100', 3) >= 0 && bccomp($billed, '100', 3) >= 0 => 'Completed',
+                bccomp($received, '100', 3) >= 0 => 'To Bill',
+                bccomp($billed, '100', 3) >= 0 => 'To Receive',
+                default => 'To Receive and Bill',
+            }]);
+
+            return;
+        }
 
         if ($type === 'quotation') {
             $ordered = DB::table('sales_order_items')->join('sales_orders', 'sales_orders.id', '=', 'sales_order_items.parent_id')

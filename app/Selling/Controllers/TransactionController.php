@@ -6,6 +6,7 @@ use App\Accounting\ExchangeRates;
 use App\Accounting\Taxes\TaxAccounts;
 use App\Accounting\Taxes\TaxCalculator;
 use App\Metadata\DocumentController;
+use App\Metadata\DocumentService;
 use App\Models\Company;
 use App\Models\Document;
 use App\Selling\PriceLookup;
@@ -50,6 +51,16 @@ abstract class TransactionController extends DocumentController
     public function prepare(array $data): array
     {
         return $this->prepareLines($data);
+    }
+
+    /** Every line has a price before the document counts. */
+    public function beforeSubmit(Document $document): void
+    {
+        foreach (app(DocumentService::class)->rows($document, 'items')->values() as $i => $row) {
+            if ($row->rate === null) {
+                throw ValidationException::withMessages(["items.{$i}.rate" => __('Row :n: :item has no price in this price list. Enter the rate.', ['n' => $i + 1, 'item' => $row->item_name])]);
+            }
+        }
     }
 
     /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
@@ -170,9 +181,8 @@ abstract class TransactionController extends DocumentController
             if ((int) ($row['uom_id'] ?? 0) !== (int) $item->stock_uom_id && ! DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'uom_id' => $row['uom_id'] ?? 0])->exists()) {
                 $errors["items.{$i}.uom_id"] = __('Row :n: :item has no conversion for this unit. Add it under the item\'s Other Units, or use its stock unit.', ['n' => $n, 'item' => $item->item_name]);
             }
-            if (! is_numeric($row['rate'] ?? null)) {
-                $errors["items.{$i}.rate"] = __('Row :n: :item has no price in this price list. Enter the rate.', ['n' => $n, 'item' => $item->item_name]);
-            } elseif (bccomp((string) $row['rate'], '0', 3) < 0) {
+            // A missing price is only refused on submit (a draft order from a request is priced by the buyer).
+            if (is_numeric($row['rate'] ?? null) && bccomp((string) $row['rate'], '0', 3) < 0) {
                 $errors["items.{$i}.rate"] = __('Row :n: the rate can\'t be negative.', ['n' => $n]);
             }
             if (is_numeric($row['discount_percentage'] ?? null) && (bccomp((string) $row['discount_percentage'], '0', 9) < 0 || bccomp((string) $row['discount_percentage'], '100', 9) > 0)) {

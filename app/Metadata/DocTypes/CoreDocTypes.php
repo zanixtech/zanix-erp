@@ -84,6 +84,8 @@ final class CoreDocTypes
                 Field::section('selling_section', 'Selling and Buying'),
                 Field::make('uses_delivery_notes', FieldType::Check, 'Uses Delivery Notes')
                     ->description('On: goods leave stock with a Delivery Note, and invoices don\'t move stock. Off (shops): the invoice takes them out.'),
+                Field::make('uses_purchase_receipts', FieldType::Check, 'Uses Purchase Receipts')
+                    ->description('On: goods enter stock with a Purchase Receipt, and purchase invoices don\'t move stock. Off: the purchase invoice adds them.'),
                 Field::link('default_receivable_account_id', 'account', 'Receivable Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Asset'])
                     ->description('What customers owe is kept here.'),
@@ -96,6 +98,8 @@ final class CoreDocTypes
                 Field::link('exchange_gain_account_id', 'account', 'Exchange Gain Account')->linkFilters(['is_group' => false])
                     ->description('Gains when a payment in another currency is worth more than its invoice.'),
                 Field::link('exchange_loss_account_id', 'account', 'Exchange Loss Account')->linkFilters(['is_group' => false]),
+                Field::link('stock_received_not_billed_account_id', 'account', 'Received Not Billed Account')->linkFilters(['is_group' => false, 'root_type' => 'Liability'])
+                    ->description('Goods received before the supplier\'s invoice wait here until it arrives.'),
             ]));
 
         $registry->register('auto_repeat', fn () => DocTypeDefinition::make('auto_repeat', 'auto_repeats')

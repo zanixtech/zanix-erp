@@ -82,7 +82,9 @@ class BuildIraqiChart extends Command
                 // Customers and suppliers: private-sector debtors and creditors; sales of goods for resale.
                 'receivable' => '13214', 'payable' => '23214', 'income' => '4211',
                 // Exchange differences: gains 4355, losses 3355; cash in hand 1343.
-                'exchange_gain' => '4355', 'exchange_loss' => '3355', 'cash' => '1343'],
+                'exchange_gain' => '4355', 'exchange_loss' => '3355', 'cash' => '1343',
+                // Goods received before the supplier's invoice: an accrued liability, 23263 مصاريف مستحقة.
+                'stock_received_not_billed' => '23263'],
             'accounts' => $accounts,
         ];
 

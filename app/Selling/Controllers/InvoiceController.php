@@ -89,6 +89,7 @@ abstract class InvoiceController extends TransactionController
 
     public function beforeSubmit(Document $document): void
     {
+        parent::beforeSubmit($document);
         $company = Company::query()->findOrFail($document->company_id);
         $account = $this->kind() === 'sales' ? $company->default_receivable_account_id : $company->default_payable_account_id;
         if (! $account) {

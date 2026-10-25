@@ -28,7 +28,8 @@ class SellingSetup
         }
 
         foreach (['sales_invoice' => 'ACC-SINV-.YYYY.-.#####', 'purchase_invoice' => 'ACC-PINV-.YYYY.-.#####', 'payment_entry' => 'ACC-PAY-.YYYY.-.#####',
-            'quotation' => 'SAL-QTN-.YYYY.-.#####', 'sales_order' => 'SAL-ORD-.YYYY.-.#####', 'delivery_note' => 'MAT-DN-.YYYY.-.#####'] as $docType => $pattern) {
+            'quotation' => 'SAL-QTN-.YYYY.-.#####', 'sales_order' => 'SAL-ORD-.YYYY.-.#####', 'delivery_note' => 'MAT-DN-.YYYY.-.#####',
+            'purchase_request' => 'PUR-REQ-.YYYY.-.#####', 'purchase_order' => 'PUR-ORD-.YYYY.-.#####', 'purchase_receipt' => 'MAT-PRE-.YYYY.-.#####'] as $docType => $pattern) {
             if ($typeId = DB::table('doc_types')->where('name', $docType)->value('id')) {
                 DB::table('naming_series')->where(['doc_type_id' => $typeId, 'pattern' => $pattern])->exists()
                     || DB::table('naming_series')->insert(['doc_type_id' => $typeId, 'company_id' => null, 'pattern' => $pattern, 'is_default' => true, 'created_at' => $now, 'updated_at' => $now]);

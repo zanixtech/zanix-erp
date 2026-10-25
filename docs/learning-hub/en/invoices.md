@@ -41,6 +41,21 @@ Stock and accounting are always posted exactly once, whichever path you use.
 
 If the supplier has a **Tax Withholding** category (for example 3%), the tax is deducted: you owe the supplier the total less the tax, and the tax goes to the withholding account to be paid to the tax office.
 
+## From purchase request to invoice
+
+Buying can also go step by step: **Purchase Request → Purchase Order → Purchase Receipt → Purchase Invoice**.
+
+- A **Purchase Request** (Buying → Purchase Request) says what is needed and for which warehouse, without supplier or prices. **Make Purchase Order** asks for the supplier and opens the order as a draft; fill in the prices and submit. The request shows *Pending*, *Partly Ordered* or *Ordered*.
+- A **Purchase Order** shows **Received (%)** and **Billed (%)**, with a status such as *To Receive and Bill* or *Completed*. **Make Purchase Receipt** and **Make Purchase Invoice** copy what is left.
+- A **Purchase Receipt** adds the goods to stock at their cost. Until the supplier's invoice arrives, that value waits on the **Received Not Billed** account (in the Iraqi chart, 23263 مصاريف مستحقة).
+- The **Purchase Invoice** made from a receipt moves that value to what you owe the supplier. If the invoice price differs from the receipt, the difference goes to the stock adjustment account. It doesn't add the goods to stock again.
+
+**Uses Purchase Receipts** (Setup → Company → Selling and Buying): switch it on when goods are always received with a receipt. Leave it off when the purchase invoice adds the goods (**Update Stock**); such an invoice also counts as received on its order.
+
+You can't receive or bill more than was ordered, and documents used by later ones can't be cancelled until those are.
+
+Drafts can be saved without prices; every line needs a price when the document is submitted.
+
 ## Item defaults
 
 On an item, **Defaults per Company** sets, for each company, the item's usual **warehouse**, **sales account** and **expense account**. Empty values use the company's.

@@ -22,7 +22,7 @@ class CompanyController extends DocumentController
 
         foreach (['default_inventory_account_id' => 'Asset', 'stock_adjustment_account_id' => null, 'stock_surplus_account_id' => null, 'default_cogs_account_id' => 'Expense', 'opening_stock_account_id' => null,
             'default_receivable_account_id' => 'Asset', 'default_payable_account_id' => 'Liability', 'default_income_account_id' => 'Income',
-            'exchange_gain_account_id' => null, 'exchange_loss_account_id' => null] as $field => $root) {
+            'exchange_gain_account_id' => null, 'exchange_loss_account_id' => null, 'stock_received_not_billed_account_id' => 'Liability'] as $field => $root) {
             $account = filled($data[$field] ?? null) ? Account::query()->find($data[$field]) : null;
             if ($account && (! $existing || $account->company_id !== $existing->getKey() || $account->is_group || ($root && $account->root_type !== $root))) {
                 throw ValidationException::withMessages([$field => $root

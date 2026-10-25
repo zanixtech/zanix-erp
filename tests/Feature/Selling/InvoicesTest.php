@@ -148,8 +148,18 @@ class InvoicesTest extends MetadataTestCase
             $this->fail();
         } catch (ValidationException $e) {
             $this->assertSame('Row 1: Ceiling fan keeps stock. Tick "Update Stock" so this invoice takes it out of stock.', $e->errors()['items.0.item_id'][0]);
-            $this->assertSame('Row 2: No price yet has no price in this price list. Enter the rate.', $e->errors()['items.1.rate'][0]);
             $this->assertSame('Row 2: Piece is counted in whole numbers, so the quantity can\'t have decimals.', $e->errors()['items.1.qty'][0]);
+        }
+
+        // A missing price is allowed on a draft and refused on submit.
+        $service = $this->item('ADVICE', 'No price yet', ['is_stock_item' => false]);
+        $draft = $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer, 'update_stock' => false,
+            'items' => [['item_id' => $service, 'qty' => '1']]], $this->admin);
+        try {
+            $this->documents->submit($draft, $this->admin);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertSame('Row 1: No price yet has no price in this price list. Enter the rate.', $e->errors()['items.0.rate'][0]);
         }
 
         $this->expectExceptionMessage('has no stock or cost in Main Store');

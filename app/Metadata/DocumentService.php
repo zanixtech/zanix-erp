@@ -114,6 +114,15 @@ class DocumentService
         foreach ($docType->tableFields() as $table) {
             $current[$table->fieldname] = $this->rows($document, $table->fieldname)->map->attributesToArray()->all();
         }
+        // An existing row keeps what the change doesn't mention (e.g. hidden links to the order line).
+        foreach ($docType->tableFields() as $table) {
+            if (isset($changes[$table->fieldname])) {
+                $stored = collect($current[$table->fieldname])->keyBy('id');
+                $changes[$table->fieldname] = array_map(fn (array $row) => isset($row['id']) && $stored->has($row['id'])
+                    ? array_merge(Arr::only($stored[$row['id']], $docType->childDocType($table)->dataFields()->pluck('fieldname')->all()), $row)
+                    : $row, $changes[$table->fieldname]);
+            }
+        }
 
         $data = $docType->controllerInstance()->prepare(array_merge($current, $changes));
         $data = $this->validate($docType, $data, $document->getKey());
