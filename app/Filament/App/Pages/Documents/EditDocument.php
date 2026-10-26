@@ -155,6 +155,7 @@ class EditDocument extends Page
                 'attachAction' => $this->getAction('attach'),
                 'canChange' => $this->can(PermissionType::Write),
                 'isCompany' => $this->doctype === 'company',
+                'isItem' => $this->doctype === 'item',
             ]),
             View::make('filament.app.documents.activity')->viewData(fn () => [
                 'activities' => ($activities = app(AuditTrail::class)->for($this->document(), $this->activityLimit + 1))->take($this->activityLimit),
@@ -214,6 +215,21 @@ class EditDocument extends Page
         }
 
         Notification::make()->success()->title(__('Logo set. It now prints on this company\'s documents.'))->send();
+    }
+
+    public function setItemImage(int $id): void
+    {
+        $attachment = Attachment::query()->where(['doc_type_id' => $this->docType()->id, 'document_id' => $this->id])->findOrFail($id);
+
+        try {
+            app(AttachmentService::class)->setItemImage($attachment, $this->user());
+        } catch (ValidationException $e) {
+            Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();
+
+            return;
+        }
+
+        Notification::make()->success()->title(__('Item image set. It prints on sales documents with "Show Item Images When Printed" ticked.'))->send();
     }
 
     public function showMoreActivity(): void

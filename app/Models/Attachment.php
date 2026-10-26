@@ -12,6 +12,9 @@ class Attachment extends Model
 {
     public const LOGO = 'logo';
 
+    /** The item's picture (spec §6.2), printed on selling documents that ask for it. */
+    public const ITEM_IMAGE = 'item_image';
+
     protected $casts = ['size' => 'integer'];
 
     /** @return BelongsTo<User, $this> */

@@ -46,13 +46,20 @@ class PrintContext
                 : $this->display($field, $value, $currency, $locale);
         }
 
+        // Item images (spec §6.2): only when the document asks for them, as row.image.
+        $withImages = ! empty($raw['print_item_images']);
         foreach ($docType->tableFields() as $table) {
             $child = $docType->childDocType($table);
-            $doc[$table->fieldname] = $this->documents->rows($document, $table->fieldname)
-                ->map(function (Document $row) use ($child, $currency, $locale) {
+            $rows = $this->documents->rows($document, $table->fieldname);
+            $images = $withImages && $child->field('item_id') ? $this->attachments->itemImages($rows->pluck('item_id')->filter()->map(fn ($id) => (int) $id)->values()->all()) : null;
+            $doc[$table->fieldname] = $rows
+                ->map(function (Document $row) use ($child, $currency, $locale, $images) {
                     $values = ['idx' => $row->getAttribute('idx')];
                     foreach ($child->dataFields() as $field) {
                         $values[$field->fieldname] = $this->display($field, $row->getAttribute($field->fieldname), $currency, $locale);
+                    }
+                    if ($images !== null) {
+                        $values['image'] = $images[(int) $row->getAttribute('item_id')] ?? null;
                     }
 
                     return $values;
@@ -119,7 +126,7 @@ class PrintContext
         $sections = [['type' => 'section', 'label' => null, 'fields' => []]];
 
         foreach ($docType->fields as $field) {
-            if ($field->is_archived || $field->is_hidden) {
+            if ($field->is_archived || $field->is_hidden || $field->fieldname === 'print_item_images') { // a print setting, not something to print
                 continue;
             }
 

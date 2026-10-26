@@ -33,6 +33,9 @@ class AttachmentService
 
     public const DISK = 'local';
 
+    /** Longest side of a printed item image, in pixels (about 2 cm at print resolution). */
+    public const THUMBNAIL = 240;
+
     public function __construct(private readonly Permissions $permissions, private readonly AuditTrail $audit) {}
 
     public function store(Document $document, UploadedFile $file, ?User $user, ?string $role = null): Attachment
@@ -44,9 +47,10 @@ class AttachmentService
         $extension = strtolower($file->getClientOriginalExtension());
         $size = (int) $file->getSize();
 
-        if (! in_array($extension, $role === Attachment::LOGO ? self::LOGO_EXTENSIONS : self::ALLOWED_EXTENSIONS, true)) {
-            throw ValidationException::withMessages(['file' => $role === Attachment::LOGO
-                ? __('":name" can\'t be used as a logo. Use a PNG, JPG or WEBP image.', ['name' => $name])
+        $asImage = in_array($role, [Attachment::LOGO, Attachment::ITEM_IMAGE], true);
+        if (! in_array($extension, $asImage ? self::LOGO_EXTENSIONS : self::ALLOWED_EXTENSIONS, true)) {
+            throw ValidationException::withMessages(['file' => $asImage
+                ? __('":name" can\'t be used as :what. Use a PNG, JPG or WEBP image.', ['name' => $name, 'what' => $role === Attachment::LOGO ? __('a logo') : __('an item image')])
                 : __('":name" is a kind of file Zanix doesn\'t accept. Allowed: :types.', ['name' => $name, 'types' => implode(', ', self::ALLOWED_EXTENSIONS)])]);
         }
 
@@ -96,24 +100,86 @@ class AttachmentService
             $this->audit->record($document, Activity::AttachmentRemoved, $user, ['file' => $attachment->file_name]);
         });
 
-        Storage::disk(self::DISK)->delete($attachment->path);
+        Storage::disk(self::DISK)->delete([$attachment->path, self::thumbnailPath($attachment)]);
     }
 
     /** Makes an attached image the company's logo (printed on documents). */
     public function setLogo(Attachment $attachment, ?User $user): void
     {
+        $this->mark($attachment, Attachment::LOGO, 'company', $user, __('Only a PNG, JPG or WEBP image attached to a company can be its logo.'));
+    }
+
+    /** Makes an attached image the item's image (spec §6.2), printed on selling documents that ask for it. */
+    public function setItemImage(Attachment $attachment, ?User $user): void
+    {
+        $this->mark($attachment, Attachment::ITEM_IMAGE, 'item', $user, __('Only a PNG, JPG or WEBP image attached to an item can be its image.'));
+    }
+
+    /**
+     * Small copies of the items' images as data: URIs, for printing (browser and PDF).
+     * The copy is made once, next to the image, so long invoices stay light.
+     *
+     * @param  list<int>  $itemIds
+     * @return array<int, string> item id => data: URI; items without an image are left out
+     */
+    public function itemImages(array $itemIds): array
+    {
+        if ($itemIds === []) {
+            return [];
+        }
+        $disk = Storage::disk(self::DISK);
+
+        return Attachment::query()->where(['doc_type_id' => DocType::query()->where('name', 'item')->value('id'), 'role' => Attachment::ITEM_IMAGE])
+            ->whereIn('document_id', array_unique($itemIds))->get()
+            ->mapWithKeys(function (Attachment $image) use ($disk) {
+                $thumb = self::thumbnailPath($image);
+                if (! $disk->exists($thumb) && $disk->exists($image->path) && ($made = $this->thumbnail($disk->get($image->path))) !== null) {
+                    $disk->put($thumb, $made);
+                }
+
+                return $disk->exists($thumb) ? [(int) $image->document_id => 'data:image/jpeg;base64,'.base64_encode($disk->get($thumb))] : [];
+            })->all();
+    }
+
+    private function mark(Attachment $attachment, string $role, string $doctype, ?User $user, string $refusal): void
+    {
         $extension = strtolower(pathinfo($attachment->file_name, PATHINFO_EXTENSION));
-        if ($attachment->docType->name !== 'company' || ! in_array($extension, self::LOGO_EXTENSIONS, true)) {
-            throw ValidationException::withMessages(['file' => __('Only a PNG, JPG or WEBP image attached to a company can be its logo.')]);
+        if ($attachment->docType->name !== $doctype || ! in_array($extension, self::LOGO_EXTENSIONS, true)) {
+            throw ValidationException::withMessages(['file' => $refusal]);
         }
 
-        $document = Document::for(DocType::named('company'))->newQuery()->findOrFail($attachment->document_id);
+        $document = Document::for(DocType::named($doctype))->newQuery()->findOrFail($attachment->document_id);
         $this->authorize($attachment->docType()->with('fields')->firstOrFail(), $document, $user, PermissionType::Write);
 
-        DB::transaction(function () use ($attachment) {
-            Attachment::query()->where(['doc_type_id' => $attachment->doc_type_id, 'document_id' => $attachment->document_id, 'role' => Attachment::LOGO])->update(['role' => null]);
-            $attachment->update(['role' => Attachment::LOGO]);
+        DB::transaction(function () use ($attachment, $role) {
+            Attachment::query()->where(['doc_type_id' => $attachment->doc_type_id, 'document_id' => $attachment->document_id, 'role' => $role])->update(['role' => null]);
+            $attachment->update(['role' => $role]);
         });
+    }
+
+    private static function thumbnailPath(Attachment $attachment): string
+    {
+        return $attachment->path.'.thumb.jpg';
+    }
+
+    /** At most THUMBNAIL px on its longer side, on white (paper), as JPEG; null when the file isn't a readable image. */
+    private function thumbnail(string $bytes): ?string
+    {
+        $source = @imagecreatefromstring($bytes);
+        if ($source === false) {
+            return null;
+        }
+        [$w, $h] = [imagesx($source), imagesy($source)];
+        $scale = min(1, self::THUMBNAIL / max($w, $h));
+        [$tw, $th] = [max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale))];
+
+        $thumb = imagecreatetruecolor($tw, $th);
+        imagefill($thumb, 0, 0, imagecolorallocate($thumb, 255, 255, 255));
+        imagecopyresampled($thumb, $source, 0, 0, 0, 0, $tw, $th, $w, $h);
+        ob_start();
+        imagejpeg($thumb, null, 85);
+
+        return (string) ob_get_clean();
     }
 
     /** The logo as a data: URI, so it prints the same in the browser and in PDFs. */

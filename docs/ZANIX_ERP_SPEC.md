@@ -299,6 +299,7 @@ Each module below ships with its tests and its English Learning Hub page.
 - **Landed costs** (shipping, customs added to item cost).
 - **Stock counts** that adjust stock automatically.
 - **Stock transfers** between warehouses and branches (for example 50 boxes from the Erbil warehouse to the Sulaymaniyah shop). Goods on the road show as **"in transit"** until the receiving side confirms they arrived, so nothing is counted twice or lost.
+- **Item images (optional; Aga, 2026-10-26):** an item can have one image: an attached PNG, JPG or WEBP marked as the item image (like the company logo). Quotations, sales orders, delivery notes and sales invoices have a tick box **"Show item images when printed"**; when ticked, the print and PDF show a small copy of each item's image on its line. Off by default; a company or role can make it the default (§4.2). The choice carries along the selling chain.
 
 ### 6.3 Selling and Buying
 

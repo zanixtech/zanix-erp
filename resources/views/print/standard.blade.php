@@ -35,10 +35,12 @@
         </table>
     @else
         @if (! empty($doc[$block['fieldname']]))
+            @php($images = collect($doc[$block['fieldname']])->contains(fn ($row) => ! empty($row['image'])))
             <h2 class="zx-section">{{ $block['label'] }}</h2>
             <table class="zx-rows">
                 <thead><tr>
                     <th>#</th>
+                    @if ($images)<th></th>@endif
                     @foreach ($block['columns'] as $column)
                         <th>{{ $labels[$block['fieldname'].'.'.$column] ?? $column }}</th>
                     @endforeach
@@ -47,6 +49,7 @@
                     @foreach ($doc[$block['fieldname']] as $row)
                         <tr>
                             <td>{{ $row['idx'] }}</td>
+                            @if ($images)<td class="zx-item-image">@if (! empty($row['image']))<img src="{{ $row['image'] }}" alt="">@endif</td>@endif
                             @foreach ($block['columns'] as $column)
                                 <td>{{ $row[$column] ?? '' }}</td>
                             @endforeach
