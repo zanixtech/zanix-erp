@@ -1,0 +1,733 @@
+<?php
+
+namespace App\Selling;
+
+use App\Metadata\DocTypeDefinition;
+use App\Metadata\DocTypeRegistry;
+use App\Metadata\FieldDefinition as Field;
+use App\Metadata\FieldType;
+use App\Metadata\NamingRule;
+use App\Selling\Controllers\ChequeController;
+use App\Selling\Controllers\CustomerController;
+use App\Selling\Controllers\DeliveryNoteController;
+use App\Selling\Controllers\ItemPriceController;
+use App\Selling\Controllers\LoyaltyProgramController;
+use App\Selling\Controllers\PartyGroupController;
+use App\Selling\Controllers\PaymentEntryController;
+use App\Selling\Controllers\PaymentTermsController;
+use App\Selling\Controllers\PriceListController;
+use App\Selling\Controllers\PricingRuleController;
+use App\Selling\Controllers\PurchaseInvoiceController;
+use App\Selling\Controllers\PurchaseOrderController;
+use App\Selling\Controllers\PurchaseReceiptController;
+use App\Selling\Controllers\PurchaseRequestController;
+use App\Selling\Controllers\PurchaseReturnController;
+use App\Selling\Controllers\QuotationController;
+use App\Selling\Controllers\ReferralCodeController;
+use App\Selling\Controllers\ReferralRewardController;
+use App\Selling\Controllers\SalesInvoiceController;
+use App\Selling\Controllers\SalesOrderController;
+use App\Selling\Controllers\SalesPersonController;
+use App\Selling\Controllers\SalesReturnController;
+use App\Selling\Controllers\SupplierController;
+
+/** Parties and prices for Selling and Buying (spec §6.3). */
+final class SellingDocTypes
+{
+    public static function register(DocTypeRegistry $registry): void
+    {
+        foreach (['customer_group' => ['selling', 'Customer Group', 'customer_groups'], 'supplier_group' => ['buying', 'Supplier Group', 'supplier_groups']] as $name => [$module, $label, $table]) {
+            $registry->register($name, fn () => DocTypeDefinition::make($name, $table)
+                ->module($module)->label($label)->titleField($name.'_name')
+                ->controller(PartyGroupController::class)
+                ->fields([
+                    Field::data($name.'_name', $label.' Name')->required()->unique()->translatable()->inListView()->inSearch(),
+                    Field::link('parent_'.$name.'_id', $name, 'Parent Group')->inListView()->linkFilters(['is_group' => true]),
+                    Field::make('is_group', FieldType::Check, 'Is Group')->inListView()->inFilter(),
+                ]));
+        }
+
+        $registry->register('price_list', fn () => DocTypeDefinition::make('price_list', 'price_lists')
+            ->module('selling')->label('Price List')->titleField('price_list_name')->enabledField('is_enabled')
+            ->controller(PriceListController::class)
+            ->fields([
+                Field::data('price_list_name', 'Price List Name')->required()->unique()->translatable()->inListView()->inSearch()
+                    ->description('For example Retail, Wholesale or Standard Buying.'),
+                Field::link('currency_id', 'currency', 'Currency')->required()->inListView()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('selling', FieldType::Check, 'For Selling')->default('1')->inListView()->inFilter(),
+                Field::make('buying', FieldType::Check, 'For Buying')->inListView()->inFilter(),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('item_price', fn () => DocTypeDefinition::make('item_price', 'item_prices')
+            ->module('selling')->label('Item Price')->dateField('valid_from')
+            ->controller(ItemPriceController::class)
+            ->fields([
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->inFilter(),
+                Field::link('price_list_id', 'price_list', 'Price List')->required()->inListView()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('price_list_rate', FieldType::Currency, 'Price')->required()->inListView()
+                    ->description('In the price list\'s currency.'),
+                Field::link('uom_id', 'uom', 'Unit')->inListView()
+                    ->description('Empty: per stock unit; other units are converted. Set a unit to give it its own price (e.g. a carton price).'),
+                Field::make('valid_from', FieldType::Date, 'Valid From')->inListView()
+                    ->description('Empty: always. The latest price valid on a date is used, so you can enter next month\'s price ahead.'),
+            ]));
+
+        $registry->register('customer_credit_limit', fn () => DocTypeDefinition::make('customer_credit_limit', 'customer_credit_limits')
+            ->module('selling')->label('Credit Limit')->child()
+            ->fields([
+                Field::link('company_id', 'company', 'Company')->required()->inListView(),
+                Field::make('credit_limit', FieldType::Currency, 'Credit Limit')->inListView()
+                    ->description('In the company\'s currency. Empty: unlimited.'),
+            ]));
+
+        $registry->register('customer', fn () => DocTypeDefinition::make('customer', 'customers')
+            ->module('selling')->label('Customer')->naming(NamingRule::ManualOrSeries)->titleField('customer_name')->subtitleField('phone')->enabledField('is_enabled')
+            ->controller(CustomerController::class)
+            ->fields([
+                Field::data('customer_name', 'Customer Name')->required()->translatable()->inListView()->inSearch(),
+                Field::link('customer_group_id', 'customer_group', 'Customer Group')->required()->inListView()->inFilter(),
+                Field::select('party_type', ['Company', 'Individual'], 'Type')->required()->default('Company')->inFilter(),
+                Field::data('tax_id', 'Tax ID')->length(40)->inSearch()->description('The unified tax number issued by the tax office. Printed on invoices.'),
+                Field::column('column_break_1'),
+                Field::make('phone', FieldType::Phone, 'Phone')->length(40)->inListView()->inSearch(),
+                Field::make('email', FieldType::Email, 'Email'),
+                Field::make('address', FieldType::Text, 'Address'),
+                Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
+                Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
+                    ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
+                Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms')->description('For example "Pay within 30 days".'),
+                Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->description('Their usual salesperson; new invoices start with them.'),
+                Field::link('loyalty_program_id', 'loyalty_program', 'Loyalty Program')->inFilter()->description('Retail customers in a program earn points on their invoices.'),
+                Field::link('linked_supplier_id', 'supplier', 'Also a Supplier')
+                    ->description('When this customer also sells to you: link their supplier record to see one net balance (Reports → Linked Party Balances).'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('credit_section', 'Credit Limits'),
+                Field::table('credit_limits', 'customer_credit_limit', 'Credit Limits')
+                    ->description('Per company. Sales over the limit are blocked unless a manager approves them. No row: unlimited.'),
+            ]));
+
+        $registry->register('supplier', fn () => DocTypeDefinition::make('supplier', 'suppliers')
+            ->module('buying')->label('Supplier')->naming(NamingRule::ManualOrSeries)->titleField('supplier_name')->subtitleField('phone')->enabledField('is_enabled')
+            ->controller(SupplierController::class)
+            ->fields([
+                Field::data('supplier_name', 'Supplier Name')->required()->translatable()->inListView()->inSearch(),
+                Field::link('supplier_group_id', 'supplier_group', 'Supplier Group')->required()->inListView()->inFilter(),
+                Field::select('party_type', ['Company', 'Individual'], 'Type')->required()->default('Company')->inFilter(),
+                Field::data('tax_id', 'Tax ID')->length(40)->inSearch()->description('The unified tax number issued by the tax office.'),
+                Field::column('column_break_1'),
+                Field::make('phone', FieldType::Phone, 'Phone')->length(40)->inListView()->inSearch(),
+                Field::make('email', FieldType::Email, 'Email'),
+                Field::make('address', FieldType::Text, 'Address'),
+                Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['buying' => true]),
+                Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
+                    ->description('Tax you deduct from what you pay this supplier (e.g. 3.3%).'),
+                Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms'),
+                Field::link('default_currency_id', 'currency', 'Currency')->description('The currency this supplier bills in, e.g. USD.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('payment_term', fn () => DocTypeDefinition::make('payment_term', 'payment_terms')
+            ->module('accounting')->label('Payment Term')->child()
+            ->fields([
+                Field::make('invoice_portion', FieldType::Float, 'Portion (%)')->required()->inListView(),
+                Field::make('credit_days', FieldType::Int, 'Days After Invoice')->required()->inListView(),
+                Field::data('description')->inListView()->description('For example Down payment, or 2nd instalment.'),
+            ]));
+
+        $registry->register('payment_terms_template', fn () => DocTypeDefinition::make('payment_terms_template', 'payment_terms_templates')
+            ->module('accounting')->label('Payment Terms Template')->titleField('template_name')
+            ->controller(PaymentTermsController::class)
+            ->fields([
+                Field::data('template_name', 'Template Name')->required()->unique()->translatable()->inListView()->inSearch()
+                    ->description('For example "Pay within 30 days" or "Half now, half in 60 days".'),
+                Field::table('terms', 'payment_term', 'Terms')->required()->description('Portions must add up to 100%.'),
+            ]));
+
+        $registry->register('payment_schedule', fn () => DocTypeDefinition::make('payment_schedule', 'payment_schedules')
+            ->module('accounting')->label('Payment Schedule')->child()
+            ->fields([
+                Field::make('due_date', FieldType::Date, 'Due Date')->readOnly()->inListView(),
+                Field::make('invoice_portion', FieldType::Float, 'Portion (%)')->readOnly()->inListView(),
+                Field::make('payment_amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                Field::make('outstanding', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
+            ]));
+
+        $registry->register('credit_allocation', fn () => DocTypeDefinition::make('credit_allocation', 'credit_allocations')
+            ->module('accounting')->label('Advance or Credit Used')->child()
+            ->fields([
+                Field::make('posting_date', FieldType::Date, 'Date')->readOnly()->inListView(),
+                Field::data('source_name', 'From')->readOnly()->inListView(),
+                Field::data('source_type', 'Kind')->length(40)->readOnly()->hidden(),
+                Field::make('source_id', FieldType::Int, 'Source')->readOnly()->hidden(),
+                Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+            ]));
+
+        $registry->register('invoice_tax', fn () => DocTypeDefinition::make('invoice_tax', 'invoice_taxes')
+            ->module('accounting')->label('Invoice Tax')->child()
+            ->fields([
+                Field::link('account_id', 'account', 'Tax Account')->required()->inListView()->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('rate', FieldType::Float, 'Rate (%)')->required()->inListView(),
+                Field::data('description')->inListView(),
+                Field::make('included_in_price', FieldType::Check, 'Included in Price')->inListView(),
+                Field::make('tax_amount', FieldType::Currency, 'Tax Amount')->readOnly()->inListView(),
+            ]));
+
+        foreach (['sales' => ['income_account_id', 'Sales Account', 'Income', 'selling'], 'purchase' => ['expense_account_id', 'Expense Account', null, 'buying']] as $kind => [$account, $accountLabel, $root, $module]) {
+            $registry->register("{$kind}_invoice_item", fn () => DocTypeDefinition::make("{$kind}_invoice_item", "{$kind}_invoice_items")
+                ->module($module)->label(ucfirst($kind).' Invoice Item')->child()
+                ->fields([
+                    Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['has_variants' => false, 'is_enabled' => true]),
+                    Field::data('item_name', 'Item Name')->readOnly(),
+                    Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView(),
+                    Field::link('uom_id', 'uom', 'Unit')->inListView(),
+                    Field::make('discount_percentage', FieldType::Float, 'Discount (%)')->inListView(),
+                    Field::make('rate', FieldType::Currency, 'Rate')->inListView()->description('Empty: the price list price, less the discount.'),
+                    Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                    Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
+                    Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
+                    Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
+                    Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
+                    Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
+                    Field::link($account, 'account', $accountLabel)->linkFilters(array_filter(['is_group' => false, 'company_id' => '$company_id', 'root_type' => $root])),
+                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
+                    Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::make('returned_qty', FieldType::Float, 'Returned')->readOnly(),
+                    ...($kind === 'sales' ? [
+                        Field::make('so_detail_id', FieldType::Int, 'Sales Order Line')->hidden(),
+                        Field::make('dn_detail_id', FieldType::Int, 'Delivery Note Line')->hidden(),
+                        Field::make('quotation_detail_id', FieldType::Int, 'Quotation Line')->hidden(),
+                    ] : [
+                        Field::make('po_detail_id', FieldType::Int, 'Purchase Order Line')->hidden(),
+                        Field::make('pr_detail_id', FieldType::Int, 'Purchase Receipt Line')->hidden(),
+                    ]),
+                ]));
+        }
+
+        foreach (['sales' => ['customer_id', 'customer', 'Customer', SalesInvoiceController::class, 'selling', 'Sales'],
+            'purchase' => ['supplier_id', 'supplier', 'Supplier', PurchaseInvoiceController::class, 'buying', 'Purchase']] as $kind => [$party, $partyType, $partyLabel, $controller, $module, $taxType]) {
+            $registry->register("{$kind}_invoice", fn () => DocTypeDefinition::make("{$kind}_invoice", "{$kind}_invoices")
+                ->module($module)->label(ucfirst($kind).' Invoice')->naming(NamingRule::Series)
+                ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
+                ->controller($controller)
+                ->fields(array_values(array_filter([
+                    Field::link($party, $partyType, $partyLabel)->required()->inListView()->inFilter(),
+                    Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                    Field::make('due_date', FieldType::Date, 'Due Date')->inListView()->inFilter()
+                        ->description('Empty: from the payment terms, or the invoice date.'),
+                    $kind === 'purchase' ? Field::data('bill_no', 'Supplier Invoice No.')->inSearch() : null,
+                    $kind === 'purchase' ? Field::make('bill_date', FieldType::Date, 'Supplier Invoice Date') : null,
+                    Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    Field::column('column_break_1'),
+                    Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
+                    Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')
+                        ->description('1 of this currency in the company\'s currency. Empty: your rate for the day.'),
+                    Field::link('price_list_id', 'price_list', 'Price List')->linkFilters([$kind === 'sales' ? 'selling' : 'buying' => true]),
+                    Field::link('tax_template_id', 'tax_template', 'Taxes')->linkFilters(['tax_type' => $taxType, 'company_id' => '$company_id']),
+                    Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms'),
+                    Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
+                        ->description($kind === 'sales' ? 'On: this invoice also takes the goods out of stock (no separate delivery).' : 'On: this invoice also adds the goods to stock (no separate receipt).'),
+                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                        ->description('For rows that leave it empty.'),
+                    Field::section('items_section', 'Items'),
+                    Field::table('items', "{$kind}_invoice_item", 'Items')->required(),
+                    Field::make('total', FieldType::Currency, 'Total')->readOnly(),
+                    Field::section('taxes_section', 'Taxes'),
+                    Field::table('taxes', 'invoice_tax', 'Taxes')->description('Filled from the tax template; change rates here for this invoice only.'),
+                    Field::section('totals_section', 'Totals'),
+                    Field::make('net_total', FieldType::Currency, 'Net Total')->readOnly(),
+                    Field::make('total_taxes', FieldType::Currency, 'Total Taxes')->readOnly(),
+                    $kind === 'purchase' ? Field::make('withholding_amount', FieldType::Currency, 'Tax Withheld')->readOnly() : null,
+                    Field::make('grand_total', FieldType::Currency, 'Grand Total')->readOnly()->inListView(),
+                    Field::column('column_break_2'),
+                    Field::make('outstanding_amount', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
+                    Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
+                    Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
+                    Field::make('total_qty', FieldType::Float, 'Total Quantity')->readOnly(),
+                    ...($kind === 'sales' ? [
+                        Field::section('approval_section', 'Manager Approval'),
+                        Field::make('approval_pin', FieldType::Password, 'Manager PIN')
+                            ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
+                        Field::data('approved_by', 'Approved By')->readOnly(),
+                        Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                    ] : []),
+                    ...($kind === 'sales' ? [
+                        Field::section('pos_review_section', 'Till Review'),
+                        Field::make('pos_review', FieldType::Text, 'Needs Review')->readOnly()
+                            ->description('Why a manager should look at this till sale (e.g. sold offline after the stock was gone). Mark reviewed when done.'),
+                        Field::data('pos_reviewed_by', 'Reviewed By')->readOnly(),
+                        Field::section('commission_section', 'Sales Commission'),
+
+                        Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->linkFilters(['is_enabled' => true])
+                            ->description('Empty: the customer\'s usual salesperson.'),
+                        Field::make('commission_rate', FieldType::Float, 'Commission (%)')->description('Empty: the salesperson\'s rate.'),
+                        Field::make('total_commission', FieldType::Currency, 'Commission')->readOnly()->description('In the company\'s currency.'),
+                        Field::section('loyalty_section', 'Loyalty Points'),
+                        Field::make('loyalty_balance', FieldType::Int, 'Points Available')->readOnly(),
+                        Field::make('redeem_points', FieldType::Int, 'Points to Spend')->description('Their value comes off what the customer owes.'),
+                        Field::make('loyalty_amount', FieldType::Currency, 'Points Value')->readOnly(),
+                        Field::make('loyalty_points', FieldType::Int, 'Points Earned')->readOnly(),
+                        Field::section('referral_section', 'Referral'),
+                        Field::data('referral_code', 'Referral Code')->description('A code the customer gave (from a person, partner or campaign). Its discount comes off the whole invoice.'),
+                        Field::link('referral_code_id', 'referral_code', 'Referral')->readOnly()->hidden(),
+                        Field::make('referral_discount', FieldType::Currency, 'Referral Discount')->readOnly(),
+                    ] : []),
+                    ...($kind === 'sales' ? [
+                        Field::section('instalment_section', 'Instalments'),
+                        Field::make('instalment_count', FieldType::Int, 'Monthly Instalments')->inFilter()
+                            ->description('For a sale paid by instalments, e.g. 10. The payment schedule becomes the down payment and one payment a month.'),
+                        Field::make('down_payment', FieldType::Currency, 'Down Payment')->description('Paid at the sale. With "Paid Now", this is what is taken now.'),
+                        Field::make('instalment_start', FieldType::Date, 'First Instalment Due')->description('Empty: one month after the invoice date.'),
+                        Field::make('remind_customer', FieldType::Check, 'Email the Customer Before Each Due Date')->default('1')
+                            ->description('Staff are always reminded. The customer is emailed when they have an email address and your email is set up.'),
+                    ] : []),
+                    Field::section('paid_now_section', 'Paid Now'),
+                    Field::link('paid_now_method_id', 'payment_method', 'Paid With')->linkFilters(['company_id' => '$company_id', 'is_enabled' => true])
+                        ->description($kind === 'sales' ? 'When the customer pays now: how. Submitting makes the Payment by itself.' : 'When you pay the supplier now: how. Submitting makes the Payment by itself.'),
+                    Field::make('paid_now_amount', FieldType::Currency, 'Amount Paid Now')->description('Empty: the whole invoice. Less: the rest stays owed.'),
+                    Field::section('schedule_section', 'Payment Schedule'),
+                    Field::table('payment_schedule', 'payment_schedule', 'Payment Schedule'),
+                    Field::table('advances', 'credit_allocation', 'Advances and Credit Used')->readOnly()
+                        ->description('Earlier payments and return credit taken off this invoice (Use advances and credit).'),
+                    ...(in_array($name, ['quotation', 'sales_order'], true) ? [
+                        Field::section('approval_section', 'Manager Approval'),
+                        Field::make('approval_pin', FieldType::Password, 'Manager PIN')
+                            ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
+                        Field::data('approved_by', 'Approved By')->readOnly(),
+                        Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                    ] : []),
+                    Field::make('remarks', FieldType::Text, 'Remarks'),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                ]))));
+        }
+
+        $registry->register('loyalty_program', fn () => DocTypeDefinition::make('loyalty_program', 'loyalty_programs')
+            ->module('selling')->label('Loyalty Program')->titleField('program_name')->enabledField('is_enabled')
+            ->companyScoped()->controller(LoyaltyProgramController::class)
+            ->fields([
+                Field::data('program_name', 'Program')->required()->inListView()->inSearch(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::make('amount_per_point', FieldType::Currency, 'Spend for 1 Point')->required()->inListView()
+                    ->description('For example 10,000: every 10,000 spent (net, before taxes) earns 1 point.'),
+                Field::make('point_value', FieldType::Currency, 'Value of 1 Point')->required()->inListView()->description('What a point is worth when spent, e.g. 100.'),
+                Field::make('expiry_days', FieldType::Int, 'Points Expire After (Days)')->description('Empty: they never expire.'),
+                Field::link('expense_account_id', 'account', 'Points Expense Account')->required()
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id'])->description('Points spent are charged here.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('sales_person', fn () => DocTypeDefinition::make('sales_person', 'sales_persons')
+            ->module('selling')->label('Sales Person')->titleField('person_name')->enabledField('is_enabled')
+            ->controller(SalesPersonController::class)
+            ->fields([
+                Field::data('person_name', 'Name')->required()->unique()->inListView()->inSearch(),
+                Field::make('commission_rate', FieldType::Float, 'Commission (%)')->inListView()->description('Of the net sales (before taxes) on their invoices.'),
+                Field::make('phone', FieldType::Phone, 'Phone')->length(40),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+            ]));
+
+        $registry->register('referral_code', fn () => DocTypeDefinition::make('referral_code', 'referral_codes')
+            ->module('selling')->label('Referral Code')->titleField('code')->enabledField('is_enabled')
+            ->companyScoped()->controller(ReferralCodeController::class)
+            ->fields([
+                Field::data('code', 'Code')->required()->unique()->inListView()->inSearch()->description('What the customer says at the till, e.g. HAWRE10.'),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::select('source_type', ['Customer', 'Person', 'Partner', 'Campaign'], 'Comes From')->required()->default('Person')->inListView()->inFilter(),
+                Field::link('customer_id', 'customer', 'Customer')->inFilter()->description('When it comes from a customer.'),
+                Field::data('source_name', 'Name')->inListView()->inSearch()->description('The person, partner or campaign, e.g. "Instagram October".'),
+                Field::column('column_break_1'),
+                Field::make('valid_from', FieldType::Date, 'Valid From'),
+                Field::make('valid_upto', FieldType::Date, 'Valid Until'),
+                Field::make('usage_limit', FieldType::Int, 'Usage Limit')->description('How many invoices may use it. Empty: no limit.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('discount_section', 'Discount'),
+                Field::select('discount_type', ['Percentage', 'Amount'], 'Discount')->required()->default('Percentage')
+                    ->description('Off the whole invoice, after price lists, pricing rules and line discounts.'),
+                Field::make('discount_value', FieldType::Float, 'Discount Value')->description('A % or an amount in the invoice\'s currency. Empty: no discount.'),
+                Field::section('reward_section', 'Reward for the Code\'s Owner'),
+                Field::select('reward_type', ['None', 'Product', 'Fixed Amount', 'Percent of Sales', 'Decided Later'], 'Reward')->required()->default('None'),
+                Field::link('reward_item_id', 'item', 'Reward Product'),
+                Field::make('reward_qty', FieldType::Float, 'Reward Quantity'),
+                Field::make('reward_amount', FieldType::Currency, 'Reward Amount')->description('Per referred invoice, in the company\'s currency.'),
+                Field::make('reward_percent', FieldType::Float, 'Reward (% of Sales)')->description('Of the invoice\'s net total, before taxes.'),
+                Field::column('column_break_2'),
+                Field::link('expense_account_id', 'account', 'Reward Expense Account')->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id']),
+                Field::link('payable_account_id', 'account', 'Rewards Owed Account')->linkFilters(['is_group' => false, 'root_type' => 'Liability', 'company_id' => '$company_id'])
+                    ->description('Money rewards are owed here until paid.'),
+            ]));
+
+        $registry->register('referral_reward', fn () => DocTypeDefinition::make('referral_reward', 'referral_rewards')
+            ->module('selling')->label('Referral Reward')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('amount')->companyScoped()
+            ->controller(ReferralRewardController::class)
+            ->fields([
+                Field::link('referral_code_id', 'referral_code', 'Referral Code')->readOnly()->inListView()->inFilter(),
+                Field::data('sales_invoice', 'Invoice')->readOnly()->inListView()->inSearch(),
+                Field::make('posting_date', FieldType::Date, 'Date')->readOnly()->inListView()->inFilter(),
+                Field::data('reward_type', 'Reward')->length(30)->readOnly()->inListView(),
+                Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                Field::link('item_id', 'item', 'Product')->readOnly(),
+                Field::make('qty', FieldType::Float, 'Quantity')->readOnly(),
+                Field::make('settled_date', FieldType::Date, 'Paid / Given On')->readOnly(),
+                Field::data('stock_entry', 'Stock Entry')->readOnly(),
+                Field::link('company_id', 'company', 'Company')->readOnly()->inFilter(),
+                Field::make('sales_invoice_id', FieldType::Int, 'Invoice ID')->readOnly()->hidden(),
+            ]));
+
+        $registry->register('pricing_rule', fn () => DocTypeDefinition::make('pricing_rule', 'pricing_rules')
+            ->module('selling')->label('Pricing Rule')->titleField('title')->enabledField('is_enabled')
+            ->companyScoped()->controller(PricingRuleController::class)
+            ->fields([
+                Field::data('title', 'Title')->required()->inListView()->inSearch()->description('For example "Buy 2 get 1 free" or "10% off Bosch this week".'),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::select('applies_to', ['Selling', 'Buying'], 'Applies To')->required()->default('Selling')->inListView()->inFilter(),
+                Field::select('apply_on', ['Item', 'Brand', 'Item Group', 'All Items'], 'Apply On')->required()->default('Item')->inListView()->inFilter(),
+                Field::link('item_id', 'item', 'Item')->inFilter()->description('Apply On Item. A template item covers all its variants.'),
+                Field::link('brand_id', 'brand', 'Brand')->inFilter(),
+                Field::link('item_group_id', 'item_group', 'Item Group')->inFilter()->description('Includes the groups inside it.'),
+                Field::column('column_break_1'),
+                Field::link('customer_id', 'customer', 'Only for Customer'),
+                Field::link('customer_group_id', 'customer_group', 'Only for Customer Group'),
+                Field::link('supplier_id', 'supplier', 'Only for Supplier'),
+                Field::make('valid_from', FieldType::Date, 'Valid From')->inListView()->inFilter(),
+                Field::make('valid_upto', FieldType::Date, 'Valid Until')->inListView()->inFilter(),
+                Field::make('min_qty', FieldType::Float, 'Minimum Quantity')->description('On one line, in the stock unit. For free items: buy this many.'),
+                Field::make('priority', FieldType::Int, 'Priority')->default('0')->description('When several rules fit, the highest priority wins; then the most specific (item, brand, group, all).'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('give_section', 'What the Rule Gives'),
+                Field::select('rule_type', ['Discount %', 'Discount Amount', 'Fixed Rate', 'Free Item'], 'Rule')->required()->default('Discount %')->inListView(),
+                Field::make('discount_percentage', FieldType::Float, 'Discount (%)'),
+                Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->description('Off each unit, in the price list\'s currency.'),
+                Field::make('fixed_rate', FieldType::Currency, 'Fixed Rate')->description('The price per unit, in the price list\'s currency.'),
+                Field::column('column_break_2'),
+                Field::link('free_item_id', 'item', 'Free Item')->description('Empty: the same item.'),
+                Field::make('free_qty', FieldType::Float, 'Free Quantity')->description('For example buy 2 (minimum quantity) get 1 free.'),
+                Field::make('repeat_free', FieldType::Check, 'Repeat')->default('1')->description('Buy 4 gets 2 free, buy 6 gets 3 … Off: once per line.'),
+            ]));
+
+        $registry->register('payment_entry_line', fn () => DocTypeDefinition::make('payment_entry_line', 'payment_entry_lines')
+            ->module('accounting')->label('Payment Line')->child()
+            ->fields([
+                Field::link('payment_method_id', 'payment_method', 'Payment Method')->required()->inListView()->linkFilters(['company_id' => '$company_id']),
+                Field::make('amount', FieldType::Currency, 'Amount')->required()->inListView()->description('In the payment method\'s currency.'),
+                Field::link('currency_id', 'currency', 'Currency')->readOnly()->inListView(),
+                Field::make('exchange_rate', FieldType::Float, 'Exchange Rate')->inListView()->description('Empty: your rate for the day.'),
+                Field::make('base_amount', FieldType::Currency, 'Amount (Company Currency)')->readOnly()->inListView(),
+                Field::make('fee', FieldType::Currency, 'Transfer Fee')->inListView()
+                    ->description('What the exchange office or bank charges for this transfer, in the same currency. It comes out of the method\'s account into its fee account.'),
+                Field::make('base_fee', FieldType::Currency, 'Fee (Company Currency)')->readOnly(),
+                Field::data('cheque_no', 'Cheque No.')->inListView()->description('Paid by cheque: its number. It waits as a cheque until it clears.'),
+                Field::make('cheque_date', FieldType::Date, 'Cheque Date')->inListView()->description('The date written on the cheque; empty: the payment date.'),
+                Field::data('cheque_bank', 'Bank')->description('The bank the cheque is drawn on.'),
+            ]));
+
+        $registry->register('cheque', fn () => DocTypeDefinition::make('cheque', 'cheques')
+            ->module('accounting')->label('Cheque')->naming(NamingRule::Series)->titleField('cheque_no')
+            ->dateField('cheque_date')->totalField('amount')->companyScoped()
+            ->controller(ChequeController::class)
+            ->fields([
+                Field::select('direction', ['Received', 'Issued'], 'Direction')->readOnly()->inListView()->inFilter(),
+                Field::data('cheque_no', 'Cheque No.')->readOnly()->inListView()->inSearch(),
+                Field::make('cheque_date', FieldType::Date, 'Cheque Date')->readOnly()->inListView()->inFilter(),
+                Field::data('cheque_bank', 'Bank')->readOnly(),
+                Field::link('customer_id', 'customer', 'Customer')->readOnly()->inListView()->inFilter(),
+                Field::link('supplier_id', 'supplier', 'Supplier')->readOnly()->inListView()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                Field::data('status')->length(20)->readOnly()->inListView()->inFilter(),
+                Field::make('cleared_date', FieldType::Date, 'Cleared On')->readOnly(),
+                Field::link('payment_entry_id', 'payment_entry', 'Payment')->readOnly(),
+                Field::link('payment_method_id', 'payment_method', 'Bank Account')->readOnly()->description('Where the cheque clears.'),
+                Field::link('company_id', 'company', 'Company')->readOnly()->inFilter(),
+                Field::make('payment_line_id', FieldType::Int, 'Payment Line')->readOnly()->hidden(),
+            ]));
+
+        $registry->register('payment_entry_reference', fn () => DocTypeDefinition::make('payment_entry_reference', 'payment_entry_references')
+            ->module('accounting')->label('Payment Allocation')->child()
+            ->fields([
+                Field::data('reference_name', 'Invoice')->required()->inListView()->description('The invoice number, e.g. ACC-SINV-2026-00001.'),
+                Field::make('outstanding', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
+                Field::make('allocated_amount', FieldType::Currency, 'Allocated')->inListView()
+                    ->description('In the invoice\'s currency. Empty: as much as the payment covers, oldest first.'),
+                Field::make('invoice_rate', FieldType::Float, 'Invoice Rate')->readOnly(),
+                Field::make('base_allocated', FieldType::Currency, 'Allocated (Company Currency)')->readOnly(),
+                Field::data('reference_type', 'Invoice Type')->length(64)->readOnly(),
+                Field::make('reference_id', FieldType::Int, 'Invoice ID')->readOnly(),
+            ]));
+
+        $registry->register('payment_entry', fn () => DocTypeDefinition::make('payment_entry', 'payment_entries')
+            ->module('accounting')->label('Payment')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('total_paid')->companyScoped()->submittable()
+            ->controller(PaymentEntryController::class)
+            ->fields([
+                Field::select('payment_type', ['Receive', 'Pay'], 'Type')->required()->default('Receive')->inListView()->inFilter()
+                    ->description('Receive: money from a customer. Pay: money to a supplier.'),
+                Field::link('customer_id', 'customer', 'Customer')->inListView()->inFilter(),
+                Field::link('supplier_id', 'supplier', 'Supplier')->inListView()->inFilter(),
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::column('column_break_1'),
+                Field::data('reference_no', 'Reference No.')->inSearch()->description('Cheque, transfer or receipt number.'),
+                Field::make('reference_date', FieldType::Date, 'Reference Date'),
+                Field::make('withholding_amount', FieldType::Currency, 'Tax Withheld by Customer')
+                    ->description('When the customer pays less because they withheld tax (in the company\'s currency). Counts towards the invoices.'),
+                Field::section('money_section', 'Money'),
+                Field::table('lines', 'payment_entry_line', 'Money')->required()
+                    ->description('One row per method and currency, e.g. $100 in cash and 50,000 IQD by FIB.'),
+                Field::section('allocation_section', 'Invoices'),
+                Field::table('references', 'payment_entry_reference', 'Invoices')
+                    ->description('What this payment settles. Whatever is left is an advance on the account.'),
+                Field::section('totals_section', 'Totals'),
+                Field::make('total_paid', FieldType::Currency, 'Total Paid')->readOnly()->inListView(),
+                Field::make('total_allocated', FieldType::Currency, 'Allocated')->readOnly(),
+                Field::column('column_break_2'),
+                Field::make('unallocated_amount', FieldType::Currency, 'Advance (Not Allocated)')->readOnly(),
+                Field::make('exchange_difference', FieldType::Currency, 'Exchange Difference')->readOnly(),
+                Field::make('total_fees', FieldType::Currency, 'Transfer Fees')->readOnly(),
+                Field::data('paid_with', 'Made From Invoice')->readOnly()->description('Made by "Paid Now" on this invoice; cancelling the invoice cancels it.'),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
+            ]));
+
+        foreach (['quotation' => ['Quotation', 'quotation_items', QuotationController::class],
+            'sales_order' => ['Sales Order', 'sales_order_items', SalesOrderController::class],
+            'delivery_note' => ['Delivery Note', 'delivery_note_items', DeliveryNoteController::class]] as $name => [$label, $rows, $controller]) {
+            $registry->register("{$name}_item", fn () => DocTypeDefinition::make("{$name}_item", $rows)
+                ->module('selling')->label($label.' Item')->child()
+                ->fields(array_values(array_filter([
+                    Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['has_variants' => false, 'is_enabled' => true]),
+                    Field::data('item_name', 'Item Name')->readOnly(),
+                    Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView(),
+                    Field::link('uom_id', 'uom', 'Unit')->inListView(),
+                    Field::make('discount_percentage', FieldType::Float, 'Discount (%)')->inListView(),
+                    Field::make('rate', FieldType::Currency, 'Rate')->inListView(),
+                    Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                    $name !== 'quotation' ? Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']) : null,
+                    $name === 'delivery_note' ? Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']) : null,
+                    $name === 'delivery_note' ? Field::make('serial_nos', FieldType::Text, 'Serial Numbers') : null,
+                    Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
+                    Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
+                    Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
+                    Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
+                    Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    $name === 'sales_order' ? Field::make('delivered_qty', FieldType::Float, 'Delivered')->readOnly() : null,
+                    $name !== 'quotation' ? Field::make('billed_qty', FieldType::Float, 'Billed')->readOnly() : null,
+                    $name === 'sales_order' ? Field::make('quotation_detail_id', FieldType::Int, 'Quotation Line')->hidden() : null,
+                    $name === 'delivery_note' ? Field::make('so_detail_id', FieldType::Int, 'Sales Order Line')->hidden() : null,
+                ]))));
+
+            $registry->register($name, fn () => DocTypeDefinition::make($name, $name.'s')
+                ->module('selling')->label($label)->naming(NamingRule::Series)
+                ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
+                ->controller($controller)
+                ->fields(array_values(array_filter([
+                    Field::link('customer_id', 'customer', 'Customer')->required()->inListView()->inFilter(),
+                    Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                    $name === 'quotation' ? Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView() : null,
+                    $name === 'sales_order' ? Field::make('delivery_date', FieldType::Date, 'Delivery Date')->inListView()->inFilter() : null,
+                    Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    Field::column('column_break_1'),
+                    Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
+                    Field::make('conversion_rate', FieldType::Float, 'Exchange Rate'),
+                    Field::link('price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
+                    Field::link('tax_template_id', 'tax_template', 'Taxes')->linkFilters(['tax_type' => 'Sales', 'company_id' => '$company_id']),
+                    $name !== 'quotation' ? Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])->description('For rows that leave it empty.') : null,
+                    Field::section('items_section', 'Items'),
+                    Field::table('items', "{$name}_item", 'Items')->required(),
+                    Field::make('total', FieldType::Currency, 'Total')->readOnly(),
+                    Field::section('taxes_section', 'Taxes'),
+                    Field::table('taxes', 'invoice_tax', 'Taxes'),
+                    Field::section('totals_section', 'Totals'),
+                    Field::make('net_total', FieldType::Currency, 'Net Total')->readOnly(),
+                    Field::make('total_taxes', FieldType::Currency, 'Total Taxes')->readOnly(),
+                    Field::make('grand_total', FieldType::Currency, 'Grand Total')->readOnly()->inListView(),
+                    Field::column('column_break_2'),
+                    Field::data('status')->length(30)->readOnly()->inListView()->inFilter(),
+                    $name === 'sales_order' ? Field::make('per_delivered', FieldType::Float, 'Delivered (%)')->readOnly()->inListView() : null,
+                    $name !== 'quotation' ? Field::make('per_billed', FieldType::Float, 'Billed (%)')->readOnly()->inListView() : null,
+                    Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
+                    Field::make('total_qty', FieldType::Float, 'Total Quantity')->readOnly(),
+                    Field::make('remarks', FieldType::Text, 'Remarks'),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                ]))));
+        }
+
+        $registry->register('purchase_request_item', fn () => DocTypeDefinition::make('purchase_request_item', 'purchase_request_items')
+            ->module('buying')->label('Purchase Request Item')->child()
+            ->fields([
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['has_variants' => false, 'is_enabled' => true]),
+                Field::data('item_name', 'Item Name')->readOnly(),
+                Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView(),
+                Field::link('uom_id', 'uom', 'Unit')->inListView(),
+                Field::link('warehouse_id', 'warehouse', 'For Warehouse')->inListView()->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('ordered_qty', FieldType::Float, 'Ordered')->readOnly()->inListView(),
+            ]));
+
+        $registry->register('purchase_request', fn () => DocTypeDefinition::make('purchase_request', 'purchase_requests')
+            ->module('buying')->label('Purchase Request')->naming(NamingRule::Series)->dateField('posting_date')->companyScoped()->submittable()
+            ->controller(PurchaseRequestController::class)
+            ->fields([
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::make('required_by', FieldType::Date, 'Required By')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::column('column_break_1'),
+                Field::link('set_warehouse_id', 'warehouse', 'For Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])->description('For rows that leave it empty.'),
+                Field::data('status')->length(30)->readOnly()->inListView()->inFilter(),
+                Field::make('per_ordered', FieldType::Float, 'Ordered (%)')->readOnly()->inListView(),
+                Field::section('items_section', 'Items'),
+                Field::table('items', 'purchase_request_item', 'Items')->required()->description('What is needed; the buyer chooses the supplier and price on the order.'),
+                Field::make('remarks', FieldType::Text, 'Remarks'),
+            ]));
+
+        foreach (['purchase_order' => ['Purchase Order', PurchaseOrderController::class], 'purchase_receipt' => ['Purchase Receipt', PurchaseReceiptController::class]] as $name => [$label, $controller]) {
+            $registry->register("{$name}_item", fn () => DocTypeDefinition::make("{$name}_item", "{$name}_items")
+                ->module('buying')->label($label.' Item')->child()
+                ->fields(array_values(array_filter([
+                    Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['has_variants' => false, 'is_enabled' => true]),
+                    Field::data('item_name', 'Item Name')->readOnly(),
+                    Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView(),
+                    Field::link('uom_id', 'uom', 'Unit')->inListView(),
+                    Field::make('discount_percentage', FieldType::Float, 'Discount (%)')->inListView(),
+                    Field::make('rate', FieldType::Currency, 'Rate')->inListView(),
+                    Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    $name === 'purchase_receipt' ? Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']) : null,
+                    $name === 'purchase_receipt' ? Field::make('serial_nos', FieldType::Text, 'Serial Numbers') : null,
+                    Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
+                    Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
+                    Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
+                    Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
+                    Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    $name === 'purchase_order' ? Field::make('received_qty', FieldType::Float, 'Received')->readOnly() : null,
+                    Field::make('billed_qty', FieldType::Float, 'Billed')->readOnly(),
+                    $name === 'purchase_order' ? Field::make('mr_detail_id', FieldType::Int, 'Purchase Request Line')->hidden() : null,
+                    $name === 'purchase_receipt' ? Field::make('po_detail_id', FieldType::Int, 'Purchase Order Line')->hidden() : null,
+                    $name === 'purchase_receipt' ? Field::make('base_net_amount', FieldType::Currency, 'Booked Value')->readOnly() : null,
+                ]))));
+
+            $registry->register($name, fn () => DocTypeDefinition::make($name, $name.'s')
+                ->module('buying')->label($label)->naming(NamingRule::Series)
+                ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
+                ->controller($controller)
+                ->fields(array_values(array_filter([
+                    Field::link('supplier_id', 'supplier', 'Supplier')->required()->inListView()->inFilter(),
+                    Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                    $name === 'purchase_order' ? Field::make('schedule_date', FieldType::Date, 'Expected By')->inListView()->inFilter() : null,
+                    Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    Field::column('column_break_1'),
+                    Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
+                    Field::make('conversion_rate', FieldType::Float, 'Exchange Rate'),
+                    Field::link('price_list_id', 'price_list', 'Price List')->linkFilters(['buying' => true]),
+                    Field::link('tax_template_id', 'tax_template', 'Taxes')->linkFilters(['tax_type' => 'Purchase', 'company_id' => '$company_id']),
+                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])->description('For rows that leave it empty.'),
+                    Field::section('items_section', 'Items'),
+                    Field::table('items', "{$name}_item", 'Items')->required(),
+                    Field::make('total', FieldType::Currency, 'Total')->readOnly(),
+                    Field::section('taxes_section', 'Taxes'),
+                    Field::table('taxes', 'invoice_tax', 'Taxes'),
+                    Field::section('totals_section', 'Totals'),
+                    Field::make('net_total', FieldType::Currency, 'Net Total')->readOnly(),
+                    Field::make('total_taxes', FieldType::Currency, 'Total Taxes')->readOnly(),
+                    Field::make('grand_total', FieldType::Currency, 'Grand Total')->readOnly()->inListView(),
+                    Field::column('column_break_2'),
+                    Field::data('status')->length(30)->readOnly()->inListView()->inFilter(),
+                    $name === 'purchase_order' ? Field::make('per_received', FieldType::Float, 'Received (%)')->readOnly()->inListView() : null,
+                    Field::make('per_billed', FieldType::Float, 'Billed (%)')->readOnly()->inListView(),
+                    Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
+                    Field::make('total_qty', FieldType::Float, 'Total Quantity')->readOnly(),
+                    Field::make('remarks', FieldType::Text, 'Remarks'),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                ]))));
+        }
+
+        foreach (['sales' => ['customer_id', 'customer', 'Customer', SalesReturnController::class, 'selling', 'sales_invoice'],
+            'purchase' => ['supplier_id', 'supplier', 'Supplier', PurchaseReturnController::class, 'buying', 'purchase_invoice']] as $kind => [$party, $partyType, $partyLabel, $controller, $module, $invoice]) {
+            $registry->register("{$kind}_return_item", fn () => DocTypeDefinition::make("{$kind}_return_item", "{$kind}_return_items")
+                ->module($module)->label(ucfirst($kind).' Return Item')->child()
+                ->fields([
+                    Field::link('item_id', 'item', 'Item')->required()->inListView(),
+                    Field::data('item_name', 'Item Name')->readOnly(),
+                    Field::make('qty', FieldType::Float, 'Quantity Returned')->required()->inListView(),
+                    Field::link('uom_id', 'uom', 'Unit')->inListView(),
+                    Field::make('rate', FieldType::Currency, 'Rate')->inListView()->description('The price on the invoice.'),
+                    Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
+                    Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
+                    Field::make('discount_percentage', FieldType::Float, 'Discount (%)')->readOnly(),
+                    Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
+                    Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
+                    Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
+                    Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
+                    Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
+                    Field::link('account_id', 'account', 'Account')->readOnly(),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->readOnly(),
+                    Field::make('invoice_detail_id', FieldType::Int, 'Invoice Line')->hidden(),
+                ]));
+
+            $registry->register("{$kind}_return", fn () => DocTypeDefinition::make("{$kind}_return", "{$kind}_returns")
+                ->module($module)->label(ucfirst($kind).' Return')->naming(NamingRule::Series)
+                ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
+                ->controller($controller)
+                ->fields([
+                    Field::link($party, $partyType, $partyLabel)->required()->inListView()->inFilter(),
+                    Field::link('return_against_id', $invoice, 'Return Against')->inListView()->inFilter()
+                        ->description('Use "Make Return" on the invoice; it fills in what can be returned.'),
+                    ...($kind === 'sales' ? [Field::make('without_receipt', FieldType::Check, 'Without Receipt')->inFilter()
+                        ->description('The customer has no receipt: priced at today\'s price, and always approved by a manager\'s PIN.')] : []),
+                    Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                    Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    Field::column('column_break_1'),
+                    Field::select('refund_mode', ['Credit on account', 'Refund'], 'Settle As')->required()->default('Credit on account')->inListView()->inFilter()
+                        ->description($kind === 'sales'
+                            ? 'Credit on account: lowers what the customer owes (the invoice first). Refund: money paid back now.'
+                            : 'Credit on account: lowers what you owe the supplier (the invoice first). Refund: the supplier pays the money back now.'),
+                    Field::link('payment_method_id', 'payment_method', 'Refund By')->linkFilters(['company_id' => '$company_id']),
+                    Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
+                        ->description($kind === 'sales' ? 'On: the goods come back into stock.' : 'On: the goods leave stock, back to the supplier.'),
+                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::section('items_section', 'Items'),
+                    Field::table('items', "{$kind}_return_item", 'Items')->required(),
+                    Field::section('taxes_section', 'Taxes'),
+                    Field::table('taxes', 'invoice_tax', 'Taxes'),
+                    Field::section('totals_section', 'Totals'),
+                    Field::make('net_total', FieldType::Currency, 'Net Total')->readOnly(),
+                    Field::make('total_taxes', FieldType::Currency, 'Total Taxes')->readOnly(),
+                    Field::make('grand_total', FieldType::Currency, 'Grand Total')->readOnly()->inListView(),
+                    Field::column('column_break_2'),
+                    Field::data('status')->length(30)->readOnly()->inListView(),
+                    Field::make('applied_to_invoice', FieldType::Currency, 'Applied to the Invoice')->readOnly(),
+                    Field::make('credit_used', FieldType::Currency, 'Credit Used on Other Invoices')->readOnly(),
+                    Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
+                    Field::link('currency_id', 'currency', 'Currency')->readOnly(),
+                    Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')->readOnly(),
+                    Field::link('price_list_id', 'price_list', 'Price List')->hidden(),
+                    Field::link('tax_template_id', 'tax_template', 'Taxes Template')->hidden(),
+                    Field::link('cost_center_id', 'cost_center', 'Cost Center')->hidden(),
+                    ...($kind === 'sales' ? [
+                        Field::section('approval_section', 'Manager Approval'),
+                        Field::make('approval_pin', FieldType::Password, 'Manager PIN')
+                            ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
+                        Field::data('approved_by', 'Approved By')->readOnly(),
+                        Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                    ] : []),
+                    Field::make('remarks', FieldType::Text, 'Remarks'),
+                ]));
+        }
+    }
+}

@@ -1,0 +1,50 @@
+<?php
+
+namespace Tests\Feature\Platform;
+
+use Filament\Facades\Filament;
+use Filament\Support\Colors\Color;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class BrandingTest extends TestCase
+{
+    // The panel pages read languages from the central database; it must exist even when this test runs first.
+    use RefreshDatabase;
+
+    public function test_every_panel_uses_zanix_red_as_primary(): void
+    {
+        foreach (Filament::getPanels() as $panel) {
+            $primary = $panel->getColors()['primary'];
+            $this->assertSame(Color::convertToOklch('#C8102E'), $primary[600], "{$panel->getId()}: buttons use Zanix Red");
+            $this->assertSame(Color::convertToOklch('#7A0E1E'), $primary[800], "{$panel->getId()}: Deep Red for emphasis");
+        }
+    }
+
+    public function test_filament_spinners_are_replaced_by_the_zanix_spinner(): void
+    {
+        $html = \Filament\Support\generate_loading_indicator_html()->toHtml();
+
+        $this->assertStringContainsString('zx-btn-spin', $html);
+        $this->assertStringContainsString('fi-loading-indicator', $html);
+    }
+
+    public function test_panel_pages_carry_favicons_theme_colour_and_the_page_loader(): void
+    {
+        $this->get('http://zanix.test/owner/login')
+            ->assertOk()
+            ->assertSee('<meta name="theme-color" content="#C8102E">', false)
+            ->assertSee('id="zx-page"', false)
+            ->assertSee('zanix-loader', false)
+            ->assertSee('zanix-erp', false);
+    }
+
+    public function test_spa_navigations_do_not_ship_the_first_paint_loader(): void
+    {
+        // The kit hides the first-paint loader on window "load", which never fires
+        // on a Livewire SPA navigation, so that markup would stay on screen.
+        $this->get('http://zanix.test/owner/login', ['X-Livewire-Navigate' => '1'])
+            ->assertOk()
+            ->assertDontSee('id="zx-page"', false);
+    }
+}

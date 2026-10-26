@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Reports\Selling;
+
+use App\Filament\App\Pages\Documents\EditDocument;
+use App\Metadata\LinkOptions;
+use App\Models\User;
+use App\Reports\Accounting\AccountingReport;
+use App\Reports\ReportResult;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Who owes what and for how long (spec §6.1: an aging report showing who is
+ * overdue and by how long), per invoice or per party, in the company's
+ * currency; advances not yet allocated reduce the balance.
+ */
+abstract class AgingReport extends AccountingReport
+{
+    abstract protected function receivable(): bool;
+
+    public function docType(): string
+    {
+        return $this->receivable() ? 'sales_invoice' : 'purchase_invoice';
+    }
+
+    public function filters(User $user): array
+    {
+        $parties = $this->receivable() ? 'customers' : 'suppliers';
+
+        return [
+            $this->companyField($user),
+            Select::make('party_id')->label($this->receivable() ? __('Customer') : __('Supplier'))->searchable()->live()
+                ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search(substr($parties, 0, -1), $search))
+                ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label(substr($parties, 0, -1), $value)),
+            Toggle::make('summary')->label($this->receivable() ? __('One line per customer') : __('One line per supplier'))->live(),
+        ];
+    }
+
+    public function defaults(User $user): array
+    {
+        return ['company_id' => $this->baseDefaults($user)['company_id'], 'party_id' => null, 'summary' => false];
+    }
+
+    public function run(array $filters, User $user): ReportResult
+    {
+        $company = $this->company($filters, $user);
+        $today = now()->toDateString();
+        [$table, $party, $parties, $name] = $this->receivable()
+            ? ['sales_invoices', 'customer_id', 'customers', 'customer_name']
+            : ['purchase_invoices', 'supplier_id', 'suppliers', 'supplier_name'];
+        $buckets = ['not_due' => '0', 'b30' => '0', 'b60' => '0', 'b90' => '0', 'b90p' => '0'];
+
+        $rows = [];
+        $invoices = DB::table("{$table} as i")->join("{$parties} as p", 'p.id', '=', "i.{$party}")
+            ->where(['i.company_id' => $company->id, 'i.docstatus' => 1])->where('i.outstanding_amount', '>', 0)
+            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("i.{$party}", $filters['party_id']))
+            ->orderBy("p.{$name}")->orderBy('i.due_date')
+            ->get(['i.id', 'i.name', 'i.posting_date', 'i.due_date', 'i.outstanding_amount', 'i.conversion_rate', "p.{$name} as party", 'p.name as code']);
+
+        foreach ($invoices as $invoice) {
+            $amount = bcadd(bcmul((string) $invoice->outstanding_amount, (string) $invoice->conversion_rate, 9), '0.0005', 3);
+            $days = (int) Carbon::parse($invoice->due_date ?? $invoice->posting_date)->startOfDay()->diffInDays(Carbon::parse($today), false);
+            $bucket = match (true) {
+                $days <= 0 => 'not_due', $days <= 30 => 'b30', $days <= 60 => 'b60', $days <= 90 => 'b90', default => 'b90p',
+            };
+            $rows[] = ['party' => $invoice->code.' · '.$invoice->party, 'voucher' => $invoice->name, '_url' => EditDocument::getUrl(['doctype' => substr($table, 0, -1), 'id' => $invoice->id]),
+                'posting_date' => (string) $invoice->posting_date, 'due_date' => (string) ($invoice->due_date ?? $invoice->posting_date), 'days' => $days > 0 ? (string) $days : '',
+                'outstanding' => $amount] + array_merge($buckets, [$bucket => $amount]);
+        }
+
+        // Advances: payments not allocated to any invoice reduce what the party owes.
+        $advances = DB::table('payment_entries as e')->join("{$parties} as p", 'p.id', '=', "e.{$party}")
+            ->where(['e.company_id' => $company->id, 'e.docstatus' => 1])->whereRaw('e.unallocated_amount - e.advance_used > 0')
+            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("e.{$party}", $filters['party_id']))
+            ->get(['e.id', 'e.name', 'e.posting_date', DB::raw('e.unallocated_amount - e.advance_used as unallocated_amount'), "p.{$name} as party", 'p.name as code']);
+        foreach ($advances as $advance) {
+            $amount = bcmul((string) $advance->unallocated_amount, '-1', 3);
+            $rows[] = ['party' => $advance->code.' · '.$advance->party, 'voucher' => $advance->name, '_url' => EditDocument::getUrl(['doctype' => 'payment_entry', 'id' => $advance->id]),
+                'posting_date' => (string) $advance->posting_date, 'due_date' => __('Advance'), 'days' => '', 'outstanding' => $amount] + array_merge($buckets, ['not_due' => $amount]);
+        }
+
+        // Return credit not used on its invoice stays on the account too.
+        $returns = DB::table(($this->receivable() ? 'sales_returns' : 'purchase_returns').' as r')->join("{$parties} as p", 'p.id', '=', "r.{$party}")
+            ->where(['r.company_id' => $company->id, 'r.docstatus' => 1, 'r.refund_mode' => 'Credit on account'])->whereRaw('r.applied_to_invoice + r.credit_used < r.grand_total')
+            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("r.{$party}", $filters['party_id']))
+            ->get(['r.id', 'r.name', 'r.posting_date', 'r.grand_total', DB::raw('r.applied_to_invoice + r.credit_used as applied_to_invoice'), 'r.conversion_rate', "p.{$name} as party", 'p.name as code']);
+        foreach ($returns as $return) {
+            $amount = bcmul(bcadd(bcmul(bcsub((string) $return->grand_total, (string) $return->applied_to_invoice, 3), (string) $return->conversion_rate, 9), '0.0005', 3), '-1', 3);
+            $rows[] = ['party' => $return->code.' · '.$return->party, 'voucher' => $return->name, '_url' => EditDocument::getUrl(['doctype' => $this->receivable() ? 'sales_return' : 'purchase_return', 'id' => $return->id]),
+                'posting_date' => (string) $return->posting_date, 'due_date' => __('Credit'), 'days' => '', 'outstanding' => $amount] + array_merge($buckets, ['not_due' => $amount]);
+        }
+
+        if (! empty($filters['summary'])) {
+            $rows = collect($rows)->groupBy('party')->map(fn ($group, $partyName) => ['party' => $partyName]
+                + collect(['outstanding', ...array_keys($buckets)])->mapWithKeys(fn ($k) => [$k => $group->reduce(fn (string $s, $r) => bcadd($s, (string) $r[$k], 3), '0')])->all())
+                ->values()->all();
+        }
+        $totals = ['party' => __('Total')] + collect(['outstanding', ...array_keys($buckets)])->mapWithKeys(fn ($k) => [$k => collect($rows)->reduce(fn (string $s, $r) => bcadd($s, (string) $r[$k], 3), '0')])->all();
+
+        return new ReportResult(
+            columns: array_values(array_filter([
+                ['key' => 'party', 'label' => $this->receivable() ? __('Customer') : __('Supplier')],
+                empty($filters['summary']) ? ['key' => 'voucher', 'label' => __('Document')] : null,
+                empty($filters['summary']) ? ['key' => 'due_date', 'label' => __('Due Date')] : null,
+                empty($filters['summary']) ? ['key' => 'days', 'label' => __('Days Overdue')] : null,
+                ['key' => 'outstanding', 'label' => __('Outstanding'), 'type' => 'currency'],
+                ['key' => 'not_due', 'label' => __('Not Due'), 'type' => 'currency'],
+                ['key' => 'b30', 'label' => __('1–30 Days'), 'type' => 'currency'],
+                ['key' => 'b60', 'label' => __('31–60 Days'), 'type' => 'currency'],
+                ['key' => 'b90', 'label' => __('61–90 Days'), 'type' => 'currency'],
+                ['key' => 'b90p', 'label' => __('Over 90 Days'), 'type' => 'currency'],
+            ])),
+            rows: $rows,
+            totals: $totals,
+            decimals: self::decimals($company),
+            currency: $company->defaultCurrency?->code,
+            subtitle: $company->name.' · '.__('As of :date', ['date' => $today]),
+        );
+    }
+}

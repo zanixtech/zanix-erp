@@ -1,0 +1,55 @@
+# Release pipeline (spec §4.8): a GitHub release (tag v1.4.0) is tested, deployed
+# to staging (its sample tenants move at once), then to production beside the
+# current version. No customer moves until the team publishes the release in
+# the owner portal.
+#
+# Setup (once): repository secrets DEPLOY_SSH_KEY (a private key allowed on the
+# server) and DEPLOY_SSH_TARGET (user@host); variables STAGING_ROOT,
+# STAGING_USER, and, once production is ready, PRODUCTION_ROOT, PRODUCTION_USER.
+# The "production" environment can require an approval before it deploys.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  staging:
+    needs: tests
+    runs-on: ubuntu-24.04
+    if: vars.STAGING_ROOT != ''
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to staging
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
+          NOTES: ${{ github.event.release.body }}
+        run: |
+          install -m 600 /dev/null ~/.ssh_key && printf '%s\n' "$SSH_KEY" > ~/.ssh_key
+          NOTES_B64=$(printf '%s' "$NOTES" | base64 -w0)
+          ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new "$TARGET" \
+            "sudo -u '${{ vars.STAGING_USER }}' -H env ZANIX_UPDATE_ALL=1 ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.STAGING_ROOT }}' '${{ github.event.release.tag_name }}'" \
+            < deploy/deploy.sh
+
+  production:
+    needs: staging
+    runs-on: ubuntu-24.04
+    if: vars.PRODUCTION_ROOT != ''
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to production (customers stay on their version)
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
+          NOTES: ${{ github.event.release.body }}
+        run: |
+          install -m 600 /dev/null ~/.ssh_key && printf '%s\n' "$SSH_KEY" > ~/.ssh_key
+          NOTES_B64=$(printf '%s' "$NOTES" | base64 -w0)
+          ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new "$TARGET" \
+            "sudo -u '${{ vars.PRODUCTION_USER }}' -H env ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.PRODUCTION_ROOT }}' '${{ github.event.release.tag_name }}'" \
+            < deploy/deploy.sh

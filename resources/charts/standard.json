@@ -1,0 +1,70 @@
+{
+  "name": "Standard (simple)",
+  "description": "A simple chart for small and medium businesses.",
+  "roles": {"retained_earnings": "3300", "partner_capital_group": "3100", "partner_withdrawals_group": "3200", "inventory": "1140", "stock_adjustment": "5950", "cogs": "5100", "opening_balance": "3900", "receivable": "1130", "payable": "2110", "income": "4100", "exchange_gain": "5800", "exchange_loss": "5800", "cash": "1110", "stock_received_not_billed": "2170", "cheques_received": "1135", "cheques_issued": "2115"},
+  "accounts": [
+    {"number": "1000", "name": "Assets", "root_type": "Asset", "group": true, "children": [
+      {"number": "1100", "name": "Current Assets", "group": true, "children": [
+        {"number": "1110", "name": "Cash", "type": "Cash"},
+        {"number": "1115", "name": "Petty Cash", "type": "Cash"},
+        {"number": "1120", "name": "Bank Accounts", "type": "Bank", "group": true, "children": [
+          {"number": "1121", "name": "Bank", "type": "Bank"}
+        ]},
+        {"number": "1130", "name": "Accounts Receivable", "type": "Receivable"},
+        {"number": "1135", "name": "Cheques Received", "type": "Receivable"},
+        {"number": "1140", "name": "Stock in Hand", "type": "Stock"},
+        {"number": "1150", "name": "Advances and Prepayments"},
+        {"number": "1160", "name": "Tax Receivable", "type": "Tax"},
+        {"number": "1170", "name": "Withholding Tax Receivable", "type": "Tax"}
+      ]},
+      {"number": "1200", "name": "Fixed Assets", "group": true, "children": [
+        {"number": "1210", "name": "Land and Buildings", "type": "Fixed Asset"},
+        {"number": "1220", "name": "Machinery and Equipment", "type": "Fixed Asset"},
+        {"number": "1230", "name": "Vehicles", "type": "Fixed Asset"},
+        {"number": "1240", "name": "Furniture and Office Equipment", "type": "Fixed Asset"},
+        {"number": "1250", "name": "Computers", "type": "Fixed Asset"},
+        {"number": "1290", "name": "Accumulated Depreciation", "type": "Accumulated Depreciation"}
+      ]}
+    ]},
+    {"number": "2000", "name": "Liabilities", "root_type": "Liability", "group": true, "children": [
+      {"number": "2100", "name": "Current Liabilities", "group": true, "children": [
+        {"number": "2110", "name": "Accounts Payable", "type": "Payable"},
+        {"number": "2115", "name": "Cheques Issued", "type": "Payable"},
+        {"number": "2120", "name": "Accrued Expenses"},
+        {"number": "2130", "name": "Salaries Payable"},
+        {"number": "2140", "name": "Tax Payable", "type": "Tax"},
+        {"number": "2150", "name": "Withholding Tax Payable", "type": "Tax"},
+        {"number": "2160", "name": "Customer Advances"},
+        {"number": "2170", "name": "Stock Received But Not Billed", "type": "Stock Received But Not Billed"}
+      ]},
+      {"number": "2200", "name": "Long-term Liabilities", "group": true, "children": [
+        {"number": "2210", "name": "Loans"}
+      ]}
+    ]},
+    {"number": "3000", "name": "Equity", "root_type": "Equity", "group": true, "children": [
+      {"number": "3100", "name": "Capital", "group": true, "children": []},
+      {"number": "3200", "name": "Partners' Withdrawals", "group": true, "children": []},
+      {"number": "3300", "name": "Retained Earnings", "type": "Equity"},
+      {"number": "3900", "name": "Opening Balance Equity", "type": "Equity"}
+    ]},
+    {"number": "4000", "name": "Income", "root_type": "Income", "group": true, "children": [
+      {"number": "4100", "name": "Sales", "type": "Income Account"},
+      {"number": "4200", "name": "Service Income", "type": "Income Account"},
+      {"number": "4900", "name": "Other Income", "type": "Income Account"}
+    ]},
+    {"number": "5000", "name": "Expenses", "root_type": "Expense", "group": true, "children": [
+      {"number": "5100", "name": "Cost of Goods Sold", "type": "Cost of Goods Sold"},
+      {"number": "5200", "name": "Salaries and Wages", "type": "Expense Account"},
+      {"number": "5300", "name": "Rent", "type": "Expense Account"},
+      {"number": "5400", "name": "Utilities", "type": "Expense Account"},
+      {"number": "5500", "name": "Transport and Fuel", "type": "Expense Account"},
+      {"number": "5600", "name": "Marketing", "type": "Expense Account"},
+      {"number": "5700", "name": "Bank Charges", "type": "Expense Account"},
+      {"number": "5710", "name": "Money Transfer Fees", "type": "Expense Account"},
+      {"number": "5800", "name": "Exchange Gain or Loss", "type": "Expense Account"},
+      {"number": "5900", "name": "Depreciation", "type": "Depreciation"},
+      {"number": "5950", "name": "Stock Adjustment", "type": "Stock Adjustment"},
+      {"number": "5990", "name": "Other Expenses", "type": "Expense Account"}
+    ]}
+  ]
+}

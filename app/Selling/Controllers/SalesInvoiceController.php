@@ -1,0 +1,245 @@
+<?php
+
+namespace App\Selling\Controllers;
+
+use App\Metadata\DocumentAction;
+use App\Models\Account;
+use App\Models\Company;
+use App\Models\Document;
+use App\Models\User;
+use App\Printing\Money;
+use App\Selling\Approvals;
+use App\Selling\Loyalty;
+use App\Selling\Referrals;
+use App\Selling\SellingChain;
+use App\Selling\StockOut;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Sales Invoice (spec §6.3): the sale and what the customer owes. With
+ * "Update Stock" it also takes the goods out of stock and posts their cost
+ * (a bundle takes its components); otherwise a Delivery Note does that.
+ */
+class SalesInvoiceController extends InvoiceController
+{
+    protected function kind(): string
+    {
+        return 'sales';
+    }
+
+    protected function partyField(): string
+    {
+        return 'customer_id';
+    }
+
+    protected function partyType(): string
+    {
+        return 'customer';
+    }
+
+    protected function accountField(): string
+    {
+        return 'income_account_id';
+    }
+
+    /** A sale from a sales van always takes the goods out of the van (spec §6.3). */
+    public function prepare(array $data): array
+    {
+        if (filled($data['set_warehouse_id'] ?? null) && DB::table('warehouses')->where(['id' => $data['set_warehouse_id'], 'is_van' => true])->exists()) {
+            $data['update_stock'] = true;
+        }
+        $data = parent::prepare($data);
+
+        // Sales commission (spec §6.3): the customer's salesperson and their rate, unless the invoice says otherwise.
+        if (blank($data['sales_person_id'] ?? null) && filled($data['customer_id'] ?? null)) {
+            $data['sales_person_id'] = DB::table('customers')->where('id', $data['customer_id'])->value('sales_person_id');
+        }
+        $person = filled($data['sales_person_id'] ?? null) ? DB::table('sales_persons')->find($data['sales_person_id']) : null;
+        if ($person && blank($data['commission_rate'] ?? null)) {
+            $data['commission_rate'] = $person->commission_rate;
+        }
+        // Loyalty points (spec §6.3): what the customer has, and the value of those spent here.
+        $loyalty = app(Loyalty::class);
+        $program = $loyalty->program(filled($data['customer_id'] ?? null) ? (int) $data['customer_id'] : null);
+        $data['loyalty_balance'] = $program ? $loyalty->balance((int) $data['customer_id'], Carbon::parse($data['posting_date'] ?? now())->toDateString()) : null;
+        $data['loyalty_amount'] = $program && (int) ($data['redeem_points'] ?? 0) > 0 ? bcmul((string) (int) $data['redeem_points'], (string) $program->point_value, 3) : '0.000';
+
+        $data['total_commission'] = $person && is_numeric($data['commission_rate'] ?? null)
+            ? bcadd(bcdiv(bcmul(bcmul((string) ($data['net_total'] ?? '0'), (string) ($data['conversion_rate'] ?: '1'), 9), (string) $data['commission_rate'], 9), '100', 9), '0.0005', 3)
+            : '0.000';
+
+        return $data;
+    }
+
+    /** A referral code's discount comes off the whole invoice, after every other discount (spec §6.3). */
+    protected function documentDiscount(array $data, string $gross): array
+    {
+        $referral = app(Referrals::class)->find($data['referral_code'] ?? null, (int) ($data['company_id'] ?? 0));
+        $data['referral_code'] = filled($data['referral_code'] ?? null) ? trim((string) $data['referral_code']) : null;
+        $data['referral_code_id'] = $referral?->id;
+        $data['referral_discount'] = app(Referrals::class)->discount($referral, $gross);
+
+        return [$data, $data['referral_discount']];
+    }
+
+    protected function documentErrors(array $data, ?Document $existing): array
+    {
+        $this->warnBelowCost($data);
+        $errors = [];
+        if ((int) ($data['redeem_points'] ?? 0) > 0) {
+            $company = Company::query()->find($data['company_id']);
+            $errors += match (true) {
+                ! app(Loyalty::class)->program((int) $data['customer_id']) => ['redeem_points' => __('This customer isn\'t in a loyalty program. Choose one on the customer first.')],
+                (int) $data['redeem_points'] > (int) $data['loyalty_balance'] => ['redeem_points' => __('The customer has :points points to spend.', ['points' => (int) $data['loyalty_balance']])],
+                (int) $data['currency_id'] !== (int) $company?->default_currency_id => ['redeem_points' => __('Points can be spent on invoices in the company\'s currency only.')],
+                bccomp((string) $data['loyalty_amount'], bcsub((string) $data['grand_total'], (string) ($data['withholding_amount'] ?? '0'), 3), 3) > 0 => ['redeem_points' => __('The points are worth more than the invoice. Spend fewer points.')],
+                default => [],
+            };
+        }
+        if (filled($data['commission_rate'] ?? null) && (! is_numeric($data['commission_rate']) || bccomp((string) $data['commission_rate'], '0', 9) < 0 || bccomp((string) $data['commission_rate'], '100', 9) > 0)) {
+            $errors['commission_rate'] = __('The commission is a percentage from 0 to 100.');
+        }
+        if (filled($data['referral_code'] ?? null) && ($error = app(Referrals::class)->error((string) $data['referral_code'],
+            app(Referrals::class)->find($data['referral_code'], (int) $data['company_id']), Carbon::parse($data['posting_date'])->toDateString(), $existing?->getKey()))) {
+            $errors['referral_code'] = $error;
+        }
+
+        return $errors + parent::documentErrors($data, $existing) + SellingChain::linkErrors($data, [
+            'so_detail_id' => ['sales_order_items', 'sales_orders'], 'dn_detail_id' => ['delivery_note_items', 'delivery_notes'], 'quotation_detail_id' => ['quotation_items', 'quotations'],
+        ]);
+    }
+
+    /** Spec §6.3: a warning (not a stop) when a line sells below what the stock cost. */
+    private function warnBelowCost(array $data): void
+    {
+        $below = [];
+        // What is left of each price after the referral discount.
+        $afterReferral = bccomp((string) ($data['total'] ?? '0'), '0', 3) > 0
+            ? bcdiv(bcsub((string) $data['total'], (string) ($data['referral_discount'] ?? '0'), 9), (string) $data['total'], 9) : '1';
+        foreach ($data['items'] ?? [] as $i => $row) {
+            if (! empty($row['is_free_item']) || blank($row['warehouse_id'] ?? null) || ! is_numeric($row['rate'] ?? null) || ! is_numeric($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) === 0) {
+                continue;
+            }
+            $cost = DB::table('bins')->where(['item_id' => $row['item_id'], 'warehouse_id' => $row['warehouse_id']])->value('valuation_rate');
+            $price = bcdiv(bcmul(bcmul((string) $row['rate'], $afterReferral, 9), (string) ($data['conversion_rate'] ?: '1'), 9), (string) $row['conversion_factor'], 9);
+            if ($cost !== null && bccomp((string) $cost, '0', 9) > 0 && bccomp($price, (string) $cost, 3) < 0) {
+                $below[] = __('Row :n: :item sells at :price, below its cost of :cost.', ['n' => $i + 1, 'item' => $row['item_name'] ?? '',
+                    'price' => Money::format(bcadd($price, '0.0005', 3), 0), 'cost' => Money::format(bcadd((string) $cost, '0.0005', 3), 0)]);
+            }
+        }
+        if ($below && (! app()->runningInConsole() || app()->runningUnitTests())) {
+            Notification::make()->warning()->title(__('Selling below cost'))->body(implode(' ', $below))->persistent()->send();
+        }
+    }
+
+    /** A line delivered with a Delivery Note doesn't move stock again (spec §6.3: posted exactly once). */
+    protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array
+    {
+        // An order line in a company that delivers with Delivery Notes: the delivery note moves the stock, before or after billing.
+        $deliveredSeparately = filled($row['so_detail_id'] ?? null) && $company->uses_delivery_notes && empty($data['update_stock']);
+        if (blank($row['dn_detail_id'] ?? null) && ! $deliveredSeparately) {
+            return parent::rowErrors($i, $n, $item, $row, $data, $company);
+        }
+        if (! empty($data['update_stock'])) {
+            return ["items.{$i}.item_id" => __('Row :n: these goods already left stock with their delivery note. Untick "Update Stock".', ['n' => $n])];
+        }
+        $account = Account::query()->find($row['income_account_id'] ?? null);
+
+        return ! $account || $account->company_id !== $company->id || $account->is_group
+            ? ["items.{$i}.income_account_id" => __('Row :n: choose the sales account, or set one on the company or the item.', ['n' => $n])] : [];
+    }
+
+    public function onSubmit(Document $document): void
+    {
+        parent::onSubmit($document);
+        app(SellingChain::class)->apply($document, 1, self::TARGETS);
+        // Goods this invoice took out of stock count as delivered on the order, so no delivery note takes them again.
+        if ($document->update_stock) {
+            app(SellingChain::class)->apply($document, 1, ['so_detail_id' => ['sales_order_items', 'delivered_qty', 'sales_order']]);
+        }
+        $this->quotations($document);
+        app(Referrals::class)->onSubmit($document);
+    }
+
+    public function actions(): array
+    {
+        return [...parent::actions(), new DocumentAction('markReviewed', __('Mark reviewed'), 'heroicon-o-check-badge',
+            fn (Document $d, User $u) => filled($d->pos_review) && ! $d->pos_reviewed_at && app(Approvals::class)->canApprove($u),
+            function (Document $d, User $u) {
+                DB::table('sales_invoices')->where('id', $d->getKey())->update(['pos_reviewed_by' => $u->name, 'pos_reviewed_at' => now()]);
+
+                return $d->refresh();
+            },
+            __('Marked as reviewed.'))];
+    }
+
+    protected function afterPosting(Document $invoice): void
+    {
+        app(Loyalty::class)->onInvoiceSubmit($invoice);
+    }
+
+    public function beforeCancel(Document $document): void
+    {
+        parent::beforeCancel($document);
+        app(Referrals::class)->beforeCancel($document);
+    }
+
+    public function onCancel(Document $document): void
+    {
+        parent::onCancel($document);
+        app(Referrals::class)->onCancel($document);
+        app(Loyalty::class)->onCancel('sales_invoice', (int) $document->getKey());
+        app(SellingChain::class)->apply($document, -1, self::TARGETS);
+        if ($document->update_stock) {
+            app(SellingChain::class)->apply($document, -1, ['so_detail_id' => ['sales_order_items', 'delivered_qty', 'sales_order']]);
+        }
+        $this->quotations($document);
+    }
+
+    private const TARGETS = [
+        'so_detail_id' => ['sales_order_items', 'billed_qty', 'sales_order'],
+        'dn_detail_id' => ['delivery_note_items', 'billed_qty', 'delivery_note'],
+    ];
+
+    private function quotations(Document $invoice): void
+    {
+        $lines = DB::table('sales_invoice_items')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->getKey()])->whereNotNull('quotation_detail_id')->pluck('quotation_detail_id');
+        DB::table('quotation_items')->whereIn('id', $lines)->distinct()->pluck('parent_id')->each(fn ($id) => app(SellingChain::class)->refresh('quotation', (int) $id));
+    }
+
+    protected function post(Document $invoice, Company $company): void
+    {
+        $rows = $this->documents->rows($invoice, 'items')->values();
+        $date = $invoice->posting_date->toDateString();
+        $lines = [];
+        $receivable = '0';
+
+        foreach ($rows as $row) {
+            $amount = $this->base((string) $row->net_amount, $invoice);
+            $receivable = bcadd($receivable, $amount, 3);
+            $lines[] = ['account_id' => (int) $row->income_account_id, 'debit' => '0', 'credit' => $amount, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
+        }
+        foreach ($this->documents->rows($invoice, 'taxes') as $tax) {
+            $amount = $this->base((string) $tax->tax_amount, $invoice);
+            $receivable = bcadd($receivable, $amount, 3);
+            $lines[] = ['account_id' => (int) $tax->account_id, 'debit' => '0', 'credit' => $amount, 'cost_center_id' => $invoice->cost_center_id, 'remarks' => $tax->description];
+        }
+        array_unshift($lines, ['account_id' => (int) $company->default_receivable_account_id, 'debit' => $receivable, 'credit' => '0',
+            'party_type' => 'customer', 'party_id' => (int) $invoice->customer_id, 'cost_center_id' => $invoice->cost_center_id]);
+
+        if ($invoice->update_stock) {
+            $lines = [...$lines, ...$this->deliver($invoice, $company, $rows, $date)];
+        }
+
+        $this->ledger->post($invoice, $company->id, $date, array_values(array_filter($lines, fn ($l) => bccomp($l['debit'], '0', 3) || bccomp($l['credit'], '0', 3))), auth()->user());
+        DB::table('sales_invoices')->where('id', $invoice->getKey())->update(['base_grand_total' => $receivable]);
+    }
+
+    /** Stock out (bundles: their components) and the cost of what was sold. */
+    private function deliver(Document $invoice, Company $company, $rows, string $date): array
+    {
+        return app(StockOut::class)->post($invoice, $company, $rows, $date);
+    }
+}

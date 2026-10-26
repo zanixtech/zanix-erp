@@ -1,0 +1,122 @@
+<?php
+
+use App\Api\OpenApiBuilder;
+use App\Demo\Demo;
+use App\Exports\DataExport;
+use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\LabelController;
+use App\Http\Controllers\LearnController;
+use App\Http\Controllers\PortalController;
+use App\Http\Controllers\PosController;
+use App\Http\Controllers\PrintController;
+use App\Http\Controllers\TelegramWebhookController;
+use App\Http\Controllers\UpdateController;
+use App\Http\Controllers\WebsiteController;
+use App\Http\Middleware\BlockSuspendedTenant;
+use App\Http\Middleware\EnforceSessionSecurity;
+use App\Http\Middleware\SetLocale;
+use App\Models\User;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
+use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
+
+// Main domain only. Tenant subdomains are served by the "app" Filament panel.
+Route::domain(config('zanix.domain'))->group(function () {
+    // The public website (spec §9.1): what Zanix does, plans and prices, and the signup.
+    Route::get('/', [WebsiteController::class, 'home'])->name('home');
+    Route::get('/signup', [WebsiteController::class, 'signup'])->name('signup');
+    Route::post('/signup', [WebsiteController::class, 'register'])->middleware('throttle:5,60')->name('signup.store');
+    Route::get('/signup/ready/{customer}', [WebsiteController::class, 'done'])->name('signup.done');
+
+    // The Learning Hub on the public website (spec §9.2), from the same pages as inside Zanix.
+    Route::get('/learn', LearnController::class)->name('learn');
+    Route::get('/learn/{page}', LearnController::class)->where('page', '[a-z0-9-]+')->name('learn.page');
+
+    // Messages to the Zanix Telegram bot (spec §4.7); no CSRF, verified by Telegram's secret token.
+    Route::post('/telegram/webhook', TelegramWebhookController::class)
+        ->withoutMiddleware(PreventRequestForgery::class)
+        ->name('zanix.telegram.webhook');
+});
+
+// The POS till's service worker (spec §6.4: offline mode): keeps the till page and its files for when the internet is down.
+Route::domain('{subdomain}.'.config('zanix.domain'))->get('/pos-sw.js', fn () => response(file_get_contents(resource_path('zanix/pos-sw.js')), 200, [
+    'Content-Type' => 'application/javascript', 'Service-Worker-Allowed' => '/', 'Cache-Control' => 'no-cache',
+]))->name('zanix.pos.sw');
+
+// "Try demo" (spec §9.1): one click signs the visitor in to the shared demo company as its demo user.
+Route::domain('{subdomain}.'.config('zanix.domain'))
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class])
+    ->get('/demo', function () {
+        abort_unless(Demo::active(), 404);
+        $user = User::query()->where(['email' => Demo::EMAIL, 'is_active' => true])->firstOrFail();
+        Auth::guard('web')->login($user);
+        request()->session()->regenerate();
+
+        return redirect('/');
+    })->middleware('throttle:30,1')->name('zanix.demo');
+
+// Customer portal (spec §6.3): the invite link, and invoice PDFs for signed-in portal users.
+Route::domain('{subdomain}.'.config('zanix.domain'))
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, SetLocale::class])
+    ->prefix('portal')
+    ->group(function () {
+        Route::get('/invite/{token}', [PortalController::class, 'invite'])->name('zanix.portal.invite');
+        Route::post('/invite/{token}', [PortalController::class, 'acceptInvite'])->middleware('throttle:10,1');
+        Route::get('/invoices/{id}/pdf', [PortalController::class, 'invoice'])->whereNumber('id')->middleware('auth:portal')->name('zanix.portal.invoice');
+    });
+
+// Tenant subdomains: small endpoints outside the panel.
+Route::domain('{subdomain}.'.config('zanix.domain'))
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, 'auth:web', EnforceSessionSecurity::class, SetLocale::class])
+    ->group(function () {
+        // Sent by the browser while the user is active (typing doesn't call the server),
+        // so idle sign-out only happens when the person is really away (spec §4.9).
+        Route::post('/zx/heartbeat', fn () => response()->noContent())->name('zanix.heartbeat');
+
+        // A published release (spec §4.8): an administrator updates now, or is asked again next sign-in.
+        Route::post('/zx/update', [UpdateController::class, 'start'])->name('zanix.update');
+        Route::post('/zx/update/later', [UpdateController::class, 'later'])->name('zanix.update.later');
+
+        // Download an attachment (spec §4.13).
+        Route::get('/attachments/{attachment}', AttachmentController::class)
+            ->whereNumber('attachment')
+            ->name('zanix.attachment');
+
+        // This company's OpenAPI description, for the docs page (signed-in users).
+        Route::get('/api-docs/openapi.json', fn (Request $request) => response()->json(app(OpenApiBuilder::class)->build($request->user())))
+            ->name('zanix.openapi');
+
+        // Print view or PDF of any document, in any enabled language (spec §4.6).
+        Route::get('/print/{doctype}/{id}', PrintController::class)
+            ->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])
+            ->name('zanix.print');
+
+        // A full data export (spec §8.3), for administrators.
+        Route::get('/exports/{file}', function (string $subdomain, string $file) {
+            abort_unless(auth()->user()?->is_admin, 403);
+            $disk = Storage::disk(DataExport::DISK);
+            abort_unless($disk->exists('exports/'.$file), 404);
+
+            return $disk->download('exports/'.$file);
+        })->where('file', 'zanix-export-\d{8}-\d{6}\.zip')->name('zanix.export.download');
+
+        // Barcode labels for items (spec §6.2).
+        Route::get('/labels', LabelController::class)->name('zanix.labels');
+
+        // The POS screen's calls (spec §6.4).
+        Route::prefix('pos-api')->group(function () {
+            Route::get('/customers', [PosController::class, 'customers'])->name('zanix.pos.customers');
+            Route::get('/catalogue/{profile}', [PosController::class, 'catalogue'])->whereNumber('profile')->name('zanix.pos.catalogue');
+            Route::post('/shifts/{shift}/quote', [PosController::class, 'quote'])->whereNumber('shift')->name('zanix.pos.quote');
+            Route::post('/shifts/{shift}/offline', [PosController::class, 'offline'])->whereNumber('shift')->name('zanix.pos.offline');
+            Route::post('/shifts/{shift}/checkout', [PosController::class, 'checkout'])->whereNumber('shift')->name('zanix.pos.checkout');
+            Route::get('/shifts/{shift}/price/{item}', [PosController::class, 'price'])->whereNumber(['shift', 'item'])->name('zanix.pos.price');
+            Route::get('/shifts/{shift}/sale', [PosController::class, 'sale'])->whereNumber('shift')->name('zanix.pos.sale');
+            Route::post('/shifts/{shift}/refund', [PosController::class, 'refund'])->whereNumber('shift')->name('zanix.pos.refund');
+            Route::get('/receipt/{invoice}', [PosController::class, 'receipt'])->whereNumber('invoice')->name('zanix.pos.receipt');
+        });
+    });

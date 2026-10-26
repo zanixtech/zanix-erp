@@ -192,6 +192,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 - **Backups:** customers can create and restore their own backups; a **safety backup is taken automatically before any restore.**
 - **Recurring documents:** auto-repeat invoices, expenses and similar (for example monthly rent).
 - **AI features:** not in scope. Future versions only.
+  - **Future idea (Aga, 2026-10-24): AI chart-of-accounts assistant in the setup wizard.** An optional third choice next to "Iraqi" and "Standard": a short chat (Claude) asks about the business (trade, restaurant, services, manufacturing; Iraqi reporting; partners; stock, branches, foreign currency) and proposes a chart built **on the Iraqi or standard chart** plus fitting sub-accounts. The user sees the proposed tree, unticks or renames accounts and confirms before anything is created; writes go through the normal account rules. Official Iraqi accounts are never renamed or moved, only extended. Only answers about the business type are sent, no financial data.
 
 ### 4.14 Branding (Zanix brand, decided 2026-10-19)
 
@@ -241,7 +242,7 @@ Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
 
 ### 5.1 Setup wizard
 - Runs after signup.
-- A **default chart of accounts is applied automatically** (editable later). The wizard asks the user for everything else (company details, currency and so on).
+- The customer **chooses the chart of accounts at signup**: the Iraqi unified chart (the default) or the standard simple chart (decided with Aga 2026-10-25). The same choice is in the owner portal's New customer and on the command line. Accounts can be added or renamed later. The wizard asks the user for everything else (company details, currency and so on).
 - **Owners / partners:** the wizard asks how many owners the business has and each one's share (for example two owners at 50/50). It creates each partner's capital and withdrawal accounts (§6.1) and saves the shares on a partner record that can be changed later.
 - **Optional sample data** (example items and customers to try things out), which can be deleted later.
 
@@ -258,7 +259,7 @@ Each module below ships with its tests and its English Learning Hub page.
 - **Prices in another currency:** an item can be priced in one currency (for example USD) and sold in another (IQD); it converts automatically at today's rate.
 - **Mixed-currency payments:** one payment can be made in two currencies (for example $100 plus 50,000 IQD), both in POS and in the Payment document.
 - **Cancelled documents are reversed, never deleted.**
-- **Default chart of accounts:** the **Iraqi unified accounting system** (النظام المحاسبي الموحد) by default, with a **simple international chart** as a choice in the setup wizard.
+- **Default chart of accounts:** the **Iraqi unified accounting system** (النظام المحاسبي الموحد) by default, with a **simple international chart** as a choice at signup (§5.1).
 - **Closing the year:** an admin closes a fiscal year with a **closing entry that moves the year's profit or loss to retained earnings** (like ERPNext's Period Closing Voucher). Zanix **reminds the admin when it is time to close the year**.
 - **No cancelling documents dated in a closed fiscal year.** Example: in March 2027 nobody can cancel an invoice dated December 2026 once 2026 is closed. This is **not** period locking: new entries (including corrections dated in the open year) are still allowed.
 - **Period locking: NOT wanted.** Do not build closing/locking of past periods.
@@ -337,6 +338,13 @@ Also:
 - **Offline stays POS only** (decided 2026-10-17 after considering Iraq's exam-day internet shutdowns: not all providers go down, so restaurants and other screens need internet).
 - **Offline sales are cash only.** Credit limits cannot be checked offline, so sales on credit are not allowed until the till is back online.
 - **Hardware: standard only.** Keyboard-emulating barcode scanners and any printer the OS can print to. Specific hardware integrations are out of scope for now.
+- **POS screen (decided 2026-10-25 with Aga):**
+  - **Scanning must be instant:** the till keeps the catalogue (items, barcodes, units, prices) in the browser and looks scans up locally, with no server call per scan; the server is called once, when the sale is paid. The same copy serves offline mode.
+  - **Several carts at once:** the cashier can **hold** a customer's cart (e.g. they forgot something) and serve the next customer, then resume it. Held carts survive a page reload; closing the shift warns about held carts; holding doesn't reserve stock.
+  - **Price check:** scan an item to see its name, price, promotion and stock without adding it to a cart.
+  - **Returns at the till:** scan the receipt's barcode (or find the sale), choose items, refund in cash or the original method within the cashier's shift; refunds need a manager PIN (§6.3). Receipts print the sale number as a barcode.
+  - **Returns without a receipt are allowed, approved by a manager** (decided 2026-10-25): always with a manager's PIN, refunded at today's price, the goods back into stock, and the return marked "without receipt".
+  - **Batch and serial items sell at the till:** the batch is picked automatically, earliest expiry first, never expired; serial items are sold by scanning the serial number (the till keeps the serials in stock at that shop).
 
 ### 6.5 Restaurants
 - Tables, **kitchen order screen**, **split bills**.
@@ -439,6 +447,8 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 7. **HR and Payroll**
 8. **Projects**
 9. **Manufacturing**
+
+**Paused for now (decided 2026-10-25 with Aga):** Restaurants and Garages (step 5), HR and Payroll, Projects and Manufacturing (steps 7–9) are set aside; the work continues with CRM and the before-launch items below, and comes back to them later. Telegram monitoring alerts (§8.6) are paused too: the server has another monitoring tool for now.
 
 **Alongside, before launch:** owner portal (plans, customers, releases, monitoring), marketing website with demo and signup, Learning Hub, update system, ERPNext migration tool.
 

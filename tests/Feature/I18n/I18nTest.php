@@ -1,0 +1,168 @@
+<?php
+
+namespace Tests\Feature\I18n;
+
+use App\Filament\App\Pages\TranslateLabels;
+use App\Filament\Owner\Pages\Translations;
+use App\I18n\TranslationEditor;
+use App\I18n\TranslationScanner;
+use App\Models\DocType;
+use App\Models\Language;
+use App\Models\OwnerUser;
+use App\Models\Translation;
+use App\Models\TranslationKey;
+use Filament\Facades\Filament;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\Feature\Metadata\MetadataTestCase;
+
+class I18nTest extends MetadataTestCase
+{
+    public function test_the_three_launch_languages_exist_with_their_direction(): void
+    {
+        $this->assertSame(['en' => 'ltr', 'ckb' => 'rtl', 'ar' => 'rtl'], Language::enabled()->pluck('direction', 'code')->all());
+    }
+
+    public function test_translations_from_the_database_replace_shipped_ones_at_once(): void
+    {
+        $key = $this->key('filament-panels', 'auth/pages/login', 'form.email.label', 'Email address');
+        app()->setLocale('ckb');
+        $shipped = __('filament-panels::auth/pages/login.form.email.label');
+
+        app(TranslationEditor::class)->save($key, 'ckb', 'ئیمەیڵی کار', null);
+
+        $this->assertNotSame('ئیمەیڵی کار', $shipped);
+        $this->assertSame('ئیمەیڵی کار', __('filament-panels::auth/pages/login.form.email.label'));
+    }
+
+    public function test_zanix_sentences_are_translated_by_their_english_text(): void
+    {
+        $key = $this->key('', '*', 'Changes saved.', 'Changes saved.');
+        app(TranslationEditor::class)->save($key, 'ar', 'تم حفظ التغييرات.', null);
+
+        $this->assertSame('تم حفظ التغييرات.', __('Changes saved.', [], 'ar'));
+        $this->assertSame('Changes saved.', __('Changes saved.', [], 'en'));
+    }
+
+    public function test_a_new_right_to_left_language_needs_no_code(): void
+    {
+        Language::query()->create(['code' => 'fa', 'name' => 'Persian', 'native_name' => 'فارسی', 'direction' => 'rtl', 'sort' => 4]);
+        Language::flush();
+
+        $this->assertSame('rtl', __('filament-panels::layout.direction', [], 'fa'));
+        $this->assertSame('ltr', __('filament-panels::layout.direction', [], 'en'));
+    }
+
+    public function test_each_user_sees_their_own_language_and_direction(): void
+    {
+        $this->admin->update(['locale' => 'ckb']);
+
+        $this->get('http://acme.zanix.test/d/company')
+            ->assertOk()
+            ->assertSee('dir="rtl"', false)
+            ->assertSee('lang="ckb"', false)
+            ->assertSee('Noto Sans Arabic', false);
+    }
+
+    public function test_a_disabled_language_falls_back_to_english(): void
+    {
+        Language::query()->whereKey('ar')->update(['is_enabled' => false]);
+        Language::flush();
+        $this->admin->update(['locale' => 'ar']);
+
+        $this->get('http://acme.zanix.test/d/company')->assertOk()->assertSee('dir="ltr"', false)->assertSee('lang="en"', false);
+    }
+
+    public function test_standard_labels_use_the_product_translation_and_a_company_can_override(): void
+    {
+        $key = $this->key('', '*', 'Company Name', 'Company Name');
+        app(TranslationEditor::class)->save($key, 'ckb', 'ناوی کۆمپانیا', null);
+        app()->setLocale('ckb');
+
+        $field = DocType::named('company')->field('name');
+        $this->assertSame('ناوی کۆمپانیا', $field->displayLabel());
+
+        $field->update(['label' => ['en' => 'Company Name', 'ckb' => 'ناوی دامەزراوە']]);
+        $this->assertSame('ناوی دامەزراوە', $field->fresh()->displayLabel());
+    }
+
+    public function test_translations_must_keep_placeholders(): void
+    {
+        $key = $this->key('', '*', ':attribute is required. Enter a value for it.', ':attribute is required. Enter a value for it.');
+
+        try {
+            app(TranslationEditor::class)->save($key, 'ckb', 'پێویستە.', null);
+            $this->fail('Expected a validation error.');
+        } catch (ValidationException $e) {
+            $this->assertSame('Keep :attribute in the translation exactly as in English; Zanix replaces them with names and numbers.', $e->errors()['value'][0]);
+        }
+
+        app(TranslationEditor::class)->save($key, 'ckb', ':attribute پێویستە. بەهایەک بنووسە.', null);
+        $this->assertSame('ناو پێویستە. بەهایەک بنووسە.', __(':attribute is required. Enter a value for it.', ['attribute' => 'ناو'], 'ckb'));
+    }
+
+    public function test_the_scanner_collects_every_string_and_never_overwrites_people(): void
+    {
+        $result = app(TranslationScanner::class)->scan();
+
+        $this->assertGreaterThan(1000, $result['keys']);
+        $this->assertTrue(TranslationKey::query()->where(['namespace' => '', 'group' => '*', 'key' => 'Changes saved.'])->exists(), 'Zanix strings');
+        $this->assertTrue(TranslationKey::query()->where(['namespace' => '', 'group' => 'validation', 'key' => 'required'])->exists(), 'Laravel strings');
+        $email = TranslationKey::query()->where(['namespace' => 'filament-panels', 'group' => 'auth/pages/login', 'key' => 'form.email.label'])->sole();
+        $this->assertSame(Translation::FILE, Translation::query()->where(['translation_key_id' => $email->id, 'locale' => 'ckb'])->value('origin'));
+
+        app(TranslationEditor::class)->save($email, 'ckb', 'ئیمەیڵی کار', null);
+        app(TranslationScanner::class)->scan();
+        $this->assertSame('ئیمەیڵی کار', Translation::query()->where(['translation_key_id' => $email->id, 'locale' => 'ckb'])->value('value'));
+    }
+
+    public function test_coverage_counts_translated_and_out_of_date_strings(): void
+    {
+        $a = $this->key('', '*', 'Save', 'Save');
+        $b = $this->key('', '*', 'Cancel', 'Cancel');
+        $this->key('', '*', 'Delete', 'Delete');
+        $editor = app(TranslationEditor::class);
+        $editor->save($a, 'ar', 'حفظ', null);
+        $editor->save($b, 'ar', 'إلغاء', null);
+        $b->update(['source' => 'Cancel it', 'source_hash' => md5('Cancel it')]);
+
+        $this->assertSame(['total' => 3, 'translated' => 2, 'outdated' => 1, 'percent' => 33], $editor->coverage('ar'));
+    }
+
+    public function test_the_zanix_team_translates_in_the_owner_portal(): void
+    {
+        tenancy()->end();
+        Filament::setCurrentPanel('owner');
+        $owner = OwnerUser::factory()->create();
+        $this->actingAs($owner, 'owner');
+        $key = $this->key('', '*', 'Changes saved.', 'Changes saved.');
+
+        Livewire::test(Translations::class, ['locale' => 'ckb'])
+            ->assertOk()
+            ->assertSee('Changes saved.')
+            ->call('updateTableColumnState', 'translated_value', (string) $key->id, 'گۆڕانکارییەکان پاشەکەوت کران.');
+
+        $saved = Translation::query()->where(['translation_key_id' => $key->id, 'locale' => 'ckb'])->sole();
+        $this->assertSame('گۆڕانکارییەکان پاشەکەوت کران.', $saved->value);
+        $this->assertSame($owner->id, $saved->updated_by);
+    }
+
+    public function test_company_admins_translate_their_form_labels(): void
+    {
+        $field = DocType::named('company')->field('tax_id');
+
+        Livewire::test(TranslateLabels::class)
+            ->assertOk()
+            ->call('updateTableColumnState', 'label_ar', (string) $field->id, 'الرقم الضريبي');
+
+        $this->assertSame('الرقم الضريبي', $field->fresh()->label['ar']);
+    }
+
+    private function key(string $namespace, string $group, string $key, string $source): TranslationKey
+    {
+        return TranslationKey::query()->create([
+            'namespace' => $namespace, 'group' => $group, 'key' => $key, 'key_hash' => md5($key),
+            'source' => $source, 'source_hash' => md5($source), 'last_seen_at' => now(),
+        ]);
+    }
+}

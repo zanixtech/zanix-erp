@@ -1,0 +1,355 @@
+<?php
+
+namespace App\Selling\Controllers;
+
+use App\Accounting\GeneralLedger;
+use App\Accounting\Taxes\TaxCalculator;
+use App\Inventory\BatchSerial;
+use App\Inventory\StockLedger;
+use App\Metadata\DocStatus;
+use App\Metadata\DocumentAction;
+use App\Metadata\DocumentService;
+use App\Models\Account;
+use App\Models\Company;
+use App\Models\DocType;
+use App\Models\Document;
+use App\Models\User;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
+use App\Selling\Credits;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * What sales and purchase invoices share (spec §6.3): lines priced from the
+ * price list in the invoice currency, taxes from the template, payment terms
+ * into a schedule and due date, and, with "Update Stock", the stock movement
+ * (the invoice does the skipped delivery's or receipt's job). Amounts are kept
+ * exact to 3 decimals; the ledger is posted in the company's currency.
+ */
+abstract class InvoiceController extends TransactionController
+{
+    /** The ledger lines and stock moves for the submitted invoice. */
+    abstract protected function post(Document $invoice, Company $company): void;
+
+    public function __construct(
+        protected readonly DocumentService $documents,
+        protected readonly GeneralLedger $ledger,
+        protected readonly StockLedger $stock,
+    ) {}
+
+    protected function accountField(): ?string
+    {
+        return $this->kind() === 'sales' ? 'income_account_id' : 'expense_account_id';
+    }
+
+    public function prepare(array $data): array
+    {
+        $data = $this->prepareLines($data);
+        $company = filled($data['company_id'] ?? null) ? Company::query()->find($data['company_id']) : null;
+        if (! $company) {
+            return $data;
+        }
+        $party = filled($data[$this->partyField()] ?? null) ? DB::table($this->partyType().'s')->find($data[$this->partyField()]) : null;
+        $date = Carbon::parse($data['posting_date'] ?? now())->toDateString();
+
+        $data['withholding_amount'] = $this->withholding($company, $party, $data['net_total']);
+        $data['outstanding_amount'] = bcsub($data['grand_total'], $data['withholding_amount'], 3);
+        $data['status'] = 'Draft';
+
+        $data['payment_schedule'] = $this->schedule($data, $date);
+        if ($data['payment_schedule'] && (filled($data['payment_terms_template_id'] ?? null) || blank($data['due_date'] ?? null))) {
+            $data['due_date'] = end($data['payment_schedule'])['due_date'];
+        }
+
+        return $data;
+    }
+
+    protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array
+    {
+        $errors = [];
+        $account = Account::query()->find($row[$this->accountField()] ?? null);
+        if (! $account || $account->company_id !== $company->id || $account->is_group) {
+            $errors["items.{$i}.{$this->accountField()}"] = $this->kind() === 'sales'
+                ? __('Row :n: choose the sales account, or set one on the company or the item.', ['n' => $n])
+                : __('Row :n: choose the expense account, or set one on the item\'s defaults.', ['n' => $n]);
+        }
+
+        if ($this->movesStock($item, $data)) {
+            $warehouse = DB::table('warehouses')->find($row['warehouse_id'] ?? null);
+            if (! $warehouse || (int) $warehouse->company_id !== $company->id || $warehouse->is_group || $warehouse->is_transit) {
+                $errors["items.{$i}.warehouse_id"] = __('Row :n: choose the warehouse (or one above the table).', ['n' => $n]);
+            } elseif (! isset($errors["items.{$i}.qty"]) && ! $this->isBundle($item->id)) {
+                $errors += app(BatchSerial::class)->rowErrors("items.{$i}", $n, $item, $row + [
+                    'qty_in_stock_unit' => $row['stock_qty'] ?? '0', 'from_warehouse_id' => $this->kind() === 'sales' ? $warehouse->id : null,
+                ], Carbon::parse($data['posting_date'])->toDateString());
+            }
+        } elseif ($item->is_stock_item && empty($data['update_stock'])) {
+            $errors["items.{$i}.item_id"] = $this->kind() === 'sales'
+                ? __('Row :n: :item keeps stock. Tick "Update Stock" so this invoice takes it out of stock.', ['n' => $n, 'item' => $item->item_name])
+                : __('Row :n: :item keeps stock. Tick "Update Stock" so this invoice adds it to stock.', ['n' => $n, 'item' => $item->item_name]);
+        }
+
+        return $errors;
+    }
+
+    public function beforeSubmit(Document $document): void
+    {
+        parent::beforeSubmit($document);
+        $company = Company::query()->findOrFail($document->company_id);
+        $account = $this->kind() === 'sales' ? $company->default_receivable_account_id : $company->default_payable_account_id;
+        if (! $account) {
+            throw ValidationException::withMessages(['company_id' => $this->kind() === 'sales'
+                ? __('Set the company\'s receivable account (Setup → Company → Selling and Buying) first.')
+                : __('Set the company\'s payable account (Setup → Company → Selling and Buying) first.')]);
+        }
+        if ($document->update_stock && ! $company->default_inventory_account_id) {
+            throw ValidationException::withMessages(['company_id' => __('Set the company\'s stock account (Setup → Company → Stock) before moving stock, so its value can be posted.')]);
+        }
+    }
+
+    public function onSubmit(Document $document): void
+    {
+        $company = Company::query()->findOrFail($document->company_id);
+        $this->post($document, $company);
+        DB::table($this->kind().'_invoices')->where('id', $document->getKey())->update(['status' => 'Unpaid']);
+        $this->afterPosting($document);
+        $this->payNow($document);
+    }
+
+    /** What else settles part of the invoice at once (before "paid now" takes the rest). */
+    protected function afterPosting(Document $invoice): void {}
+
+    /** "Paid now" (spec §6.1): the invoice's Payment, made and submitted in the background, so the accounting stays the same. */
+    private function payNow(Document $invoice): void
+    {
+        if (! $invoice->paid_now_method_id) {
+            return;
+        }
+        $outstanding = (string) DB::table($this->kind().'_invoices')->where('id', $invoice->getKey())->value('outstanding_amount');
+        // An instalment sale takes its down payment now; otherwise the whole invoice.
+        $amount = filled($invoice->paid_now_amount) ? (string) $invoice->paid_now_amount
+            : ($invoice->instalment_count ? (string) ($invoice->down_payment ?? '0') : $outstanding);
+        if (bccomp($amount, $outstanding, 3) > 0) {
+            throw ValidationException::withMessages(['paid_now_amount' => __('Only :left is owed on this invoice. Lower the amount paid now.', ['left' => $outstanding])]);
+        }
+        if (bccomp($amount, '0', 3) <= 0) {
+            return;
+        }
+        $sales = $this->kind() === 'sales';
+        $payment = $this->documents->create(DocType::named('payment_entry'), [
+            'payment_type' => $sales ? 'Receive' : 'Pay', $this->partyField() => $invoice->{$this->partyField()}, 'company_id' => $invoice->company_id,
+            'posting_date' => $invoice->posting_date->toDateString(),
+            'lines' => [['payment_method_id' => $invoice->paid_now_method_id, 'amount' => $amount, 'exchange_rate' => $invoice->conversion_rate]],
+            'references' => [['reference_name' => $invoice->name, 'allocated_amount' => $amount]],
+        ]);
+        DB::table('payment_entries')->where('id', $payment->getKey())->update(['paid_with_type' => $this->kind().'_invoice', 'paid_with_id' => $invoice->getKey(), 'paid_with' => $invoice->name,
+            'pos_shift_id' => $invoice->pos_shift_id ?? null]); // a till's sale counts in its shift
+        $this->documents->submit($payment->refresh());
+    }
+
+    /** Instalment sales (spec §6.3): the down payment now, then equal monthly payments; the last takes the rounding. */
+    private function instalments(array $data, string $date, string $payable): array
+    {
+        $count = (int) $data['instalment_count'];
+        $down = is_numeric($data['down_payment'] ?? null) ? bcadd((string) $data['down_payment'], '0', 3) : '0.000';
+        $decimals = (int) (DB::table('currencies')->where('id', $data['currency_id'] ?? 0)->value('fraction_digits') ?? 0);
+        $rest = bcsub($payable, $down, 3);
+        $each = bcadd(bcdiv($rest, (string) $count, 9), '0.'.str_repeat('0', $decimals).'5', $decimals);
+        $start = filled($data['instalment_start'] ?? null) ? Carbon::parse($data['instalment_start']) : Carbon::parse($date)->addMonthNoOverflow();
+        $portion = fn (string $amount) => bccomp($payable, '0', 3) > 0 ? bcdiv(bcmul($amount, '100', 9), $payable, 9) : '0';
+
+        $rows = bccomp($down, '0', 3) > 0 ? [['due_date' => $date, 'invoice_portion' => $portion($down), 'payment_amount' => $down, 'outstanding' => $down]] : [];
+        $left = $rest;
+        for ($k = 0; $k < $count; $k++) {
+            $amount = $k === $count - 1 ? $left : $each;
+            $left = bcsub($left, $amount, 3);
+            $rows[] = ['due_date' => $start->copy()->addMonthsNoOverflow($k)->toDateString(), 'invoice_portion' => $portion($amount), 'payment_amount' => bcadd($amount, '0', 3), 'outstanding' => bcadd($amount, '0', 3)];
+        }
+
+        return $rows;
+    }
+
+    /** Payments made by "Paid now" on this invoice. */
+    private function paidNowPayments(Document $invoice)
+    {
+        return Document::for(DocType::named('payment_entry'))->newQuery()
+            ->where(['paid_with_type' => $this->kind().'_invoice', 'paid_with_id' => $invoice->getKey(), 'docstatus' => 1])->get();
+    }
+
+    protected function documentErrors(array $data, ?Document $existing): array
+    {
+        if (filled($data['instalment_count'] ?? null)) {
+            if (! ctype_digit((string) $data['instalment_count']) || (int) $data['instalment_count'] < 1 || (int) $data['instalment_count'] > 120) {
+                return ['instalment_count' => __('Enter the number of monthly instalments, from 1 to 120.')];
+            }
+            if (is_numeric($data['down_payment'] ?? null) && (bccomp((string) $data['down_payment'], '0', 3) < 0 || bccomp((string) $data['down_payment'], (string) $data['outstanding_amount'], 3) >= 0)) {
+                return ['down_payment' => __('The down payment must be less than the invoice total, leaving something for the instalments.')];
+            }
+            if (filled($data['instalment_start'] ?? null) && $data['instalment_start'] < Carbon::parse($data['posting_date'])->toDateString()) {
+                return ['instalment_start' => __('The first instalment can\'t be due before the invoice date.')];
+            }
+        }
+        if (blank($data['paid_now_method_id'] ?? null)) {
+            return filled($data['paid_now_amount'] ?? null) ? ['paid_now_method_id' => __('Choose how it was paid, or clear the amount paid now.')] : [];
+        }
+        $method = DB::table('payment_methods')->join('accounts', 'accounts.id', '=', 'payment_methods.account_id')
+            ->where('payment_methods.id', $data['paid_now_method_id'])->first(['payment_methods.*', 'accounts.account_currency_id']);
+        $company = Company::query()->find($data['company_id']);
+        if (! $method || (int) $method->company_id !== (int) $data['company_id'] || ! $method->is_enabled) {
+            return ['paid_now_method_id' => __('Choose an enabled payment method of this company.')];
+        }
+        if ((int) ($method->account_currency_id ?: $company?->default_currency_id) !== (int) ($data['currency_id'] ?? 0)) {
+            return ['paid_now_method_id' => __(':method is in another currency than the invoice. Choose a method in the invoice\'s currency, or record a Payment afterwards.', ['method' => $method->method_name])];
+        }
+        if (filled($data['paid_now_amount'] ?? null) && (! is_numeric($data['paid_now_amount']) || bccomp((string) $data['paid_now_amount'], '0', 3) <= 0
+            || bccomp((string) $data['paid_now_amount'], (string) ($data['grand_total'] ?? '0'), 3) > 0)) {
+            return ['paid_now_amount' => __('The amount paid now must be more than 0 and no more than the invoice total. Leave it empty for the whole invoice.')];
+        }
+
+        return [];
+    }
+
+    public function beforeCancel(Document $document): void
+    {
+        $payments = DB::table('payment_entry_references')->join('payment_entries', 'payment_entries.id', '=', 'payment_entry_references.parent_id')
+            ->where(['payment_entry_references.parent_type' => 'payment_entry', 'payment_entry_references.reference_type' => $this->kind().'_invoice',
+                'payment_entry_references.reference_id' => $document->getKey(), 'payment_entries.docstatus' => 1])
+            // Its own "paid now" payment doesn't block (it is cancelled with it); careful with NULLs.
+            ->where(fn ($q) => $q->whereNull('payment_entries.paid_with_id')->orWhere('payment_entries.paid_with_id', '!=', $document->getKey())
+                ->orWhere('payment_entries.paid_with_type', '!=', $this->kind().'_invoice'))
+            ->pluck('payment_entries.name')->unique();
+        if ($payments->isNotEmpty()) {
+            throw ValidationException::withMessages(['docstatus' => __('Payments are allocated to this invoice (:names). Cancel them first.', ['names' => $payments->join(', ')])]);
+        }
+    }
+
+    public function onCancel(Document $document): void
+    {
+        // Its own "paid now" payment goes with it.
+        foreach ($this->paidNowPayments($document) as $payment) {
+            $this->documents->cancel($payment);
+        }
+        if ($document->update_stock) {
+            $this->stock->cancel($document);
+            $sles = DB::table('stock_ledger_entries')->where(['voucher_type' => $this->kind().'_invoice', 'voucher_id' => $document->getKey()]);
+            app(BatchSerial::class)->cancel((clone $sles)->pluck('id')->all());
+        }
+        $this->ledger->reverse($document, auth()->user());
+        app(Credits::class)->releaseInvoice($this->kind().'_invoice', (int) $document->getKey());
+        DB::table($this->kind().'_invoices')->where('id', $document->getKey())->update(['status' => 'Cancelled']);
+    }
+
+    public function actions(): array
+    {
+        $type = $this->kind().'_return';
+
+        return [new DocumentAction('makeReturn', __('Make Return'), 'heroicon-o-arrow-uturn-left',
+            fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted
+                && DB::table($this->kind().'_invoice_items')->where(['parent_type' => $this->kind().'_invoice', 'parent_id' => $d->getKey()])->whereColumn('returned_qty', '<', 'qty')->exists()
+                && app(Permissions::class)->can($u, DocType::named($type), PermissionType::Create),
+            fn (Document $d, User $u) => $this->makeReturn($d, $u),
+            __('Return created as a draft with everything that can still be returned. Lower the quantities if only part comes back.')),
+            new DocumentAction('useCredit', __('Use advances and credit'), 'heroicon-o-banknotes',
+                fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted && bccomp((string) $d->outstanding_amount, '0', 3) > 0
+                    && app(Permissions::class)->can($u, DocType::named('payment_entry'), PermissionType::Create)
+                    && app(Credits::class)->available($this->kind().'_invoice', (object) $d->getAttributes())->isNotEmpty(),
+                fn (Document $d, User $u) => app(Credits::class)->apply($d),
+                __('The party\'s earlier payments and return credit were taken off this invoice, oldest first. See "Advances and Credit Used".')),
+        ];
+    }
+
+    /** A draft return of what is left on the invoice. */
+    public function makeReturn(Document $invoice, User $user): Document
+    {
+        $rows = DB::table($this->kind().'_invoice_items')->where(['parent_type' => $this->kind().'_invoice', 'parent_id' => $invoice->getKey()])
+            ->whereColumn('returned_qty', '<', 'qty')->orderBy('idx')->get();
+
+        return $this->documents->create(DocType::named($this->kind().'_return'), [
+            $this->partyField() => $invoice->{$this->partyField()}, 'company_id' => $invoice->company_id, 'return_against_id' => $invoice->getKey(),
+            'posting_date' => now()->toDateString(), 'update_stock' => (bool) $invoice->update_stock || $rows->contains(fn ($r) => $r->dn_detail_id ?? null),
+            'items' => $rows->map(fn ($r) => array_filter([
+                'invoice_detail_id' => $r->id, 'item_id' => $r->item_id, 'qty' => bcsub((string) $r->qty, (string) $r->returned_qty, 6),
+                'warehouse_id' => $r->warehouse_id, 'batch_id' => $r->batch_id, 'serial_nos' => $r->serial_nos,
+            ], fn ($v) => $v !== null))->all(),
+        ], $user);
+    }
+
+    protected function movesStock(object $item, array|Document $invoice): bool
+    {
+        $update = is_array($invoice) ? ! empty($invoice['update_stock']) : (bool) $invoice->update_stock;
+
+        return $update && ($item->is_stock_item || $this->isBundle((int) $item->id));
+    }
+
+    protected function isBundle(int $itemId): bool
+    {
+        return DB::table('product_bundles')->where(['item_id' => $itemId, 'is_enabled' => true])->exists();
+    }
+
+    /** Amount in the company's currency. */
+    protected function base(string $amount, Document $invoice): string
+    {
+        return TaxCalculator::round(bcmul($amount, (string) $invoice->conversion_rate, 9));
+    }
+
+    /** Serial movements of the invoice's stock rows, then no batch below zero (spec §6.2). */
+    protected function recordBatchesAndSerials(Document $invoice): void
+    {
+        $sles = DB::table('stock_ledger_entries')->where(['voucher_type' => $this->kind().'_invoice', 'voucher_id' => $invoice->getKey(), 'is_cancelled' => false])->orderBy('id')->get();
+        foreach ($this->documents->rows($invoice, 'items') as $row) {
+            if ($serials = BatchSerial::parse($row->serial_nos)) {
+                foreach ($sles->where('voucher_detail_id', $row->getKey()) as $sle) {
+                    app(BatchSerial::class)->move($sle, $serials, (int) $row->item_id, $row->batch_id ? (int) $row->batch_id : null);
+                }
+            }
+        }
+        foreach ($sles->whereNotNull('batch_id')->unique(fn ($s) => $s->batch_id.'-'.$s->warehouse_id) as $pair) {
+            if ($short = app(BatchSerial::class)->firstShortage((int) $pair->batch_id, (int) $pair->warehouse_id)) {
+                throw ValidationException::withMessages(['items' => __('Batch :batch would go below zero in :warehouse on :date (after :voucher).', [
+                    'batch' => DB::table('batches')->where('id', $pair->batch_id)->value('batch_no'), 'warehouse' => DB::table('warehouses')->where('id', $pair->warehouse_id)->value('warehouse_name'),
+                    'date' => $short['date'], 'voucher' => $short['voucher'],
+                ])]);
+            }
+        }
+    }
+
+    private function withholding(Company $company, ?object $party, string $netTotal): string
+    {
+        if ($this->kind() !== 'purchase' || ! $party?->tax_withholding_category_id) {
+            return '0.000';
+        }
+        $category = DB::table('tax_withholding_categories')->where(['id' => $party->tax_withholding_category_id, 'company_id' => $company->id])->first();
+
+        return $category ? TaxCalculator::round(bcdiv(bcmul($netTotal, (string) $category->rate, 9), '100', 9)) : '0.000';
+    }
+
+    /** @return list<array{due_date: string, invoice_portion: string, payment_amount: string, outstanding: string}> */
+    private function schedule(array $data, string $date): array
+    {
+        $payable = $data['outstanding_amount'];
+        if ((int) ($data['instalment_count'] ?? 0) > 0) {
+            return $this->instalments($data, $date, $payable);
+        }
+        $terms = filled($data['payment_terms_template_id'] ?? null)
+            ? DB::table('payment_terms')->where(['parent_type' => 'payment_terms_template', 'parent_id' => $data['payment_terms_template_id']])->orderBy('idx')->get()
+            : collect();
+        if ($terms->isEmpty()) {
+            $due = filled($data['due_date'] ?? null) ? Carbon::parse($data['due_date'])->toDateString() : $date;
+
+            return [['due_date' => $due, 'invoice_portion' => '100', 'payment_amount' => $payable, 'outstanding' => $payable]];
+        }
+
+        $rows = [];
+        $left = $payable;
+        foreach ($terms->values() as $i => $term) {
+            $amount = $i === $terms->count() - 1 ? $left : TaxCalculator::round(bcdiv(bcmul($payable, (string) $term->invoice_portion, 9), '100', 9));
+            $left = bcsub($left, $amount, 3);
+            $rows[] = ['due_date' => Carbon::parse($date)->addDays((int) $term->credit_days)->toDateString(), 'invoice_portion' => (string) $term->invoice_portion,
+                'payment_amount' => $amount, 'outstanding' => $amount];
+        }
+
+        return $rows;
+    }
+}
