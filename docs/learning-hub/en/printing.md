@@ -10,13 +10,19 @@ screens: [documents.edit, print, settings/print-formats]
 
 Open the record and click **Print** (or press Ctrl+P / ⌘P on the record's page). Choose:
 
-- **Print format:** *Standard* (made automatically from the form), or one of your company's own formats. The default is already selected.
+- **Print format:** *Standard*, or one of your company's own formats. The default is already selected.
 - **Language:** any language Zanix offers, **whatever your screen language is**. For example, you can work in Kurdish and print an Arabic invoice for an Arabic-speaking customer. Labels, Yes/No and the page direction follow the print language.
 
 Then:
 
 - **Open print view** opens the document in a new tab. Click **Print** there to use any printer your computer can print to, or "Save as PDF".
 - **Download PDF** makes a PDF file you can send, attach or keep.
+
+### What Standard prints
+
+**Quotations, sales orders, delivery notes, invoices, purchase orders and receipts** print as a clean customer document: your logo and tax number, the customer or supplier (name, address, phone, tax number), the dates, one line per item (name and code, quantity and unit, price, discount when there is one, amount), the taxes and grand total, what is still owed (or **Paid in full**), the payment schedule when there is more than one due date, the total in words, remarks, and lines to sign. Internal details such as accounts, cost centers and conversion factors are left out. Amounts are in the document's own currency, so a USD quotation prints dollars.
+
+Other records print every filled-in field of the form; empty sections are left out.
 
 Amounts are shown with the currency's usual decimals (IQD without decimals, USD with 2), but the stored amount never changes. A cancelled document prints with a **Cancelled** mark.
 
@@ -43,10 +49,13 @@ Templates are HTML with a few simple placeholders:
 | `{{ doc.customer_name }}` | a field, as it's printed (names, dates, amounts) |
 | `{{ label('customer_name') }}` | the field's label in the print language |
 | `{{ company.name }}`, `{{ company.tax_id }}` | your company's name and tax number |
+| `{{ party.name }}`, `{{ party.tax_id }}`, `{{ party.address }}`, `{{ party.phone }}` | the customer or supplier |
+| `{{ currency.code }}` | the document's currency |
+| `{{ row.item_code }}`, `{{ row.image }}` | a line's item code, and its item image when the document's **Show Item Images When Printed** is ticked (use it as `<img src="{{ row.image }}">`) |
 | `{{ print.doctype }}`, `{{ print.date }}` | the document type and today's date |
 | `{% for row in doc.items %} … {{ row.item_name }} … {% endfor %}` | each line of a table |
 | `{% if doc.notes %} … {% endif %}` | something only when a field is filled |
-| `{{ words(raw.grand_total) }}` | an amount in words, in the print language and the company's currency |
+| `{{ words(raw.grand_total) }}` | an amount in words, in the print language and the company's currency (`words(raw.grand_total, currency.code)` for the document's) |
 | `{{ words(raw.paid_amount, 'USD') }}` | an amount in words in a given currency |
 
 You can also use filters such as `upper`, `lower`, `default('—')`, `date('Y-m-d')` and `nl2br`.

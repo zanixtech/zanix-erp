@@ -51,7 +51,7 @@ class ItemImagesTest extends MetadataTestCase
         $invoice = $this->invoice(['print_item_images' => true]);
         $rows = app(PrintContext::class)->build($invoice, 'en')['doc']['items'];
         $this->assertStringStartsWith('data:image/jpeg;base64,', $rows[0]['image']);
-        $this->assertSame([AttachmentService::THUMBNAIL, 160], array_slice(getimagesizefromstring(base64_decode(substr($rows[0]['image'], 23))), 0, 2), 'A small copy, same shape');
+        $this->assertSame([AttachmentService::THUMBNAIL, AttachmentService::THUMBNAIL], array_slice(getimagesizefromstring(base64_decode(substr($rows[0]['image'], 23))), 0, 2), 'A small square copy, so every line prints it the same size');
         $this->assertTrue(Storage::disk('local')->exists($photo->path.'.thumb.jpg'), 'Made once and kept');
 
         $html = app(PrintRenderer::class)->html($invoice, null, 'en');

@@ -33,7 +33,7 @@ class AttachmentService
 
     public const DISK = 'local';
 
-    /** Longest side of a printed item image, in pixels (about 2 cm at print resolution). */
+    /** Side of the square copy of an item image used for printing, in pixels. */
     public const THUMBNAIL = 240;
 
     public function __construct(private readonly Permissions $permissions, private readonly AuditTrail $audit) {}
@@ -162,7 +162,7 @@ class AttachmentService
         return $attachment->path.'.thumb.jpg';
     }
 
-    /** At most THUMBNAIL px on its longer side, on white (paper), as JPEG; null when the file isn't a readable image. */
+    /** THUMBNAIL px square, the image centred on white (paper), as JPEG, so every print shows it the same size; null when the file isn't a readable image. */
     private function thumbnail(string $bytes): ?string
     {
         $source = @imagecreatefromstring($bytes);
@@ -173,9 +173,9 @@ class AttachmentService
         $scale = min(1, self::THUMBNAIL / max($w, $h));
         [$tw, $th] = [max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale))];
 
-        $thumb = imagecreatetruecolor($tw, $th);
+        $thumb = imagecreatetruecolor(self::THUMBNAIL, self::THUMBNAIL);
         imagefill($thumb, 0, 0, imagecolorallocate($thumb, 255, 255, 255));
-        imagecopyresampled($thumb, $source, 0, 0, 0, 0, $tw, $th, $w, $h);
+        imagecopyresampled($thumb, $source, intdiv(self::THUMBNAIL - $tw, 2), intdiv(self::THUMBNAIL - $th, 2), 0, 0, $tw, $th, $w, $h);
         ob_start();
         imagejpeg($thumb, null, 85);
 
