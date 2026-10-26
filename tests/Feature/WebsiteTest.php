@@ -66,6 +66,23 @@ class WebsiteTest extends MetadataTestCase
         $this->assertSame(0, Tenant::query()->where('name', 'Rwanga Foods')->count());
     }
 
+    public function test_terms_and_privacy_pages_are_shown_and_signup_needs_agreement(): void
+    {
+        config(['zanix.company_name' => 'Zanix Technologies LLC', 'zanix.company_email' => 'info@zanixtechnologies.com']);
+        $this->get(self::SITE.'/terms')->assertOk()->assertSee('Terms of Service')->assertSee('Zanix Technologies LLC')->assertSee('info@zanixtechnologies.com')->assertSee('Governing law');
+        $this->get(self::SITE.'/privacy')->assertOk()->assertSee('Privacy Policy')->assertSee('info@zanixtechnologies.com')->assertSee('Your rights');
+        $this->get(self::SITE.'/signup')->assertOk()->assertSee('I agree to the')->assertSee(route('terms'), false)->assertSee(route('privacy'), false);
+        $this->get(self::SITE.'/')->assertSee(route('terms'), false)->assertSee(route('privacy'), false);
+
+        $this->post(self::SITE.'/signup', $this->form(['agree' => null]))->assertSessionHasErrors(['agree' => 'Please tick the box to agree to the Terms of Service and Privacy Policy.']);
+        $this->assertSame(0, Tenant::query()->where('name', 'Rwanga Foods')->count());
+
+        $this->post(self::SITE.'/signup', $this->form())->assertRedirect();
+        $tenant = Tenant::query()->where('name', 'Rwanga Foods')->sole();
+        $this->assertNotNull($tenant->legal_agreed_at);
+        $this->assertSame('127.0.0.1', $tenant->legal_agreed_ip);
+    }
+
     public function test_www_redirects_to_the_apex(): void
     {
         $this->get('http://www.zanix.test/')->assertRedirect('http://zanix.test/');
@@ -76,7 +93,7 @@ class WebsiteTest extends MetadataTestCase
     private function form(array $override = []): array
     {
         return $override + ['company' => 'Rwanga Foods', 'subdomain' => 'rwanga', 'name' => 'Rebin Aziz', 'email' => 'rebin@rwanga.example', 'phone' => '07501112233',
-            'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1', 'currency' => 'IQD', 'chart' => 'iraqi_unified', 'website' => '',
+            'password' => 'a-long-password-1', 'password_confirmation' => 'a-long-password-1', 'currency' => 'IQD', 'chart' => 'iraqi_unified', 'agree' => '1', 'website' => '',
             'started' => Crypt::encryptString((string) now()->subSeconds(30)->timestamp)];
     }
 }

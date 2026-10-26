@@ -31,6 +31,13 @@ return [
     // The PHP command line, for starting another release's artisan.
     'php_cli' => env('ZANIX_PHP_CLI'),
 
+    // Legal placeholders used in the Terms of Service and the Privacy Policy.
+    'company_name' => env('ZANIX_COMPANY_NAME', 'Zanix Technologies'),
+    'company_address' => env('ZANIX_COMPANY_ADDRESS', '{{address}}'),
+    'company_email' => env('ZANIX_COMPANY_EMAIL', 'info@zanixtechnologies.com'),
+    'hosting_provider' => env('ZANIX_HOSTING_PROVIDER', 'Hostinger'),
+    'hosting_region' => env('ZANIX_HOSTING_REGION', 'the European Union'),
+
     // Subdomains a customer can never take.
     'reserved_subdomains' => [
         'www', 'app', 'api', 'admin', 'owner', 'mail', 'smtp', 'imap', 'pop', 'ftp',

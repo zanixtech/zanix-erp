@@ -56,7 +56,8 @@ class WebsiteController
             'name' => ['required', 'string', 'max:140'], 'email' => ['required', 'email', 'max:190'], 'phone' => ['required', 'string', 'max:40'],
             'password' => ['required', 'string', 'min:10', 'confirmed'], 'currency' => ['required', 'in:IQD,USD'], 'chart' => ['required', 'in:'.implode(',', array_keys(ChartOfAccounts::templates()))],
             'plan_id' => ['nullable', 'integer'], 'billing_cycle' => ['nullable', 'in:monthly,yearly'],
-        ], [], ['subdomain' => __('address'), 'company' => __('company name')]);
+            'agree' => ['accepted'],
+        ], ['agree.accepted' => __('Please tick the box to agree to the Terms of Service and Privacy Policy.')], ['subdomain' => __('address'), 'company' => __('company name')]);
 
         // Bots: a hidden field people never fill in, and a form sent faster than a person can type.
         try {
@@ -72,13 +73,30 @@ class WebsiteController
             subdomain: $data['subdomain'], companyName: $data['company'], adminName: $data['name'], adminEmail: $data['email'],
             adminPassword: $data['password'], currency: $data['currency'], locale: app()->getLocale(), chart: $data['chart'],
         ));
-        $tenant->forceFill(['phone' => $data['phone'], 'signed_up_from' => 'website'])->save(); // kept in the tenant's data column
+        $tenant->forceFill([
+            'phone' => $data['phone'], 'signed_up_from' => 'website',
+            'legal_agreed_at' => now()->toIso8601String(), 'legal_agreed_ip' => $request->ip(), // Terms/Privacy consent for the record
+        ])->save(); // kept in the tenant's data column
         if (($plan = $this->plans()->firstWhere('id', (int) ($data['plan_id'] ?? 0))) !== null) {
             app(PlanChanges::class)->change($tenant, $plan, $data['billing_cycle'] ?? 'monthly');
         }
         $this->tellTheTeam($tenant, $data['phone']);
 
         return redirect()->route('signup.done', ['customer' => $tenant->id]);
+    }
+
+    public function terms(Request $request): View
+    {
+        $this->locale($request);
+
+        return view('website.legal.terms');
+    }
+
+    public function privacy(Request $request): View
+    {
+        $this->locale($request);
+
+        return view('website.legal.privacy');
     }
 
     public function done(Request $request, string $customer): View

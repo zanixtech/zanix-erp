@@ -42,6 +42,10 @@
                     <label>{{ __('Plan') }}<select name="plan_id"><option value="">{{ __('Decide later') }}</option>@foreach ($plans as $plan)<option value="{{ $plan->id }}" @selected((int) old('plan_id', $chosen) === $plan->id)>{{ $plan->name }}</option>@endforeach</select></label>
                 @endif
             </div>
+            <label class="agree">
+                <input type="checkbox" name="agree" value="1" required @checked(old('agree'))>
+                <span>{!! __('I agree to the <a href=":terms" target="_blank">Terms of Service</a> and the <a href=":privacy" target="_blank">Privacy Policy</a>.', ['terms' => route('terms'), 'privacy' => route('privacy')]) !!}</span>
+            </label>
             <button type="submit" class="btn btn-block">{{ __('Make my Zanix') }}</button>
         </form>
     </div>

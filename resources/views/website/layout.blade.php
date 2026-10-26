@@ -30,7 +30,12 @@
 <footer class="site-footer">
     <div class="container footer-row">
         <span>© {{ date('Y') }} Zanix Technologies</span>
-        <span><a href="{{ route('learn') }}">{{ __('Learning Hub') }}</a> · <a href="{{ route('signup') }}">{{ __('Sign up') }}</a></span>
+        <span>
+            <a href="{{ route('learn') }}">{{ __('Learning Hub') }}</a> ·
+            <a href="{{ route('terms') }}">{{ __('Terms') }}</a> ·
+            <a href="{{ route('privacy') }}">{{ __('Privacy') }}</a> ·
+            <a href="{{ route('signup') }}">{{ __('Sign up') }}</a>
+        </span>
     </div>
 </footer>
 </body>

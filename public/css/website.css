@@ -77,3 +77,17 @@ h3 { margin: 0 0 8px; font-size: 1.1rem; }
 .chart-option { flex-direction: row !important; align-items: flex-start; gap: 10px !important; font-weight: 400 !important; cursor: pointer; }
 .chart-option input { width: auto !important; margin-top: 4px; }
 .chart-option span { display: flex; flex-direction: column; gap: 2px; }
+
+/* Legal pages */
+.legal .prose { max-width: 760px; margin: 0 auto; line-height: 1.65; }
+.legal .prose h1 { margin-bottom: .25em; }
+.legal .prose h2 { margin-top: 1.75em; font-size: 1.25rem; }
+.legal .prose p, .legal .prose li { font-size: 1rem; }
+.legal .prose .muted { font-size: .9rem; opacity: .7; margin-bottom: 2rem; }
+.legal .prose ul { padding-inline-start: 1.5rem; }
+.legal .prose li { margin: .25rem 0; }
+
+/* Signup consent */
+.form .agree { display: flex; gap: 10px; align-items: flex-start; font-size: .95rem; cursor: pointer; }
+.form .agree input { width: auto !important; margin-top: 4px; }
+.form .agree a { color: var(--brand, #C8102E); text-decoration: underline; }

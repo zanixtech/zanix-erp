@@ -32,6 +32,10 @@ Route::domain(config('zanix.domain'))->group(function () {
     Route::post('/signup', [WebsiteController::class, 'register'])->middleware('throttle:5,60')->name('signup.store');
     Route::get('/signup/ready/{customer}', [WebsiteController::class, 'done'])->name('signup.done');
 
+    // Legal (spec §9.1): the people signing up tick a box to agree.
+    Route::get('/terms', [WebsiteController::class, 'terms'])->name('terms');
+    Route::get('/privacy', [WebsiteController::class, 'privacy'])->name('privacy');
+
     // The Learning Hub on the public website (spec §9.2), from the same pages as inside Zanix.
     Route::get('/learn', LearnController::class)->name('learn');
     Route::get('/learn/{page}', LearnController::class)->where('page', '[a-z0-9-]+')->name('learn.page');
