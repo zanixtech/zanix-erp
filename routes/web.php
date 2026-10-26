@@ -24,9 +24,6 @@ use Illuminate\Support\Facades\Storage;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 
-// www.<domain> → the apex (so www isn't mistaken for a customer and doesn't need its own setup).
-Route::domain('www.'.config('zanix.domain'))->any('{any?}', fn (string $any = '') => redirect(config('zanix.scheme').'://'.config('zanix.domain').'/'.$any, 301))->where('any', '.*');
-
 // Main domain only. Tenant subdomains are served by the "app" Filament panel.
 Route::domain(config('zanix.domain'))->group(function () {
     // The public website (spec §9.1): what Zanix does, plans and prices, and the signup.

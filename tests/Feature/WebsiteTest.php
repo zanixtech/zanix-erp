@@ -66,6 +66,13 @@ class WebsiteTest extends MetadataTestCase
         $this->assertSame(0, Tenant::query()->where('name', 'Rwanga Foods')->count());
     }
 
+    public function test_www_redirects_to_the_apex(): void
+    {
+        $this->get('http://www.zanix.test/')->assertRedirect('http://zanix.test/');
+        $this->get('http://www.zanix.test/signup')->assertRedirect('http://zanix.test/signup');
+        $this->get('http://www.zanix.test/signup/ready/anything?x=1')->assertRedirect('http://zanix.test/signup/ready/anything?x=1');
+    }
+
     private function form(array $override = []): array
     {
         return $override + ['company' => 'Rwanga Foods', 'subdomain' => 'rwanga', 'name' => 'Rebin Aziz', 'email' => 'rebin@rwanga.example', 'phone' => '07501112233',

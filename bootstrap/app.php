@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\NormalizeDigits;
+use App\Http\Middleware\RedirectWww;
 use App\Support\ErrorReference;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -22,6 +23,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // www.<domain> → the apex, before the tenant panel treats "www" as a company.
+        $middleware->prepend(RedirectWww::class);
+
         $middleware->append(NormalizeDigits::class);
 
         // Marker group for routes served on both the main domain and tenant
