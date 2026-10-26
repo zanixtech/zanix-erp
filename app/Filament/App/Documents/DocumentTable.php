@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Documents;
 
+use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Metadata\FieldType;
 use App\Metadata\LinkOptions;
@@ -94,16 +95,37 @@ class DocumentTable
             $columns[] = match ($field->fieldtype) {
                 FieldType::Check => IconColumn::make($field->fieldname)->label($field->displayLabel())->boolean()
                     ->sortable($sortable, fn (Builder $query, string $direction) => $query->orderBy($qualified, $direction)),
-                FieldType::Link => TextColumn::make("{$field->fieldname}__title")->label($field->displayLabel()),
+                FieldType::Link => self::translated(TextColumn::make("{$field->fieldname}__title")->label($field->displayLabel()), DocType::query()->where('name', $field->linkTarget())->first(), $field->fieldname),
                 FieldType::Date => self::text($field->fieldname, $field->displayLabel(), $table, $searchable, $sortable)->date(),
                 FieldType::Datetime => self::text($field->fieldname, $field->displayLabel(), $table, $searchable, $sortable)->dateTime(),
                 FieldType::Int, FieldType::Float, FieldType::Currency => self::text($field->fieldname, $field->displayLabel(), $table, false, $sortable)
                     ->numeric(decimalPlaces: $field->fieldtype === FieldType::Int ? 0 : null)->alignEnd(),
-                default => self::text($field->fieldname, $field->displayLabel(), $table, $searchable, $sortable),
+                default => $field->is_translatable
+                    ? self::translated(self::text($field->fieldname, $field->displayLabel(), $table, false, $sortable), $docType, null)
+                        ->searchable($searchable, fn (Builder $query, string $search) => $query->where(fn ($q) => $q
+                            ->where("{$table}.{$field->fieldname}", 'ilike', '%'.addcslashes($search, '%_\\').'%')
+                            ->orWhereIn("{$table}.id", app(DataTranslations::class)->matching($docType, $search))))
+                    : self::text($field->fieldname, $field->displayLabel(), $table, $searchable, $sortable),
             };
         }
 
         return $columns;
+    }
+
+    /**
+     * Shows a translatable title in the user's language (spec §4.3): the
+     * record's own ($idColumn null) or the linked record's (by its id column).
+     */
+    private static function translated(TextColumn $column, ?DocType $docType, ?string $idColumn): TextColumn
+    {
+        $field = $docType?->title_field ? $docType->field($docType->title_field) : null;
+        if (! $field?->is_translatable) {
+            return $column;
+        }
+        $name = $docType->name;
+        $titleField = $field->fieldname;
+
+        return $column->formatStateUsing(fn ($state, $record) => DataTranslations::map($name, $titleField)[(int) ($idColumn ? $record->{$idColumn} : $record->getKey())] ?? $state);
     }
 
     private static function text(string $column, string $label, string $table, bool $searchable, bool $sortable): TextColumn

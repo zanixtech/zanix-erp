@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Metadata\DataTranslations;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +21,12 @@ class Account extends Model
 
     public function label(): string
     {
-        return trim(($this->account_number ? $this->account_number.' · ' : '').$this->account_name);
+        return trim(($this->account_number ? $this->account_number.' · ' : '').$this->displayName());
+    }
+
+    /** The name in the user's language (spec §4.3): its translation, or the name as saved. */
+    public function displayName(): string
+    {
+        return DataTranslations::map('account', 'account_name')[$this->getKey()] ?? (string) $this->account_name;
     }
 }

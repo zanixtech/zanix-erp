@@ -10,7 +10,8 @@ screens: [documents.list:account, documents.list:fiscal_year, documents.list:cos
 
 Every company starts with:
 
-- a **chart of accounts** (Accounting → Chart of Accounts): the **Iraqi Unified Accounting System** (2026, IFRS-aligned, in Arabic, exactly as published), which you can extend at any time;
+- a **chart of accounts** (Accounting → Chart of Accounts): the **Iraqi Unified Accounting System** (2026, IFRS-aligned), with the official codes and Arabic names exactly as published, or the standard simple chart. You can extend either at any time;
+- account names **in your language**: the Iraqi chart shows its accounts in English, Kurdish (Sorani) or Arabic, whichever language you use Zanix in. Arabic is the official name. To change a name in one language, open the account and edit the name for that language; your wording is kept when Zanix updates;
 - a **main cost center** (for example "Main - ZT");
 - a **fiscal year** for the current calendar year;
 - numbering for journal entries (JV-2026-00001 …).
