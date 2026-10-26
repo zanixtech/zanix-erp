@@ -47,7 +47,7 @@ class TenantUpdater
 
             try {
                 $this->migrate($tenant);
-                $tenant->update(['app_version' => $release->version]);
+                $tenant->update(['app_version' => $release->version, 'app_version_at' => now()->toIso8601String()]);
                 $this->releases->writeMap();
                 $this->health->check($tenant);
             } catch (Throwable $e) {

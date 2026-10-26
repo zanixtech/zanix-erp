@@ -24,7 +24,7 @@ For one customer only; the others are not affected.
 4. A **health check** runs: the database answers, and the sign-in page loads.
 5. If anything fails, the backup is **put back** and the customer stays on the old version. Their administrators are told that nothing changed, and you get a notification (the bell) with a reference code to find in the log. If even the restore fails, the customer stays paused and the notification says so: restore it by hand from the backup.
 
-**Customers** shows each customer's version. **Update now** in a customer's menu moves them at once, with the same steps.
+**Customers** shows each customer's version and, under it, how many published updates they haven't taken yet (for example *2 updates waiting (to 1.0.2)*) or *Up to date*. The **Not up to date** filter lists only the customers who are behind. **Update now** in a customer's menu moves them at once, with the same steps.
 
 ## On the server
 

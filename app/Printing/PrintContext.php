@@ -2,6 +2,7 @@
 
 namespace App\Printing;
 
+use App\Accounting\ExchangeRates;
 use App\Attachments\AttachmentService;
 use App\I18n\NumberWords;
 use App\Metadata\DataTranslations;
@@ -16,6 +17,7 @@ use App\Models\Document;
 use App\Models\Language;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * What a print template sees: plain arrays only (no objects), so sandboxed
@@ -31,7 +33,8 @@ class PrintContext
     ) {}
 
     /** @return array<string, mixed> */
-    public function build(Document $document, string $locale): array
+    /** @param  ?string  $alsoIn  a currency code: the total is also shown in it, for reference (spec §4.6) */
+    public function build(Document $document, string $locale, ?string $alsoIn = null): array
     {
         $docType = $document->docType();
         $company = $this->company($document);
@@ -95,11 +98,15 @@ class PrintContext
                 'name' => $company?->name,
                 'abbreviation' => $company?->abbreviation,
                 'tax_id' => $company?->tax_id,
+                'address' => $company?->address,
+                'phone' => $company?->phone,
+                'email' => $company?->email,
                 'logo' => $this->attachments->logoDataUri($company), // data: URI, works in browser and PDF
                 'currency' => $company?->defaultCurrency?->code,
                 'currency_digits' => $company?->defaultCurrency?->fraction_digits,
             ],
             'currency' => ['code' => $currency?->code, 'digits' => $currency?->fraction_digits],
+            'second' => $alsoIn ? $this->second($document, $company, $currency, $raw, $alsoIn) : null,
             'print' => [
                 'doctype' => $docType->displayLabel(),
                 'layout' => self::isTrade($docType) ? 'trade' : 'standard',
@@ -108,6 +115,41 @@ class PrintContext
                 'date' => now()->toDateString(),
                 'user' => auth()->user()?->name,
             ],
+        ];
+    }
+
+    /**
+     * The grand total in another currency, for reference only (spec §4.6: "about $850 at 1,470"):
+     * through the company's currency at the document's own rate, then that day's rate.
+     * Nothing saved changes.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array{code: string, amount: string, rate: string}|array{code: string, error: string}|null
+     */
+    private function second(Document $document, ?Company $company, ?Currency $currency, array $raw, string $code): ?array
+    {
+        $target = Currency::query()->where('code', $code)->first();
+        if (! $target || ! $company || ! $currency || $target->id === $currency->id || ! is_numeric($raw['grand_total'] ?? null)) {
+            return null;
+        }
+        $date = (string) ($raw['posting_date'] ?? now()->toDateString());
+        $toCompany = (string) (is_numeric($raw['conversion_rate'] ?? null) && (float) $raw['conversion_rate'] > 0 ? $raw['conversion_rate'] : '1');
+
+        try {
+            $onward = app(ExchangeRates::class)->rate($company->id, $company->default_currency_id, $target->id, $date)['rate'];
+        } catch (ValidationException) {
+            return ['code' => $code, 'error' => __('No :from → :to rate on or before :date, so the total in :to isn\'t shown.', ['from' => $company->defaultCurrency?->code, 'to' => $code, 'date' => $date])];
+        }
+        $rate = bcmul($toCompany, $onward, 9); // 1 document currency = $rate target
+        $amount = ExchangeRates::convert((string) $raw['grand_total'], $rate);
+
+        // "1 USD = 1,470 IQD", the way round people say it.
+        [$one, $other, $per] = bccomp($rate, '1', 9) >= 0 ? [$currency, $target, $rate] : [$target, $currency, bcdiv('1', $rate, 9)];
+
+        return [
+            'code' => $code,
+            'amount' => Money::format($amount, (int) $target->fraction_digits),
+            'rate' => '1 '.$one->code.' = '.Money::format($per, bccomp($per, '100', 9) >= 0 ? 0 : 4).' '.$other->code,
         ];
     }
 

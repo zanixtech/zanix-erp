@@ -131,9 +131,10 @@ class Releases
 
     /**
      * The update a tenant is offered: the newest published release after its
-     * own, mandatory if any release it skips is, with the earliest deadline.
+     * own, mandatory if any release it skips is, with the earliest deadline;
+     * "waiting" lists every release it hasn't had yet, oldest first.
      *
-     * @return array{release: Release, mandatory: bool, deadline: ?Carbon}|null
+     * @return array{release: Release, waiting: Collection<int, Release>, mandatory: bool, deadline: ?Carbon}|null
      */
     public function pendingFor(Tenant $tenant): ?array
     {
@@ -145,6 +146,7 @@ class Releases
         }
         $mandatory = $newer->where('is_mandatory', true);
 
-        return ['release' => $newer->last(), 'mandatory' => $mandatory->isNotEmpty(), 'deadline' => $mandatory->pluck('deadline_at')->filter()->min()];
+        // Updating always goes straight to the newest; the ones in between come with it.
+        return ['release' => $newer->last(), 'waiting' => $newer->values(), 'mandatory' => $mandatory->isNotEmpty(), 'deadline' => $mandatory->pluck('deadline_at')->filter()->min()];
     }
 }

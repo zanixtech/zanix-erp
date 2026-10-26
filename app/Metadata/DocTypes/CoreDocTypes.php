@@ -57,6 +57,11 @@ final class CoreDocTypes
                     ->description('The unified tax number issued by the tax office. Printed on invoices.'),
                 Field::make('taxes_enabled', FieldType::Check, 'Taxes Enabled')
                     ->description('Off: no taxes are added to this company\'s documents.'),
+                Field::section('contact_section', 'Address and Contact'),
+                Field::make('address', FieldType::Text, 'Address')->description('Printed under your company name on invoices and other documents.'),
+                Field::column('column_break_contact'),
+                Field::make('phone', FieldType::Phone, 'Phone')->length(40)->description('Printed with the address.'),
+                Field::make('email', FieldType::Email, 'Email')->length(190)->description('Printed with the address.'),
                 Field::section('accounting_section', 'Accounting'),
                 Field::link('retained_earnings_account_id', 'account', 'Retained Earnings Account')
                     ->linkFilters(['is_group' => false, 'root_type' => 'Equity'])

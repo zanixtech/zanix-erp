@@ -79,6 +79,27 @@ class TradePrintTest extends AccountingTestCase
         $this->assertStringNotContainsString('<h2 class="zx-section">Description</h2>', $html, 'An empty section prints no heading');
     }
 
+    public function test_the_company_address_prints_and_the_total_can_also_show_in_a_second_currency(): void
+    {
+        $this->company->update(['address' => "Gulan Street\nErbil", 'phone' => '0750 999 8877', 'email' => 'sales@acme.example']);
+        $invoice = $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer, 'posting_date' => now()->toDateString(),
+            'items' => [['item_id' => $this->install, 'qty' => '1', 'rate' => '220000']]], $this->admin);
+
+        $html = app(PrintRenderer::class)->html($invoice->refresh(), null, 'en', alsoIn: 'USD');
+        foreach (['Gulan Street<br />', '0750 999 8877 · sales@acme.example', 'No IQD → USD rate on or before'] as $text) {
+            $this->assertStringContainsString($text, $html, "Prints {$text}");
+        }
+
+        $this->documents->create(DocType::named('currency_exchange'), ['rate_date' => now()->subDay()->toDateString(), 'from_currency_id' => $this->currencyId('USD'),
+            'to_currency_id' => $this->currencyId('IQD'), 'exchange_rate' => '1470'], $this->admin);
+        $html = app(PrintRenderer::class)->html($invoice->refresh(), null, 'en', alsoIn: 'USD');
+        $this->assertStringContainsString('About USD 149.66 (1 USD = 1,470 IQD), for reference', $html);
+        $this->assertStringNotContainsString('About', app(PrintRenderer::class)->html($invoice, null, 'en'), 'Only when asked');
+        $this->assertSame('220000.000', (string) $invoice->refresh()->grand_total, 'Nothing saved changes');
+
+        $this->get('http://acme.zanix.test/print/sales_invoice/'.$invoice->id.'?format=standard&also=USD')->assertOk()->assertSee('About USD 149.66');
+    }
+
     private function item(string $code, string $name): int
     {
         return $this->documents->create(DocType::named('item'), ['name' => $code, 'item_name' => $name, 'is_stock_item' => false,

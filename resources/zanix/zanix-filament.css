@@ -225,3 +225,14 @@ html.dark .zx-todo a { background: #262022; }
 html.dark .zx-todo a:hover { background: #2E2629; }
 .zx-todo-empty { color: #6B6466; }
 html.dark .zx-todo-empty { color: #B3AAAD; }
+
+/* Zanix version page (spec §4.8) */
+.zx-version { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.zx-version-number { font-size: 1.5rem; font-weight: 700; }
+.zx-version-notes { display: grid; gap: .75rem; margin: 1rem 0; }
+.zx-version-notes .zx-update-notes { border: 1px solid #EEE7E8; border-radius: .5rem; padding: .75rem 1rem; line-height: 1.6; }
+.zx-version-notes .zx-update-notes ul { list-style: disc; padding-inline-start: 1.25rem; }
+.zx-version-notes .zx-update-version { font-weight: 600; margin-bottom: .25rem; }
+html.dark .zx-version-notes .zx-update-notes { border-color: #3A3033; }
+.zx-update-required { background: rgb(200 16 46 / .1); color: #9B0D23; padding: .6rem .75rem; border-radius: .5rem; font-weight: 500; margin-bottom: .75rem; }
+html.dark .zx-update-required { color: #fda4af; }

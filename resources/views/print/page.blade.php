@@ -48,6 +48,7 @@
         table.zx-totals td { padding: 3pt 4pt; }
         table.zx-totals tr.zx-grand td { font-weight: bold; font-size: 12pt; border-top: 2px solid #1C1517; border-bottom: 1px solid #CDBFC2; }
         table.zx-totals tr.zx-paid td { color: #1E7A3C; font-weight: bold; text-align: {{ $end }}; }
+        table.zx-totals tr.zx-second td { color: #5E5457; font-size: 9pt; text-align: {{ $end }}; padding-top: 0; }
         table.zx-totals tr.zx-due td { font-weight: bold; color: #7A0E1E; }
         table.zx-schedule { border-collapse: collapse; margin-bottom: 8pt; }
         table.zx-schedule td { padding: 1pt 0; padding-{{ $end }}: 12pt; }
