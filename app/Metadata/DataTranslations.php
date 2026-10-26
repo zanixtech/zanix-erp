@@ -12,6 +12,29 @@ use Illuminate\Support\Facades\DB;
  */
 class DataTranslations
 {
+    /** @var array<string, array<int, string>> per request: "tenant|doctype|field|locale" => id => value */
+    private static array $maps = [];
+
+    /**
+     * Every translated value of one field in one language, loaded once per
+     * request (lists, reports and the chart of accounts show many at once).
+     *
+     * @return array<int, string> id => value
+     */
+    public static function map(string $docType, string $field, ?string $locale = null): array
+    {
+        $locale ??= app()->getLocale();
+        $key = (tenancy()->initialized ? tenant()->getTenantKey() : '').'|'.$docType.'|'.$field.'|'.$locale;
+
+        return self::$maps[$key] ??= DB::table('data_translations')->where(['doc_type' => $docType, 'fieldname' => $field, 'locale' => $locale])
+            ->pluck('value', 'doc_id')->mapWithKeys(fn ($v, $id) => [(int) $id => (string) $v])->all();
+    }
+
+    public static function flush(): void
+    {
+        self::$maps = [];
+    }
+
     /** @return array<string, array<string, string>> fieldname => locale => value */
     public function for(DocType $docType, int $id): array
     {
@@ -37,10 +60,11 @@ class DataTranslations
                 if (blank($value)) {
                     DB::table('data_translations')->where($key)->delete();
                 } else {
-                    DB::table('data_translations')->updateOrInsert($key, ['value' => trim((string) $value), 'updated_at' => now(), 'created_at' => now()]);
+                    DB::table('data_translations')->updateOrInsert($key, ['value' => trim((string) $value), 'source' => null, 'updated_at' => now(), 'created_at' => now()]); // typed by a person: kept
                 }
             }
         }
+        self::$maps = [];
     }
 
     /** The field's value in $locale, or the main value. */
@@ -64,6 +88,7 @@ class DataTranslations
 
     public function forget(DocType $docType, int $id): void
     {
+        self::$maps = [];
         DB::table('data_translations')->where(['doc_type' => $docType->name, 'doc_id' => $id])->delete();
     }
 }

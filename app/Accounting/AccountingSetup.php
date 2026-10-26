@@ -22,6 +22,8 @@ class AccountingSetup
     {
         if (! Account::query()->where('company_id', $company->id)->exists()) {
             $this->chart->install($company, $chartTemplate);
+        } else {
+            $this->chart->syncNames($company); // the template's names in other languages, for companies made before them
         }
 
         if (! $company->default_cost_center_id) {

@@ -77,7 +77,7 @@ class LinkOptions
     private function labelFor(DocType $docType, Document $document): string
     {
         $title = $docType->title_field && $docType->field($docType->title_field)?->is_translatable
-            ? (string) app(DataTranslations::class)->value($docType, $document, $docType->title_field)
+            ? (DataTranslations::map($docType->name, $docType->title_field)[(int) $document->getKey()] ?? $document->title())
             : $document->title();
 
         if ($docType->subtitle_field && filled($subtitle = $document->getAttribute($docType->subtitle_field))) {

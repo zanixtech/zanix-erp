@@ -47,7 +47,7 @@ final class AccountingDocTypes
             ->module('accounting')->label('Account')->titleField('account_name')->subtitleField('account_number')
             ->enabledField('is_enabled')->companyScoped()->controller(AccountController::class)
             ->fields([
-                Field::data('account_name')->required()->inListView()->inSearch(),
+                Field::data('account_name')->required()->translatable()->inListView()->inSearch(),
                 Field::data('account_number')->length(30)->inListView()->inSearch(),
                 Field::link('parent_account_id', 'account', 'Parent Account')->inListView()
                     ->linkFilters(['is_group' => true, 'company_id' => '$company_id'])

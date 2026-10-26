@@ -3,7 +3,10 @@
 namespace Tests\Feature\Accounting;
 
 use App\Accounting\ChartOfAccounts;
+use App\Accounting\ChartTree;
 use App\Accounting\Controllers\AccountController;
+use App\Filament\App\Pages\Documents\ListDocuments;
+use App\Metadata\DataTranslations;
 use App\Metadata\DocumentService;
 use App\Metadata\LinkOptions;
 use App\Models\Account;
@@ -11,7 +14,9 @@ use App\Models\Company;
 use App\Models\CostCenter;
 use App\Models\DocType;
 use App\Models\FiscalYear;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 class AccountingSetupTest extends AccountingTestCase
 {
@@ -49,6 +54,45 @@ class AccountingSetupTest extends AccountingTestCase
         $this->assertFalse($find('1343')->is_group);
         $this->assertSame(0, Account::query()->where('company_id', $company->id)->whereNull('parent_account_id')->where('account_number', '!=', '1')
             ->whereNotIn('account_number', ['2', '3', '4'])->count(), 'Only the four roots have no parent');
+    }
+
+    public function test_the_iraqi_chart_shows_its_names_in_the_users_language(): void
+    {
+        $company = Company::query()->create(['name' => 'Iraqi Co', 'abbreviation' => 'IQ', 'default_currency_id' => $this->currencyId('IQD')]);
+        app(ChartOfAccounts::class)->install($company, 'iraqi_unified');
+        $find = fn (string $code) => Account::query()->where(['company_id' => $company->id, 'account_number' => $code])->sole();
+        $cash = $find('1343');
+        $names = fn () => collect(['ar', 'en', 'ckb'])->mapWithKeys(function ($locale) use ($cash) {
+            app()->setLocale($locale);
+            DataTranslations::flush();
+
+            return [$locale => $cash->label()];
+        })->all();
+
+        $this->assertSame(['ar' => '1343 · نقدية لدى الخزائن', 'en' => '1343 · Cash in safes', 'ckb' => '1343 · نەختینە لە قاسەکان'], $names(), 'Arabic stays the official name');
+        $this->assertSame(2352, DB::table('data_translations')->where(['doc_type' => 'account', 'source' => 'chart'])->whereIn('doc_id', Account::query()->where('company_id', $company->id)->pluck('id'))->count());
+
+        app()->setLocale('en');
+        DataTranslations::flush();
+        $tree = collect(app(ChartTree::class)->nodes($company))->keyBy('number');
+        $this->assertSame('Cash at banks – local currency', $tree['13421']['name']);
+        Livewire::test(ListDocuments::class, ['doctype' => 'account'])->searchTable('Cash in safes')
+            ->assertSee('Cash in safes')->assertDontSee('نقدية لدى الخزائن')->assertDontSee('Cash at banks – local currency');
+        $this->assertContains('Cash at banks – local currency · 13421', app(LinkOptions::class)->search('account', 'Cash at banks', ['company_id' => $company->id]));
+
+        // A translation someone typed is theirs; a renamed account keeps its own name; Zanix's corrections reach the rest.
+        app(DataTranslations::class)->save(DocType::named('account'), $cash->id, ['account_name' => ['en' => 'Main safe']]);
+        $bank = $find('13421');
+        $bank->update(['account_name' => 'مصرف الرافدين']);
+        DB::table('data_translations')->where(['doc_type' => 'account', 'doc_id' => $bank->id])->delete();
+        DB::table('data_translations')->where(['doc_type' => 'account', 'doc_id' => $find('1342')->id, 'locale' => 'en'])->update(['value' => 'Old wording']);
+
+        app(ChartOfAccounts::class)->syncNames($company->refresh());
+        DataTranslations::flush();
+
+        $this->assertSame('1343 · Main safe', $cash->label());
+        $this->assertSame('13421 · مصرف الرافدين', $bank->label());
+        $this->assertSame('1342 · Cash at banks', $find('1342')->label());
     }
 
     public function test_equity_accounts_can_sit_under_a_liabilities_and_equity_group(): void

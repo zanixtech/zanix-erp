@@ -2,6 +2,7 @@
 
 namespace App\Accounting;
 
+use App\Metadata\DataTranslations;
 use App\Models\Account;
 use App\Models\Company;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,7 @@ class ChartOfAccounts
             }
 
             $company->forceFill(['chart_template' => $template])->save();
+            $this->syncNames($company);
             foreach (['retained_earnings_account_id' => 'retained_earnings', 'default_inventory_account_id' => 'inventory',
                 'stock_adjustment_account_id' => 'stock_adjustment', 'stock_surplus_account_id' => 'stock_surplus', 'default_cogs_account_id' => 'cogs', 'opening_stock_account_id' => 'opening_balance',
                 'default_receivable_account_id' => 'receivable', 'default_payable_account_id' => 'payable', 'default_income_account_id' => 'income',
@@ -62,6 +64,51 @@ class ChartOfAccounts
         });
 
         return $count;
+    }
+
+    /**
+     * The template's names in other languages (the Iraqi chart's English and
+     * Kurdish) for the accounts still named as the template names them.
+     * Safe to run again: a value someone typed is never touched, and a
+     * value from the template is updated when Zanix corrects it.
+     */
+    public function syncNames(Company $company): int
+    {
+        $path = resource_path("charts/{$company->chart_template}.json");
+        if (! $company->chart_template || ! is_file($path)) {
+            return 0;
+        }
+        $names = collect(json_decode(file_get_contents($path), true)['accounts'] ?? [])->filter(fn (array $a) => ! empty($a['names']) && isset($a['number']))->keyBy('number');
+        if ($names->isEmpty()) {
+            return 0;
+        }
+
+        // Only accounts the company hasn't renamed: a renamed account keeps its own name in every language.
+        $accounts = Account::query()->where('company_id', $company->id)->whereIn('account_number', $names->keys())->get(['id', 'account_number', 'account_name'])
+            ->filter(fn (Account $a) => $a->account_name === $names[$a->account_number]['name']);
+        $existing = DB::table('data_translations')->where(['doc_type' => 'account', 'fieldname' => 'account_name'])->whereIn('doc_id', $accounts->pluck('id'))
+            ->get(['id', 'doc_id', 'locale', 'value', 'source'])->keyBy(fn ($r) => $r->doc_id.'|'.$r->locale);
+
+        $now = now();
+        $insert = [];
+        $written = 0;
+        foreach ($accounts as $account) {
+            foreach ($names[$account->account_number]['names'] as $locale => $value) {
+                $row = $existing->get($account->id.'|'.$locale);
+                if (! $row) {
+                    $insert[] = ['doc_type' => 'account', 'doc_id' => $account->id, 'fieldname' => 'account_name', 'locale' => $locale, 'value' => $value, 'source' => 'chart', 'created_at' => $now, 'updated_at' => $now];
+                } elseif ($row->source === 'chart' && $row->value !== $value) {
+                    DB::table('data_translations')->where('id', $row->id)->update(['value' => $value, 'updated_at' => $now]);
+                    $written++;
+                }
+            }
+        }
+        foreach (array_chunk($insert, 500) as $chunk) {
+            DB::table('data_translations')->insert($chunk);
+        }
+        DataTranslations::flush();
+
+        return $written + count($insert);
     }
 
     /**

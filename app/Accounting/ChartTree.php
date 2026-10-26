@@ -45,7 +45,7 @@ class ChartTree
                     'id' => $a->id,
                     'parent' => $a->parent_account_id,
                     'number' => $a->account_number,
-                    'name' => $a->account_name,
+                    'name' => $a->displayName(),
                     'root' => $a->root_type,
                     'type' => $a->account_type,
                     'group' => $a->is_group,
