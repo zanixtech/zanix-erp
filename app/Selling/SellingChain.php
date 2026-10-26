@@ -47,6 +47,7 @@ class SellingChain
                 'currency_id' => $source->getAttribute('currency_id'), 'conversion_rate' => $source->getAttribute('conversion_rate'), 'price_list_id' => $source->getAttribute('price_list_id'),
                 'tax_template_id' => $source->getAttribute('tax_template_id'), 'cost_center_id' => $source->getAttribute('cost_center_id'),
                 'set_warehouse_id' => $source->getAttribute('set_warehouse_id'),
+                ...($source->getAttribute('print_item_images') && DocType::named($target)->field('print_item_images') ? ['print_item_images' => true] : []),
                 'remarks' => __('From :name', ['name' => $source->name]),
                 'taxes' => $source->docType()->tableFields()->contains('fieldname', 'taxes')
                     ? $this->documents->rows($source, 'taxes')->map(fn ($t) => $t->only(['account_id', 'rate', 'description', 'included_in_price']))->all() : [],
