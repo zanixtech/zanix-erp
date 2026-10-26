@@ -215,3 +215,12 @@ html.dark .zx-rate-reminder { background: #3A2E12; border-color: #6B5320; color:
 @media (max-width: 960px) { .zx-hub-columns { grid-template-columns: 1fr; } }
 .zx-hub-english { white-space: pre-wrap; font: inherit; font-size: .85rem; background: rgb(127 127 127 / .08); padding: 10px; border-radius: 8px; max-height: 620px; overflow: auto; }
 .zx-hub-error { color: #C8102E; font-size: .8rem; }
+
+/* Home dashboard to-dos (spec §4.13) */
+.zx-todo { display: grid; gap: .25rem; }
+.zx-todo a { display: block; padding: .55rem .75rem; border-radius: .5rem; border-inline-start: 3px solid var(--primary-500, #C8102E); background: #FAF7F7; }
+.zx-todo a:hover { background: #F3ECED; }
+html.dark .zx-todo a { background: #262022; }
+html.dark .zx-todo a:hover { background: #2E2629; }
+.zx-todo-empty { color: #6B6466; }
+html.dark .zx-todo-empty { color: #B3AAAD; }

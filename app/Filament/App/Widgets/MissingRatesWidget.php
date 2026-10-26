@@ -21,6 +21,11 @@ class MissingRatesWidget extends Widget
 
     protected int|string|array $columnSpan = 'full';
 
+    public static function dashboardLabel(): string
+    {
+        return __('Missing exchange rates');
+    }
+
     public static function canView(): bool
     {
         $user = auth()->user();

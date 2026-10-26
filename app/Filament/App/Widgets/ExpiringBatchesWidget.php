@@ -21,6 +21,11 @@ class ExpiringBatchesWidget extends Widget
 
     protected int|string|array $columnSpan = 'full';
 
+    public static function dashboardLabel(): string
+    {
+        return __('Batches expiring soon');
+    }
+
     public static function canView(): bool
     {
         $user = auth()->user();
