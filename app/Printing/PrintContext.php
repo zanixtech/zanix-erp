@@ -15,6 +15,7 @@ use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Language;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What a print template sees: plain arrays only (no objects), so sandboxed
@@ -34,7 +35,9 @@ class PrintContext
     {
         $docType = $document->docType();
         $company = $this->company($document);
-        $currency = $company?->defaultCurrency;
+        // Amounts are in the document's own currency (a USD invoice of an IQD company prints dollars).
+        $currency = ($docType->field('currency_id') && $document->getAttribute('currency_id') ? Currency::query()->find($document->getAttribute('currency_id')) : null)
+            ?? $company?->defaultCurrency;
 
         $doc = ['name' => $document->getAttribute('name'), 'title' => $document->title()];
         $raw = [];
@@ -51,12 +54,17 @@ class PrintContext
         foreach ($docType->tableFields() as $table) {
             $child = $docType->childDocType($table);
             $rows = $this->documents->rows($document, $table->fieldname);
-            $images = $withImages && $child->field('item_id') ? $this->attachments->itemImages($rows->pluck('item_id')->filter()->map(fn ($id) => (int) $id)->values()->all()) : null;
+            $itemIds = $child->field('item_id') ? $rows->pluck('item_id')->filter()->map(fn ($id) => (int) $id)->values()->all() : [];
+            $images = $withImages && $child->field('item_id') ? $this->attachments->itemImages($itemIds) : null;
+            $codes = $itemIds ? DB::table('items')->whereIn('id', $itemIds)->pluck('name', 'id') : collect();
             $doc[$table->fieldname] = $rows
-                ->map(function (Document $row) use ($child, $currency, $locale, $images) {
+                ->map(function (Document $row) use ($child, $currency, $locale, $images, $codes) {
                     $values = ['idx' => $row->getAttribute('idx')];
                     foreach ($child->dataFields() as $field) {
                         $values[$field->fieldname] = $this->display($field, $row->getAttribute($field->fieldname), $currency, $locale);
+                    }
+                    if ($child->field('item_id')) {
+                        $values['item_code'] = (string) ($codes[(int) $row->getAttribute('item_id')] ?? '');
                     }
                     if ($images !== null) {
                         $values['image'] = $images[(int) $row->getAttribute('item_id')] ?? null;
@@ -74,6 +82,7 @@ class PrintContext
         if ($docType->is_submittable && $document->docstatus instanceof DocStatus) {
             $doc['status'] = $document->docstatus->label();
             $doc['is_cancelled'] = $document->docstatus === DocStatus::Cancelled;
+            $doc['is_draft'] = $document->docstatus === DocStatus::Draft;
         }
 
         return [
@@ -81,22 +90,62 @@ class PrintContext
             'raw' => $raw,
             'labels' => $this->labels($docType),
             'layout' => $this->layout($docType),
+            'party' => $this->party($document, $locale),
             'company' => [
                 'name' => $company?->name,
                 'abbreviation' => $company?->abbreviation,
                 'tax_id' => $company?->tax_id,
                 'logo' => $this->attachments->logoDataUri($company), // data: URI, works in browser and PDF
-                'currency' => $currency?->code,
-                'currency_digits' => $currency?->fraction_digits,
+                'currency' => $company?->defaultCurrency?->code,
+                'currency_digits' => $company?->defaultCurrency?->fraction_digits,
             ],
+            'currency' => ['code' => $currency?->code, 'digits' => $currency?->fraction_digits],
             'print' => [
                 'doctype' => $docType->displayLabel(),
+                'layout' => self::isTrade($docType) ? 'trade' : 'standard',
                 'language' => $locale,
                 'direction' => Language::directionOf($locale),
                 'date' => now()->toDateString(),
                 'user' => auth()->user()?->name,
             ],
         ];
+    }
+
+    /** A quotation, order, delivery, receipt or invoice: a customer or supplier, item lines and a grand total. */
+    public static function isTrade(DocType $docType): bool
+    {
+        $items = $docType->tableFields()->firstWhere('fieldname', 'items');
+
+        return $items !== null && $docType->field('grand_total') !== null && $docType->childDocType($items)->field('item_id') !== null
+            && ($docType->field('customer_id') !== null || $docType->field('supplier_id') !== null);
+    }
+
+    /**
+     * The customer or supplier, for the "Bill to" block: name in the print language, tax ID (spec §6.1), phone, address.
+     *
+     * @return array{type: string, label: string, name: string, tax_id: ?string, phone: ?string, address: ?string}|null
+     */
+    private function party(Document $document, string $locale): ?array
+    {
+        $docType = $document->docType();
+        foreach (['customer_id' => 'customer', 'supplier_id' => 'supplier'] as $fieldname => $target) {
+            $field = $docType->field($fieldname);
+            if (! $field || ! $document->getAttribute($fieldname)) {
+                continue;
+            }
+            $record = DB::table($target === 'customer' ? 'customers' : 'suppliers')->find($document->getAttribute($fieldname));
+
+            return $record ? [
+                'type' => $target,
+                'label' => $field->displayLabel(),
+                'name' => $this->linkTitle($field, $record->id, $locale),
+                'tax_id' => $record->tax_id ?? null,
+                'phone' => $record->phone ?? null,
+                'address' => $record->address ?? null,
+            ] : null;
+        }
+
+        return null;
     }
 
     /** @return array<string, string> fieldname => label, including child tables as "items.qty" */

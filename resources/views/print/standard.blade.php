@@ -1,30 +1,15 @@
 {{-- Standard print format, generated from the form's metadata (spec §4.6). Trusted code; customers' formats use sandboxed Twig. --}}
-<table class="zx-print-header"><tr>
-    <td>
-        @if ($company['logo'])
-            <img src="{{ $company['logo'] }}" alt="" class="zx-print-logo">
-        @endif
-        <div class="zx-print-company">{{ $company['name'] }}</div>
-        @if ($company['tax_id'])
-            <div class="zx-muted">{{ __('Tax ID') }}: {{ $company['tax_id'] }}</div>
-        @endif
-    </td>
-    <td class="zx-print-doc">
-        <h1>{{ $print['doctype'] }}</h1>
-        <div>{{ $doc['name'] ?? $doc['title'] }}</div>
-        @if ($doc['is_cancelled'] ?? false)
-            <div class="zx-cancelled">{{ __('Cancelled') }}</div>
-        @endif
-    </td>
-</tr></table>
+@include('print._header')
 
 @foreach ($layout as $block)
     @if ($block['type'] === 'section')
+        @php($filled = array_values(array_filter($block['fields'], fn ($f) => ($doc[$f] ?? '') !== '')))
+        @continue($filled === []) {{-- an empty section prints nothing, not even its heading --}}
         @if ($block['label'])
             <h2 class="zx-section">{{ $block['label'] }}</h2>
         @endif
         <table class="zx-fields">
-            @foreach (array_chunk(array_values(array_filter($block['fields'], fn ($f) => ($doc[$f] ?? '') !== '')), 2) as $pair)
+            @foreach (array_chunk($filled, 2) as $pair)
                 <tr>
                     @foreach ($pair as $field)
                         <td class="zx-label">{{ $labels[$field] ?? $field }}</td>
@@ -49,7 +34,7 @@
                     @foreach ($doc[$block['fieldname']] as $row)
                         <tr>
                             <td>{{ $row['idx'] }}</td>
-                            @if ($images)<td class="zx-item-image">@if (! empty($row['image']))<img src="{{ $row['image'] }}" alt="">@endif</td>@endif
+                            @if ($images)<td class="zx-item-image">@if (! empty($row['image']))<img src="{{ $row['image'] }}" alt="" width="56" height="56" style="width: 15mm; height: 15mm;">@endif</td>@endif
                             @foreach ($block['columns'] as $column)
                                 <td>{{ $row[$column] ?? '' }}</td>
                             @endforeach

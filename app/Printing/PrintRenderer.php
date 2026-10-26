@@ -43,7 +43,7 @@ class PrintRenderer
             $context = $this->context->build($document, $locale);
             $body = $format
                 ? $this->renderSandboxed($format->template, $context, $format->name)
-                : view('print.standard', $context)->render();
+                : view($context['print']['layout'] === 'trade' ? 'print.trade' : 'print.standard', $context)->render();
 
             return view('print.page', [
                 'body' => $body,
