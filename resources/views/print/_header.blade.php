@@ -5,6 +5,12 @@
             <img src="{{ $company['logo'] }}" alt="" class="zx-print-logo">
         @endif
         <div class="zx-print-company">{{ $company['name'] }}</div>
+        @if ($company['address'] ?? null)
+            <div class="zx-muted">{!! nl2br(e($company['address'])) !!}</div>
+        @endif
+        @if (($company['phone'] ?? null) || ($company['email'] ?? null))
+            <div class="zx-muted" dir="ltr">{{ implode(' · ', array_filter([$company['phone'] ?? null, $company['email'] ?? null])) }}</div>
+        @endif
         @if ($company['tax_id'])
             <div class="zx-muted">{{ __('Tax ID') }}: {{ $company['tax_id'] }}</div>
         @endif

@@ -11,6 +11,7 @@ screens: [documents.edit, print, settings/print-formats]
 Open the record and click **Print** (or press Ctrl+P / ⌘P on the record's page). Choose:
 
 - **Print format:** *Standard*, or one of your company's own formats. The default is already selected.
+- **Also show the total in** (quotations, orders, invoices and the like): a second currency, for example USD on an IQD invoice. Under the grand total the print adds *"About USD 850.00 (1 USD = 1,470 IQD), for reference"*, at the document's exchange rate and that day's rate. It's display only: nothing saved changes. If there's no rate for that currency on or before the document's date, the print says so instead.
 - **Language:** any language Zanix offers, **whatever your screen language is**. For example, you can work in Kurdish and print an Arabic invoice for an Arabic-speaking customer. Labels, Yes/No and the page direction follow the print language.
 
 Then:
@@ -20,7 +21,7 @@ Then:
 
 ### What Standard prints
 
-**Quotations, sales orders, delivery notes, invoices, purchase orders and receipts** print as a clean customer document: your logo and tax number, the customer or supplier (name, address, phone, tax number), the dates, one line per item (name and code, quantity and unit, price, discount when there is one, amount), the taxes and grand total, what is still owed (or **Paid in full**), the payment schedule when there is more than one due date, the total in words, remarks, and lines to sign. Internal details such as accounts, cost centers and conversion factors are left out. Amounts are in the document's own currency, so a USD quotation prints dollars.
+**Quotations, sales orders, delivery notes, invoices, purchase orders and receipts** print as a clean customer document: your logo, tax number, address, phone and email (fill them in on your company under **Address and Contact**), the customer or supplier (name, address, phone, tax number), the dates, one line per item (name and code, quantity and unit, price, discount when there is one, amount), the taxes and grand total, what is still owed (or **Paid in full**), the payment schedule when there is more than one due date, the total in words, remarks, and lines to sign. Internal details such as accounts, cost centers and conversion factors are left out. Amounts are in the document's own currency, so a USD quotation prints dollars.
 
 Other records print every filled-in field of the form; empty sections are left out.
 
@@ -48,7 +49,8 @@ Templates are HTML with a few simple placeholders:
 |---|---|
 | `{{ doc.customer_name }}` | a field, as it's printed (names, dates, amounts) |
 | `{{ label('customer_name') }}` | the field's label in the print language |
-| `{{ company.name }}`, `{{ company.tax_id }}` | your company's name and tax number |
+| `{{ company.name }}`, `{{ company.tax_id }}`, `{{ company.address }}`, `{{ company.phone }}`, `{{ company.email }}` | your company's name, tax number and contact details |
+| `{% if second %}{{ second.code }} {{ second.amount }} ({{ second.rate }}){% endif %}` | the total in the second currency chosen when printing |
 | `{{ party.name }}`, `{{ party.tax_id }}`, `{{ party.address }}`, `{{ party.phone }}` | the customer or supplier |
 | `{{ currency.code }}` | the document's currency |
 | `{{ row.item_code }}`, `{{ row.image }}` | a line's item code, and its item image when the document's **Show Item Images When Printed** is ticked (use it as `<img src="{{ row.image }}">`) |

@@ -39,10 +39,11 @@ class PrintController
         $document = Document::for($docType)->newQuery()->findOrFail($id);
         $format = $this->format($docType, $request->query('format'));
         $locale = Language::isEnabled($request->query('lang')) ? $request->query('lang') : app()->getLocale();
+        $alsoIn = preg_match('/^[A-Z]{3}$/', (string) $request->query('also')) ? $request->query('also') : null; // total also in this currency
 
         try {
             if ($request->boolean('pdf')) {
-                $pdf = $renderer->pdf($document, $format, $locale);
+                $pdf = $renderer->pdf($document, $format, $locale, $alsoIn);
                 $renderer->logPrinted($document, $format, $locale, $user);
 
                 return response($pdf, 200, [
@@ -51,7 +52,7 @@ class PrintController
                 ]);
             }
 
-            $html = $renderer->html($document, $format, $locale);
+            $html = $renderer->html($document, $format, $locale, alsoIn: $alsoIn);
             $renderer->logPrinted($document, $format, $locale, $user);
         } catch (TemplateError $e) {
             return response()->view('errors.print-format', ['message' => $e->getMessage()], 422);

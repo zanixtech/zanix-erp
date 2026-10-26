@@ -17,6 +17,7 @@ use App\Metadata\DocumentService;
 use App\Metadata\FieldType;
 use App\Metadata\UserFormPreferences;
 use App\Models\Attachment;
+use App\Models\Currency;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Language;
@@ -24,6 +25,7 @@ use App\Models\PrintFormat;
 use App\Permissions\PermissionDenied;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Printing\PrintContext;
 use App\Support\Digits;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -449,8 +451,12 @@ class EditDocument extends Page
         $formats = fn () => PrintFormat::query()->where('doc_type_id', $this->docType()->id)->orderByDesc('is_default')->orderBy('name')->get();
         $url = fn (array $data, bool $pdf) => route('zanix.print', array_filter([
             'doctype' => $this->doctype, 'id' => $this->id,
-            'format' => $data['format'] ?? 'standard', 'lang' => $data['language'] ?? null, 'pdf' => $pdf ? 1 : null,
+            'format' => $data['format'] ?? 'standard', 'lang' => $data['language'] ?? null, 'also' => $data['also'] ?? null, 'pdf' => $pdf ? 1 : null,
         ]));
+        // Spec §4.6: the total also in a second currency, for reference (trade documents).
+        $otherCurrencies = fn () => PrintContext::isTrade($this->docType())
+            ? Currency::query()->where('is_enabled', true)->whereKeyNot((int) $this->document()->getAttribute('currency_id'))->orderBy('code')->pluck('code', 'code')->all()
+            : [];
 
         return Action::make('print')
             ->label(__('Print'))
@@ -469,6 +475,9 @@ class EditDocument extends Page
                 Select::make('language')->label(__('Language'))->selectablePlaceholder(false)
                     ->helperText(__('Any language, whatever your screen language is.'))
                     ->options(Language::enabled()->pluck('native_name', 'code')->all()),
+                Select::make('also')->label(__('Also show the total in'))->placeholder(__('No second currency'))
+                    ->helperText(__('For reference only, at the document\'s exchange rate. Nothing saved changes.'))
+                    ->options($otherCurrencies())->visible(fn () => $otherCurrencies() !== []),
             ])
             ->modalSubmitActionLabel(__('Open print view'))
             ->action(fn (array $data, array $arguments) => $this->js('window.open('.json_encode($url($data, (bool) ($arguments['pdf'] ?? false))).', "_blank")'))

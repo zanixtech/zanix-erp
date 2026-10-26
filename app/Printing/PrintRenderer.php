@@ -37,10 +37,10 @@ class PrintRenderer
     public function __construct(private readonly PrintContext $context, private readonly AuditTrail $audit) {}
 
     /** HTML of the document in the given language. The screen language is restored afterwards. */
-    public function html(Document $document, ?PrintFormat $format, string $locale, bool $forPdf = false): string
+    public function html(Document $document, ?PrintFormat $format, string $locale, bool $forPdf = false, ?string $alsoIn = null): string
     {
-        return $this->inLocale($locale, function () use ($document, $format, $locale, $forPdf) {
-            $context = $this->context->build($document, $locale);
+        return $this->inLocale($locale, function () use ($document, $format, $locale, $forPdf, $alsoIn) {
+            $context = $this->context->build($document, $locale, $alsoIn);
             $body = $format
                 ? $this->renderSandboxed($format->template, $context, $format->name)
                 : view($context['print']['layout'] === 'trade' ? 'print.trade' : 'print.standard', $context)->render();
@@ -56,9 +56,9 @@ class PrintRenderer
     }
 
     /** A PDF of the document (for downloading, WhatsApp, email). */
-    public function pdf(Document $document, ?PrintFormat $format, string $locale): string
+    public function pdf(Document $document, ?PrintFormat $format, string $locale, ?string $alsoIn = null): string
     {
-        $html = $this->html($document, $format, $locale, forPdf: true);
+        $html = $this->html($document, $format, $locale, forPdf: true, alsoIn: $alsoIn);
 
         $mpdf = new Mpdf([
             'mode' => 'utf-8',

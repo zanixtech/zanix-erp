@@ -11,6 +11,7 @@ use App\Filament\App\Pages\Security\ApprovalPinPage;
 use App\Filament\App\Pages\Security\MySessions;
 use App\Filament\App\Pages\Security\TelegramPage;
 use App\Filament\App\Pages\SetupPage;
+use App\Filament\App\Pages\VersionPage;
 use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
 use App\Http\Controllers\UpdateController;
@@ -82,6 +83,13 @@ class AppPanelProvider extends PanelProvider
                 Action::make('mySessions')->label(fn () => __('Where you\'re signed in'))
                     ->icon('heroicon-o-computer-desktop')
                     ->url(fn () => MySessions::getUrl()),
+                // Which version this company runs, and any waiting updates (spec §4.8).
+                Action::make('version')->label(fn () => app(Releases::class)->pendingFor(tenant())
+                    ? __('Zanix :version · update waiting', ['version' => tenant()->app_version ?: '—'])
+                    : __('Zanix :version', ['version' => tenant()->app_version ?: '—']))
+                    ->icon('heroicon-o-information-circle')
+                    ->visible(fn () => tenant() !== null)
+                    ->url(fn () => VersionPage::getUrl()),
             ])
             ->spa()
             // The till loads in full so its script is ready before Alpine starts.
@@ -111,7 +119,8 @@ class AppPanelProvider extends PanelProvider
                     .' <a href="'.e(SetupPage::getUrl()).'"><strong>'.e(SetupWizard::pending() ? __('Finish setup') : __('Delete it')).'</strong></a></div>' : '')
             // A published release (spec §4.8): administrators are offered the update.
             ->renderHook(PanelsRenderHook::BODY_END, function () {
-                $pending = auth()->user()?->is_admin && tenant() ? app(Releases::class)->pendingFor(tenant()) : null;
+                // Not on the version page itself, which shows the same.
+                $pending = auth()->user()?->is_admin && tenant() && ! request()->routeIs(VersionPage::getRouteName()) ? app(Releases::class)->pendingFor(tenant()) : null;
 
                 return $pending && session(UpdateController::LATER) !== $pending['release']->version ? view('zanix.update-prompt', $pending)->render() : '';
             })

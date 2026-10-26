@@ -22,7 +22,9 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 /** Zanix customers (spec §8.2); part 1: their plan. Suspend, delete and the dashboard follow. */
 class CustomerResource extends Resource
@@ -68,8 +70,16 @@ class CustomerResource extends Resource
                 TextColumn::make('billing_cycle')->label(__('Billed'))->formatStateUsing(fn ($state) => $state === 'yearly' ? __('Yearly') : __('Monthly')),
                 TextColumn::make('created_at')->label(__('Since'))->date()->sortable(),
                 TextColumn::make('app_version')->label(__('Version'))->toggleable()
-                    ->description(fn (Tenant $r) => $r->updating_since ? __('Updating to :version', ['version' => $r->update_target]) : null),
+                    ->description(fn (Tenant $r) => $r->updating_since ? __('Updating to :version', ['version' => $r->update_target])
+                        : (($waiting = app(Releases::class)->pendingFor($r)) ? trans_choice(':count update waiting (to :version)|:count updates waiting (to :version)', $waiting['waiting']->count(), ['version' => $waiting['release']->version]) : __('Up to date')))
+                    ->color(fn (Tenant $r) => app(Releases::class)->pendingFor($r) ? 'warning' : null),
             ])
+            ->filters([
+                // Customers that haven't taken the newest published release (spec §4.8).
+                Filter::make('behind')->label(__('Not up to date'))->query(fn (Builder $query) => $query->whereRaw(
+                    'coalesce((select r.id from releases r where r.version = tenants.app_version), 0) < (select coalesce(max(id), 0) from releases where published_at is not null)')),
+            ])
+            ->deferFilters(false)
             ->recordActions([ActionGroup::make([
                 Action::make('changePlan')->label(__('Change plan'))->icon('heroicon-o-arrows-right-left')
                     ->visible(fn () => OwnerRole::current()?->managesCustomers())

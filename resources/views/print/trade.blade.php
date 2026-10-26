@@ -114,6 +114,9 @@
                 @endforeach
             @endif
             <tr class="zx-grand"><td>{{ $labels['grand_total'] ?? __('Grand Total') }}</td><td class="zx-amount">{{ $currency['code'] }} {{ $doc['grand_total'] ?? '' }}</td></tr>
+            @if ($second)
+                <tr class="zx-second"><td colspan="2">{{ isset($second['error']) ? $second['error'] : __('About :amount (:rate), for reference', ['amount' => $second['code'].' '.$second['amount'], 'rate' => $second['rate']]) }}</td></tr>
+            @endif
             @if ($nonZero('withholding_amount'))
                 <tr><td>{{ $labels['withholding_amount'] }}</td><td class="zx-amount">−{{ $doc['withholding_amount'] }}</td></tr>
             @endif

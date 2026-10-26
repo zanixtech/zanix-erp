@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Owner;
 
+use App\Filament\App\Pages\VersionPage;
+use App\Filament\Owner\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Owner\Resources\Releases\Pages\ListReleases;
+use App\Http\Controllers\UpdateController;
 use App\Models\OwnerUser;
 use App\Models\Release;
 use App\Models\Setting;
@@ -186,6 +189,51 @@ class UpdatesTest extends MetadataTestCase
         $this->assertSame('current', $route('other.zanix.test', '/admin'));
         $this->assertSame('body{}', $route('other.zanix.test', '/r/20260101-aaa/app.css'));
         $this->assertSame('', $route('other.zanix.test', '/r/20260101-aaa/../../../shared/tenant-versions.json'), 'Nothing outside a public folder');
+    }
+
+    public function test_skipped_releases_are_all_listed_and_updating_goes_to_the_newest(): void
+    {
+        Release::query()->create(['version' => '1.0.1', 'notes' => '- Chart names in your language', 'published_at' => now()->subWeek()]);
+        Release::query()->create(['version' => '1.1.0', 'notes' => '- A dashboard', 'published_at' => now()]);
+
+        $pending = app(Releases::class)->pendingFor($this->tenant);
+        $this->assertSame(['1.1.0', ['1.0.1', '1.1.0']], [$pending['release']->version, $pending['waiting']->pluck('version')->all()]);
+        $this->get(self::APP.'/')->assertOk()->assertSee('Zanix 1.1.0 is ready')
+            ->assertSee('You&#039;re on 1.0.0. 2 updates are waiting (1.0.1, 1.1.0); updating installs them all at once.', false)
+            ->assertSeeInOrder(['A dashboard', 'Chart names in your language'], false);
+
+        $this->post(self::APP.'/zx/update')->assertRedirect();
+        $this->assertSame('1.1.0', $this->tenant->fresh()->app_version, 'Straight to the newest');
+        $this->assertNotNull($this->tenant->fresh()->app_version_at);
+    }
+
+    public function test_everyone_sees_the_version_and_administrators_can_check_and_update(): void
+    {
+        Livewire::test(VersionPage::class)->assertSee('Zanix 1.0.0')->assertSee('Up to date')
+            ->callAction('check')->assertNotified('Zanix is up to date (1.0.0).');
+
+        Release::query()->create(['version' => '1.0.1', 'published_at' => now()->subDay()]);
+        Release::query()->create(['version' => '1.1.0', 'notes' => '- A dashboard', 'published_at' => now()]);
+        session([UpdateController::LATER => '1.1.0']);
+        Livewire::test(VersionPage::class)->assertSee('2 updates waiting')->assertSee('A dashboard')->assertSee('Update now')
+            ->callAction('check')->assertNotified('2 updates are waiting, up to Zanix 1.1.0.');
+        $this->assertNull(session(UpdateController::LATER), 'Checking brings the update window back');
+
+        $this->actingAs(app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']));
+        Livewire::test(VersionPage::class)->assertSee('Zanix 1.0.0')->assertSee('Ask an administrator of your company to update.')->assertDontSee('Update now');
+    }
+
+    public function test_the_team_sees_how_many_updates_each_customer_is_behind(): void
+    {
+        Release::query()->create(['version' => '1.0.1', 'published_at' => now()->subDay()]);
+        Release::query()->create(['version' => '1.1.0', 'published_at' => now()]);
+        DB::connection('central')->table('tenants')->insert(['id' => 'uptodate-test', 'name' => 'Current Co', 'status' => 'active', 'app_version' => '1.1.0', 'data' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+        $current = Tenant::query()->findOrFail('uptodate-test'); // a row only: no database is made for it
+
+        Filament::setCurrentPanel('owner');
+        $this->actingAs(OwnerUser::factory()->create(), 'owner');
+        Livewire::test(ListCustomers::class)->assertSee('2 updates waiting (to 1.1.0)')->assertSee('Up to date')
+            ->filterTable('behind')->assertCanSeeTableRecords([$this->tenant])->assertCanNotSeeTableRecords([$current]);
     }
 
     private function lastNotice(Tenant $tenant): string
