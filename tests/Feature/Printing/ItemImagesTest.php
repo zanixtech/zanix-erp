@@ -3,6 +3,7 @@
 namespace Tests\Feature\Printing;
 
 use App\Attachments\AttachmentService;
+use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\Attachment;
 use App\Models\Company;
@@ -15,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class ItemImagesTest extends MetadataTestCase
@@ -91,6 +93,19 @@ class ItemImagesTest extends MetadataTestCase
         $invoice = app(SellingChain::class)->make($order, 'sales_invoice', $this->admin, fn ($r) => SellingChain::left($r, 'billed_qty'), ['update_stock' => false]);
 
         $this->assertTrue((bool) $invoice->refresh()->print_item_images);
+    }
+
+    public function test_the_image_header_uploads_and_removes_the_item_image_at_the_top(): void
+    {
+        Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $this->fan->id])
+            ->assertSee('Add item image')
+            ->callAction('uploadImage', ['file' => UploadedFile::fake()->image('fan.png', 800, 600)])
+            ->assertNotified('Item image set.');
+        $this->assertSame(Attachment::ITEM_IMAGE, Attachment::query()->where(['document_id' => $this->fan->id, 'role' => Attachment::ITEM_IMAGE])->sole()->role);
+
+        Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $this->fan->id])
+            ->call('removeImage')->assertNotified('Item image removed.');
+        $this->assertSame(0, Attachment::query()->where(['document_id' => $this->fan->id, 'role' => Attachment::ITEM_IMAGE])->count());
     }
 
     private function invoice(array $extra = []): Document

@@ -115,6 +115,12 @@ class AttachmentService
         $this->mark($attachment, Attachment::ITEM_IMAGE, 'item', $user, __('Only a PNG, JPG or WEBP image attached to an item can be its image.'));
     }
 
+    /** The current image on a record, by role ('logo' or 'item_image'); null when none. */
+    public function image(Document $document, string $role): ?Attachment
+    {
+        return Attachment::query()->where(['doc_type_id' => $document->docType()->id, 'document_id' => $document->getKey(), 'role' => $role])->first();
+    }
+
     /**
      * Small copies of the items' images as data: URIs, for printing (browser and PDF).
      * The copy is made once, next to the image, so long invoices stay light.

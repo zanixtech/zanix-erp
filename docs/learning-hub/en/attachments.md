@@ -29,6 +29,6 @@ Each company has a storage limit, set by its plan. **Settings → Storage** show
 
 ## Item images
 
-Open the item, attach a picture of it (PNG, JPG or WEBP), and click **Use as item image** next to it. A small preview shows in the item's attachments. An item has one image; choosing another replaces it.
+Open the item: at the top of the page is an **Item image** panel. Click **Add item image**, choose a PNG, JPG or WEBP, and it's done. **Change image** replaces it; **Remove** takes it off. An item has one image.
 
 The image prints on a quotation, sales order, delivery note or sales invoice when its **Show Item Images When Printed** box is ticked: each line gets a small picture of its item. Leave the box off for a plain document. To have it ticked on every new document, tick it in **My form → My default values**; an administrator can make it the default for a role or the whole company. When you make an order or invoice from another document, the choice comes along.
