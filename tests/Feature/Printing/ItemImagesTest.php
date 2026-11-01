@@ -3,6 +3,7 @@
 namespace Tests\Feature\Printing;
 
 use App\Attachments\AttachmentService;
+use App\Filament\App\Pages\Documents\CreateDocument;
 use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\Attachment;
@@ -106,6 +107,22 @@ class ItemImagesTest extends MetadataTestCase
         Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $this->fan->id])
             ->call('removeImage')->assertNotified('Item image removed.');
         $this->assertSame(0, Attachment::query()->where(['document_id' => $this->fan->id, 'role' => Attachment::ITEM_IMAGE])->count());
+    }
+
+    public function test_the_image_can_be_picked_while_creating_the_item_and_is_attached_on_save(): void
+    {
+        Livewire::test(CreateDocument::class, ['doctype' => 'item'])
+            ->assertSee('Add item image')
+            ->callAction('uploadImage', ['file' => UploadedFile::fake()->image('new.png', 400, 400)])
+            ->assertSee('new.png')->assertSee('saved when you click Save')
+            ->fillForm(['name' => 'NEW-ITEM', 'item_name' => 'New item',
+                'item_group_id' => DB::table('item_groups')->value('id'),
+                'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Piece')->value('id'),
+                'is_stock_item' => false])
+            ->call('create');
+        $newId = Document::for(DocType::named('item'))->newQuery()->where('name', 'NEW-ITEM')->sole()->id;
+        $image = Attachment::query()->where(['document_id' => $newId, 'role' => Attachment::ITEM_IMAGE])->sole();
+        $this->assertSame('new.png', $image->file_name);
     }
 
     private function invoice(array $extra = []): Document
