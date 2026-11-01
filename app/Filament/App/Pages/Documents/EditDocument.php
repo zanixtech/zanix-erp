@@ -144,6 +144,14 @@ class EditDocument extends Page
     public function content(Schema $schema): Schema
     {
         return $schema->components([
+            View::make('filament.app.documents.image-header')->viewData(fn () => [
+                'doctype' => $this->doctype,
+                'image' => in_array($this->doctype, ['item', 'company'], true)
+                    ? app(AttachmentService::class)->image($this->document(), $this->doctype === 'item' ? Attachment::ITEM_IMAGE : Attachment::LOGO)
+                    : null,
+                'uploadAction' => $this->getAction('uploadImage'),
+                'canChange' => $this->can(PermissionType::Write),
+            ])->visible(fn () => in_array($this->doctype, ['item', 'company'], true)),
             Form::make([EmbeddedSchema::make('form')])
                 ->id('form')
                 ->livewireSubmitHandler('save')
@@ -232,6 +240,43 @@ class EditDocument extends Page
         }
 
         Notification::make()->success()->title(__('Item image set. It prints on sales documents with "Show Item Images When Printed" ticked.'))->send();
+    }
+
+    /** Right at the top: an upload button for items (and companies), the Zanix way to add the picture. */
+    public function uploadImageAction(): Action
+    {
+        $role = $this->doctype === 'item' ? Attachment::ITEM_IMAGE : Attachment::LOGO;
+
+        return Action::make('uploadImage')
+            ->label(fn () => app(AttachmentService::class)->image($this->document(), $role) ? __('Change image') : ($this->doctype === 'item' ? __('Add item image') : __('Add logo')))
+            ->icon('heroicon-o-photo')
+            ->color('gray')
+            ->size('sm')
+            ->visible(fn () => $this->can(PermissionType::Write) && in_array($this->doctype, ['item', 'company'], true))
+            ->schema([
+                FileUpload::make('file')->hiddenLabel()->image()->imagePreviewHeight('180')->required()->storeFiles(false)
+                    ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])
+                    ->maxSize(AttachmentService::MAX_FILE_MB * 1024)
+                    ->helperText(__('PNG, JPG or WEBP. Up to :max MB.', ['max' => AttachmentService::MAX_FILE_MB])),
+            ])
+            ->action(function (array $data) use ($role) {
+                try {
+                    app(AttachmentService::class)->store($this->document(), $data['file'], $this->user(), $role);
+                    Notification::make()->success()->title($this->doctype === 'item' ? __('Item image set.') : __('Logo set.'))->send();
+                } catch (ValidationException $e) {
+                    Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();
+                }
+            });
+    }
+
+    public function removeImage(): void
+    {
+        $role = $this->doctype === 'item' ? Attachment::ITEM_IMAGE : Attachment::LOGO;
+        $image = app(AttachmentService::class)->image($this->document(), $role);
+        abort_unless($image, 404);
+
+        app(AttachmentService::class)->delete($image, $this->user());
+        Notification::make()->success()->title($this->doctype === 'item' ? __('Item image removed.') : __('Logo removed.'))->send();
     }
 
     public function showMoreActivity(): void

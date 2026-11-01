@@ -236,3 +236,14 @@ html.dark .zx-todo-empty { color: #B3AAAD; }
 html.dark .zx-version-notes .zx-update-notes { border-color: #3A3033; }
 .zx-update-required { background: rgb(200 16 46 / .1); color: #9B0D23; padding: .6rem .75rem; border-radius: .5rem; font-weight: 500; margin-bottom: .75rem; }
 html.dark .zx-update-required { color: #fda4af; }
+
+/* Image header at the top of items and companies (spec §6.2) */
+.zx-image-head { display: flex; gap: 1rem; align-items: center; }
+.zx-image-head-img, .zx-image-head-placeholder { width: 96px; height: 96px; border-radius: .75rem; border: 1px solid #EEE7E8; background: #fff; object-fit: contain; flex: none; }
+.zx-image-head-placeholder { display: grid; place-items: center; background: #FAF7F7; }
+.zx-image-head-icon { width: 2.5rem; height: 2.5rem; color: #CDBFC2; }
+.zx-image-head-main { flex: 1; min-width: 0; display: grid; gap: .35rem; }
+.zx-image-head-title { font-weight: 600; }
+.zx-image-head-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .25rem; }
+html.dark .zx-image-head-img, html.dark .zx-image-head-placeholder { border-color: #3A3033; background: #262022; }
+html.dark .zx-image-head-placeholder { background: #1F1A1C; }
