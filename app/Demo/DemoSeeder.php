@@ -32,7 +32,7 @@ class DemoSeeder
         ['items' => $items, 'costs' => $costs, 'install' => $install, 'supplier' => $supplier, 'customers' => $customers, 'brands' => $brands] = $this->sample->create($admin);
         Setting::put(SampleData::KEY, null); // the demo's records are not the customer's to delete
 
-        $d->submit($d->create(DocType::named('purchase_invoice'), ['supplier_id' => $supplier, 'posting_date' => now()->startOfMonth()->toDateString(), 'update_stock' => true,
+        $d->submit($d->create(DocType::named('purchase_invoice'), ['supplier_id' => $supplier, 'posting_date' => now()->subDays(14)->toDateString(), 'update_stock' => true,
             'set_warehouse_id' => $warehouse, 'items' => collect($items)->map(fn ($item, $code) => ['item_id' => $item, 'qty' => '12', 'rate' => (string) $costs[$code], 'warehouse_id' => $warehouse])->values()->all()], $admin), $admin);
 
         foreach ([
