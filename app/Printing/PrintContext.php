@@ -33,8 +33,11 @@ class PrintContext
     ) {}
 
     /** @return array<string, mixed> */
-    /** @param  ?string  $alsoIn  a currency code: the total is also shown in it, for reference (spec §4.6) */
-    public function build(Document $document, string $locale, ?string $alsoIn = null): array
+    /**
+     * @param  ?string  $alsoIn  a currency code: the total is also shown in it, for reference (spec §4.6)
+     * @param  ?bool  $withImages  overrides the saved "Show Item Images When Printed"; null keeps the saved choice
+     */
+    public function build(Document $document, string $locale, ?string $alsoIn = null, ?bool $withImages = null): array
     {
         $docType = $document->docType();
         $company = $this->company($document);
@@ -52,8 +55,8 @@ class PrintContext
                 : $this->display($field, $value, $currency, $locale);
         }
 
-        // Item images (spec §6.2): only when the document asks for them, as row.image.
-        $withImages = ! empty($raw['print_item_images']);
+        // Item images (spec §6.2): the saved choice, overridden by the print dialog when the user ticks/unticks for this print.
+        $withImages = $withImages ?? ! empty($raw['print_item_images']);
         foreach ($docType->tableFields() as $table) {
             $child = $docType->childDocType($table);
             $rows = $this->documents->rows($document, $table->fieldname);

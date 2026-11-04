@@ -40,10 +40,11 @@ class PrintController
         $format = $this->format($docType, $request->query('format'));
         $locale = Language::isEnabled($request->query('lang')) ? $request->query('lang') : app()->getLocale();
         $alsoIn = preg_match('/^[A-Z]{3}$/', (string) $request->query('also')) ? $request->query('also') : null; // total also in this currency
+        $withImages = $request->has('images') ? $request->boolean('images') : null; // print dialog's override for item images
 
         try {
             if ($request->boolean('pdf')) {
-                $pdf = $renderer->pdf($document, $format, $locale, $alsoIn);
+                $pdf = $renderer->pdf($document, $format, $locale, $alsoIn, $withImages);
                 $renderer->logPrinted($document, $format, $locale, $user);
 
                 return response($pdf, 200, [
@@ -52,7 +53,7 @@ class PrintController
                 ]);
             }
 
-            $html = $renderer->html($document, $format, $locale, alsoIn: $alsoIn);
+            $html = $renderer->html($document, $format, $locale, alsoIn: $alsoIn, withImages: $withImages);
             $renderer->logPrinted($document, $format, $locale, $user);
         } catch (TemplateError $e) {
             return response()->view('errors.print-format', ['message' => $e->getMessage()], 422);

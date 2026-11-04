@@ -37,10 +37,10 @@ class PrintRenderer
     public function __construct(private readonly PrintContext $context, private readonly AuditTrail $audit) {}
 
     /** HTML of the document in the given language. The screen language is restored afterwards. */
-    public function html(Document $document, ?PrintFormat $format, string $locale, bool $forPdf = false, ?string $alsoIn = null): string
+    public function html(Document $document, ?PrintFormat $format, string $locale, bool $forPdf = false, ?string $alsoIn = null, ?bool $withImages = null): string
     {
-        return $this->inLocale($locale, function () use ($document, $format, $locale, $forPdf, $alsoIn) {
-            $context = $this->context->build($document, $locale, $alsoIn);
+        return $this->inLocale($locale, function () use ($document, $format, $locale, $forPdf, $alsoIn, $withImages) {
+            $context = $this->context->build($document, $locale, $alsoIn, $withImages);
             $body = $format
                 ? $this->renderSandboxed($format->template, $context, $format->name)
                 : view($context['print']['layout'] === 'trade' ? 'print.trade' : 'print.standard', $context)->render();
@@ -56,9 +56,9 @@ class PrintRenderer
     }
 
     /** A PDF of the document (for downloading, WhatsApp, email). */
-    public function pdf(Document $document, ?PrintFormat $format, string $locale, ?string $alsoIn = null): string
+    public function pdf(Document $document, ?PrintFormat $format, string $locale, ?string $alsoIn = null, ?bool $withImages = null): string
     {
-        $html = $this->html($document, $format, $locale, forPdf: true, alsoIn: $alsoIn);
+        $html = $this->html($document, $format, $locale, forPdf: true, alsoIn: $alsoIn, withImages: $withImages);
 
         $mpdf = new Mpdf([
             'mode' => 'utf-8',

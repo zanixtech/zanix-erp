@@ -11,6 +11,7 @@ screens: [documents.edit, print, settings/print-formats]
 Open the record and click **Print** (or press Ctrl+P / ⌘P on the record's page). Choose:
 
 - **Print format:** *Standard*, or one of your company's own formats. The default is already selected.
+- **Show item images** (quotations, orders, deliveries, invoices): tick to add a small picture of each item next to its line. The choice is remembered on the document for next time. Items without an image print without one.
 - **Also show the total in** (quotations, orders, invoices and the like): a second currency, for example USD on an IQD invoice. Under the grand total the print adds *"About USD 850.00 (1 USD = 1,470 IQD), for reference"*, at the document's exchange rate and that day's rate. It's display only: nothing saved changes. If there's no rate for that currency on or before the document's date, the print says so instead.
 - **Language:** any language Zanix offers, **whatever your screen language is**. For example, you can work in Kurdish and print an Arabic invoice for an Arabic-speaking customer. Labels, Yes/No and the page direction follow the print language.
 
