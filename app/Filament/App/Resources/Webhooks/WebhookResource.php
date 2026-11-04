@@ -30,8 +30,6 @@ class WebhookResource extends Resource
 
     protected static ?string $slug = 'settings/webhooks';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-bolt';
-
     public static function canAccess(): bool
     {
         return (bool) auth()->user()?->is_admin;

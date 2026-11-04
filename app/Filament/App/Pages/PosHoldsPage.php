@@ -5,6 +5,7 @@ namespace App\Filament\App\Pages;
 use App\Billing\PlanLimits;
 use App\Models\DocType;
 use App\Models\User;
+use App\Navigation\SidebarLayout;
 use App\Pos\HeldSale;
 use App\Pos\PosSales;
 use App\Selling\Approvals;
@@ -32,8 +33,6 @@ class PosHoldsPage extends Page implements HasTable
 
     protected static ?string $slug = 'pos-held-sales';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-exclamation-triangle';
-
     public static function canAccess(): bool
     {
         $user = auth()->user();
@@ -44,6 +43,11 @@ class PosHoldsPage extends Page implements HasTable
     public static function getRelativeRouteName(Panel $panel): string
     {
         return 'pos-held-sales';
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return SidebarLayout::itemSort('pos_holds');
     }
 
     public static function getNavigationGroup(): ?string

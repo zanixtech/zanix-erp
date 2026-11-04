@@ -6,6 +6,7 @@ use App\Filament\App\Documents\DocumentTable;
 use App\Filament\App\Pages\CustomizeForm;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Navigation\SidebarLayout;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use Filament\Actions\Action;
@@ -85,7 +86,7 @@ class ListDocuments extends Page implements HasTable
             ->filter(fn (DocType $docType) => $user && app(Permissions::class)->can($user, $docType, PermissionType::Read))
             ->map(fn (DocType $docType) => NavigationItem::make($docType->displayLabel())
                 ->group(DocType::moduleLabel($docType->module))
-                ->icon('heroicon-o-document-text')
+                ->sort(SidebarLayout::itemSort($docType->name))
                 ->url(static::getUrl(['doctype' => $docType->name]))
                 ->isActiveWhen(fn () => request()->route('doctype') === $docType->name))
             ->values()->all();

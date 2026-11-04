@@ -247,3 +247,9 @@ html.dark .zx-update-required { color: #fda4af; }
 .zx-image-head-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .25rem; }
 html.dark .zx-image-head-img, html.dark .zx-image-head-placeholder { border-color: #3A3033; background: #262022; }
 html.dark .zx-image-head-placeholder { background: #1F1A1C; }
+
+/* "Arrange sidebar" at the foot of the sidebar (spec §4.13) */
+.zx-arrange-sidebar { padding: .75rem .5rem 0; margin-top: .5rem; border-top: 1px solid #EEE7E8; }
+html.dark .zx-arrange-sidebar { border-color: #3A3033; }
+.fi-fo-repeater-item-header-label:has(> svg) { display: flex; align-items: center; gap: .5rem; }
+.fi-fo-repeater-item-header-label > svg { width: 1.25rem; height: 1.25rem; color: #8A7F82; }

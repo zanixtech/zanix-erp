@@ -24,8 +24,6 @@ class SecuritySettingsPage extends Page
 {
     protected static ?string $slug = 'settings/security';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-lock-closed';
-
     protected static ?int $navigationSort = 4;
 
     /** @var array<string, mixed>|null */

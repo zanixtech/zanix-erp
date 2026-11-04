@@ -31,8 +31,6 @@ class RoleResource extends Resource
 
     protected static ?string $slug = 'settings/roles';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-key';
-
     protected static ?int $navigationSort = 2;
 
     public static function getModelLabel(): string

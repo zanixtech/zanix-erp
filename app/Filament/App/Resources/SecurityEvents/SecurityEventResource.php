@@ -20,8 +20,6 @@ class SecurityEventResource extends Resource
 
     protected static ?string $slug = 'settings/security-log';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
-
     protected static ?int $navigationSort = 3;
 
     public static function getModelLabel(): string

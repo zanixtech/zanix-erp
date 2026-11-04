@@ -9,6 +9,7 @@ use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
+use App\Navigation\SidebarLayout;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use Filament\Notifications\Notification;
@@ -27,8 +28,6 @@ class CrmPipelinePage extends Page
 
     protected static ?string $slug = 'crm/pipeline';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-view-columns';
-
     protected Width|string|null $maxContentWidth = Width::Full;
 
     public bool $mine = false;
@@ -43,6 +42,11 @@ class CrmPipelinePage extends Page
     public static function getRelativeRouteName(Panel $panel): string
     {
         return 'crm.pipeline';
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return SidebarLayout::itemSort('crm_pipeline');
     }
 
     public static function getNavigationGroup(): ?string

@@ -6,6 +6,7 @@ use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\User;
+use App\Navigation\SidebarLayout;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use Filament\Notifications\Notification;
@@ -28,8 +29,6 @@ class PosPage extends Page
 
     protected static ?string $slug = 'pos';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shopping-cart';
-
     protected Width|string|null $maxContentWidth = Width::Full;
 
     public ?int $profileId = null;
@@ -47,6 +46,11 @@ class PosPage extends Page
     public static function getRelativeRouteName(Panel $panel): string
     {
         return 'pos';
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return SidebarLayout::itemSort('pos');
     }
 
     public static function getNavigationGroup(): ?string

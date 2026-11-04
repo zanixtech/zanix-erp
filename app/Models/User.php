@@ -34,6 +34,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'dashboard' => 'array',
+            'sidebar' => 'array',
         ];
     }
 

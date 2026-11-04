@@ -16,3 +16,10 @@ The dashboard is the first page after you sign in. It shows only what your roles
 ## Arrange it your way
 
 Click **Arrange** at the top of the dashboard. Drag the boxes into the order you want and switch off the ones you don't need, then **Save**. Only your own dashboard changes. **Back to the standard layout** undoes your changes.
+
+## Arrange the sidebar
+
+The sidebar lists the modules (Selling, POS, Stock and so on), each with its icon, most used first. Inside a module, the documents you use every day (invoices, orders, payments) come before records and setup.
+
+To put the modules in your own order, click **Arrange sidebar** at the bottom of the sidebar, drag the modules up or down, and click **Save**. Only your own sidebar changes. **Back to the standard order** undoes it. Click a module's name to fold or unfold it.
+

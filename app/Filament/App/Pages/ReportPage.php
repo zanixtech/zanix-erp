@@ -127,7 +127,6 @@ class ReportPage extends Page
             ->filter(fn (Report $report) => ReportRegistry::canOpen(auth()->user(), $report))
             ->map(fn (Report $report, string $key) => NavigationItem::make($report->label())
                 ->group(__('Reports'))
-                ->icon('heroicon-o-document-chart-bar')
                 ->url(static::getUrl(['report' => $key]))
                 ->isActiveWhen(fn () => request()->route('report') === $key))
             ->values()->all();
