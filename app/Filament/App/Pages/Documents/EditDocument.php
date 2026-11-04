@@ -34,6 +34,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -496,12 +497,16 @@ class EditDocument extends Page
         $formats = fn () => PrintFormat::query()->where('doc_type_id', $this->docType()->id)->orderByDesc('is_default')->orderBy('name')->get();
         $url = fn (array $data, bool $pdf) => route('zanix.print', array_filter([
             'doctype' => $this->doctype, 'id' => $this->id,
-            'format' => $data['format'] ?? 'standard', 'lang' => $data['language'] ?? null, 'also' => $data['also'] ?? null, 'pdf' => $pdf ? 1 : null,
+            'format' => $data['format'] ?? 'standard', 'lang' => $data['language'] ?? null, 'also' => $data['also'] ?? null,
+            'images' => array_key_exists('images', $data) ? ($data['images'] ? 1 : 0) : null,
+            'pdf' => $pdf ? 1 : null,
         ]));
         // Spec §4.6: the total also in a second currency, for reference (trade documents).
         $otherCurrencies = fn () => PrintContext::isTrade($this->docType())
             ? Currency::query()->where('is_enabled', true)->whereKeyNot((int) $this->document()->getAttribute('currency_id'))->orderBy('code')->pluck('code', 'code')->all()
             : [];
+        // Spec §6.2: a per-print tick box for item images, overriding the saved choice just for this print.
+        $hasImageField = $this->docType()->field('print_item_images') !== null;
 
         return Action::make('print')
             ->label(__('Print'))
@@ -513,6 +518,7 @@ class EditDocument extends Page
             ->fillForm(fn () => [
                 'format' => $formats()->firstWhere('is_default', true)?->id ?? 'standard',
                 'language' => app()->getLocale(),
+                'images' => (bool) $this->document()->getAttribute('print_item_images'),
             ])
             ->schema(fn () => [
                 Select::make('format')->label(__('Print format'))->selectablePlaceholder(false)
@@ -520,12 +526,21 @@ class EditDocument extends Page
                 Select::make('language')->label(__('Language'))->selectablePlaceholder(false)
                     ->helperText(__('Any language, whatever your screen language is.'))
                     ->options(Language::enabled()->pluck('native_name', 'code')->all()),
+                Toggle::make('images')->label(__('Show item images'))
+                    ->helperText(__('A small picture of each item next to its line. Items without an image print without one.'))
+                    ->visible($hasImageField),
                 Select::make('also')->label(__('Also show the total in'))->placeholder(__('No second currency'))
                     ->helperText(__('For reference only, at the document\'s exchange rate. Nothing saved changes.'))
                     ->options($otherCurrencies())->visible(fn () => $otherCurrencies() !== []),
             ])
             ->modalSubmitActionLabel(__('Open print view'))
-            ->action(fn (array $data, array $arguments) => $this->js('window.open('.json_encode($url($data, (bool) ($arguments['pdf'] ?? false))).', "_blank")'))
+            ->action(function (array $data, array $arguments) use ($url, $hasImageField) {
+                // Remember the Show Item Images choice on the document, so next time this invoice prints the same way.
+                if ($hasImageField && array_key_exists('images', $data) && (bool) $this->document()->getAttribute('print_item_images') !== (bool) $data['images']) {
+                    $this->document()->forceFill(['print_item_images' => (bool) $data['images']])->save();
+                }
+                $this->js('window.open('.json_encode($url($data, (bool) ($arguments['pdf'] ?? false))).', "_blank")');
+            })
             ->extraModalFooterActions(fn (Action $action) => [
                 $action->makeModalSubmitAction('pdf', ['pdf' => true])->label(__('Download PDF'))->color('gray'),
             ]);

@@ -302,8 +302,8 @@ final class SellingDocTypes
                         Field::data('approved_by', 'Approved By')->readOnly(),
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
                     ] : []),
-                    $kind === 'sales' ? Field::make('print_item_images', FieldType::Check, 'Show Item Images When Printed')
-                        ->description('A small picture of each item next to its line on the printed invoice and PDF. Items without an image print without one.') : null,
+                    $kind === 'sales' ? Field::make('print_item_images', FieldType::Check, 'Show Item Images When Printed')->hidden()
+                        ->description('Set from the Print dialog. When ticked, each line gets a small picture of its item on the print.') : null,
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));
@@ -559,8 +559,8 @@ final class SellingDocTypes
                     $name !== 'quotation' ? Field::make('per_billed', FieldType::Float, 'Billed (%)')->readOnly()->inListView() : null,
                     Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
                     Field::make('total_qty', FieldType::Float, 'Total Quantity')->readOnly(),
-                    Field::make('print_item_images', FieldType::Check, 'Show Item Images When Printed')
-                        ->description('A small picture of each item next to its line on the printed document and PDF. Items without an image print without one.'),
+                    Field::make('print_item_images', FieldType::Check, 'Show Item Images When Printed')->hidden()
+                        ->description('Set from the Print dialog. When ticked, each line gets a small picture of its item on the print.'),
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                 ]))));

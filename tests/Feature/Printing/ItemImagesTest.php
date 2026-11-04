@@ -125,6 +125,29 @@ class ItemImagesTest extends MetadataTestCase
         $this->assertSame('new.png', $image->file_name);
     }
 
+    public function test_the_print_dialog_lets_the_user_tick_images_for_this_print_and_remembers_it(): void
+    {
+        $service = app(AttachmentService::class);
+        Storage::fake('local');
+        $photo = $service->store($this->fan, UploadedFile::fake()->image('fan.png', 400, 300), $this->admin);
+        $service->setItemImage($photo, $this->admin);
+        $invoice = $this->invoice(); // print_item_images is OFF
+
+        // Without the ?images= override, nothing shows.
+        $this->assertStringNotContainsString('zx-item-image"><img', $this->get('http://acme.zanix.test/print/sales_invoice/'.$invoice->id)->getContent());
+        // The dialog's tick box turns them on for this print...
+        $html = $this->get('http://acme.zanix.test/print/sales_invoice/'.$invoice->id.'?images=1')->getContent();
+        $this->assertStringContainsString('zx-item-image"><img src="data:image/jpeg;base64,', $html);
+        // ...and the Livewire action remembers the choice on the document.
+        Livewire::test(EditDocument::class, ['doctype' => 'sales_invoice', 'id' => $invoice->id])
+            ->callAction('print', ['format' => 'standard', 'language' => 'en', 'images' => true]);
+        $this->assertTrue((bool) $invoice->refresh()->print_item_images, 'Ticking remembers the choice');
+        // Unticking clears it.
+        Livewire::test(EditDocument::class, ['doctype' => 'sales_invoice', 'id' => $invoice->id])
+            ->callAction('print', ['format' => 'standard', 'language' => 'en', 'images' => false]);
+        $this->assertFalse((bool) $invoice->refresh()->print_item_images);
+    }
+
     private function invoice(array $extra = []): Document
     {
         return $this->documents->create(DocType::named('sales_invoice'), $extra + ['customer_id' => $this->customer, 'posting_date' => now()->toDateString(),
