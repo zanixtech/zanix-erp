@@ -28,8 +28,6 @@ class NamingSeriesResource extends Resource
 
     protected static ?string $slug = 'settings/naming-series';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-hashtag';
-
     public static function getNavigationGroup(): ?string
     {
         return __('Settings');

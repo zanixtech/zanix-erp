@@ -26,8 +26,6 @@ class StoragePage extends Page implements HasTable
 
     protected static ?string $slug = 'settings/storage';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-circle-stack';
-
     public static function canAccess(): bool
     {
         return (bool) auth()->user()?->is_admin;

@@ -187,6 +187,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 - **Data import** (for example from Excel).
 - **Open API and webhooks** for third-party developers.
 - **Home dashboards per role** with charts and to-dos; **users can rearrange them**.
+- **Sidebar (Aga, 2026-11-04):** each module has an icon. Modules come in a standard order, most used first (Selling, POS, Stock, Buying, Accounting, CRM, Reports, Setup, Settings, Users and permissions), and everyday documents come first inside each module. **Each user can drag the modules into their own order** ("Arrange sidebar" at the foot of the sidebar).
 - **Branding:** light mode, dark mode, company logo, themes.
 - **Fully responsive UI:** phones, tablets/iPads, laptops, PCs and big monitors.
 - **Backups:** customers can create and restore their own backups; a **safety backup is taken automatically before any restore.**

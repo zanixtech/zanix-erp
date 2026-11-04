@@ -30,8 +30,6 @@ class TranslateLabels extends Page implements HasTable
 
     protected static ?string $slug = 'settings/form-labels';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-language';
-
     public static function canAccess(): bool
     {
         return (bool) auth()->user()?->is_admin;

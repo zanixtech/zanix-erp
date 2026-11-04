@@ -27,8 +27,6 @@ class EmailSettingsPage extends Page
 {
     protected static ?string $slug = 'settings/email';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-envelope';
-
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 

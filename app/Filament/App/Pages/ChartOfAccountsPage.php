@@ -9,6 +9,7 @@ use App\Filament\App\Pages\Documents\ListDocuments;
 use App\Models\Company;
 use App\Models\DocType;
 use App\Models\User;
+use App\Navigation\SidebarLayout;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use Filament\Pages\Page;
@@ -26,10 +27,6 @@ class ChartOfAccountsPage extends Page
 
     protected static ?string $slug = 'accounting/chart-of-accounts';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-group';
-
-    protected static ?int $navigationSort = -1;
-
     #[Url]
     public ?int $company = null;
 
@@ -45,9 +42,14 @@ class ChartOfAccountsPage extends Page
         return 'accounting.chart';
     }
 
+    public static function getNavigationSort(): ?int
+    {
+        return SidebarLayout::itemSort('chart_of_accounts');
+    }
+
     public static function getNavigationGroup(): ?string
     {
-        return (string) str('accounting')->headline();
+        return DocType::moduleLabel('accounting');
     }
 
     public static function getNavigationLabel(): string

@@ -15,11 +15,13 @@ use App\Filament\App\Pages\VersionPage;
 use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
 use App\Http\Controllers\UpdateController;
+use App\Http\Middleware\ApplySidebarLayout;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\DemoRestrictions;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\RequireTwoFactorByPolicy;
 use App\LearningHub\LearningHub;
+use App\Livewire\ArrangeSidebar;
 use App\Messaging\TelegramBot;
 use App\Models\Language;
 use App\Setup\SetupWizard;
@@ -34,6 +36,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Support\Facades\Blade;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 
@@ -91,6 +94,9 @@ class AppPanelProvider extends PanelProvider
                     ->visible(fn () => tenant() !== null)
                     ->url(fn () => VersionPage::getUrl()),
             ])
+            // Drag the sidebar modules into your own order (spec §4.13).
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn () => auth()->check() ? Blade::render('<div class="zx-arrange-sidebar"><x-filament::link tag="button" color="gray" size="sm" icon="heroicon-o-arrows-up-down" x-on:click="Livewire.dispatch(\'{{ $event }}\')">{{ __(\'Arrange sidebar\') }}</x-filament::link></div>', ['event' => ArrangeSidebar::EVENT]) : '')
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => auth()->check() ? Blade::render('@livewire(\\App\\Livewire\\ArrangeSidebar::class)') : '')
             ->spa()
             // The till loads in full so its script is ready before Alpine starts.
             ->spaUrlExceptions(['*/pos'])
@@ -134,6 +140,7 @@ class AppPanelProvider extends PanelProvider
             ], isPersistent: true)
             ->authMiddleware([
                 Authenticate::class,
+                ApplySidebarLayout::class,
                 EnforceSessionSecurity::class,
                 DemoRestrictions::class,
             ], isPersistent: true);

@@ -32,8 +32,6 @@ class PrintFormatResource extends Resource
 
     protected static ?string $slug = 'settings/print-formats';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-printer';
-
     public static function canAccess(): bool
     {
         return (bool) auth()->user()?->is_admin;

@@ -17,8 +17,6 @@ class DataExportPage extends Page
 
     protected static ?string $slug = 'settings/export';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-arrow-down-on-square-stack';
-
     public static function canAccess(): bool
     {
         return (bool) auth()->user()?->is_admin;

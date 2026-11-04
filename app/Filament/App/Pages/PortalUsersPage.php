@@ -4,6 +4,7 @@ namespace App\Filament\App\Pages;
 
 use App\Models\DocType;
 use App\Models\PortalUser;
+use App\Navigation\SidebarLayout;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Portal\PortalInvites;
@@ -28,8 +29,6 @@ class PortalUsersPage extends Page implements HasTable
 
     protected static ?string $slug = 'portal-users';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-users';
-
     public static function canAccess(): bool
     {
         $user = auth()->user();
@@ -40,6 +39,11 @@ class PortalUsersPage extends Page implements HasTable
     public static function getRelativeRouteName(Panel $panel): string
     {
         return 'portal-users';
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return SidebarLayout::itemSort('customer_portal');
     }
 
     public static function getNavigationGroup(): ?string
