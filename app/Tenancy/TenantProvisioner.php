@@ -29,7 +29,11 @@ use Throwable;
 class TenantProvisioner
 {
     /** $reservedAllowed: Zanix's own tenants (the demo) may use a reserved address; customers never. */
-    public function provision(NewTenant $data, bool $reservedAllowed = false): Tenant
+    /**
+     * @param  (callable(Company): void)|null  $prepareCompany  runs before the standard company setup, e.g. the ERPNext
+     *                                                          migration installing the customer's own chart (spec §9.4)
+     */
+    public function provision(NewTenant $data, bool $reservedAllowed = false, ?callable $prepareCompany = null): Tenant
     {
         $data = $this->validate($data, $reservedAllowed);
 
@@ -46,7 +50,7 @@ class TenantProvisioner
 
             $tenant->domains()->create(['domain' => $data->subdomain]);
 
-            $tenant->run(function () use ($data) {
+            $tenant->run(function () use ($data, $prepareCompany) {
                 Setting::put(Setting::APP_VERSION, config('zanix.version'));
                 Setting::put(SetupWizard::PENDING, true); // the administrator finishes setup first (spec §5.1)
                 app(MetadataSync::class)->sync();
@@ -60,6 +64,9 @@ class TenantProvisioner
                     'default_currency_id' => $currency->id,
                 ]);
 
+                if ($prepareCompany) {
+                    $prepareCompany($company);
+                }
                 app(CompanySetup::class)->forCompany($company, $data->chart);
 
                 User::create([
