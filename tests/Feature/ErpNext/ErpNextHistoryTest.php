@@ -1,0 +1,105 @@
+<?php
+
+namespace Tests\Feature\ErpNext;
+
+use App\Metadata\DocumentService;
+use App\Models\DocType;
+use App\Models\Document;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Tests\TenantTestCase;
+
+class ErpNextHistoryTest extends TenantTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        ErpNextFixture::make();
+        ErpNextFixture::withHistory();
+    }
+
+    public function test_every_submitted_document_comes_over_with_erpnexts_own_entries_and_the_books_match(): void
+    {
+        $this->import()->expectsOutputToContain('✓ The books match ERPNext')->assertSuccessful();
+
+        $this->tenant()->run(function () {
+            $id = fn (string $table, string $name) => (int) DB::table($table)->where('name', $name)->value('id');
+
+            $invoice = DB::table('sales_invoices')->where('name', 'ACC-SINV-2025-00005')->sole();
+            $this->assertSame(['66000.000', '26000.000', 'Partly Paid', 1, '6000.000'], [$invoice->grand_total, $invoice->outstanding_amount, $invoice->status, (int) $invoice->docstatus, $invoice->total_taxes]);
+            $this->assertSame([['MILK', '4.000000', '15000.000', '60000.000']], DB::table('sales_invoice_items')->join('items', 'items.id', '=', 'item_id')->where('parent_id', $invoice->id)
+                ->get(['items.name', 'qty', 'rate', 'amount'])->map(fn ($r) => [$r->name, $r->qty, $r->rate, $r->amount])->all());
+            $this->assertSame(['6000.000'], DB::table('invoice_taxes')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->pluck('tax_amount')->all());
+            $this->assertSame(['0.000', '26000.000'], DB::table('payment_schedules')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->orderBy('idx')->pluck('outstanding')->all());
+            $this->assertSame([], DB::table('sales_invoices')->where('name', 'ACC-SINV-2025-00099')->pluck('id')->all(), 'A draft stays behind');
+
+            $return = DB::table('sales_returns')->where('name', 'ACC-SINV-RET-2025-00001')->sole();
+            $this->assertSame([$invoice->id, '15000.000', '15000.000', false], [(int) $return->return_against_id, $return->grand_total, $return->applied_to_invoice, (bool) $return->without_receipt], 'Positive amounts, against its invoice');
+            $till = DB::table('sales_returns')->where('name', 'ACC-SINV-RET-2025-00002')->sole();
+            $this->assertSame([null, true, 'Refund'], [$till->return_against_id, (bool) $till->without_receipt, $till->refund_mode]);
+
+            $this->assertSame(['60000.000', 'Partly Paid', 'NH-77'], array_values((array) DB::table('purchase_invoices')->where('name', 'ACC-PINV-2025-00001')->first(['outstanding_amount', 'status', 'bill_no'])));
+            $this->assertSame(0, DB::table('purchase_invoices')->where('name', 'ACC-PINV-2025-00002')->count(), 'A cancelled bill stays behind');
+
+            $received = DB::table('payment_entries')->where('name', 'ACC-PAY-2025-00007')->sole();
+            $method = DB::table('payment_entry_lines')->join('payment_methods', 'payment_methods.id', '=', 'payment_method_id')->where('payment_entry_lines.parent_id', $received->id)->sole();
+            $this->assertSame(['Receive', 'Cash - Qaladiza', '25000.000'], [$received->payment_type, $method->method_name, $method->amount], 'A method made for the cash box ERPNext paid into');
+            $this->assertSame([['sales_invoice', $invoice->id, '25000.000']], DB::table('payment_entry_references')->where('parent_id', $received->id)->get()
+                ->map(fn ($r) => [$r->reference_type, (int) $r->reference_id, $r->allocated_amount])->all());
+            $this->assertSame('Cash', DB::table('payment_methods')->where('id', DB::table('payment_entry_lines')->where('parent_id', $id('payment_entries', 'ACC-PAY-2025-00008'))->value('payment_method_id'))->value('method_name'));
+
+            $this->assertSame(['Opening Entry', '1000000.000'], array_values((array) DB::table('journal_entries')->where('name', 'ACC-JV-2025-00003')->first(['entry_type', 'total_debit'])));
+            $this->assertSame(2, DB::table('journal_entry_accounts')->where('parent_id', $id('journal_entries', 'ACC-JV-2025-00003'))->count());
+            $this->assertSame('Material Transfer', DB::table('stock_entries')->where('name', 'MAT-STE-2025-00002')->value('stock_entry_type'));
+            $this->assertSame('Stock Count', DB::table('stock_reconciliations')->where('name', 'MAT-RECO-2025-00001')->value('purpose'));
+
+            // ERPNext's own entries, with the party; cancelled ones stay behind.
+            $this->assertSame(20, DB::table('gl_entries')->count(), 'Every live entry; the cancelled bill\'s four stay behind');
+            $this->assertSame(['26000.000'], DB::table('gl_entries')->where(['party_type' => 'customer', 'party_id' => $id('customers', 'CUST-0002')])->selectRaw('sum(debit) - sum(credit) as v')->pluck('v')->all());
+            $this->assertSame(['sales_return'], DB::table('gl_entries')->where('voucher_no', 'ACC-SINV-RET-2025-00001')->distinct()->pluck('voucher_type')->all());
+            // A count is the difference in Zanix, with the counted quantity.
+            $count = DB::table('stock_ledger_entries')->where('voucher_type', 'stock_reconciliation')->sole();
+            $this->assertSame(['-1.000000', '4.000000', '4.000000'], [$count->actual_qty, $count->reconcile_qty, $count->qty_after_transaction]);
+            $this->assertSame([['4', '11000']], json_decode($count->stock_queue, true), 'ERPNext\'s stock queue, so new movements carry on from it');
+            $this->assertSame(['4.000000', '44000.000'], array_values((array) DB::table('bins')->where('warehouse_id', DB::table('warehouses')->where('warehouse_name', 'Sofia Center - S')->value('id'))->first(['actual_qty', 'stock_value'])));
+
+            // Numbering carries on after the imported numbers.
+            $next = app(DocumentService::class)->create(DocType::named('sales_invoice'), ['customer_id' => $id('customers', 'CUST-0002'), 'posting_date' => '2025-05-01', 'set_warehouse_id' => DB::table('warehouses')->where('warehouse_name', 'Sofia Center - S')->value('id'),
+                'items' => [['item_id' => $id('items', 'DIAPER'), 'qty' => '1', 'rate' => '5000', 'income_account_id' => DB::table('accounts')->where('account_name', 'Sales')->value('id')]]], User::query()->firstOrFail());
+            $this->assertSame('ACC-SINV-2025-00006', $next->name);
+
+            // Kept as it was in ERPNext.
+            try {
+                app(DocumentService::class)->cancel(Document::for(DocType::named('sales_invoice'))->newQuery()->findOrFail($invoice->id), User::query()->firstOrFail());
+                $this->fail('An imported invoice is not cancelled');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('came over from ERPNext and is kept exactly as it was there', $e->errors()['docstatus'][0]);
+            }
+        });
+    }
+
+    public function test_running_again_copies_nothing_twice_and_a_difference_is_reported(): void
+    {
+        $this->import()->assertSuccessful();
+        $count = fn () => $this->tenant()->run(fn () => [DB::table('sales_invoices')->count(), DB::table('gl_entries')->count(), DB::table('stock_ledger_entries')->count()]);
+        $before = $count();
+        $this->import()->expectsOutputToContain('✓ The books match ERPNext')->assertSuccessful();
+        $this->assertSame($before, $count());
+
+        DB::connection(ErpNextFixture::CONNECTION)->table('tabBin')->where('warehouse', 'Sofia Center - S')->update(['actual_qty' => '5']);
+        $this->import()->expectsOutputToContain('1 differences from ERPNext')->expectsOutputToContain('Stock MILK in Sofia Center - S: ERPNext 5.000000, Zanix 4.000000')->assertSuccessful();
+    }
+
+    private function import()
+    {
+        return $this->artisan('zanix:erpnext:import', ['subdomain' => 'sofia', '--connection' => ErpNextFixture::CONNECTION,
+            '--admin-name' => 'Sofia Admin', '--admin-email' => 'admin@sofia.test', '--admin-password' => 'a-long-password-1']);
+    }
+
+    private function tenant(): Tenant
+    {
+        return Tenant::query()->whereHas('domains', fn ($q) => $q->where('domain', 'sofia'))->firstOrFail();
+    }
+}

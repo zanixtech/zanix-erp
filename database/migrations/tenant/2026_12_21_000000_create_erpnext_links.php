@@ -16,6 +16,7 @@ return new class extends Migration
             $table->unsignedBigInteger('zanix_id');
             $table->timestamps();
             $table->unique(['doctype', 'erpnext_name']);
+            $table->index(['doctype', 'zanix_id']);
         });
     }
 

@@ -41,6 +41,13 @@ class Source
         return $this->db->getSchemaBuilder()->hasTable('tab'.$doctype);
     }
 
+    public function hasColumn(string $doctype, string $column): bool
+    {
+        static $columns = [];
+
+        return in_array($column, $columns[$doctype] ??= $this->db->getSchemaBuilder()->getColumnListing('tab'.$doctype), true);
+    }
+
     /** A value from a Single doctype, e.g. single('Stock Settings', 'valuation_method'). */
     public function single(string $doctype, string $field): ?string
     {
@@ -69,6 +76,28 @@ class Source
         }
 
         return $this->companyRow = $row;
+    }
+
+    /**
+     * Rows in a fixed order, a slice at a time. The order is read once (names only), then each
+     * slice by name: ERPNext's tables are wide, and sorting them again for every slice is slow.
+     *
+     * @param  array<string, mixed>  $where
+     * @param  list<string>  $order
+     * @param  list<string>  $columns  ['*'] for all
+     */
+    public function slices(string $doctype, array $where, array $order, int $size, callable $handle, array $columns = ['*']): void
+    {
+        $names = $this->table($doctype)->where($where)->when(true, function ($q) use ($order) {
+            foreach ($order as $column) {
+                $q->orderBy($column);
+            }
+        })->pluck('name')->all();
+
+        foreach (array_chunk($names, $size) as $slice) {
+            $rows = $this->table($doctype)->whereIn('name', $slice)->get($columns === ['*'] ? ['*'] : array_values(array_unique(['name', ...$columns])))->keyBy('name');
+            $handle(collect($slice)->map(fn ($name) => $rows[$name])->values());
+        }
     }
 
     /** Rows of a tree doctype (accounts, groups, warehouses…), parents before children. */

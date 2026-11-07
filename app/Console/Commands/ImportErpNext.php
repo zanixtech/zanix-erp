@@ -2,8 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\ErpNext\Check;
 use App\ErpNext\CompanyStructure;
+use App\ErpNext\History;
 use App\ErpNext\ImportReport;
+use App\ErpNext\Ledgers;
 use App\ErpNext\Links;
 use App\ErpNext\Masters;
 use App\ErpNext\Source;
@@ -32,13 +35,18 @@ use Throwable;
     {--admin-password= : The administrator\'s first password (new customer only)}
     {--locale=ckb : The administrator\'s language}
     {--connection= : A configured database connection to read instead of --database (tests)}')]
-#[Description('Move an ERPNext company to a new Zanix customer: its chart, cost centres, fiscal years, warehouses, items, prices, customers and suppliers (spec §9.4)')]
+#[Description('Move an ERPNext company to a new Zanix customer: its chart, masters and every submitted document with ERPNext\'s own accounting and stock entries (spec §9.4)')]
 class ImportErpNext extends Command
 {
     public const SETTING = 'erpnext_import';
 
+    private bool $checked = false;
+
+    private ?Check $checkReport = null;
+
     public function handle(TenantProvisioner $provisioner): int
     {
+        ini_set('memory_limit', '2G'); // a company's whole history passes through
         if (! $this->option('database') && ! $this->option('connection')) {
             $this->error('Say which database holds the ERPNext copy with --database.');
 
@@ -96,9 +104,18 @@ class ImportErpNext extends Command
             $admin = User::query()->where('is_admin', true)->orderBy('id')->firstOrFail();
             (new Masters($source, $links, $report, app(DocumentService::class)))->import($company, $admin);
 
+            $this->info('Bringing over every submitted document with its accounting and stock entries…');
+            $history = new History($source, $links, $report);
+            $history->import($company);
+            (new Ledgers($source, $links, $report, $history))->import($company);
+
+            $check = new Check($source, $links);
+            $this->checked = $check->run();
+            $this->checkReport = $check;
+
             Setting::put(SetupWizard::PENDING, false); // the company comes set up from ERPNext
             Setting::put(self::SETTING, ['at' => now()->toIso8601String(), 'database' => $this->option('database') ?: $this->option('connection'), 'company' => $source->companyRow()->name,
-                'versions' => $source->versions(), 'counts' => $report->counts, 'skipped' => array_map('count', $report->skipped)]);
+                'versions' => $source->versions(), 'counts' => $report->counts, 'skipped' => array_map('count', $report->skipped), 'balances_match' => $this->checked]);
         });
 
         $this->newLine();
@@ -111,6 +128,19 @@ class ImportErpNext extends Command
             if (count($records) > 5) {
                 $this->line('   …');
             }
+        }
+        $this->newLine();
+        $compared = collect($this->checkReport->compared)->map(fn ($n, $what) => "{$n} {$what}")->implode(', ');
+        if ($this->checked) {
+            $this->info("✓ The books match ERPNext: {$compared}.");
+        } else {
+            $this->error(count($this->checkReport->differences).' differences from ERPNext (compared '.$compared.'):');
+            foreach (array_slice($this->checkReport->differences, 0, 30) as $difference) {
+                $this->line('   '.$difference);
+            }
+        }
+        foreach ($this->checkReport->notes as $note) {
+            $this->warn('   '.$note);
         }
         $this->info("Done: {$tenant->url('login')}");
 

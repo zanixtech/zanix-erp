@@ -4,6 +4,7 @@ namespace App\Metadata;
 
 use App\Audit\Activity;
 use App\Audit\AuditTrail;
+use App\ErpNext\Links;
 use App\Models\Company;
 use App\Models\DocField;
 use App\Models\DocType;
@@ -184,6 +185,12 @@ class DocumentService
 
         return DB::transaction(function () use ($document, $docType, $user) {
             $document = $this->lock($document);
+
+            if (Links::imported($docType->name, (int) $document->getKey())) {
+                throw ValidationException::withMessages(['docstatus' => __(':doctype :name came over from ERPNext and is kept exactly as it was there, so it can\'t be cancelled. To correct it, make a new document, for example a return, a payment or a journal entry.', [
+                    'doctype' => $docType->displayLabel(), 'name' => $document->name,
+                ])]);
+            }
 
             if ($document->docstatus !== DocStatus::Submitted) {
                 throw ValidationException::withMessages(['docstatus' => __(':doctype :name is :status. Only submitted documents can be cancelled.', [
