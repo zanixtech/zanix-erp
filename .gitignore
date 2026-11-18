@@ -36,3 +36,6 @@ Thumbs.db
 /public/js/zanix
 /public/fonts/filament
 /storage/tenant*
+
+# Customers' ERPNext backups for the migration tool (client data: never commit)
+/ERPNext Data/
