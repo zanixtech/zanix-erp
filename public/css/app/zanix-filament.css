@@ -272,3 +272,27 @@ html.dark .zx-arrange-sidebar { border-color: #3A3033; }
 html.dark .zx-desk-tile, html.dark .zx-desk-panel { background: #262022; border-color: #3A3033; }
 html.dark .zx-desk-tile-meta, html.dark .zx-desk-heading { color: #B3AAAD; }
 html.dark .zx-desk-links a:hover { background: #2E2629; color: #fda4af; }
+
+/* The panel beside sales and purchase documents */
+.zx-summary { display: grid; gap: 1rem; align-content: start; }
+@media (min-width: 1280px) { .zx-summary { position: sticky; top: 5rem; } }
+.zx-summary-badges { display: flex; flex-wrap: wrap; gap: .4rem; }
+.zx-summary-list { display: grid; gap: .35rem; margin: 0; }
+.zx-summary-row { display: flex; justify-content: space-between; gap: .75rem; font-size: .875rem; }
+.zx-summary-row dt { color: #6B6466; }
+.zx-summary-row dd { margin: 0; text-align: end; }
+.zx-summary-row.is-strong { font-weight: 700; font-size: .95rem; border-top: 1px solid #EEE7E8; padding-top: .35rem; }
+.zx-summary-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zx-summary-num.is-success { color: #1E7A3C; }
+.zx-summary-num.is-danger { color: #B42318; }
+.zx-summary-link { color: var(--primary-600, #C8102E); }
+.zx-summary-timeline { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.zx-summary-timeline li { display: grid; border-inline-start: 2px solid #EEE7E8; padding-inline-start: .6rem; }
+.zx-summary-step { font-weight: 600; font-size: .875rem; }
+html.dark .zx-summary-row dt { color: #B3AAAD; }
+html.dark .zx-summary-row.is-strong, html.dark .zx-summary-timeline li { border-color: #3A3033; }
+html.dark .zx-summary-num.is-success { color: #6EE7A0; }
+html.dark .zx-summary-num.is-danger { color: #fda4af; }
+.zx-summary-row.is-stacked { flex-direction: column; gap: .1rem; }
+.zx-summary-row.is-stacked dd { text-align: start; }
+.zx-summary-sub { display: block; font-variant-numeric: tabular-nums; }

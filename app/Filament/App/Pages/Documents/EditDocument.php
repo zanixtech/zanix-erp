@@ -6,6 +6,7 @@ use App\Attachments\AttachmentService;
 use App\Audit\Activity;
 use App\Audit\ActivityPresenter;
 use App\Audit\AuditTrail;
+use App\Documents\DocumentSummary;
 use App\Filament\App\Documents\DocumentForm;
 use App\Jobs\SendDocumentEmail;
 use App\Messaging\EmailNotConfigured;
@@ -42,6 +43,7 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Exceptions\Halt;
@@ -144,7 +146,7 @@ class EditDocument extends Page
 
     public function content(Schema $schema): Schema
     {
-        return $schema->components([
+        $main = [
             View::make('filament.app.documents.image-header')->viewData(fn () => [
                 'doctype' => $this->doctype,
                 'image' => in_array($this->doctype, ['item', 'company'], true)
@@ -172,6 +174,19 @@ class EditDocument extends Page
                 'activities' => ($activities = app(AuditTrail::class)->for($this->document(), $this->activityLimit + 1))->take($this->activityLimit),
                 'hasMore' => $activities->count() > $this->activityLimit,
                 'presenter' => app(ActivityPresenter::class),
+            ]),
+        ];
+
+        // Sales and purchase documents: a panel beside the form with status, amounts, details and timestamps.
+        if (! DocumentSummary::applies($this->document())) {
+            return $schema->components($main);
+        }
+
+        return $schema->components([
+            Grid::make(['default' => 1, 'xl' => 4])->schema([
+                Group::make($main)->columnSpan(['default' => 1, 'xl' => 3]),
+                View::make('filament.app.documents.summary')->viewData(fn () => ['summary' => app(DocumentSummary::class)->for($this->document())])
+                    ->columnSpan(['default' => 1, 'xl' => 1]),
             ]),
         ]);
     }

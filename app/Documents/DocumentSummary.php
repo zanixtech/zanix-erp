@@ -1,0 +1,192 @@
+<?php
+
+namespace App\Documents;
+
+use App\Audit\Activity;
+use App\ErpNext\Links;
+use App\Filament\App\Pages\Documents\EditDocument;
+use App\Metadata\DocStatus;
+use App\Models\Currency;
+use App\Models\DocType;
+use App\Models\Document;
+use App\Models\DocumentActivity;
+use App\Printing\Money;
+use App\Printing\PrintContext;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The panel beside a sales or purchase document: its status, its amounts with
+ * every discount, the details at a glance, and when it was made, submitted
+ * and changed, and by whom. Read only; built from the saved document.
+ */
+class DocumentSummary
+{
+    public static function applies(Document $document): bool
+    {
+        return PrintContext::isTrade($document->docType());
+    }
+
+    /**
+     * @return array{status: list<array{label: string, color: string}>, amounts: list<array{label: string, value: string, strong?: bool, color?: string}>,
+     *               details: list<array{label: string, value: string, sub?: string, url?: ?string}>, timeline: list<array{label: string, when: string, who: ?string}>}
+     */
+    public function for(Document $document): array
+    {
+        $currency = Currency::query()->find($document->getAttribute('currency_id'));
+        $digits = (int) ($currency?->fraction_digits ?? 0);
+        $money = fn ($value) => trim(($currency?->code ?? '').' '.Money::exact((string) ($value ?? '0'), $digits));
+
+        return [
+            'status' => $this->status($document),
+            'amounts' => $this->amounts($document, $money),
+            'details' => $this->details($document, $currency, $money),
+            'timeline' => $this->timeline($document),
+        ];
+    }
+
+    /** @return list<array{label: string, color: string}> */
+    private function status(Document $document): array
+    {
+        $state = $document->docstatus instanceof DocStatus ? $document->docstatus : DocStatus::Draft;
+        $badges = [['label' => $state->label(), 'color' => match ($state) {
+            DocStatus::Submitted => 'success', DocStatus::Cancelled => 'danger', default => 'gray'
+        }]];
+
+        $status = (string) $document->getAttribute('status');
+        if ($state === DocStatus::Submitted && $status !== '' && $status !== 'Submitted') {
+            $badges[] = ['label' => __($status), 'color' => match ($status) {
+                'Paid' => 'success', 'Partly Paid' => 'warning', 'Unpaid' => 'danger', default => 'gray'
+            }];
+        }
+        $due = $document->getAttribute('due_date');
+        if ($state === DocStatus::Submitted && $due && bccomp((string) $document->getAttribute('outstanding_amount'), '0', 3) > 0 && Carbon::parse($due)->isBefore(today())) {
+            $badges[] = ['label' => trans_choice('Overdue by :count day|Overdue by :count days', (int) Carbon::parse($due)->diffInDays(today())), 'color' => 'danger'];
+        }
+        if (Links::imported($document->docType()->name, (int) $document->getKey())) {
+            $badges[] = ['label' => __('Imported from ERPNext'), 'color' => 'info'];
+        }
+
+        return $badges;
+    }
+
+    /** @return list<array{label: string, value: string, strong?: bool, color?: string}> */
+    private function amounts(Document $document, callable $money): array
+    {
+        $get = fn (string $field) => $document->docType()->field($field) ? $document->getAttribute($field) : null;
+        $has = fn (?string $value) => $value !== null && bccomp((string) $value, '0', 3) !== 0;
+
+        // What the lines would cost at the price list, and what their own discounts took off.
+        $rows = $document->docType()->tableFields()->contains('fieldname', 'items')
+            ? DB::table($document->docType()->childDocType($document->docType()->tableFields()->firstWhere('fieldname', 'items'))->table_name)
+                ->where(['parent_type' => $document->docType()->name, 'parent_id' => $document->getKey(), 'parent_field' => 'items'])->get(['qty', 'price_list_rate', 'amount'])
+            : collect();
+        $listTotal = $rows->reduce(fn (string $sum, $r) => bcadd($sum, $r->price_list_rate !== null ? bcmul((string) $r->qty, (string) $r->price_list_rate, 3) : (string) $r->amount, 3), '0');
+        $total = (string) ($get('total') ?? '0');
+        $lineDiscount = bcsub($listTotal, $total, 3);
+
+        $lines = [];
+        if (bccomp($lineDiscount, '0', 3) > 0) {
+            $lines[] = ['label' => __('At price list'), 'value' => $money($listTotal)];
+            $lines[] = ['label' => __('Line discounts'), 'value' => '−'.$money($lineDiscount), 'color' => 'success'];
+        }
+        $lines[] = ['label' => __('Total'), 'value' => $money($total)];
+        foreach (['referral_discount' => __('Referral discount'), 'loyalty_amount' => __('Points used')] as $field => $label) {
+            $has($get($field)) && $lines[] = ['label' => $label, 'value' => '−'.$money($get($field)), 'color' => 'success'];
+        }
+        $has($get('total_taxes')) && $lines[] = ['label' => __('Taxes'), 'value' => $money($get('total_taxes'))];
+        $lines[] = ['label' => __('Grand Total'), 'value' => $money($get('grand_total')), 'strong' => true];
+        $has($get('withholding_amount')) && $lines[] = ['label' => __('Tax withheld'), 'value' => '−'.$money($get('withholding_amount'))];
+
+        if ($get('outstanding_amount') !== null && $document->docstatus === DocStatus::Submitted) {
+            $outstanding = (string) $get('outstanding_amount');
+            $paid = bcsub(bcsub((string) $get('grand_total'), (string) ($get('withholding_amount') ?? '0'), 3), $outstanding, 3);
+            $lines[] = ['label' => __('Paid'), 'value' => $money($paid), 'color' => 'success'];
+            $lines[] = ['label' => __('Outstanding'), 'value' => $money($outstanding), 'strong' => true, 'color' => bccomp($outstanding, '0', 3) > 0 ? 'danger' : 'success'];
+        }
+        if ($has($get('applied_to_invoice'))) {
+            $lines[] = ['label' => __('Taken off the invoice'), 'value' => $money($get('applied_to_invoice'))];
+        }
+
+        return $lines;
+    }
+
+    /** @return list<array{label: string, value: string, sub?: string, url?: ?string}> */
+    private function details(Document $document, ?Currency $currency, callable $money): array
+    {
+        $docType = $document->docType();
+        $title = function (string $field) use ($docType, $document): ?string {
+            $link = $docType->field($field);
+            $id = $document->getAttribute($field);
+            if (! $link || ! $id) {
+                return null;
+            }
+            $target = DocType::query()->where('name', $link->linkTarget())->first();
+
+            return $target ? Document::for($target)->newQuery()->find($id)?->title() : null;
+        };
+        $date = fn ($value) => $value ? Carbon::parse($value)->toDateString() : null;
+
+        $details = array_filter([
+            ['label' => __('Customer'), 'value' => $title('customer_id')],
+            ['label' => __('Supplier'), 'value' => $title('supplier_id')],
+            ['label' => __('Date'), 'value' => $date($document->getAttribute('posting_date'))],
+            ['label' => __('Due Date'), 'value' => $date($document->getAttribute('due_date'))],
+            ['label' => __('Lines'), 'value' => trans_choice(':count line, :qty in all|:count lines, :qty in all', $this->lineCount($document), ['qty' => rtrim(rtrim((string) $document->getAttribute('total_qty'), '0'), '.') ?: '0'])],
+            ['label' => __('Warehouse'), 'value' => $title('set_warehouse_id')],
+            ['label' => __('Price List'), 'value' => $title('price_list_id')],
+            ['label' => __('Sales Person'), 'value' => $title('sales_person_id')],
+            $currency && $currency->id !== (int) DB::table('companies')->where('id', $document->getAttribute('company_id'))->value('default_currency_id') && $docType->field('base_grand_total')
+                ? ['label' => __('In company currency'), 'value' => Money::exact((string) $document->getAttribute('base_grand_total'), 0).' ('.__('rate :rate', ['rate' => rtrim(rtrim((string) $document->getAttribute('conversion_rate'), '0'), '.')]).')'] : null,
+        ], fn ($d) => $d !== null && filled($d['value']));
+
+        // What came after it: returns against it and payments allocated to it.
+        $kind = $docType->name;
+        if (in_array($kind, ['sales_invoice', 'purchase_invoice'], true)) {
+            foreach (DB::table(str_replace('invoice', 'return', $kind).'s')->where(['return_against_id' => $document->getKey(), 'docstatus' => 1])->get(['id', 'name', 'grand_total']) as $r) {
+                $details[] = ['label' => __('Return'), 'value' => $r->name, 'sub' => $money($r->grand_total), 'url' => EditDocument::getUrl(['doctype' => str_replace('invoice', 'return', $kind), 'id' => $r->id])];
+            }
+            $payments = DB::table('payment_entry_references as r')->join('payment_entries as p', 'p.id', '=', 'r.parent_id')
+                ->where(['r.parent_type' => 'payment_entry', 'r.reference_type' => $kind, 'r.reference_id' => $document->getKey(), 'p.docstatus' => 1])
+                ->orderBy('p.posting_date')->get(['p.id', 'p.name', 'p.posting_date', 'r.allocated_amount']);
+            foreach ($payments as $p) {
+                $details[] = ['label' => __('Payment'), 'value' => $p->name, 'sub' => $money($p->allocated_amount).' · '.Carbon::parse($p->posting_date)->toDateString(), 'url' => EditDocument::getUrl(['doctype' => 'payment_entry', 'id' => $p->id])];
+            }
+        }
+
+        return array_values($details);
+    }
+
+    /** @return list<array{label: string, when: string, who: ?string}> */
+    private function timeline(Document $document): array
+    {
+        $activities = DocumentActivity::query()->with('user')->where(['doc_type_id' => $document->docType()->id, 'document_id' => $document->getKey()])
+            ->whereIn('action', [Activity::Created->value, Activity::Submitted->value, Activity::Cancelled->value, Activity::Amended->value])->orderBy('id')->get();
+        $when = fn ($at) => Carbon::parse($at)->timezone(config('app.timezone'))->format('Y-m-d H:i');
+        $imported = Links::imported($document->docType()->name, (int) $document->getKey());
+
+        $timeline = [];
+        if ($imported) {
+            $timeline[] = ['label' => __('Made in ERPNext'), 'when' => $when($document->getAttribute('created_at')), 'who' => null];
+        }
+        foreach ($activities as $a) {
+            $timeline[] = ['label' => match (Activity::from($a->action)) {
+                Activity::Created => __('Created'), Activity::Submitted => __('Submitted'), Activity::Cancelled => __('Cancelled'), default => __('Amended'),
+            }, 'when' => $when($a->created_at), 'who' => $a->user?->name];
+        }
+        if (! $imported && ! $activities->contains('action', Activity::Created->value)) {
+            array_unshift($timeline, ['label' => __('Created'), 'when' => $when($document->getAttribute('created_at')), 'who' => null]);
+        }
+        $timeline[] = ['label' => __('Last changed'), 'when' => $when($document->getAttribute('updated_at')), 'who' => null];
+
+        return $timeline;
+    }
+
+    private function lineCount(Document $document): int
+    {
+        $items = $document->docType()->tableFields()->firstWhere('fieldname', 'items');
+
+        return $items ? DB::table($document->docType()->childDocType($items)->table_name)
+            ->where(['parent_type' => $document->docType()->name, 'parent_id' => $document->getKey(), 'parent_field' => 'items'])->count() : 0;
+    }
+}
