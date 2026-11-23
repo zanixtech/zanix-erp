@@ -55,4 +55,56 @@ abstract class StockReport extends AccountingReport
 
         return str_contains($qty, '.') ? rtrim(rtrim($qty, '0'), '.') : $qty;
     }
+
+    /** @var array<int, list<array{0: string, 1: string}>> item id => [unit name, conversion factor], biggest first */
+    private array $units = [];
+
+    /**
+     * A quantity in the item's own bigger units, e.g. 1251 Unit with Box = 24 → "52 Box, 3 Unit";
+     * null when the item has no other units (the plain quantity says it all).
+     */
+    protected function inUnits(int $itemId, string $qty, string $stockUnit): ?string
+    {
+        $this->units[$itemId] ??= DB::table('item_uoms')->join('uoms', 'uoms.id', '=', 'item_uoms.uom_id')
+            ->where(['item_uoms.parent_type' => 'item', 'item_uoms.parent_id' => $itemId])->where('item_uoms.conversion_factor', '>', 1)
+            ->orderByDesc('item_uoms.conversion_factor')->get(['uoms.uom_name', 'item_uoms.conversion_factor'])
+            ->map(fn ($u) => [$u->uom_name, (string) $u->conversion_factor])->all();
+        if ($this->units[$itemId] === []) {
+            return null;
+        }
+
+        $sign = str_starts_with($qty, '-') ? '-' : '';
+        $left = ltrim(bcadd($qty, '0', 6), '-');
+        $parts = [];
+        foreach ($this->units[$itemId] as [$unit, $factor]) {
+            $whole = bcdiv($left, $factor, 0);
+            if (bccomp($whole, '0', 0) > 0) {
+                $parts[] = $whole.' '.$unit;
+                $left = bcsub($left, bcmul($whole, $factor, 6), 6);
+            }
+        }
+        if (bccomp($left, '0', 6) > 0 || $parts === []) {
+            $parts[] = self::qty($left).' '.$stockUnit;
+        }
+
+        return $sign.implode(', ', $parts);
+    }
+
+    /**
+     * The "In Other Units" column, placed after $after, when any row has a value for it.
+     *
+     * @param  list<array<string, mixed>>  $columns
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    protected static function withUnitsColumn(array $columns, array $rows, string $after, string $label = ''): array
+    {
+        if (! collect($rows)->contains(fn ($r) => filled($r['in_units'] ?? null))) {
+            return $columns;
+        }
+        $at = array_search($after, array_column($columns, 'key'), true);
+        array_splice($columns, $at === false ? count($columns) : $at + 1, 0, [['key' => 'in_units', 'label' => $label ?: __('In Other Units')]]);
+
+        return $columns;
+    }
 }

@@ -8,6 +8,7 @@ use App\Models\Account;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\GlEntry;
+use App\Reports\ReportExporter;
 use App\Reports\Stock\StockBalanceReport;
 use App\Reports\Stock\StockLedgerReport;
 use Illuminate\Support\Facades\DB;
@@ -254,6 +255,27 @@ class StockLedgerTest extends MetadataTestCase
 
         $ledger = app(StockLedgerReport::class)->run(['company_id' => $this->company->id, 'from_date' => "{$this->y}-01-01", 'to_date' => "{$this->y}-12-31"], $this->admin);
         $this->assertSame([['10', null, '10 Piece'], [null, '3', '7 Piece']], array_map(fn ($r) => [$r['in'], $r['out'], $r['balance']], $ledger->rows));
+    }
+
+    public function test_reports_show_quantities_in_the_items_bigger_units_and_amounts_never_rounded(): void
+    {
+        $this->receive('03-01', '1251', '1000.333'); // 52 cartons of 24 and 3 pieces
+
+        $balance = app(StockBalanceReport::class)->run(['company_id' => $this->company->id, 'to_date' => "{$this->y}-12-31"], $this->admin);
+        $this->assertSame(['1251', '52 Carton, 3 Piece'], [$balance->rows[0]['qty'], $balance->rows[0]['in_units']]);
+        $this->assertSame(['qty', 'uom', 'in_units'], array_slice(array_column($balance->columns, 'key'), 2, 3), 'Next to the stock unit');
+        $value = collect($balance->columns)->firstWhere('key', 'value');
+        $this->assertSame('1,251,416.583', ReportExporter::cell($balance->rows[0], $value, $balance), 'IQD has no decimals, but a real fraction is shown, not rounded');
+        $this->assertSame('1,000.333', ReportExporter::cell($balance->rows[0], collect($balance->columns)->firstWhere('key', 'rate'), $balance));
+
+        $this->issue('03-02', '1251');
+        $ledger = app(StockLedgerReport::class)->run(['company_id' => $this->company->id, 'from_date' => "{$this->y}-01-01", 'to_date' => "{$this->y}-12-31"], $this->admin);
+        $this->assertSame(['52 Carton, 3 Piece', '0 Piece'], array_column($ledger->rows, 'in_units'));
+
+        // An item without other units: no extra column.
+        DB::table('item_uoms')->delete();
+        $plain = app(StockBalanceReport::class)->run(['company_id' => $this->company->id, 'to_date' => "{$this->y}-03-01"], $this->admin);
+        $this->assertNotContains('in_units', array_column($plain->columns, 'key'));
     }
 
     private function receive(string $monthDay, string $qty, string $rate): Document

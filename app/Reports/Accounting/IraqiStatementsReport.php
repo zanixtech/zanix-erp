@@ -102,7 +102,7 @@ class IraqiStatementsReport extends AccountingReport
                 foreach ($periods as $key => [$start, $end]) {
                     if (bccomp((string) $values[$key][$line['line_id']], '0', 3) !== 0) {
                         $notes[] = __('Check not zero (:date): :check = :amount. :hint', ['date' => $end, 'check' => $line['label_ar'],
-                            'amount' => Money::format((string) $values[$key][$line['line_id']], self::decimals($company)), 'hint' => $line['note']]);
+                            'amount' => Money::exact((string) $values[$key][$line['line_id']], self::decimals($company)), 'hint' => $line['note']]);
                     }
                 }
 
@@ -161,7 +161,7 @@ class IraqiStatementsReport extends AccountingReport
             }
             $movements = array_reduce(array_slice(array_column($columns, 'id'), 1, -1), fn (string $s, string $c) => bcadd($s, $cells[$c], 3), $cells['OPEN']);
             if (bccomp(bcadd($movements, $cells['UNCLASSIFIED'], 3), $cells['CLOSE'], 3) !== 0 || bccomp($cells['UNCLASSIFIED'], '0', 3) !== 0) {
-                $notes[] = __(':row: movements of :amount match no column rule. Check the entries on these accounts.', ['row' => $line['label_ar'], 'amount' => Money::format($cells['UNCLASSIFIED'], self::decimals($company))]);
+                $notes[] = __(':row: movements of :amount match no column rule. Check the entries on these accounts.', ['row' => $line['label_ar'], 'amount' => Money::exact($cells['UNCLASSIFIED'], self::decimals($company))]);
             }
             $rows[] = $row;
         }

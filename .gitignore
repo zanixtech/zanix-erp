@@ -39,3 +39,6 @@ Thumbs.db
 
 # Customers' ERPNext backups for the migration tool (client data: never commit)
 /ERPNext Data/
+
+# Another customer's ERPNext backup (client data: never commit)
+/NLD/

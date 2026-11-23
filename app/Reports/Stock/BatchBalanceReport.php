@@ -58,27 +58,30 @@ class BatchBalanceReport extends StockReport
             ->where(['e.company_id' => $company->id, 'e.is_cancelled' => false])->where('e.posting_date', '<=', $date)
             ->when($warehouses !== null, fn ($q) => $q->whereIn('e.warehouse_id', $warehouses))
             ->when(filled($filters['item_id'] ?? null), fn ($q) => $q->where('e.item_id', $filters['item_id']))
-            ->groupBy('items.name', 'items.item_name', 'b.batch_no', 'b.expiry_date', 'w.warehouse_name', 'uoms.uom_name')
+            ->groupBy('items.id', 'items.name', 'items.item_name', 'b.batch_no', 'b.expiry_date', 'w.warehouse_name', 'uoms.uom_name')
             ->havingRaw('sum(e.actual_qty) <> 0')
             ->orderByRaw('b.expiry_date nulls last')->orderBy('items.name')->orderBy('b.batch_no')
-            ->selectRaw('items.name as code, items.item_name, b.batch_no, b.expiry_date, w.warehouse_name, uoms.uom_name, sum(e.actual_qty) as qty')
+            ->selectRaw('items.id as item_id, items.name as code, items.item_name, b.batch_no, b.expiry_date, w.warehouse_name, uoms.uom_name, sum(e.actual_qty) as qty')
             ->get();
 
+        $out = $rows->map(fn ($r) => [
+            'item' => $r->code.' · '.$r->item_name, 'batch' => $r->batch_no, 'warehouse' => $r->warehouse_name,
+            'qty' => self::qty((string) $r->qty).' '.$r->uom_name, 'in_units' => $this->inUnits((int) $r->item_id, (string) $r->qty, $r->uom_name),
+            'expiry' => $r->expiry_date ? (string) $r->expiry_date : null,
+            'days' => $r->expiry_date ? (string) (int) Carbon::parse($date)->diffInDays(Carbon::parse($r->expiry_date), false) : null,
+            '_bold' => $r->expiry_date && $r->expiry_date < $date,
+        ])->all();
+
         return new ReportResult(
-            columns: [
+            columns: self::withUnitsColumn([
                 ['key' => 'item', 'label' => __('Item')],
                 ['key' => 'batch', 'label' => __('Batch')],
                 ['key' => 'warehouse', 'label' => __('Warehouse')],
                 ['key' => 'qty', 'label' => __('Quantity')],
                 ['key' => 'expiry', 'label' => __('Expires'), 'type' => 'date'],
                 ['key' => 'days', 'label' => __('Days Left')],
-            ],
-            rows: $rows->map(fn ($r) => [
-                'item' => $r->code.' · '.$r->item_name, 'batch' => $r->batch_no, 'warehouse' => $r->warehouse_name,
-                'qty' => self::qty((string) $r->qty).' '.$r->uom_name, 'expiry' => $r->expiry_date ? (string) $r->expiry_date : null,
-                'days' => $r->expiry_date ? (string) (int) Carbon::parse($date)->diffInDays(Carbon::parse($r->expiry_date), false) : null,
-                '_bold' => $r->expiry_date && $r->expiry_date < $date,
-            ])->all(),
+            ], $out, 'qty'),
+            rows: $out,
             subtitle: $company->name.' · '.__('As of :date', ['date' => $date]),
         );
     }
