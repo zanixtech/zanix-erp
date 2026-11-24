@@ -72,7 +72,41 @@ class PrintRenderer
         ]);
         $mpdf->SetDirectionality(Language::directionOf($locale));
         $mpdf->SetTitle($document->title());
-        $mpdf->WriteHTML($html);
+
+        // Big data: URIs are slow and memory-heavy for the PDF engine. Write each image once
+        // to a temp file and rewrite the HTML to reference it.
+        $tempFiles = [];
+        $toFile = function (string $uri) use (&$tempFiles): string {
+            static $cache = [];
+            if (isset($cache[$uri])) {
+                return $cache[$uri];
+            }
+            [$meta, $data] = explode(',', $uri, 2) + [1 => ''];
+            $ext = str_contains($meta, 'png') ? 'png' : (str_contains($meta, 'jpeg') ? 'jpg' : (str_contains($meta, 'webp') ? 'webp' : 'img'));
+            $path = storage_path('app/mpdf/'.uniqid('zxprint-', true).'.'.$ext);
+            file_put_contents($path, base64_decode($data));
+            $tempFiles[] = $path;
+
+            return $cache[$uri] = $path;
+        };
+        $html = preg_replace_callback('#data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+#', fn ($m) => $toFile($m[0]), $html);
+
+        // The PDF engine's own watermark, from <zx-watermark src="/path or data: URI"> if the template asks for one.
+        $html = preg_replace_callback('#<zx-watermark\s+src="([^"]+)"\s*/?>(?:</zx-watermark>)?#i', function ($m) use ($mpdf) {
+            // 150 × 150 mm, centred on the page, under the content.
+            $mpdf->SetWatermarkImage($m[1], 0.1, [150, 150], [30, 70]);
+            $mpdf->watermarkImgBehind = true;
+            $mpdf->showWatermarkImage = true;
+
+            return '';
+        }, $html);
+        try {
+            $mpdf->WriteHTML($html);
+        } finally {
+            foreach ($tempFiles as $path) {
+                @unlink($path);
+            }
+        }
 
         return $mpdf->Output('', 'S');
     }

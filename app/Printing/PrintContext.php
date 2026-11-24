@@ -117,6 +117,8 @@ class PrintContext
                 'direction' => Language::directionOf($locale),
                 'date' => now()->toDateString(),
                 'user' => auth()->user()?->name,
+                'created_by' => DB::table('document_activities')->join('users', 'users.id', '=', 'document_activities.user_id')
+                    ->where(['doc_type_id' => $docType->id, 'document_id' => $document->getKey(), 'action' => 'created'])->value('users.name'),
             ],
         ];
     }
@@ -180,14 +182,31 @@ class PrintContext
             }
             $record = DB::table($target === 'customer' ? 'customers' : 'suppliers')->find($document->getAttribute($fieldname));
 
-            return $record ? [
+            if (! $record) {
+                return null;
+            }
+
+            // What they owed (customer) or were owed (supplier) before this document, and right after it.
+            $party = DB::table('gl_entries')->where(['company_id' => $document->getAttribute('company_id'), 'party_type' => $target, 'party_id' => $record->id, 'is_cancelled' => false]);
+            $before = (string) (clone $party)->where(fn ($q) => $q->where('voucher_type', '<>', $docType->name)->orWhere('voucher_id', '<>', $document->getKey()))
+                ->where('created_at', '<', $document->getAttribute('created_at'))->selectRaw('coalesce(sum(debit) - sum(credit), 0) as v')->value('v');
+            $own = (string) (clone $party)->where(['voucher_type' => $docType->name, 'voucher_id' => $document->getKey()])->selectRaw('coalesce(sum(debit) - sum(credit), 0) as v')->value('v');
+            $sign = $target === 'customer' ? '1' : '-1'; // a supplier's balance is what we owe them
+            $before = bcmul($before, $sign, 3);
+            $after = bcadd($before, bcmul($own, $sign, 3), 3);
+            $digits = (int) DB::table('currencies')->where('id', DB::table('companies')->where('id', $document->getAttribute('company_id'))->value('default_currency_id'))->value('fraction_digits');
+
+            return [
                 'type' => $target,
                 'label' => $field->displayLabel(),
+                'code' => $record->name,
                 'name' => $this->linkTitle($field, $record->id, $locale),
                 'tax_id' => $record->tax_id ?? null,
                 'phone' => $record->phone ?? null,
                 'address' => $record->address ?? null,
-            ] : null;
+                'balance_before' => Money::exact($before, $digits), 'balance_before_raw' => $before,
+                'balance_after' => Money::exact($after, $digits), 'balance_after_raw' => $after,
+            ];
         }
 
         return null;

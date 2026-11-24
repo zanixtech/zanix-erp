@@ -58,6 +58,8 @@ Templates are HTML with a few simple placeholders:
 | `{{ print.doctype }}`, `{{ print.date }}` | the document type and today's date |
 | `{% for row in doc.items %} … {{ row.item_name }} … {% endfor %}` | each line of a table |
 | `{% if doc.notes %} … {% endif %}` | something only when a field is filled |
+| `<img src="/path/to/your/logo.png">` | a letterhead or signature saved on the server; a letterhead goes in `storage/app/print-assets/<file>` on the site |
+| `<zx-watermark src="/path/to/your/watermark.png">` | a faint watermark centred on the page behind the content (10% opacity; PDF only) |
 | `{{ words(raw.grand_total) }}` | an amount in words, in the print language and the company's currency (`words(raw.grand_total, currency.code)` for the document's) |
 | `{{ words(raw.paid_amount, 'USD') }}` | an amount in words in a given currency |
 
