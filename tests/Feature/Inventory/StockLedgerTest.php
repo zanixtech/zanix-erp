@@ -271,6 +271,14 @@ class StockLedgerTest extends MetadataTestCase
         $this->issue('03-02', '1251');
         $ledger = app(StockLedgerReport::class)->run(['company_id' => $this->company->id, 'from_date' => "{$this->y}-01-01", 'to_date' => "{$this->y}-12-31"], $this->admin);
         $this->assertSame(['52 Carton, 3 Piece', '0 Piece'], array_column($ledger->rows, 'in_units'));
+        $report = new class extends StockBalanceReport
+        {
+            public function units(int $item, string $qty): ?string
+            {
+                return $this->inUnits($item, $qty, 'Piece');
+            }
+        };
+        $this->assertSame(['0 Piece', '-1 Carton, 2 Piece'], [$report->units($this->item, '-0.000000'), $report->units($this->item, '-26')]);
 
         // An item without other units: no extra column.
         DB::table('item_uoms')->delete();
