@@ -73,7 +73,7 @@ abstract class StockReport extends AccountingReport
             return null;
         }
 
-        $sign = str_starts_with($qty, '-') ? '-' : '';
+        $sign = bccomp($qty, '0', 6) < 0 ? '-' : ''; // never "-0"
         $left = ltrim(bcadd($qty, '0', 6), '-');
         $parts = [];
         foreach ($this->units[$itemId] as [$unit, $factor]) {
