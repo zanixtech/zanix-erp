@@ -81,26 +81,45 @@ class DocumentSummary
             ? DB::table($document->docType()->childDocType($document->docType()->tableFields()->firstWhere('fieldname', 'items'))->table_name)
                 ->where(['parent_type' => $document->docType()->name, 'parent_id' => $document->getKey(), 'parent_field' => 'items'])->get(['qty', 'price_list_rate', 'amount'])
             : collect();
-        $listTotal = $rows->reduce(fn (string $sum, $r) => bcadd($sum, $r->price_list_rate !== null ? bcmul((string) $r->qty, (string) $r->price_list_rate, 3) : (string) $r->amount, 3), '0');
+        // A line sold above its list price counts as no discount, so it can't hide another line's discount.
+        $discount = $rows->reduce(function (string $sum, $r) {
+            $off = $r->price_list_rate !== null ? bcsub(bcmul((string) $r->qty, (string) $r->price_list_rate, 3), (string) $r->amount, 3) : '0';
+
+            return bccomp($off, '0', 3) > 0 ? bcadd($sum, $off, 3) : $sum;
+        }, '0');
         $total = (string) ($get('total') ?? '0');
-        $lineDiscount = bcsub($listTotal, $total, 3);
 
         $lines = [];
-        if (bccomp($lineDiscount, '0', 3) > 0) {
-            $lines[] = ['label' => __('At price list'), 'value' => $money($listTotal)];
-            $lines[] = ['label' => __('Line discounts'), 'value' => '−'.$money($lineDiscount), 'color' => 'success'];
+        if (bccomp($discount, '0', 3) > 0) {
+            $lines[] = ['label' => __('At price list'), 'value' => $money(bcadd($total, $discount, 3))];
+            $lines[] = ['label' => __('Line discounts'), 'value' => '−'.$money($discount), 'color' => 'success'];
         }
         $lines[] = ['label' => __('Total'), 'value' => $money($total)];
-        foreach (['referral_discount' => __('Referral discount'), 'loyalty_amount' => __('Points used')] as $field => $label) {
-            $has($get($field)) && $lines[] = ['label' => $label, 'value' => '−'.$money($get($field)), 'color' => 'success'];
-        }
+        $has($get('referral_discount')) && $lines[] = ['label' => __('Referral discount'), 'value' => '−'.$money($get('referral_discount')), 'color' => 'success'];
         $has($get('total_taxes')) && $lines[] = ['label' => __('Taxes'), 'value' => $money($get('total_taxes'))];
         $lines[] = ['label' => __('Grand Total'), 'value' => $money($get('grand_total')), 'strong' => true];
-        $has($get('withholding_amount')) && $lines[] = ['label' => __('Tax withheld'), 'value' => '−'.$money($get('withholding_amount'))];
+
+        // What settled the Grand Total besides money: tax withheld, points, returns and return credits.
+        // Each has its own line, so "Paid" is only what was paid.
+        $kind = $document->docType()->name;
+        $invoice = in_array($kind, ['sales_invoice', 'purchase_invoice'], true);
+        $returned = $invoice ? (string) DB::table(str_replace('invoice', 'return', $kind).'s')
+            ->where(['return_against_id' => $document->getKey(), 'docstatus' => 1])->sum('applied_to_invoice') : '0';
+        $credits = $invoice ? (string) DB::table('credit_allocations')
+            ->where(['parent_type' => $kind, 'parent_id' => $document->getKey()])->where('source_type', '!=', 'payment_entry')->sum('amount') : '0';
+        $settled = [
+            [__('Tax withheld'), (string) ($get('withholding_amount') ?? '0')],
+            [__('Points used'), (string) ($get('loyalty_amount') ?? '0')],
+            [__('Returned'), $returned],
+            [__('Return credit used'), $credits],
+        ];
+        foreach ($settled as [$label, $amount]) {
+            $has($amount) && $lines[] = ['label' => $label, 'value' => '−'.$money($amount)];
+        }
 
         if ($get('outstanding_amount') !== null && $document->docstatus === DocStatus::Submitted) {
             $outstanding = (string) $get('outstanding_amount');
-            $paid = bcsub(bcsub((string) $get('grand_total'), (string) ($get('withholding_amount') ?? '0'), 3), $outstanding, 3);
+            $paid = array_reduce($settled, fn (string $left, array $s) => bcsub($left, $s[1], 3), bcsub((string) $get('grand_total'), $outstanding, 3));
             $lines[] = ['label' => __('Paid'), 'value' => $money($paid), 'color' => 'success'];
             $lines[] = ['label' => __('Outstanding'), 'value' => $money($outstanding), 'strong' => true, 'color' => bccomp($outstanding, '0', 3) > 0 ? 'danger' : 'success'];
         }
