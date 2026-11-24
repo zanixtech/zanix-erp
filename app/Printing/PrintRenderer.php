@@ -69,12 +69,47 @@ class PrintRenderer
             'autoLangToFont' => true,
             'default_font' => 'dejavusans',
             'margin_top' => 12, 'margin_bottom' => 12, 'margin_left' => 12, 'margin_right' => 12,
-        ]);
+        ], app(PdfAssets::class)->container());
         $mpdf->SetDirectionality(Language::directionOf($locale));
         $mpdf->SetTitle($document->title());
-        $mpdf->WriteHTML($html);
 
-        return $mpdf->Output('', 'S');
+        // Big data: URIs are slow and memory-heavy for the PDF engine. Write each image once
+        // to a temp file and rewrite the HTML to reference it.
+        $tempFiles = []; // data: URI => file, for this PDF only (deleted when it's done)
+        $toFile = function (string $uri) use (&$tempFiles): string {
+            if (isset($tempFiles[$uri])) {
+                return $tempFiles[$uri];
+            }
+            [$meta, $data] = explode(',', $uri, 2) + [1 => ''];
+            $ext = str_contains($meta, 'png') ? 'png' : (str_contains($meta, 'jpeg') ? 'jpg' : (str_contains($meta, 'webp') ? 'webp' : 'img'));
+            $path = storage_path('app/mpdf/'.uniqid('zxprint-', true).'.'.$ext);
+            file_put_contents($path, base64_decode($data));
+
+            return $tempFiles[$uri] = $path;
+        };
+        // On a regex failure (e.g. a huge image over the backtrack limit) keep the HTML as it was.
+        $html = preg_replace_callback('#data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+#', fn ($m) => $toFile($m[0]), $html) ?? $html;
+
+        // The PDF engine's own watermark, from <zx-watermark src="..."> if the template asks for one.
+        // Like every image, it must be in the tenant's print-assets folder or a data: URI (PdfAssets).
+        $html = preg_replace_callback('#<zx-watermark\s+src="([^"]+)"\s*/?>(?:</zx-watermark>)?#i', function ($m) use ($mpdf) {
+            // 150 × 150 mm, centred on the page, under the content.
+            $mpdf->SetWatermarkImage($m[1], 0.1, [150, 150], [30, 70]);
+            $mpdf->watermarkImgBehind = true;
+            $mpdf->showWatermarkImage = true;
+
+            return '';
+        }, $html) ?? $html;
+        // The engine reads the watermark while it finishes each page, up to Output: keep the files until then.
+        try {
+            $mpdf->WriteHTML($html);
+
+            return $mpdf->Output('', 'S');
+        } finally {
+            foreach ($tempFiles as $path) {
+                @unlink($path);
+            }
+        }
     }
 
     /** Writes "printed" to the document's activity log (spec §4.5). */
