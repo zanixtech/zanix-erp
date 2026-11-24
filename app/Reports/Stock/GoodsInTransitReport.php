@@ -48,10 +48,19 @@ class GoodsInTransitReport extends StockReport
             ->whereColumn('d.received_qty', '<', 'd.transfer_qty')
             ->when(filled($filters['item_id'] ?? null), fn ($q) => $q->where('d.item_id', $filters['item_id']))
             ->orderBy('e.posting_date')->orderBy('e.id')->orderBy('d.idx')
-            ->get(['e.id', 'e.name', 'e.posting_date', 'items.name as code', 'items.item_name', 'uoms.uom_name', 's.warehouse_name as from_name', 'f.warehouse_name as to_name', 'd.transfer_qty', 'd.received_qty']);
+            ->get(['e.id', 'e.name', 'e.posting_date', 'items.id as item_id', 'items.name as code', 'items.item_name', 'uoms.uom_name', 's.warehouse_name as from_name', 'f.warehouse_name as to_name', 'd.transfer_qty', 'd.received_qty']);
+
+        $out = $rows->map(fn ($r) => [
+            'posting_date' => (string) $r->posting_date, 'voucher' => $r->name, '_url' => EditDocument::getUrl(['doctype' => 'stock_entry', 'id' => $r->id]),
+            'item' => $r->code.' · '.$r->item_name, 'from' => $r->from_name, 'to' => $r->to_name,
+            'sent' => self::qty((string) $r->transfer_qty), 'received' => self::qty((string) $r->received_qty),
+            'on_road' => self::qty(bcsub((string) $r->transfer_qty, (string) $r->received_qty, 6)).' '.$r->uom_name,
+            'in_units' => $this->inUnits((int) $r->item_id, bcsub((string) $r->transfer_qty, (string) $r->received_qty, 6), $r->uom_name),
+            'days' => (string) Carbon::parse($r->posting_date)->startOfDay()->diffInDays(now()->startOfDay()),
+        ])->all();
 
         return new ReportResult(
-            columns: [
+            columns: self::withUnitsColumn([
                 ['key' => 'posting_date', 'label' => __('Sent On'), 'type' => 'date'],
                 ['key' => 'voucher', 'label' => __('Transfer')],
                 ['key' => 'item', 'label' => __('Item')],
@@ -61,14 +70,8 @@ class GoodsInTransitReport extends StockReport
                 ['key' => 'received', 'label' => __('Received')],
                 ['key' => 'on_road', 'label' => __('On the Road')],
                 ['key' => 'days', 'label' => __('Days')],
-            ],
-            rows: $rows->map(fn ($r) => [
-                'posting_date' => (string) $r->posting_date, 'voucher' => $r->name, '_url' => EditDocument::getUrl(['doctype' => 'stock_entry', 'id' => $r->id]),
-                'item' => $r->code.' · '.$r->item_name, 'from' => $r->from_name, 'to' => $r->to_name,
-                'sent' => self::qty((string) $r->transfer_qty), 'received' => self::qty((string) $r->received_qty),
-                'on_road' => self::qty(bcsub((string) $r->transfer_qty, (string) $r->received_qty, 6)).' '.$r->uom_name,
-                'days' => (string) Carbon::parse($r->posting_date)->startOfDay()->diffInDays(now()->startOfDay()),
-            ])->all(),
+            ], $out, 'on_road'),
+            rows: $out,
             decimals: self::decimals($company),
             subtitle: $company->name.' · '.__('As of :date', ['date' => now()->toDateString()]),
         );

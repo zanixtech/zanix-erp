@@ -30,6 +30,18 @@ final class Money
         return ($negative ? '-' : '').self::group($int).($frac !== '' ? '.'.$frac : '');
     }
 
+    /**
+     * For reports (spec §6.1): at least the currency's usual decimals, plus any further decimals an
+     * amount really has, up to the 3 amounts are stored with, e.g. 113333.333 IQD → "113,333.333",
+     * 2500000.000 IQD → "2,500,000", 1.500 USD → "1.50". Rates kept with more decimals show 3.
+     */
+    public static function exact(string $value, int $decimals): string
+    {
+        $fraction = rtrim(substr(explode('.', ltrim($value, '-').'.', 3)[1], 0, 3), '0');
+
+        return self::format($value, max($decimals, strlen($fraction)));
+    }
+
     private static function group(string $digits): string
     {
         $digits = ltrim($digits, '0') ?: '0';

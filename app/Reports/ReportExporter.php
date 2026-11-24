@@ -39,7 +39,7 @@ final class ReportExporter
         return $mpdf->Output('', 'S');
     }
 
-    /** A cell as shown: amounts with the currency's decimals. */
+    /** A cell as shown: amounts with the currency's decimals and any real decimals beyond them, never rounded. */
     public static function cell(array $row, array $column, ReportResult $result): string
     {
         $value = $row[$column['key']] ?? null;
@@ -47,6 +47,6 @@ final class ReportExporter
             return '';
         }
 
-        return ($column['type'] ?? 'text') === 'currency' ? Money::format((string) $value, $result->decimals) : (string) $value;
+        return ($column['type'] ?? 'text') === 'currency' ? Money::exact((string) $value, $result->decimals) : (string) $value;
     }
 }

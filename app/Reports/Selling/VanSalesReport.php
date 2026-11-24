@@ -6,6 +6,7 @@ use App\Inventory\Controllers\WarehouseController;
 use App\Models\DocType;
 use App\Models\User;
 use App\Permissions\Permissions;
+use App\Printing\Money;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
 use Filament\Forms\Components\DatePicker;
@@ -92,7 +93,7 @@ class VanSalesReport extends AccountingReport
             ->where(['i.docstatus' => 1, 'i.posting_date' => $day, 'l.warehouse_id' => $van->id])->sum(DB::raw('l.net_amount * i.conversion_rate'));
         $collected = $van->van_payment_method_id ? DB::table('payment_entry_lines as l')->join('payment_entries as p', fn ($j) => $j->on('p.id', '=', 'l.parent_id')->where('l.parent_type', 'payment_entry'))
             ->where(['p.docstatus' => 1, 'p.posting_date' => $day, 'l.payment_method_id' => $van->van_payment_method_id, 'p.payment_type' => 'Receive'])->sum('l.base_amount') : 0;
-        $money = fn ($v) => number_format((float) $v, self::decimals($company));
+        $money = fn ($v) => Money::exact((string) $v, self::decimals($company));
 
         return new ReportResult(
             columns: [

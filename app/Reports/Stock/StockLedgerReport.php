@@ -63,6 +63,7 @@ class StockLedgerReport extends StockReport
                 'in' => $in ? self::qty((string) $e->actual_qty) : null,
                 'out' => $in ? null : self::qty(ltrim((string) $e->actual_qty, '-')),
                 'balance' => self::qty((string) $e->qty_after_transaction).' '.$e->uom_name,
+                'in_units' => $this->inUnits((int) $e->item_id, (string) $e->qty_after_transaction, $e->uom_name),
                 'rate' => (string) $e->valuation_rate,
                 'value_change' => (string) $e->stock_value_difference,
                 'value' => (string) $e->stock_value,
@@ -73,7 +74,7 @@ class StockLedgerReport extends StockReport
         }
 
         return new ReportResult(
-            columns: [
+            columns: self::withUnitsColumn([
                 ['key' => 'posting_date', 'label' => __('Date'), 'type' => 'date'],
                 ['key' => 'item', 'label' => __('Item')],
                 ['key' => 'warehouse', 'label' => __('Warehouse')],
@@ -85,7 +86,7 @@ class StockLedgerReport extends StockReport
                 ['key' => 'value', 'label' => __('Value After'), 'type' => 'currency'],
                 ['key' => 'voucher', 'label' => __('Document')],
                 ['key' => 'voucher_type', 'label' => __('Type')],
-            ],
+            ], $rows, 'balance', __('Balance in Other Units')),
             rows: $rows,
             decimals: self::decimals($company),
             currency: $company->defaultCurrency?->code,

@@ -61,7 +61,7 @@ class StockBalanceReport extends StockReport
             ->whereRaw('(b.qty_after_transaction <> 0 or b.stock_value <> 0)')
             ->orderBy('items.name')->orderBy('warehouses.warehouse_name')
             ->leftJoin('items as t', 't.id', '=', 'items.variant_of_id')
-            ->get(['items.name as code', 'items.item_name', 't.name as template_code', 't.item_name as template_name', 'warehouses.warehouse_name', 'uoms.uom_name', 'b.qty_after_transaction', 'b.valuation_rate', 'b.stock_value']);
+            ->get(['items.id as item_id', 'items.name as code', 'items.item_name', 't.name as template_code', 't.item_name as template_name', 'warehouses.warehouse_name', 'uoms.uom_name', 'b.qty_after_transaction', 'b.valuation_rate', 'b.stock_value']);
 
         // Variants added up under their template (spec §6.2).
         if (! empty($filters['by_template'])) {
@@ -70,7 +70,7 @@ class StockBalanceReport extends StockReport
                 $qty = $group->reduce(fn (string $s, $r) => bcadd($s, (string) $r->qty_after_transaction, 6), '0');
                 $value = $group->reduce(fn (string $s, $r) => bcadd($s, (string) $r->stock_value, 3), '0');
 
-                return (object) ['code' => $first->template_code ?? $first->code, 'item_name' => $first->template_name ?? $first->item_name, 'warehouse_name' => $first->warehouse_name,
+                return (object) ['item_id' => $first->template_code ? DB::table('items')->where('name', $first->template_code)->value('id') : $first->item_id, 'code' => $first->template_code ?? $first->code, 'item_name' => $first->template_name ?? $first->item_name, 'warehouse_name' => $first->warehouse_name,
                     'uom_name' => $first->uom_name, 'qty_after_transaction' => $qty, 'stock_value' => $value,
                     'valuation_rate' => bccomp($qty, '0', 6) ? bcdiv($value, $qty, 9) : '0'];
             })->values();
@@ -83,19 +83,20 @@ class StockBalanceReport extends StockReport
             $out[] = [
                 'item' => $r->code.' · '.$r->item_name, 'warehouse' => $r->warehouse_name,
                 'qty' => self::qty((string) $r->qty_after_transaction), 'uom' => $r->uom_name,
+                'in_units' => $this->inUnits((int) $r->item_id, (string) $r->qty_after_transaction, $r->uom_name),
                 'rate' => (string) $r->valuation_rate, 'value' => (string) $r->stock_value,
             ];
         }
 
         return new ReportResult(
-            columns: [
+            columns: self::withUnitsColumn([
                 ['key' => 'item', 'label' => __('Item')],
                 ['key' => 'warehouse', 'label' => __('Warehouse')],
                 ['key' => 'qty', 'label' => __('Quantity')],
                 ['key' => 'uom', 'label' => __('Unit')],
                 ['key' => 'rate', 'label' => __('Valuation Rate'), 'type' => 'currency'],
                 ['key' => 'value', 'label' => __('Value'), 'type' => 'currency'],
-            ],
+            ], $out, 'uom'),
             rows: $out,
             totals: ['item' => __('Total'), 'value' => $total],
             decimals: self::decimals($company),

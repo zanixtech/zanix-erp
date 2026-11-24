@@ -130,7 +130,8 @@ class ReportsTest extends AccountingTestCase
         Livewire::test(ReportPage::class, ['report' => 'trial-balance'])
             ->assertOk()
             ->assertSee('Trial Balance')
-            ->assertSee('1,234,568')
+            ->assertSee('1,234,567.891') // never rounded on the page, though IQD has no decimals
+            ->assertDontSee('1,234,568')
             ->assertSee('1110 · Cash');
 
         $result = app(TrialBalanceReport::class)->export(app(TrialBalanceReport::class)->defaults($this->admin), $this->admin);
