@@ -267,6 +267,7 @@ class StockLedgerTest extends MetadataTestCase
         $value = collect($balance->columns)->firstWhere('key', 'value');
         $this->assertSame('1,251,416.583', ReportExporter::cell($balance->rows[0], $value, $balance), 'IQD has no decimals, but a real fraction is shown, not rounded');
         $this->assertSame('1,000.333', ReportExporter::cell($balance->rows[0], collect($balance->columns)->firstWhere('key', 'rate'), $balance));
+        $this->assertSame('1,041.667', ReportExporter::cell(['rate' => '1041.666666667'], collect($balance->columns)->firstWhere('key', 'rate'), $balance), 'A rate stored with 9 decimals shows 3');
 
         $this->issue('03-02', '1251');
         $ledger = app(StockLedgerReport::class)->run(['company_id' => $this->company->id, 'from_date' => "{$this->y}-01-01", 'to_date' => "{$this->y}-12-31"], $this->admin);
