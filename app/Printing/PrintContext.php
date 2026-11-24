@@ -15,6 +15,7 @@ use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Language;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -188,13 +189,20 @@ class PrintContext
 
             // What they owed (customer) or were owed (supplier) before this document, and right after it.
             $party = DB::table('gl_entries')->where(['company_id' => $document->getAttribute('company_id'), 'party_type' => $target, 'party_id' => $record->id, 'is_cancelled' => false]);
+            // "Before" follows the books' order: earlier posting dates, then on the same date the
+            // entries posted before this document's (a draft has none yet, so the whole day counts).
+            $mine = (clone $party)->where(['voucher_type' => $docType->name, 'voucher_id' => $document->getKey()]);
+            $first = (clone $mine)->min('id');
+            $date = Carbon::parse($document->getAttribute('posting_date') ?? $document->getAttribute('created_at'))->toDateString();
             $before = (string) (clone $party)->where(fn ($q) => $q->where('voucher_type', '<>', $docType->name)->orWhere('voucher_id', '<>', $document->getKey()))
-                ->where('created_at', '<', $document->getAttribute('created_at'))->selectRaw('coalesce(sum(debit) - sum(credit), 0) as v')->value('v');
-            $own = (string) (clone $party)->where(['voucher_type' => $docType->name, 'voucher_id' => $document->getKey()])->selectRaw('coalesce(sum(debit) - sum(credit), 0) as v')->value('v');
+                ->where(fn ($q) => $q->where('posting_date', '<', $date)->orWhere(fn ($q) => $q->where('posting_date', $date)->when($first, fn ($q) => $q->where('id', '<', $first))))
+                ->selectRaw('coalesce(sum(debit) - sum(credit), 0) as v')->value('v');
+            $own = (string) (clone $mine)->selectRaw('coalesce(sum(debit) - sum(credit), 0) as v')->value('v');
             $sign = $target === 'customer' ? '1' : '-1'; // a supplier's balance is what we owe them
             $before = bcmul($before, $sign, 3);
             $after = bcadd($before, bcmul($own, $sign, 3), 3);
-            $digits = (int) DB::table('currencies')->where('id', DB::table('companies')->where('id', $document->getAttribute('company_id'))->value('default_currency_id'))->value('fraction_digits');
+            $currency = DB::table('currencies')->where('id', DB::table('companies')->where('id', $document->getAttribute('company_id'))->value('default_currency_id'))->first(['code', 'fraction_digits']);
+            $digits = (int) ($currency->fraction_digits ?? 0);
 
             return [
                 'type' => $target,
@@ -206,6 +214,7 @@ class PrintContext
                 'address' => $record->address ?? null,
                 'balance_before' => Money::exact($before, $digits), 'balance_before_raw' => $before,
                 'balance_after' => Money::exact($after, $digits), 'balance_after_raw' => $after,
+                'balance_currency' => $currency->code ?? null, // balances are in the company currency, whatever the document's
             ];
         }
 

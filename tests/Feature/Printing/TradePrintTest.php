@@ -5,6 +5,7 @@ namespace Tests\Feature\Printing;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Printing\PrintContext;
 use App\Printing\PrintRenderer;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Accounting\AccountingTestCase;
@@ -52,6 +53,22 @@ class TradePrintTest extends AccountingTestCase
         foreach (['Cost Center', 'Conversion Factor', 'Income Account', 'Manager Approval', 'Loyalty Points', 'Update Stock', 'Draft'] as $text) {
             $this->assertStringNotContainsString($text, $html, "Leaves out {$text}");
         }
+    }
+
+    public function test_the_balance_before_an_invoice_follows_posting_dates_not_when_it_was_typed_in(): void
+    {
+        $sell = fn (int $daysAgo, string $rate) => $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), [
+            'customer_id' => $this->customer, 'posting_date' => now()->subDays($daysAgo)->toDateString(), 'items' => [['item_id' => $this->install, 'qty' => '1', 'rate' => $rate]],
+        ], $this->admin), $this->admin);
+        $sell(10, '1000');
+        $invoice = $sell(5, '2000');
+        $sell(20, '4000'); // typed in last, dated before both
+        $sell(1, '8000');  // after it
+
+        $party = app(PrintContext::class)->build($invoice->refresh(), 'en')['party'];
+
+        $this->assertSame(['5000.000', '7000.000', 'IQD'], [$party['balance_before_raw'], $party['balance_after_raw'], $party['balance_currency']]);
+        $this->assertSame(['5,000', '7,000'], [$party['balance_before'], $party['balance_after']]);
     }
 
     public function test_a_foreign_currency_draft_prints_in_its_own_currency(): void

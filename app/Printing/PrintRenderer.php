@@ -69,7 +69,7 @@ class PrintRenderer
             'autoLangToFont' => true,
             'default_font' => 'dejavusans',
             'margin_top' => 12, 'margin_bottom' => 12, 'margin_left' => 12, 'margin_right' => 12,
-        ]);
+        ], app(PdfAssets::class)->container());
         $mpdf->SetDirectionality(Language::directionOf($locale));
         $mpdf->SetTitle($document->title());
 
@@ -87,9 +87,11 @@ class PrintRenderer
 
             return $tempFiles[$uri] = $path;
         };
-        $html = preg_replace_callback('#data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+#', fn ($m) => $toFile($m[0]), $html);
+        // On a regex failure (e.g. a huge image over the backtrack limit) keep the HTML as it was.
+        $html = preg_replace_callback('#data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+#', fn ($m) => $toFile($m[0]), $html) ?? $html;
 
-        // The PDF engine's own watermark, from <zx-watermark src="/path or data: URI"> if the template asks for one.
+        // The PDF engine's own watermark, from <zx-watermark src="..."> if the template asks for one.
+        // Like every image, it must be in the tenant's print-assets folder or a data: URI (PdfAssets).
         $html = preg_replace_callback('#<zx-watermark\s+src="([^"]+)"\s*/?>(?:</zx-watermark>)?#i', function ($m) use ($mpdf) {
             // 150 × 150 mm, centred on the page, under the content.
             $mpdf->SetWatermarkImage($m[1], 0.1, [150, 150], [30, 70]);
@@ -97,7 +99,7 @@ class PrintRenderer
             $mpdf->showWatermarkImage = true;
 
             return '';
-        }, $html);
+        }, $html) ?? $html;
         // The engine reads the watermark while it finishes each page, up to Output: keep the files until then.
         try {
             $mpdf->WriteHTML($html);

@@ -4,17 +4,19 @@ namespace Tests\Feature\Printing;
 
 use App\Models\DocType;
 use App\Models\PrintFormat;
+use App\Printing\PdfAssets;
 use App\Printing\PrintRenderer;
 use Illuminate\Support\Facades\Storage;
+use Mpdf\PsrHttpMessageShim\Request;
 use Tests\Feature\Accounting\AccountingTestCase;
 
 class CustomFormatTest extends AccountingTestCase
 {
-    public function test_custom_templates_can_use_an_image_file_on_disk_and_mark_a_watermark(): void
+    public function test_custom_templates_can_use_an_image_from_the_print_assets_folder_and_mark_a_watermark(): void
     {
         Storage::fake('local');
         $image = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQMAAAAl21bKAAAAA1BMVEUAAACnej3aAAAAAXRSTlMAQObYZgAAAAtJREFUCNdjYAAAAAIAAeIhvDMAAAAASUVORK5CYII=');
-        $dir = storage_path('app');
+        $dir = storage_path('app/print-assets');
         is_dir($dir) || mkdir($dir, 0755, true);
         $path = $dir.'/water.png';
         file_put_contents($path, $image);
@@ -31,6 +33,24 @@ class CustomFormatTest extends AccountingTestCase
         $pdf = app(PrintRenderer::class)->pdf($entry, $format, 'en');
         $this->assertSame('%PDF', substr($pdf, 0, 4));
         $this->assertGreaterThan(300, strlen($pdf));
+    }
+
+    public function test_a_template_cannot_load_other_files_on_the_server_or_anything_from_the_network(): void
+    {
+        $dir = storage_path('app/print-assets');
+        is_dir($dir) || mkdir($dir, 0755, true);
+        file_put_contents($dir.'/logo.png', 'x');
+        $assets = app(PdfAssets::class);
+
+        $this->assertTrue($assets->allowed($dir.'/logo.png'));
+        $this->assertTrue($assets->allowed('file://'.$dir.'/logo.png'));
+        $this->assertFalse($assets->allowed(base_path('.env.example')), 'Outside the print-assets folder');
+        $this->assertFalse($assets->allowed($dir.'/../../../.env.example'), 'No climbing out with ../');
+        $this->assertFalse($assets->allowed($dir), 'Not a folder');
+        $this->assertNull($assets->load(base_path('composer.json')));
+        $this->assertSame('x', $assets->load($dir.'/logo.png'));
+        $this->expectException(\InvalidArgumentException::class);
+        $assets->sendRequest(new Request('GET', 'http://169.254.169.254/latest/meta-data/'));
     }
 
     public function test_an_embedded_watermark_still_prints_and_leaves_no_files_behind(): void
