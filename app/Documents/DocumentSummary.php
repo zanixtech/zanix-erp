@@ -132,12 +132,14 @@ class DocumentSummary
             ['label' => __('Supplier'), 'value' => $title('supplier_id')],
             ['label' => __('Date'), 'value' => $date($document->getAttribute('posting_date'))],
             ['label' => __('Due Date'), 'value' => $date($document->getAttribute('due_date'))],
-            ['label' => __('Lines'), 'value' => trans_choice(':count line, :qty in all|:count lines, :qty in all', $this->lineCount($document), ['qty' => rtrim(rtrim((string) $document->getAttribute('total_qty'), '0'), '.') ?: '0'])],
+            ['label' => __('Lines'), 'value' => trans_choice(':count line, :qty in all|:count lines, :qty in all', $this->lineCount($document), ['qty' => self::plain((string) $document->getAttribute('total_qty'))])],
             ['label' => __('Warehouse'), 'value' => $title('set_warehouse_id')],
             ['label' => __('Price List'), 'value' => $title('price_list_id')],
             ['label' => __('Sales Person'), 'value' => $title('sales_person_id')],
-            $currency && $currency->id !== (int) DB::table('companies')->where('id', $document->getAttribute('company_id'))->value('default_currency_id') && $docType->field('base_grand_total')
-                ? ['label' => __('In company currency'), 'value' => Money::exact((string) $document->getAttribute('base_grand_total'), 0).' ('.__('rate :rate', ['rate' => rtrim(rtrim((string) $document->getAttribute('conversion_rate'), '0'), '.')]).')'] : null,
+            ($base = Currency::query()->find(DB::table('companies')->where('id', $document->getAttribute('company_id'))->value('default_currency_id')))
+                && $currency && $currency->id !== $base->id && $docType->field('base_grand_total')
+                ? ['label' => __('In company currency'), 'value' => $base->code.' '.Money::exact((string) $document->getAttribute('base_grand_total'), (int) $base->fraction_digits)
+                    .' ('.__('rate :rate', ['rate' => self::plain((string) $document->getAttribute('conversion_rate'))]).')'] : null,
         ], fn ($d) => $d !== null && filled($d['value']));
 
         // What came after it: returns against it and payments allocated to it.
@@ -180,6 +182,12 @@ class DocumentSummary
         $timeline[] = ['label' => __('Last changed'), 'when' => $when($document->getAttribute('updated_at')), 'who' => null];
 
         return $timeline;
+    }
+
+    /** A stored number without trailing zeros: "30.000000" → "30", "2.500" → "2.5", "30" stays "30". */
+    private static function plain(string $number): string
+    {
+        return str_contains($number, '.') ? (rtrim(rtrim($number, '0'), '.') ?: '0') : ($number === '' ? '0' : $number);
     }
 
     private function lineCount(Document $document): int

@@ -46,6 +46,22 @@ class DocumentSummaryTest extends MetadataTestCase
             ->assertSee('Amounts')->assertSee('Line discounts')->assertSee('Overdue by 10 days')->assertSee('Timestamps');
     }
 
+    public function test_a_foreign_currency_invoice_shows_its_amount_in_the_company_currency_with_its_decimals(): void
+    {
+        $documents = app(DocumentService::class);
+        $customer = $documents->create(DocType::named('customer'), ['name' => 'C-USD', 'customer_name' => 'Dollar Buyer',
+            'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
+        $service = $documents->create(DocType::named('item'), ['name' => 'INSTALL', 'item_name' => 'Installation', 'is_stock_item' => false,
+            'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Services')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Hour')->value('id')], $this->admin)->id;
+        $invoice = $documents->create(DocType::named('sales_invoice'), ['customer_id' => $customer, 'posting_date' => now()->toDateString(),
+            'currency_id' => $this->currencyId('USD'), 'conversion_rate' => '1470', 'items' => [['item_id' => $service, 'qty' => '30', 'rate' => '10.5']]], $this->admin);
+
+        $details = collect(app(DocumentSummary::class)->for($invoice->refresh())['details']);
+        $this->assertSame('IQD 463,050 (rate 1470)', $details->firstWhere('label', 'In company currency')['value']);
+        $this->assertSame('1 line, 30 in all', $details->firstWhere('label', 'Lines')['value']);
+        $this->assertSame('USD 315.00', collect(app(DocumentSummary::class)->for($invoice)['amounts'])->firstWhere('label', 'Grand Total')['value']);
+    }
+
     public function test_records_without_a_customer_or_lines_have_no_panel(): void
     {
         $item = Document::for(DocType::named('item'))->newQuery()->create(['name' => 'X', 'item_name' => 'X', 'item_group_id' => DB::table('item_groups')->value('id'),
