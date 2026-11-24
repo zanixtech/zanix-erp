@@ -256,7 +256,7 @@ Each module below ships with its tests and its English Learning Hub page.
 - **Chart of accounts:** a default COA applied at setup; users can **edit it or design their own easily**.
 - **Multi-currency like ERPNext**, with **daily exchange rates** (IQD and USD are the main pair).
 - **Rounding: none.** Totals are **never rounded** (no IQD rounding to 250 or similar).
-- **Decimals:** all amounts are **stored exactly to 3 decimal places**. Each currency is **displayed** with its usual decimals (IQD 0, USD 2), but display never changes the saved value or totals.
+- **Decimals:** all amounts are **stored exactly to 3 decimal places**. Each currency is **displayed** with its usual decimals (IQD 0, USD 2), but display never changes the saved value or totals. **Reports never round (Aga, 2026-11-24):** they show the usual decimals plus any further decimals an amount really has, up to the stored 3 (an IQD amount of 113,333.333 shows as such, not 113,333).
 - **Exchange rates:** each company **types its own daily rate** (the Iraqi market rate differs from the central bank rate). If nobody enters a rate for today, **yesterday's rate is used and a reminder is shown**.
 - **Prices in another currency:** an item can be priced in one currency (for example USD) and sold in another (IQD); it converts automatically at today's rate.
 - **Mixed-currency payments:** one payment can be made in two currencies (for example $100 plus 50,000 IQD), both in POS and in the Payment document.
