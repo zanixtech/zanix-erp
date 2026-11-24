@@ -16,15 +16,16 @@ use Psr\Http\Message\RequestInterface;
 class PdfAssets implements ClientInterface, LocalContentLoaderInterface
 {
     /** @var list<string> */
-    private array $roots;
+    private array $folders;
 
     public function __construct()
     {
-        $this->roots = array_values(array_filter(array_map('realpath', [
+        // Resolved when a file is checked: the engine creates its temp folder after this.
+        $this->folders = [
             storage_path('app/print-assets'), // images a print format uses (per tenant)
             storage_path('app/mpdf'),         // data: URIs written out for this PDF
             base_path('vendor/mpdf/mpdf/data'), // the engine's own files
-        ])));
+        ];
     }
 
     public function load($path)
@@ -44,8 +45,9 @@ class PdfAssets implements ClientInterface, LocalContentLoaderInterface
         if ($real === false || ! is_file($real)) {
             return false;
         }
-        foreach ($this->roots as $root) {
-            if (str_starts_with($real, $root.DIRECTORY_SEPARATOR)) {
+        foreach ($this->folders as $folder) {
+            $root = realpath($folder);
+            if ($root !== false && str_starts_with($real, $root.DIRECTORY_SEPARATOR)) {
                 return true;
             }
         }
