@@ -75,19 +75,17 @@ class PrintRenderer
 
         // Big data: URIs are slow and memory-heavy for the PDF engine. Write each image once
         // to a temp file and rewrite the HTML to reference it.
-        $tempFiles = [];
+        $tempFiles = []; // data: URI => file, for this PDF only (deleted when it's done)
         $toFile = function (string $uri) use (&$tempFiles): string {
-            static $cache = [];
-            if (isset($cache[$uri])) {
-                return $cache[$uri];
+            if (isset($tempFiles[$uri])) {
+                return $tempFiles[$uri];
             }
             [$meta, $data] = explode(',', $uri, 2) + [1 => ''];
             $ext = str_contains($meta, 'png') ? 'png' : (str_contains($meta, 'jpeg') ? 'jpg' : (str_contains($meta, 'webp') ? 'webp' : 'img'));
             $path = storage_path('app/mpdf/'.uniqid('zxprint-', true).'.'.$ext);
             file_put_contents($path, base64_decode($data));
-            $tempFiles[] = $path;
 
-            return $cache[$uri] = $path;
+            return $tempFiles[$uri] = $path;
         };
         $html = preg_replace_callback('#data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+#', fn ($m) => $toFile($m[0]), $html);
 
@@ -100,15 +98,16 @@ class PrintRenderer
 
             return '';
         }, $html);
+        // The engine reads the watermark while it finishes each page, up to Output: keep the files until then.
         try {
             $mpdf->WriteHTML($html);
+
+            return $mpdf->Output('', 'S');
         } finally {
             foreach ($tempFiles as $path) {
                 @unlink($path);
             }
         }
-
-        return $mpdf->Output('', 'S');
     }
 
     /** Writes "printed" to the document's activity log (spec §4.5). */
