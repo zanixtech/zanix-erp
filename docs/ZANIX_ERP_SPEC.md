@@ -28,6 +28,7 @@
 - **Human review:** one other person (Aga or Hunar) reviews and approves each PR before merge.
 - **Documentation rule:** Claude writes each module's Learning Hub / wiki page **in English only**, shipped in the same work as the module. Humans write the Kurdish and Arabic versions and make the videos. **Claude must never machine-translate documentation.**
 - **Language of UI strings:** Claude adds English UI strings (as translation keys/data); Kurdish and Arabic translations are filled in by humans through the translation editor (§4.3).
+  - **Kurdish Sorani shipped by Zanix (Aga, 2026-11-29):** at Aga's request Zanix translated the screens, messages, form labels and choices into Sorani, and corrected Filament's own Kurdish (`resources/translations/ckb.json`, terms in `docs/reference/ckb-glossary.md`); to be reviewed by a native speaker. The deploy's translation scan imports it as "file" translations, so anything people write in the translation editor wins and is never overwritten. The Privacy Policy and Terms of Service are translated too (Aga, 2026-11-29), to be reviewed before they are relied on; the English version is the reference. Learning Hub pages are still written by humans.
 
 ## 3. Stack and hosting
 

@@ -116,6 +116,43 @@ class I18nTest extends MetadataTestCase
         $this->assertSame('ئیمەیڵی کار', Translation::query()->where(['translation_key_id' => $email->id, 'locale' => 'ckb'])->value('value'));
     }
 
+    public function test_zanix_ships_kurdish_for_its_screens_form_labels_and_choices_and_people_still_win(): void
+    {
+        app(TranslationScanner::class)->scan();
+        $label = TranslationKey::query()->where(['namespace' => '', 'group' => '*', 'key' => 'Grand Total (Company Currency)'])->first();
+        $this->assertNotNull($label, 'Form labels declared in doc types are in the catalogue');
+        $this->assertTrue(TranslationKey::query()->where(['namespace' => '', 'group' => '*', 'key' => 'Credit on account'])->exists(), 'and so are select choices');
+        $this->assertSame(['کۆی گشتی (دراوی کۆمپانیا)', Translation::FILE], array_values(Translation::query()->where(['translation_key_id' => $label->id, 'locale' => 'ckb'])->first(['value', 'origin'])->toArray()));
+        $this->assertSame('پسوولەی فرۆشتن', __('Sales Invoice', [], 'ckb'));
+        $this->assertSame('پرسیار دەربارەی ئەم مەرجانە: بنووسە بۆ info@example.com.', __('Questions about these Terms: write to :email.', ['email' => 'info@example.com'], 'ckb'), 'The legal pages too, with the company details filled in');
+        $this->assertSame('وشەی نهێنی', __('filament-panels::auth/pages/login.form.password.label', [], 'ckb'), 'Zanix corrects Filament\'s own Kurdish');
+        app()->setLocale('ckb');
+        $this->assertSame(['Credit on account' => 'باڵانس لەسەر هەژمار', 'Refund' => 'گەڕاندنەوەی پارە'],
+            DocType::named('sales_return')->fields()->where('fieldname', 'refund_mode')->sole()->selectChoices(), 'Choices show in the user\'s language; the value saved stays English');
+        app()->setLocale('en');
+
+        app(TranslationEditor::class)->save($label, 'ckb', 'کۆی گشتی بە دیناری عێراقی', null);
+        app(TranslationScanner::class)->scan();
+        $this->assertSame('کۆی گشتی بە دیناری عێراقی', __('Grand Total (Company Currency)', [], 'ckb'), 'A person\'s wording is never overwritten');
+    }
+
+    public function test_the_shipped_kurdish_keeps_every_placeholder_and_plural_and_uses_0_to_9(): void
+    {
+        $file = json_decode((string) file_get_contents(resource_path('translations/ckb.json')), true, flags: JSON_THROW_ON_ERROR);
+        $placeholders = fn (string $s) => collect(preg_match_all('/:[a-z_]+/', $s, $m) ? $m[0] : [])->sort()->values()->all();
+
+        $this->assertGreaterThan(2500, count($file['*']));
+        foreach ($file['*'] as $english => $kurdish) {
+            $this->assertSame($placeholders($english), $placeholders($kurdish), "Placeholders of \"{$english}\"");
+            $this->assertSame(substr_count($english, '|'), substr_count($kurdish, '|'), "Plural forms of \"{$english}\"");
+        }
+        foreach ($file as $group => $lines) {
+            foreach ($lines as $key => $kurdish) {
+                $this->assertDoesNotMatchRegularExpression('/[٠-٩۰-۹]/u', $kurdish, "{$group} {$key}: digits are 0-9 everywhere");
+            }
+        }
+    }
+
     public function test_coverage_counts_translated_and_out_of_date_strings(): void
     {
         $a = $this->key('', '*', 'Save', 'Save');

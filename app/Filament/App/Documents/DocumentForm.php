@@ -102,7 +102,7 @@ class DocumentForm
             FieldType::Check => Toggle::make($name),
             FieldType::Date => DatePicker::make($name),
             FieldType::Datetime => DateTimePicker::make($name)->seconds(false),
-            FieldType::Select => Select::make($name)->options(array_combine($field->selectOptions(), $field->selectOptions()) ?: []),
+            FieldType::Select => Select::make($name)->options($field->selectChoices()),
             FieldType::Link => self::link($field),
             FieldType::Email => TextInput::make($name)->email(),
             FieldType::Phone => TextInput::make($name)->tel(),

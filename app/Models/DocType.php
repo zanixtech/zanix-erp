@@ -70,9 +70,11 @@ class DocType extends Model
      * The sidebar group of a module, the same one its pages use: acronyms stay
      * capitals (POS, CRM, HR), and the name is translated.
      */
+    public const MODULE_ACRONYMS = ['pos' => 'POS', 'crm' => 'CRM', 'hr' => 'HR'];
+
     public static function moduleLabel(string $module): string
     {
-        return __(['pos' => 'POS', 'crm' => 'CRM', 'hr' => 'HR'][$module] ?? (string) str($module)->headline());
+        return __(self::MODULE_ACRONYMS[$module] ?? (string) str($module)->headline());
     }
 
     /** @return Collection<int, DocField> fields that hold data (no layout fields, no archived fields) */
