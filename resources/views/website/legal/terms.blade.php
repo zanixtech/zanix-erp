@@ -5,7 +5,7 @@
         <h1>{{ __('Terms of Service') }}</h1>
         <p class="muted">{{ __('Last updated: :date', ['date' => '2026-10-26']) }}</p>
 
-        <p>{{ __('These Terms govern your use of Zanix ERP (the "Service"), provided by '.config('zanix.company_name').' ("Zanix", "we", "our"), a company registered in the Kurdistan Region of Iraq at '.config('zanix.company_address').', reachable at '.config('zanix.company_email').'. By creating an account or using the Service, you agree to these Terms.') }}</p>
+        <p>{{ __('These Terms govern your use of Zanix ERP (the "Service"), provided by :company ("Zanix", "we", "our"), a company registered in the Kurdistan Region of Iraq at :address, reachable at :email. By creating an account or using the Service, you agree to these Terms.', ['company' => config('zanix.company_name'), 'address' => config('zanix.company_address'), 'email' => config('zanix.company_email')]) }}</p>
 
         <h2>{{ __('1. The Service') }}</h2>
         <p>{{ __('Zanix is business software you access over the internet. Each customer gets its own private workspace (its own database). We give you the software, keep it running, update it and back it up; your business data belongs to you.') }}</p>
@@ -67,7 +67,7 @@
         <p>{{ __('These Terms are governed by the laws of the Kurdistan Region of Iraq and of the Federal Republic of Iraq where they apply. Disputes will be resolved in the competent courts of Erbil.') }}</p>
 
         <h2>{{ __('13. Contact') }}</h2>
-        <p>{{ __('Questions about these Terms: write to '.config('zanix.company_email').'.') }}</p>
+        <p>{{ __('Questions about these Terms: write to :email.', ['email' => config('zanix.company_email')]) }}</p>
     </div>
 </section>
 @endsection

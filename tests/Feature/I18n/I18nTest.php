@@ -124,6 +124,7 @@ class I18nTest extends MetadataTestCase
         $this->assertTrue(TranslationKey::query()->where(['namespace' => '', 'group' => '*', 'key' => 'Credit on account'])->exists(), 'and so are select choices');
         $this->assertSame(['کۆی گشتی (دراوی کۆمپانیا)', Translation::FILE], array_values(Translation::query()->where(['translation_key_id' => $label->id, 'locale' => 'ckb'])->first(['value', 'origin'])->toArray()));
         $this->assertSame('پسوولەی فرۆشتن', __('Sales Invoice', [], 'ckb'));
+        $this->assertSame('پرسیار دەربارەی ئەم مەرجانە: بنووسە بۆ info@example.com.', __('Questions about these Terms: write to :email.', ['email' => 'info@example.com'], 'ckb'), 'The legal pages too, with the company details filled in');
         $this->assertSame('وشەی نهێنی', __('filament-panels::auth/pages/login.form.password.label', [], 'ckb'), 'Zanix corrects Filament\'s own Kurdish');
         app()->setLocale('ckb');
         $this->assertSame(['Credit on account' => 'باڵانس لەسەر هەژمار', 'Refund' => 'گەڕاندنەوەی پارە'],
