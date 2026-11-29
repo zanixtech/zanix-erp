@@ -98,6 +98,8 @@ class DocumentTable
                 FieldType::Link => self::translated(TextColumn::make("{$field->fieldname}__title")->label($field->displayLabel()), DocType::query()->where('name', $field->linkTarget())->first(), $field->fieldname),
                 FieldType::Date => self::text($field->fieldname, $field->displayLabel(), $table, $searchable, $sortable)->date(),
                 FieldType::Datetime => self::text($field->fieldname, $field->displayLabel(), $table, $searchable, $sortable)->dateTime(),
+                FieldType::Select => self::text($field->fieldname, $field->displayLabel(), $table, $searchable, $sortable)
+                    ->formatStateUsing(fn ($state) => filled($state) ? __((string) $state) : $state),
                 FieldType::Int, FieldType::Float, FieldType::Currency => self::text($field->fieldname, $field->displayLabel(), $table, false, $sortable)
                     ->numeric(decimalPlaces: $field->fieldtype === FieldType::Int ? 0 : null)->alignEnd(),
                 default => $field->is_translatable
@@ -154,7 +156,7 @@ class DocumentTable
 
             $filters[] = match ($field->fieldtype) {
                 FieldType::Select => SelectFilter::make($name)->label($label)
-                    ->options(array_combine($field->selectOptions(), $field->selectOptions()) ?: [])
+                    ->options($field->selectChoices())
                     ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null, fn ($q, $v) => $q->where($qualified, $v))),
                 FieldType::Check => TernaryFilter::make($name)->label($label)->queries(
                     true: fn (Builder $query) => $query->where($qualified, true),

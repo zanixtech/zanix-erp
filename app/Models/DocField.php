@@ -87,6 +87,12 @@ class DocField extends Model
         return array_values(array_filter(array_map('trim', explode("\n", (string) $this->options)), 'strlen'));
     }
 
+    /** @return array<string, string> option => its label in the screen language (the stored value stays English) */
+    public function selectChoices(): array
+    {
+        return collect($this->selectOptions())->mapWithKeys(fn (string $option) => [$option => __($option)])->all();
+    }
+
     public function linkTarget(): ?string
     {
         return $this->fieldtype === FieldType::Link ? trim((string) $this->options) : null;
