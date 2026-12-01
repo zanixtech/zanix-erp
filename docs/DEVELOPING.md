@@ -10,7 +10,7 @@ For anyone joining the project, and for their Claude Code. Read this once before
 
 ## 2. Getting started
 
-1. Ask Aga to add you to the GitHub repository (`petrichor-494/zanix-erp`).
+1. Ask Aga to add you to the GitHub repository (`zanixtech/zanix-erp`).
 2. Set up locally with the **README** (PHP 8.4, PostgreSQL 16, Redis, Composer, Node 22). Laravel Herd serves `zanix.test` and `*.zanix.test`.
 3. Make an owner account and a test company: `php artisan zanix:owner:create`, then `php artisan zanix:tenant:create acme`. Open `http://zanix.test/owner` and `http://acme.zanix.test`.
 4. Run the tests once so you know your setup works: `php artisan test --parallel` (needs the `zanix_testing` database).
