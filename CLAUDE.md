@@ -1,6 +1,8 @@
 # Zanix ERP
 
-Multi-tenant SaaS ERP. **Read `docs/ZANIX_ERP_SPEC.md` first**; it is the source of truth. Do not add features that are not in it.
+Multi-tenant SaaS ERP. **Read `docs/ZANIX_ERP_SPEC.md` first**; it is the source of truth. Do not add features that are not in it; ask Aga instead.
+
+**New to the project? Read `docs/DEVELOPING.md`**: how a change gets in (branch, PR, review, release), customer data and secrets, translations, and the gotchas we have hit.
 
 ## Stack
 Laravel 13, Filament 5 (default theme, Zanix Red primary), Livewire 4, PostgreSQL 16 (one database per tenant), stancl/tenancy 3, Redis (cache, sessions, queues).
@@ -20,12 +22,13 @@ Laravel 13, Filament 5 (default theme, Zanix Red primary), Livewire 4, PostgreSQ
 - All writes go through `App\Metadata\DocumentService`, so the UI, imports and API share validation and messages.
 
 ## Hard rules (from the spec)
-- Every change through a PR with tests; CI (Pint + PHPUnit on PostgreSQL) must pass.
-- Commits and PRs carry only Aga's name: no Claude co-author or "Generated with" lines.
+- Every change through a PR to `main` with tests; CI (Pint + PHPUnit on PostgreSQL) must pass. Never push to `main` and never merge your own PR: Aga merges ("Create a merge commit").
+- Commits and PRs carry only the human author's name: no Claude co-author or "Generated with" lines.
+- Never commit customer data (`/ERPNext Data/`, `/NLD/`) or secrets. Don't touch the production server; code reaches it only through releases.
 - Never hard-code the domain: `config('zanix.domain')`.
 - Digits are normalised to 0-9 everywhere (`App\Support\Digits`, `NormalizeDigits` middleware, `resources/zanix/zanix-erp.js`).
 - Errors say what failed, why and how to fix it; unexpected errors show a reference code (`App\Support\ErrorReference`).
-- UI strings in English via `__()`; never machine-translate Kurdish/Arabic.
+- UI strings in English via `__()`, with placeholders (never glue values into the English). Kurdish ships in `resources/translations/ckb.json` using `docs/reference/ckb-glossary.md`; the translation editor always wins. Learning Hub pages: English only, never machine-translated.
 - Migrations are additive (expand, then contract in a later release).
 
 ## Local development

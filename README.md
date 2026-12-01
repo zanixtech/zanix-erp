@@ -1,6 +1,6 @@
 # Zanix ERP
 
-Multi-tenant ERP for businesses in Iraq and Kurdistan. Product and engineering spec: [docs/ZANIX_ERP_SPEC.md](docs/ZANIX_ERP_SPEC.md).
+Multi-tenant ERP for businesses in Iraq and Kurdistan. Product and engineering spec: [docs/ZANIX_ERP_SPEC.md](docs/ZANIX_ERP_SPEC.md). Joining the project? Read [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Requirements
 PHP 8.4 (pgsql, intl, bcmath, redis), Composer, PostgreSQL 16, Redis, Node 22.
