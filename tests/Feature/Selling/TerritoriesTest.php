@@ -106,7 +106,7 @@ class TerritoriesTest extends MetadataTestCase
 
     public function test_a_lead_passes_its_territory_to_its_customer(): void
     {
-        $lead = $this->documents->create(DocType::named('lead'), ['lead_name' => 'Sara Ahmed', 'organisation' => 'Sara Cosmetics', 'company_id' => $this->company->id,
+        $lead = $this->documents->create(DocType::named('lead'), ['lead_name' => 'Sara Ahmed', 'organisation' => 'Sara Cosmetics', 'phone' => '07501234567', 'company_id' => $this->company->id,
             'territory_id' => $this->zone], $this->admin);
 
         $lead = app(LeadController::class)->makeCustomer($lead, $this->admin);
