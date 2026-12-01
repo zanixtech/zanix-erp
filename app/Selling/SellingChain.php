@@ -49,6 +49,7 @@ class SellingChain
                 'set_warehouse_id' => $source->getAttribute('set_warehouse_id'),
                 ...($source->getAttribute('print_item_images') && DocType::named($target)->field('print_item_images') ? ['print_item_images' => true] : []),
                 ...($source->getAttribute('territory_id') && DocType::named($target)->field('territory_id') ? ['territory_id' => $source->getAttribute('territory_id')] : []),
+                ...$this->discount($source, $target, $rows, $remaining),
                 'remarks' => __('From :name', ['name' => $source->name]),
                 'taxes' => $source->docType()->tableFields()->contains('fieldname', 'taxes')
                     ? $this->documents->rows($source, 'taxes')->map(fn ($t) => $t->only(['account_id', 'rate', 'description', 'included_in_price']))->all() : [],
@@ -65,6 +66,30 @@ class SellingChain
 
             return $draft;
         });
+    }
+
+    /**
+     * The discount off the whole document carries along (ERPNext's additional discount): a % as it
+     * is; an amount in proportion to what is left, so billing an order in parts doesn't give it twice.
+     *
+     * @return array<string, string|null>
+     */
+    private function discount(Document $source, string $target, $rows, callable $remaining): array
+    {
+        if (! DocType::named($target)->field('discount_amount') || $source->getAttribute('discount_amount') === null) {
+            return [];
+        }
+        $percent = (string) ($source->getAttribute('additional_discount_percentage') ?? '0');
+        if (bccomp($percent, '0', 9) > 0) {
+            return ['additional_discount_percentage' => $percent, 'discount_amount' => null];
+        }
+        $total = (string) ($source->getAttribute('total') ?? '0');
+        if (bccomp((string) $source->discount_amount, '0', 3) <= 0 || bccomp($total, '0', 3) <= 0) {
+            return ['additional_discount_percentage' => null, 'discount_amount' => '0'];
+        }
+        $left = $rows->reduce(fn (string $s, $r) => bcadd($s, bcmul($remaining($r), (string) ($r->rate ?? '0'), 9), 9), '0');
+
+        return ['additional_discount_percentage' => null, 'discount_amount' => bcadd(bcdiv(bcmul((string) $source->discount_amount, $left, 12), $total, 12), '0.0005', 3)];
     }
 
     /**

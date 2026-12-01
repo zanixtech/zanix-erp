@@ -46,7 +46,7 @@ class Loyalty
             $amount = (string) $invoice->loyalty_amount;
             $this->ledger->post($invoice, $company->id, $date, [
                 ['account_id' => (int) $program->expense_account_id, 'debit' => $amount, 'credit' => '0', 'cost_center_id' => $invoice->cost_center_id ?: $company->default_cost_center_id, 'remarks' => __('Loyalty points spent')],
-                ['account_id' => (int) $company->default_receivable_account_id, 'debit' => '0', 'credit' => $amount, 'party_type' => 'customer', 'party_id' => (int) $invoice->customer_id,
+                ['account_id' => (int) ($invoice->receivable_account_id ?: $company->default_receivable_account_id), 'debit' => '0', 'credit' => $amount, 'party_type' => 'customer', 'party_id' => (int) $invoice->customer_id,
                     'cost_center_id' => $invoice->cost_center_id ?: $company->default_cost_center_id, 'remarks' => __('Loyalty points spent')],
             ], auth()->user());
             Credits::settle('sales_invoice', (int) $invoice->getKey(), $amount);

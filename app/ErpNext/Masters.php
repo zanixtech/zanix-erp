@@ -31,7 +31,7 @@ class Masters
         $this->salesPersons($admin);
         $this->items($admin);
         $this->itemPrices($admin);
-        $this->customers($admin);
+        $this->customers($company, $admin);
         $this->suppliers($admin);
         $this->batches($admin);
     }
@@ -127,12 +127,17 @@ class Masters
         }
     }
 
-    private function customers(User $admin): void
+    private function customers(Company $company, User $admin): void
     {
         $fallback = $this->links->get('Customer Group', $this->source->single('Selling Settings', 'customer_group'))
             ?? DB::table('customer_groups')->where('is_group', false)->orderBy('id')->value('id');
 
+        // Each customer's own receivable account in this company (ERPNext's Party Account).
+        $accounts = $this->source->has('Party Account')
+            ? $this->source->table('Party Account')->where(['parenttype' => 'Customer', 'company' => $this->source->companyRow()->name])->pluck('account', 'parent') : collect();
+
         foreach ($this->source->table('Customer')->orderBy('creation')->get() as $c) {
+            $receivable = $this->links->get('Account', $accounts->get($c->name));
             $this->create('Customer', $c->name, 'customer', [
                 'name' => $c->name,
                 'customer_name' => trim($c->customer_name ?: $c->name),
@@ -142,6 +147,7 @@ class Masters
             ] + $this->contact($c) + [
                 'default_price_list_id' => $this->links->get('Price List', $c->default_price_list),
                 'is_enabled' => ! $c->disabled,
+                'accounts' => $receivable ? [['company_id' => $company->id, 'receivable_account_id' => $receivable]] : [],
             ], $admin, 'Customers');
         }
     }

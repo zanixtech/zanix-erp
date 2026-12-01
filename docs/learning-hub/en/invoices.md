@@ -46,6 +46,10 @@ Add your salespeople under **Selling → Sales Person**, each with their **Commi
 
 **Reports → Sales Commission** lists, per salesperson and period, their invoices, net sales, returns (which take their share of the commission back) and the commission. Switch on **Only invoices fully paid** to pay commission on collected sales only. Pay it through payroll or a journal entry.
 
+### Discount on the whole invoice
+
+Quotations, orders, delivery notes and sales invoices have **Discount (%)** and **Discount Amount** under the items: a discount off the whole document, before taxes, spread over the lines. Leave both empty to take the territory's usual discount. An invoice made from an order keeps the order's discount (an amount in proportion to what is billed). It counts against a role's maximum discount like a line discount. When the territory has a discount account, the invoice shows it as **Discount Account** and books the sale at its full amount with the discount apart; a return takes back its share the same way.
+
 ### Territories
 
 Quotations, sales orders, delivery notes, sales invoices and sales returns have a **Territory**. Leave it empty and it is filled with the customer's territory (see *Customers, suppliers and prices*). Change it on one document when that sale belongs to another area. Documents made from it (an order from a quotation, an invoice from an order) keep it, and a return keeps its invoice's territory.

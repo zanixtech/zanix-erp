@@ -35,6 +35,7 @@ class ErpNextHistoryTest extends TenantTestCase
             $this->assertSame(['0.000', '26000.000'], DB::table('payment_schedules')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->orderBy('idx')->pluck('outstanding')->all());
             $this->assertSame([], DB::table('sales_invoices')->where('name', 'ACC-SINV-2025-00099')->pluck('id')->all(), 'A draft stays behind');
             $this->assertSame('Erbil Zone 1', DB::table('territories')->where('id', $invoice->territory_id)->value('territory_name'), 'The sale keeps its territory');
+            $this->assertSame('Debtors', DB::table('accounts')->where('id', $invoice->receivable_account_id)->value('account_name'), 'Posted to ERPNext\'s "Debit To"');
 
             $return = DB::table('sales_returns')->where('name', 'ACC-SINV-RET-2025-00001')->sole();
             $this->assertSame([$invoice->id, '15000.000', '15000.000', false], [(int) $return->return_against_id, $return->grand_total, $return->applied_to_invoice, (bool) $return->without_receipt], 'Positive amounts, against its invoice');

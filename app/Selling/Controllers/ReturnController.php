@@ -10,6 +10,7 @@ use App\Metadata\DocumentService;
 use App\Models\Company;
 use App\Models\Document;
 use App\Selling\Credits;
+use App\Selling\PartyAccounts;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -62,27 +63,59 @@ abstract class ReturnController extends TransactionController
             }
             if ($this->kind() === 'sales') {
                 $data['territory_id'] = ($data['territory_id'] ?? null) ?: $invoice->territory_id; // the sale's territory, so returns come off it
+                // Back to the account the invoice was posted to; its discount comes back from where it was booked.
+                $data['receivable_account_id'] = $invoice->receivable_account_id;
+                $data['discount_account_id'] = $invoice->discount_account_id;
             }
             if (empty($data['taxes'])) {
                 $data['taxes'] = DB::table('invoice_taxes')->where(['parent_type' => $this->invoiceType(), 'parent_id' => $invoice->id])->orderBy('idx')
                     ->get(['account_id', 'rate', 'description', 'included_in_price'])->map(fn ($t) => (array) $t)->all();
             }
-            // A discount the invoice took off its whole total (a referral code) is taken back with each line.
-            $kept = bccomp((string) ($invoice->referral_discount ?? '0'), '0', 3) > 0 && bccomp((string) $invoice->total, '0', 3) > 0
-                ? bcdiv(bcsub((string) $invoice->total, (string) $invoice->referral_discount, 12), (string) $invoice->total, 12) : '1';
+            // A discount the invoice took off its whole total (its discount, a referral code) is taken back with each line.
+            $off = bcadd((string) ($invoice->referral_discount ?? '0'), (string) ($invoice->discount_amount ?? '0'), 3);
+            $kept = bccomp($off, '0', 3) > 0 && bccomp((string) $invoice->total, '0', 3) > 0
+                ? bcdiv(bcsub((string) $invoice->total, $off, 12), (string) $invoice->total, 12) : '1';
             foreach ($data['items'] ?? [] as $i => $row) {
                 $line = filled($row['invoice_detail_id'] ?? null) ? DB::table($this->invoiceType().'_items')->find($row['invoice_detail_id']) : null;
                 if ($line) {
                     $data['items'][$i] = array_merge($row, [
                         'item_id' => $line->item_id, 'uom_id' => $line->uom_id, 'rate' => TaxCalculator::round(bcmul((string) $line->rate, $kept, 12)), 'discount_percentage' => null,
                         'account_id' => $line->{$this->invoiceAccountField()}, 'cost_center_id' => $line->cost_center_id,
+                        ...($this->kind() === 'sales' ? ['expense_account_id' => $line->expense_account_id, '_invoice_rate' => (string) $line->rate] : []),
                         'warehouse_id' => ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $line->warehouse_id),
                     ]);
                 }
             }
         }
 
-        return $this->prepareLines($data);
+        if ($this->kind() === 'sales' && ! $invoice) {
+            $customer = filled($data['customer_id'] ?? null) && filled($data['company_id'] ?? null) ? (int) $data['customer_id'] : null;
+            $data['receivable_account_id'] = $customer ? PartyAccounts::receivable(Company::query()->findOrFail($data['company_id']), $customer) : null;
+            $data['discount_account_id'] = null;
+        }
+        $data = $this->prepareLines($data);
+
+        // Each line's share of the invoice discount: what it was sold for before the discount, less what comes back.
+        foreach ($data['items'] ?? [] as $i => $row) {
+            $rate = $row['_invoice_rate'] ?? null;
+            unset($data['items'][$i]['_invoice_rate']);
+            if ($this->kind() === 'sales') {
+                $data['items'][$i]['distributed_discount_amount'] = $rate !== null && filled($data['discount_account_id'] ?? null)
+                    ? bcsub(TaxCalculator::round(bcmul((string) ($row['qty'] ?? '0'), $rate, 9)), (string) ($row['amount'] ?? '0'), 3) : null;
+            }
+        }
+
+        return $data;
+    }
+
+    protected function keepsDiscountShare(): bool
+    {
+        return false; // worked out from the invoice in prepare()
+    }
+
+    protected function hasCogsAccount(): bool
+    {
+        return $this->kind() === 'sales';
     }
 
     /** A sales return without a receipt (spec §6.4): no invoice to follow, priced at today's prices. */

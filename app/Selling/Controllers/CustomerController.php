@@ -10,14 +10,45 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Portal\PortalInvites;
+use App\Selling\PartyAccounts;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/** Customers (spec §6.3), with a credit limit per company: a number, or unlimited. */
+/** Customers (spec §6.3), with a credit limit and a receivable account per company. */
 class CustomerController extends DocumentController
 {
+    /**
+     * A new customer, or one moved to another territory, gets the territory's receivable
+     * account in each company where the territory has one (as NLD's ERPNext did).
+     */
+    public function prepare(array $data): array
+    {
+        $data = parent::prepare($data);
+        if (blank($data['territory_id'] ?? null)) {
+            return $data;
+        }
+        $before = filled($data['id'] ?? null) ? DB::table('customers')->where('id', $data['id'])->value('territory_id') : null;
+        $moved = filled($data['id'] ?? null) && (int) $before !== (int) $data['territory_id'];
+        $rows = array_values($data['accounts'] ?? []);
+        foreach (DB::table('companies')->pluck('id') as $companyId) {
+            $account = PartyAccounts::territory((int) $companyId, (int) $data['territory_id'])?->receivable_account_id;
+            if (! $account) {
+                continue;
+            }
+            $at = collect($rows)->search(fn ($r) => (int) ($r['company_id'] ?? 0) === (int) $companyId);
+            if ($at === false) {
+                $rows[] = ['company_id' => (int) $companyId, 'receivable_account_id' => (int) $account];
+            } elseif ($moved) {
+                $rows[$at]['receivable_account_id'] = (int) $account;
+            }
+        }
+        $data['accounts'] = $rows;
+
+        return $data;
+    }
+
     public function validate(array $data, ?Document $existing): void
     {
         $errors = [];
@@ -30,6 +61,19 @@ class CustomerController extends DocumentController
             $seen[$company] = $i + 1;
             if (is_numeric($row['credit_limit'] ?? null) && bccomp((string) $row['credit_limit'], '0', 3) < 0) {
                 $errors["credit_limits.{$i}.credit_limit"] = __('Row :n: a credit limit can\'t be negative (leave it empty for unlimited).', ['n' => $i + 1]);
+            }
+        }
+
+        $seen = [];
+        foreach ($data['accounts'] ?? [] as $i => $row) {
+            $company = (int) ($row['company_id'] ?? 0);
+            if (isset($seen[$company])) {
+                $errors["accounts.{$i}.company_id"] = __('Row :n: this company already has an account in row :first.', ['n' => $i + 1, 'first' => $seen[$company]]);
+            }
+            $seen[$company] = $i + 1;
+            $account = DB::table('accounts')->find($row['receivable_account_id'] ?? null);
+            if ($account && ((int) $account->company_id !== $company || $account->is_group)) {
+                $errors["accounts.{$i}.receivable_account_id"] = __('Row :n: choose an account of that company that isn\'t a group, e.g. its Debtors account.', ['n' => $i + 1]);
             }
         }
 

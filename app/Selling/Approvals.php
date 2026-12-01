@@ -61,9 +61,10 @@ class Approvals
         $reasons = [];
 
         $limit = $this->maxDiscount($user);
-        // A referral discount on the whole invoice counts on every line (spec §6.3 assumption).
-        $referral = bccomp((string) ($document->total ?? '0'), '0', 3) > 0 && bccomp((string) ($document->referral_discount ?? '0'), '0', 3) > 0
-            ? bcdiv(bcmul((string) $document->referral_discount, '100', 9), (string) $document->total, 9) : '0';
+        // A discount on the whole document (its own, a referral code) counts on every line (spec §6.3 assumption).
+        $whole = bcadd((string) ($document->referral_discount ?? '0'), (string) ($document->discount_amount ?? '0'), 3);
+        $referral = bccomp((string) ($document->total ?? '0'), '0', 3) > 0 && bccomp($whole, '0', 3) > 0
+            ? bcdiv(bcmul($whole, '100', 9), (string) $document->total, 9) : '0';
         if ($limit !== null && $type !== 'sales_return') {
             foreach (app(DocumentService::class)->rows($document, 'items')->values() as $i => $row) {
                 if (! empty($row->is_free_item)) {

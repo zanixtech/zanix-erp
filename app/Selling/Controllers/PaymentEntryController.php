@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\Credits;
+use App\Selling\PartyAccounts;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -156,6 +157,11 @@ class PaymentEntryController extends DocumentController
                 $errors["references.{$i}.reference_name"] = __('Row :n: :name is already in row :first.', ['n' => $n, 'name' => $invoice->name, 'first' => $seen[$invoice->id]]);
             }
             $seen[$invoice->id] = $n;
+            // The payment comes off the customer's receivable account; the invoice must be in the same one.
+            if ($receive && ! empty($invoice->receivable_account_id) && $party && (int) $invoice->receivable_account_id !== PartyAccounts::receivable($company, (int) $party->id)) {
+                $errors["references.{$i}.reference_name"] = __('Row :n: :name is owed in account :account, but the customer\'s receivable account is now another one. Pay it with a journal entry, or set the customer\'s account back.', [
+                    'n' => $n, 'name' => $invoice->name, 'account' => DB::table('accounts')->where('id', $invoice->receivable_account_id)->value('account_name')]);
+            }
             $allocated = (string) ($ref['allocated_amount'] ?? '0');
             if (! is_numeric($ref['allocated_amount'] ?? null) || bccomp($allocated, '0', 3) <= 0) {
                 $errors["references.{$i}.allocated_amount"] = __('Row :n: nothing is left of the payment for this invoice. Remove the row or pay more.', ['n' => $n]);
@@ -233,7 +239,8 @@ class PaymentEntryController extends DocumentController
 
         $cleared = $this->documents->rows($document, 'references')->reduce(fn (string $s, $r) => bcadd($s, (string) $r->base_allocated, 3), '0');
         $partyAmount = bcadd($cleared, (string) $document->unallocated_amount, 3);
-        $lines[] = ['account_id' => (int) ($receive ? $company->default_receivable_account_id : $company->default_payable_account_id),
+        // A customer's money comes off their own receivable account (spec §6.3), as their invoices were posted to it.
+        $lines[] = ['account_id' => (int) ($receive ? PartyAccounts::receivable($company, (int) $document->customer_id) : $company->default_payable_account_id),
             'debit' => $receive ? '0' : $partyAmount, 'credit' => $receive ? $partyAmount : '0', 'cost_center_id' => $company->default_cost_center_id] + $party;
 
         // Receive: more company money than booked is a gain. Pay: paying more than booked is a loss.

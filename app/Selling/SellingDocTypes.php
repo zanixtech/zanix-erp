@@ -57,6 +57,26 @@ final class SellingDocTypes
                 Field::link('parent_territory_id', 'territory', 'Parent Territory')->inListView()->inFilter()->linkFilters(['is_group' => true]),
                 Field::make('is_group', FieldType::Check, 'Is Group')->inListView()->inFilter()
                     ->description('Tick it when other territories go inside this one, e.g. Erbil holding its zones.'),
+                Field::section('accounts_section', 'Accounts'),
+                Field::table('accounts', 'territory_account', 'Accounts')
+                    ->description('Per company: the accounts its sales post to. A territory without a row uses the one above it (Erbil Zone 1 uses Erbil\'s).'),
+            ]));
+
+        $registry->register('territory_account', fn () => DocTypeDefinition::make('territory_account', 'territory_accounts')
+            ->module('selling')->label('Territory Account')->child()
+            ->fields([
+                Field::link('company_id', 'company', 'Company')->required()->inListView(),
+                Field::link('receivable_account_id', 'account', 'Receivable Account')->inListView()->linkFilters(['is_group' => false, 'root_type' => 'Asset'])
+                    ->description('What its customers owe (e.g. Erbil Debtors). New customers in the territory get it.'),
+                Field::link('income_account_id', 'account', 'Sales Account')->inListView()->linkFilters(['is_group' => false, 'root_type' => 'Income'])
+                    ->description('Every line of its invoices is sold to this account.'),
+                Field::link('cogs_account_id', 'account', 'Cost of Goods Account')->linkFilters(['is_group' => false, 'root_type' => 'Expense'])
+                    ->description('The cost of what its invoices and delivery notes take out of stock.'),
+                Field::link('discount_account_id', 'account', 'Discount Account')->linkFilters(['is_group' => false])
+                    ->description('An invoice discount is booked here, and the sale at its full amount. Empty: the discount is taken off the sale.'),
+                Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false])->description('For documents that don\'t choose one.'),
+                Field::make('discount_percentage', FieldType::Float, 'Usual Discount (%)')->description('Filled in on new documents for its customers.'),
+                Field::make('discount_amount', FieldType::Currency, 'Usual Discount Amount')->description('Instead of a %: an amount off each document.'),
             ]));
 
         $registry->register('price_list', fn () => DocTypeDefinition::make('price_list', 'price_lists')
@@ -95,6 +115,13 @@ final class SellingDocTypes
                     ->description('In the company\'s currency. Empty: unlimited.'),
             ]));
 
+        $registry->register('customer_account', fn () => DocTypeDefinition::make('customer_account', 'customer_accounts')
+            ->module('selling')->label('Customer Account')->child()
+            ->fields([
+                Field::link('company_id', 'company', 'Company')->required()->inListView(),
+                Field::link('receivable_account_id', 'account', 'Receivable Account')->required()->inListView()->linkFilters(['is_group' => false, 'root_type' => 'Asset']),
+            ]));
+
         $registry->register('customer', fn () => DocTypeDefinition::make('customer', 'customers')
             ->module('selling')->label('Customer')->naming(NamingRule::ManualOrSeries)->titleField('customer_name')->subtitleField('phone')->enabledField('is_enabled')
             ->controller(CustomerController::class)
@@ -117,6 +144,9 @@ final class SellingDocTypes
                 Field::link('linked_supplier_id', 'supplier', 'Also a Supplier')
                     ->description('When this customer also sells to you: link their supplier record to see one net balance (Reports → Linked Party Balances).'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::section('accounts_section', 'Accounts'),
+                Field::table('accounts', 'customer_account', 'Accounts')
+                    ->description('Per company: the account what this customer owes is kept in (e.g. Erbil Debtors). No row: the company\'s receivable account. Filled from the territory when it has one.'),
                 Field::section('credit_section', 'Credit Limits'),
                 Field::table('credit_limits', 'customer_credit_limit', 'Credit Limits')
                     ->description('Per company. Sales over the limit are blocked unless a manager approves them. No row: unlimited.'),
@@ -216,6 +246,9 @@ final class SellingDocTypes
                         Field::make('so_detail_id', FieldType::Int, 'Sales Order Line')->hidden(),
                         Field::make('dn_detail_id', FieldType::Int, 'Delivery Note Line')->hidden(),
                         Field::make('quotation_detail_id', FieldType::Int, 'Quotation Line')->hidden(),
+                        Field::link('expense_account_id', 'account', 'Cost of Goods Account')->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id'])
+                            ->description('Empty: the territory\'s, or the company\'s.'),
+                        Field::make('distributed_discount_amount', FieldType::Currency, 'Share of the Invoice Discount')->readOnly(),
                     ] : [
                         Field::make('po_detail_id', FieldType::Int, 'Purchase Order Line')->hidden(),
                         Field::make('pr_detail_id', FieldType::Int, 'Purchase Receipt Line')->hidden(),
@@ -252,6 +285,12 @@ final class SellingDocTypes
                     Field::section('items_section', 'Items'),
                     Field::table('items', "{$kind}_invoice_item", 'Items')->required(),
                     Field::make('total', FieldType::Currency, 'Total')->readOnly(),
+                    ...($kind === 'sales' ? [
+                        Field::make('additional_discount_percentage', FieldType::Float, 'Discount (%)')->description('Off the whole document, before taxes. Empty: the territory\'s usual discount.'),
+                        Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->description('Instead of a %: an amount off the whole document.'),
+                        Field::link('discount_account_id', 'account', 'Discount Account')->readOnly()->description('From the territory: the discount is booked here, and the sale at its full amount.'),
+                        Field::link('receivable_account_id', 'account', 'Receivable Account')->readOnly()->description('The customer\'s account, or the company\'s.'),
+                    ] : []),
                     Field::section('taxes_section', 'Taxes'),
                     Field::table('taxes', 'invoice_tax', 'Taxes')->description('Filled from the tax template; change rates here for this invoice only.'),
                     Field::section('totals_section', 'Totals'),
@@ -541,6 +580,8 @@ final class SellingDocTypes
                     $name !== 'quotation' ? Field::make('billed_qty', FieldType::Float, 'Billed')->readOnly() : null,
                     $name === 'sales_order' ? Field::make('quotation_detail_id', FieldType::Int, 'Quotation Line')->hidden() : null,
                     $name === 'delivery_note' ? Field::make('so_detail_id', FieldType::Int, 'Sales Order Line')->hidden() : null,
+                    $name === 'delivery_note' ? Field::link('expense_account_id', 'account', 'Cost of Goods Account')->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id'])
+                        ->description('Empty: the territory\'s, or the company\'s.') : null,
                 ]))));
 
             $registry->register($name, fn () => DocTypeDefinition::make($name, $name.'s')
@@ -563,6 +604,8 @@ final class SellingDocTypes
                     Field::section('items_section', 'Items'),
                     Field::table('items', "{$name}_item", 'Items')->required(),
                     Field::make('total', FieldType::Currency, 'Total')->readOnly(),
+                    Field::make('additional_discount_percentage', FieldType::Float, 'Discount (%)')->description('Off the whole document, before taxes. Empty: the territory\'s usual discount.'),
+                    Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->description('Instead of a %: an amount off the whole document.'),
                     Field::section('taxes_section', 'Taxes'),
                     Field::table('taxes', 'invoice_tax', 'Taxes'),
                     Field::section('totals_section', 'Totals'),
@@ -698,6 +741,10 @@ final class SellingDocTypes
                     Field::link('account_id', 'account', 'Account')->readOnly(),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->readOnly(),
                     Field::make('invoice_detail_id', FieldType::Int, 'Invoice Line')->hidden(),
+                    ...($kind === 'sales' ? [
+                        Field::link('expense_account_id', 'account', 'Cost of Goods Account')->readOnly(),
+                        Field::make('distributed_discount_amount', FieldType::Currency, 'Share of the Invoice Discount')->readOnly(),
+                    ] : []),
                 ]));
 
             $registry->register("{$kind}_return", fn () => DocTypeDefinition::make("{$kind}_return", "{$kind}_returns")
@@ -739,6 +786,10 @@ final class SellingDocTypes
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')->readOnly(),
                     Field::link('price_list_id', 'price_list', 'Price List')->hidden(),
                     Field::link('tax_template_id', 'tax_template', 'Taxes Template')->hidden(),
+                    ...($kind === 'sales' ? [
+                        Field::link('receivable_account_id', 'account', 'Receivable Account')->readOnly(),
+                        Field::link('discount_account_id', 'account', 'Discount Account')->readOnly()->hidden(),
+                    ] : []),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->hidden(),
                     ...($kind === 'sales' ? [
                         Field::section('approval_section', 'Manager Approval'),
