@@ -42,3 +42,6 @@ Thumbs.db
 
 # Another customer's ERPNext backup (client data: never commit)
 /NLD/
+
+# Two-factor recovery codes (secret: never commit)
+/owner-recovery-codes.txt
