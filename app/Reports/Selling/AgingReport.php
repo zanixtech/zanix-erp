@@ -7,6 +7,7 @@ use App\Metadata\LinkOptions;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
+use App\Selling\Territories;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
@@ -35,13 +36,16 @@ abstract class AgingReport extends AccountingReport
             Select::make('party_id')->label($this->receivable() ? __('Customer') : __('Supplier'))->searchable()->live()
                 ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search(substr($parties, 0, -1), $search))
                 ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label(substr($parties, 0, -1), $value)),
+            ...($this->receivable() ? [Select::make('territory_id')->label(__('Territory'))->searchable()->live()->helperText(__('Customers in it, and in the zones inside it.'))
+                ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search('territory', $search))
+                ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label('territory', $value))] : []),
             Toggle::make('summary')->label($this->receivable() ? __('One line per customer') : __('One line per supplier'))->live(),
         ];
     }
 
     public function defaults(User $user): array
     {
-        return ['company_id' => $this->baseDefaults($user)['company_id'], 'party_id' => null, 'summary' => false];
+        return ['company_id' => $this->baseDefaults($user)['company_id'], 'party_id' => null, 'territory_id' => null, 'summary' => false];
     }
 
     public function run(array $filters, User $user): ReportResult
@@ -51,12 +55,15 @@ abstract class AgingReport extends AccountingReport
         [$table, $party, $parties, $name] = $this->receivable()
             ? ['sales_invoices', 'customer_id', 'customers', 'customer_name']
             : ['purchase_invoices', 'supplier_id', 'suppliers', 'supplier_name'];
+        // A territory keeps the customers in it and in its zones.
+        $territories = $this->receivable() && filled($filters['territory_id'] ?? null) ? Territories::withZones((int) $filters['territory_id']) : null;
+        $inTerritory = fn ($q) => $q->when($territories !== null, fn ($q) => $q->whereIn('p.territory_id', $territories));
         $buckets = ['not_due' => '0', 'b30' => '0', 'b60' => '0', 'b90' => '0', 'b90p' => '0'];
 
         $rows = [];
         $invoices = DB::table("{$table} as i")->join("{$parties} as p", 'p.id', '=', "i.{$party}")
             ->where(['i.company_id' => $company->id, 'i.docstatus' => 1])->where('i.outstanding_amount', '>', 0)
-            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("i.{$party}", $filters['party_id']))
+            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("i.{$party}", $filters['party_id']))->tap($inTerritory)
             ->orderBy("p.{$name}")->orderBy('i.due_date')
             ->get(['i.id', 'i.name', 'i.posting_date', 'i.due_date', 'i.outstanding_amount', 'i.conversion_rate', "p.{$name} as party", 'p.name as code']);
 
@@ -74,7 +81,7 @@ abstract class AgingReport extends AccountingReport
         // Advances: payments not allocated to any invoice reduce what the party owes.
         $advances = DB::table('payment_entries as e')->join("{$parties} as p", 'p.id', '=', "e.{$party}")
             ->where(['e.company_id' => $company->id, 'e.docstatus' => 1])->whereRaw('e.unallocated_amount - e.advance_used > 0')
-            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("e.{$party}", $filters['party_id']))
+            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("e.{$party}", $filters['party_id']))->tap($inTerritory)
             ->get(['e.id', 'e.name', 'e.posting_date', DB::raw('e.unallocated_amount - e.advance_used as unallocated_amount'), "p.{$name} as party", 'p.name as code']);
         foreach ($advances as $advance) {
             $amount = bcmul((string) $advance->unallocated_amount, '-1', 3);
@@ -85,7 +92,7 @@ abstract class AgingReport extends AccountingReport
         // Return credit not used on its invoice stays on the account too.
         $returns = DB::table(($this->receivable() ? 'sales_returns' : 'purchase_returns').' as r')->join("{$parties} as p", 'p.id', '=', "r.{$party}")
             ->where(['r.company_id' => $company->id, 'r.docstatus' => 1, 'r.refund_mode' => 'Credit on account'])->whereRaw('r.applied_to_invoice + r.credit_used < r.grand_total')
-            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("r.{$party}", $filters['party_id']))
+            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("r.{$party}", $filters['party_id']))->tap($inTerritory)
             ->get(['r.id', 'r.name', 'r.posting_date', 'r.grand_total', DB::raw('r.applied_to_invoice + r.credit_used as applied_to_invoice'), 'r.conversion_rate', "p.{$name} as party", 'p.name as code']);
         foreach ($returns as $return) {
             $amount = bcmul(bcadd(bcmul(bcsub((string) $return->grand_total, (string) $return->applied_to_invoice, 3), (string) $return->conversion_rate, 9), '0.0005', 3), '-1', 3);

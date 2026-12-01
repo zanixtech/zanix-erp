@@ -60,6 +60,9 @@ abstract class ReturnController extends TransactionController
             foreach (['company_id', $this->partyField(), 'currency_id', 'conversion_rate', 'price_list_id', 'tax_template_id', 'cost_center_id'] as $field) {
                 $data[$field] = $invoice->{$field};
             }
+            if ($this->kind() === 'sales') {
+                $data['territory_id'] = ($data['territory_id'] ?? null) ?: $invoice->territory_id; // the sale's territory, so returns come off it
+            }
             if (empty($data['taxes'])) {
                 $data['taxes'] = DB::table('invoice_taxes')->where(['parent_type' => $this->invoiceType(), 'parent_id' => $invoice->id])->orderBy('idx')
                     ->get(['account_id', 'rate', 'description', 'included_in_price'])->map(fn ($t) => (array) $t)->all();

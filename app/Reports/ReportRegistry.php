@@ -24,6 +24,7 @@ use App\Reports\Selling\LatePayersReport;
 use App\Reports\Selling\LinkedPartyBalanceReport;
 use App\Reports\Selling\LoyaltyReport;
 use App\Reports\Selling\ReferralReport;
+use App\Reports\Selling\SalesByTerritoryReport;
 use App\Reports\Selling\SalesCommissionReport;
 use App\Reports\Selling\VanSalesReport;
 use App\Reports\Stock\BatchBalanceReport;
@@ -51,6 +52,7 @@ final class ReportRegistry
         ReferralReport::class,
         LatePayersReport::class,
         VanSalesReport::class,
+        SalesByTerritoryReport::class,
         SalesCommissionReport::class,
         LoyaltyReport::class,
         PosShiftsReport::class,

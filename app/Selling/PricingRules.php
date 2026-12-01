@@ -25,7 +25,7 @@ class PricingRules
     /** While true, no rule applies: an offline till sale is recorded at the prices the till charged (spec §6.4). */
     public static bool $paused = false;
 
-    /** @param array{applies_to: string, company_id: int, date: string, customer_id: ?int, customer_group_id: ?int, supplier_id: ?int} $context */
+    /** @param array{applies_to: string, company_id: int, date: string, customer_id: ?int, customer_group_id: ?int, territory_id?: ?int, supplier_id: ?int} $context */
     public function best(array $context, object $item, string $stockQty, bool $free): ?object
     {
         if (self::$paused) {
@@ -132,6 +132,8 @@ class PricingRules
             ->where(fn ($q) => $q->whereNull('valid_upto')->orWhere('valid_upto', '>=', $context['date']))
             ->where(fn ($q) => $q->whereNull('customer_id')->orWhere('customer_id', $context['customer_id'] ?? 0))
             ->where(fn ($q) => $q->whereNull('customer_group_id')->orWhere('customer_group_id', $context['customer_group_id'] ?? 0))
+            // A rule for a territory covers the zones inside it.
+            ->where(fn ($q) => $q->whereNull('territory_id')->orWhereIn('territory_id', Territories::withParents(isset($context['territory_id']) ? (int) $context['territory_id'] : null)))
             ->where(fn ($q) => $q->whereNull('supplier_id')->orWhere('supplier_id', $context['supplier_id'] ?? 0))
             ->get();
     }

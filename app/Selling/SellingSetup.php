@@ -6,14 +6,15 @@ use App\Accounting\ChartOfAccounts;
 use App\Models\Company;
 use Illuminate\Support\Facades\DB;
 
-/** Customer and supplier groups, and standard price lists in the company's currency (safe to run again). */
+/** Customer and supplier groups, the territory tree's root, and standard price lists in the company's currency (safe to run again). */
 class SellingSetup
 {
     public function forCompany(Company $company): void
     {
         $now = now();
         foreach (['customer_groups' => ['customer_group_name', 'parent_customer_group_id', __('All Customer Groups'), [__('Individual'), __('Commercial')]],
-            'supplier_groups' => ['supplier_group_name', 'parent_supplier_group_id', __('All Supplier Groups'), [__('Local'), __('Foreign')]]] as $table => [$name, $parent, $root, $children]) {
+            'supplier_groups' => ['supplier_group_name', 'parent_supplier_group_id', __('All Supplier Groups'), [__('Local'), __('Foreign')]],
+            'territories' => ['territory_name', 'parent_territory_id', __('All Territories'), []]] as $table => [$name, $parent, $root, $children]) {
             if (! DB::table($table)->exists()) {
                 $rootId = DB::table($table)->insertGetId([$name => $root, 'is_group' => true, 'created_at' => $now, 'updated_at' => $now]);
                 foreach ($children as $child) {

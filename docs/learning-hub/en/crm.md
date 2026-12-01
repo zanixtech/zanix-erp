@@ -10,7 +10,7 @@ A **lead** is someone who may buy: they called, walked in, wrote on Instagram, o
 
 ## Add a lead
 
-**CRM → Lead → New:** the person's name, their organisation (if any), a phone number or email, where they came from (**Source**), and roughly what a sale could bring (**Expected Value**). You become the lead's **owner**; **Assign** gives it to someone else. A phone number already on an open lead is refused, so the same person isn't followed up twice.
+**CRM → Lead → New:** the person's name, their organisation (if any), a phone number or email, where they came from (**Source**), where they are (**Territory**, e.g. *Erbil*), and roughly what a sale could bring (**Expected Value**). You become the lead's **owner**; **Assign** gives it to someone else. A phone number already on an open lead is refused, so the same person isn't followed up twice.
 
 ## The pipeline
 
@@ -22,7 +22,7 @@ After each call or visit, open the lead and click **Log follow-up**: what happen
 
 ## When they buy
 
-Click **Make customer**: a customer is made with the lead's name (or organisation), phone and email, and the lead becomes *Won*. Then **Make quotation** opens a new quotation for that customer.
+Click **Make customer**: a customer is made with the lead's name (or organisation), phone, email and territory, and the lead becomes *Won*. Then **Make quotation** opens a new quotation for that customer.
 
 ## Reports
 

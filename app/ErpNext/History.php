@@ -78,7 +78,7 @@ class History
                     'total_qty' => $this->abs($r->total_qty), 'total' => $this->abs($r->total), 'net_total' => $this->abs($r->net_total),
                     'total_taxes' => $this->abs($r->total_taxes_and_charges), 'grand_total' => $this->abs($grand), 'base_grand_total' => $this->abs($baseGrand),
                     'remarks' => $this->text($r->remarks), 'docstatus' => 1, 'created_at' => $r->creation, 'updated_at' => $r->modified,
-                ];
+                ] + ($kind === 'sales' ? ['territory_id' => $this->links->get('Territory', $r->territory ?? null)] : []);
                 if ($return) {
                     $applied = bcsub($this->abs($grand), $this->abs($r->outstanding_amount), 3);
                     $against = $this->links->get($doctype, $r->return_against);

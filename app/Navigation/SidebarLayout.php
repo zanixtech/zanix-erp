@@ -34,7 +34,7 @@ final class SidebarLayout
     private const ITEMS = [
         // Selling
         'sales_invoice', 'quotation', 'sales_order', 'delivery_note', 'sales_return', 'customer', 'item_price', 'price_list', 'pricing_rule',
-        'sales_person', 'loyalty_program', 'referral_code', 'referral_reward', 'customer_portal', 'customer_group',
+        'sales_person', 'loyalty_program', 'referral_code', 'referral_reward', 'customer_portal', 'customer_group', 'territory',
         // POS
         'pos', 'pos_shift', 'pos_holds', 'pos_profile',
         // Stock

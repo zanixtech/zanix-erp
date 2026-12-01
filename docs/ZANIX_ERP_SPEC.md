@@ -319,6 +319,7 @@ Rules:
 - Examples: a shop goes straight to Invoice; a wholesaler uses Order → Delivery → Invoice; a contractor uses Quotation → Invoice.
 
 Also:
+- **Territories (Hunar, 2026-12-01):** like ERPNext's Territory, a tree of areas (All Territories › Erbil › Erbil Zone 1) that can go as deep as needed. Each customer can have a territory, optional and separate from its customer group (a Cosmetics customer in Erbil and one in Slemani share the group and differ in territory). As in ERPNext, leads have one too, and quotations, sales orders, delivery notes, sales invoices and returns take the customer's territory (it can be changed per document and is carried along the chain); pricing rules can be limited to a territory and its zones; a **Sales by Territory** report and a territory filter on Accounts Receivable. Imported from ERPNext with the customers and invoices.
 - **Price lists and discounts** (for example wholesale and retail prices, discounts per customer).
 - **Pricing rules / promotions** like ERPNext (for example buy 2 get 1 free, or 10% off one brand this week).
 - **Discount and refund controls:** a **maximum discount per role**; **refunds need a manager PIN**; a **warning when selling below cost**.

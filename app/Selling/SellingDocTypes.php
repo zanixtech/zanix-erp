@@ -30,6 +30,7 @@ use App\Selling\Controllers\SalesOrderController;
 use App\Selling\Controllers\SalesPersonController;
 use App\Selling\Controllers\SalesReturnController;
 use App\Selling\Controllers\SupplierController;
+use App\Selling\Controllers\TerritoryController;
 
 /** Parties and prices for Selling and Buying (spec §6.3). */
 final class SellingDocTypes
@@ -46,6 +47,17 @@ final class SellingDocTypes
                     Field::make('is_group', FieldType::Check, 'Is Group')->inListView()->inFilter(),
                 ]));
         }
+
+        $registry->register('territory', fn () => DocTypeDefinition::make('territory', 'territories')
+            ->module('selling')->label('Territory')->titleField('territory_name')
+            ->controller(TerritoryController::class)
+            ->fields([
+                Field::data('territory_name', 'Territory Name')->required()->unique()->translatable()->inListView()->inSearch()
+                    ->description('For example Erbil, or a zone inside it.'),
+                Field::link('parent_territory_id', 'territory', 'Parent Territory')->inListView()->inFilter()->linkFilters(['is_group' => true]),
+                Field::make('is_group', FieldType::Check, 'Is Group')->inListView()->inFilter()
+                    ->description('Tick it when other territories go inside this one, e.g. Erbil holding its zones.'),
+            ]));
 
         $registry->register('price_list', fn () => DocTypeDefinition::make('price_list', 'price_lists')
             ->module('selling')->label('Price List')->titleField('price_list_name')->enabledField('is_enabled')
@@ -89,6 +101,7 @@ final class SellingDocTypes
             ->fields([
                 Field::data('customer_name', 'Customer Name')->required()->translatable()->inListView()->inSearch(),
                 Field::link('customer_group_id', 'customer_group', 'Customer Group')->required()->inListView()->inFilter(),
+                Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()->description('Where the customer is, e.g. Erbil or a zone inside it.'),
                 Field::select('party_type', ['Company', 'Individual'], 'Type')->required()->default('Company')->inFilter(),
                 Field::data('tax_id', 'Tax ID')->length(40)->inSearch()->description('The unified tax number issued by the tax office. Printed on invoices.'),
                 Field::column('column_break_1'),
@@ -224,6 +237,7 @@ final class SellingDocTypes
                     $kind === 'purchase' ? Field::data('bill_no', 'Supplier Invoice No.')->inSearch() : null,
                     $kind === 'purchase' ? Field::make('bill_date', FieldType::Date, 'Supplier Invoice Date') : null,
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    $kind === 'sales' ? Field::link('territory_id', 'territory', 'Territory')->inFilter()->description('Empty: the customer\'s territory.') : null,
                     Field::column('column_break_1'),
                     Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')
@@ -398,6 +412,7 @@ final class SellingDocTypes
                 Field::column('column_break_1'),
                 Field::link('customer_id', 'customer', 'Only for Customer'),
                 Field::link('customer_group_id', 'customer_group', 'Only for Customer Group'),
+                Field::link('territory_id', 'territory', 'Only for Territory')->inFilter()->description('Includes the zones inside it.'),
                 Field::link('supplier_id', 'supplier', 'Only for Supplier'),
                 Field::make('valid_from', FieldType::Date, 'Valid From')->inListView()->inFilter(),
                 Field::make('valid_upto', FieldType::Date, 'Valid Until')->inListView()->inFilter(),
@@ -538,6 +553,7 @@ final class SellingDocTypes
                     $name === 'quotation' ? Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView() : null,
                     $name === 'sales_order' ? Field::make('delivery_date', FieldType::Date, 'Delivery Date')->inListView()->inFilter() : null,
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    Field::link('territory_id', 'territory', 'Territory')->inFilter()->description('Empty: the customer\'s territory.'),
                     Field::column('column_break_1'),
                     Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate'),
@@ -696,6 +712,7 @@ final class SellingDocTypes
                         ->description('The customer has no receipt: priced at today\'s price, and always approved by a manager\'s PIN.')] : []),
                     Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                    ...($kind === 'sales' ? [Field::link('territory_id', 'territory', 'Territory')->inFilter()->description('Empty: the invoice\'s territory, or the customer\'s.')] : []),
                     Field::column('column_break_1'),
                     Field::select('refund_mode', ['Credit on account', 'Refund'], 'Settle As')->required()->default('Credit on account')->inListView()->inFilter()
                         ->description($kind === 'sales'

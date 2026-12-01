@@ -1,7 +1,7 @@
 ---
 title: Customers, suppliers and prices
 module: selling
-screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, d/supplier_group]
+screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, d/supplier_group, d/territory]
 ---
 
 # Customers, suppliers and prices
@@ -12,10 +12,19 @@ screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, 
 
 - **ID (customer code)** and **Customer Name** are separate, like items: type a code, or set up a naming series so codes are numbered automatically. The name can have a value in each language (translate button), so Arabic invoices show the Arabic name.
 - **Customer Group:** for example *Individual* or *Commercial*; groups can hold other groups (**Selling → Customer Group**).
+- **Territory:** where the customer is, for example *Erbil*, or a zone inside Erbil. Optional. Use it with the group: a *Cosmetics* shop in Erbil and one in Slemani share the group and differ in territory. Filter the customer list by territory to see who is where.
 - **Tax ID:** the unified tax number from the tax office, printed on invoices.
 - **Phone**, **Email** and **Address**. Customers can be found by name (in any language), code or phone number.
 - **Price List:** the prices this customer normally gets, for example *Wholesale*.
 - **Credit Limits:** one row per company with the most this customer may owe that company. Leave the amount empty, or add no row, for unlimited. Sales over the limit will be blocked unless a manager approves them.
+
+## Territories
+
+**Selling → Territory** holds your areas as a tree. Every company starts with *All Territories*. Add a territory such as *Erbil* under it and tick **Is Group** when it will hold others, then add its zones (*Erbil Zone 1*, *Erbil Zone 2*) with *Erbil* as their **Parent Territory**. Zones can hold smaller zones in the same way. A territory that still holds others must stay a group, and a territory can't be put inside itself. A customer can be in a group territory (*Erbil*) when you don't know their zone yet.
+
+Quotations, orders, invoices and returns take the customer's territory, so **Reports → Sales by Territory** can show sales per area (see *Sales and purchase invoices*). Leads have a territory too, and the customer made from a lead gets it.
+
+Customers and invoices imported from ERPNext keep their territory, and the whole territory tree comes with them.
 
 ## Suppliers
 
@@ -40,7 +49,7 @@ A **price list** is a set of prices in one currency, for selling, buying or both
 **Selling → Pricing Rule → New** gives a discount or free goods automatically, for example *buy 2 get 1 free*, or *10% off one brand this week*.
 
 - **Apply On:** one item (a template item covers all its variants), a **brand** (set on the item; add brands under Stock → Brand), an item group (including the groups inside it), or all items.
-- **Who and when:** optionally only for one customer or customer group (or supplier, for buying rules), between two dates, and from a minimum quantity on the line.
+- **Who and when:** optionally only for one customer, customer group or **territory** (a rule for *Erbil* covers its zones too), or one supplier for buying rules; between two dates, and from a minimum quantity on the line.
 - **What it gives:** a discount in %, an amount off each unit, a fixed price per unit, or **free items**: buy the minimum quantity and get the free quantity of the same item (or another one). With **Repeat**, buying 4 gives 2 free, 6 gives 3, and so on.
 
 When a quotation, order, delivery note or invoice is saved, each line gets the best rule: the highest **priority** first, then the most specific (item, brand, group, all). The line shows the rule, and free items are added as their own lines at price 0 (they follow the quantity when you change it). A discount you type yourself on a line is kept. The rule's own discount never needs a manager's PIN; only what a user adds on top counts against their maximum discount. Returns take back what the invoice charged and don't apply rules.

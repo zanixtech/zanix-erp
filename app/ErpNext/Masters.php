@@ -137,6 +137,7 @@ class Masters
                 'name' => $c->name,
                 'customer_name' => trim($c->customer_name ?: $c->name),
                 'customer_group_id' => $this->links->get('Customer Group', $c->customer_group) ?? $fallback,
+                'territory_id' => $this->links->get('Territory', $c->territory ?? null),
                 'party_type' => $c->customer_type === 'Individual' ? 'Individual' : 'Company',
             ] + $this->contact($c) + [
                 'default_price_list_id' => $this->links->get('Price List', $c->default_price_list),
