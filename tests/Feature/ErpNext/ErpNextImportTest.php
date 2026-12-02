@@ -59,6 +59,9 @@ class ErpNextImportTest extends TenantTestCase
             $customer = DB::table('customers')->where('name', 'CUST-0002')->sole();
             $this->assertSame(['کۆمپانیای البیلاد', 'Individual', '400-2', '0750 111 2233', null, "Gulan St.\nErbil"], [$customer->customer_name, $customer->party_type, $customer->tax_id, $customer->phone, $customer->email, $customer->address]);
             $supplier = DB::table('suppliers')->where('name', 'SUP-0001')->sole();
+            $territory = DB::table('territories')->where('id', $customer->territory_id)->sole();
+            $this->assertSame(['Erbil Zone 1', 'Erbil'], [$territory->territory_name, DB::table('territories')->where('id', $territory->parent_territory_id)->value('territory_name')], 'Territories come over as a tree');
+            $this->assertNull($local->territory_id);
             $this->assertSame(['Nutri Holland', 'sales@nutri.example', 'USD'], [$supplier->supplier_name, $supplier->email, DB::table('currencies')->where('id', $supplier->default_currency_id)->value('code')]);
             $this->assertSame(['Cash'], DB::table('payment_methods')->pluck('method_name')->all(), 'Cheque has no account for Sofia in ERPNext');
             $this->assertSame(['Rebin'], DB::table('sales_persons')->pluck('person_name')->all());

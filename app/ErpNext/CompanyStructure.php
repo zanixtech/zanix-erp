@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 
 /**
  * The company's own chart of accounts, cost centres, fiscal years, units,
- * groups, warehouses and price lists, exactly as in ERPNext. Written before
+ * groups, territories, warehouses and price lists, exactly as in ERPNext. Written before
  * the standard company setup runs, the way a chart template is installed, so
  * Zanix adds none of its own defaults next to them.
  */
@@ -36,6 +36,7 @@ class CompanyStructure
             $this->tree('Item Group', 'item_groups', 'item_group_name', 'parent_item_group', 'parent_item_group_id');
             $this->tree('Customer Group', 'customer_groups', 'customer_group_name', 'parent_customer_group', 'parent_customer_group_id');
             $this->tree('Supplier Group', 'supplier_groups', 'supplier_group_name', 'parent_supplier_group', 'parent_supplier_group_id');
+            $this->tree('Territory', 'territories', 'territory_name', 'parent_territory', 'parent_territory_id');
             $this->warehouses($company, $erp->name);
             $this->priceLists();
             $this->brands();

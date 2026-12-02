@@ -38,6 +38,7 @@ final class CrmDocTypes
                 Field::make('phone', FieldType::Phone, 'Phone')->length(40)->inListView()->inSearch(),
                 Field::make('email', FieldType::Email, 'Email')->inSearch(),
                 Field::select('source', CrmDocTypes::SOURCES, 'Source')->inListView()->inFilter()->description('How they found you.'),
+                Field::link('territory_id', 'territory', 'Territory')->inFilter()->description('Where they are, e.g. Erbil. The customer made from the lead gets it.'),
                 Field::column('column_break_1'),
                 Field::select('stage', CrmDocTypes::STAGES, 'Stage')->required()->default('New')->inListView()->inFilter(),
                 Field::data('owner', 'Owner')->readOnly()->inListView()->inFilter()->description('Who follows this lead up (Assign to change).'),

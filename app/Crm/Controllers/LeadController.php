@@ -132,7 +132,7 @@ class LeadController extends DocumentController
             $customer = $this->documents->create(DocType::named('customer'), array_filter([
                 'name' => $hasSeries ? null : 'C-'.str_pad((string) $lead->getKey(), 5, '0', STR_PAD_LEFT),
                 'customer_name' => $company ? $lead->organisation : $lead->lead_name, 'party_type' => $company ? 'Company' : 'Individual',
-                'customer_group_id' => $group, 'phone' => $lead->phone, 'email' => $lead->email,
+                'customer_group_id' => $group, 'territory_id' => $lead->territory_id, 'phone' => $lead->phone, 'email' => $lead->email,
             ]), $user);
             DB::table('leads')->where('id', $lead->getKey())->update(['customer_id' => $customer->getKey(), 'converted_at' => now(), 'stage' => 'Won', 'next_follow_up' => null]);
 

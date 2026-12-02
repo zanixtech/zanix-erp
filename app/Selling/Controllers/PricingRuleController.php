@@ -21,7 +21,7 @@ class PricingRuleController extends DocumentController
         if (($data['applies_to'] ?? 'Selling') === 'Selling') {
             $data['supplier_id'] = null;
         } else {
-            $data['customer_id'] = $data['customer_group_id'] = null;
+            $data['customer_id'] = $data['customer_group_id'] = $data['territory_id'] = null;
         }
 
         return $data;

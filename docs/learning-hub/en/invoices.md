@@ -46,6 +46,12 @@ Add your salespeople under **Selling → Sales Person**, each with their **Commi
 
 **Reports → Sales Commission** lists, per salesperson and period, their invoices, net sales, returns (which take their share of the commission back) and the commission. Switch on **Only invoices fully paid** to pay commission on collected sales only. Pay it through payroll or a journal entry.
 
+### Territories
+
+Quotations, sales orders, delivery notes, sales invoices and sales returns have a **Territory**. Leave it empty and it is filled with the customer's territory (see *Customers, suppliers and prices*). Change it on one document when that sale belongs to another area. Documents made from it (an order from a quotation, an invoice from an order) keep it, and a return keeps its invoice's territory.
+
+**Reports → Sales by Territory** shows, per territory and period, what was quoted, ordered, invoiced and returned, and the net sales, before taxes and in the company's currency. Choose a territory to see only it and the zones inside it, for example *Erbil* with all its zones. Sales with no territory appear under *No territory*.
+
 ## From quotation to invoice
 
 You can sell in one step (an invoice), or in the steps your business uses:
@@ -152,4 +158,4 @@ This works for invoices in the company's currency. For an invoice in another cur
 
 ## Who owes what
 
-**Reports → Accounts Receivable** lists what each customer still owes, invoice by invoice, with the due date, days overdue and the amount in each age column (not due yet, 1–30, 31–60, 61–90 and over 90 days). Advances appear as negative amounts. Switch on **One line per customer** for a summary. **Accounts Payable** does the same for what the company owes suppliers.
+**Reports → Accounts Receivable** lists what each customer still owes, invoice by invoice, with the due date, days overdue and the amount in each age column (not due yet, 1–30, 31–60, 61–90 and over 90 days). Advances appear as negative amounts. Switch on **One line per customer** for a summary, and choose a **Territory** to see only the customers in it and in its zones. **Accounts Payable** does the same for what the company owes suppliers.

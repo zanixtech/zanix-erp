@@ -166,6 +166,9 @@ abstract class TransactionController extends DocumentController
             $data['conversion_rate'] = $this->rate($company, (int) $data['currency_id'], (int) $company->default_currency_id, $date);
         }
         $data['payment_terms_template_id'] = ($data['payment_terms_template_id'] ?? null) ?: $party?->payment_terms_template_id;
+        if ($this->kind() === 'sales') {
+            $data['territory_id'] = ($data['territory_id'] ?? null) ?: $party?->territory_id;
+        }
         $data['cost_center_id'] = ($data['cost_center_id'] ?? null) ?: $company->default_cost_center_id;
 
         if ($company->taxes_enabled && blank($data['tax_template_id'] ?? null) && empty($data['taxes'])) {
@@ -181,6 +184,7 @@ abstract class TransactionController extends DocumentController
         $rules = $this->appliesPricingRules() ? app(PricingRules::class) : null;
         $context = ['applies_to' => $this->kind() === 'sales' ? 'Selling' : 'Buying', 'company_id' => $company->id, 'date' => $date,
             'customer_id' => $this->kind() === 'sales' ? $party?->id : null, 'customer_group_id' => $this->kind() === 'sales' ? $party?->customer_group_id : null,
+            'territory_id' => $this->kind() === 'sales' ? ($data['territory_id'] ?? null) : null,
             'supplier_id' => $this->kind() === 'sales' ? null : $party?->id];
         if ($rules) {
             $data['items'] = $rules->withFreeItems($data['items'] ?? [], $context);

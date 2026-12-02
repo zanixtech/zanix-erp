@@ -33,6 +33,7 @@ final class ErpNextFixture
             'Item Group' => ['name', 'parent_item_group', 'is_group', 'lft'],
             'Customer Group' => ['name', 'parent_customer_group', 'is_group', 'lft'],
             'Supplier Group' => ['name', 'parent_supplier_group', 'is_group', 'lft'],
+            'Territory' => ['name', 'parent_territory', 'is_group', 'lft'],
             'Warehouse' => ['name', 'parent_warehouse', 'is_group', 'company', 'disabled', 'warehouse_type', 'lft'],
             'Price List' => ['name', 'currency', 'selling', 'buying', 'enabled', 'creation'],
             'Brand' => ['name'],
@@ -43,7 +44,7 @@ final class ErpNextFixture
                 'disabled', 'description', 'creation'],
             'Item Barcode' => ['parent', 'parenttype', 'barcode', 'barcode_type', 'idx'],
             'Item Price' => ['name', 'item_code', 'price_list', 'price_list_rate', 'uom', 'valid_from', 'customer', 'supplier', 'batch_no', 'creation'],
-            'Customer' => ['name', 'customer_name', 'customer_group', 'customer_type', 'tax_id', 'mobile_no', 'email_id', 'primary_address', 'default_price_list', 'disabled', 'creation'],
+            'Customer' => ['name', 'customer_name', 'customer_group', 'customer_type', 'tax_id', 'mobile_no', 'email_id', 'primary_address', 'default_price_list', 'disabled', 'creation', 'territory'],
             'Supplier' => ['name', 'supplier_name', 'supplier_group', 'supplier_type', 'tax_id', 'mobile_no', 'email_id', 'primary_address', 'default_price_list', 'default_currency', 'disabled', 'creation'],
             'Batch' => ['name', 'batch_id', 'item', 'manufacturing_date', 'expiry_date', 'disabled', 'creation'],
             'Address' => ['name', 'address_line1', 'address_line2', 'city', 'state', 'phone', 'email_id', 'is_primary_address'],
@@ -90,6 +91,7 @@ final class ErpNextFixture
             'Item Group' => [['All Item Groups', null, 1, 1], ['Baby Milk', 'All Item Groups', 0, 2], ['Products', 'All Item Groups', 0, 3]],
             'Customer Group' => [['All Customer Groups', null, 1, 1], ['Retail', 'All Customer Groups', 0, 2]],
             'Supplier Group' => [['All Supplier Groups', null, 1, 1], ['Distributor', 'All Supplier Groups', 0, 2]],
+            'Territory' => [['All Territories', null, 1, 1], ['Erbil', 'All Territories', 1, 2], ['Erbil Zone 1', 'Erbil', 0, 3]],
             'Warehouse' => [['All Warehouses - S', null, 1, 'Sofia', 0, null, 1], ['Sofia Center - S', 'All Warehouses - S', 0, 'Sofia', 0, null, 2],
                 ['Goods In Transit - S', 'All Warehouses - S', 0, 'Sofia', 0, 'Transit', 3]],
             'Price List' => [['Standard Selling', 'IQD', 1, 0, 1, '2025-01-01'], ['Standard Buying', 'IQD', 0, 1, 1, '2025-01-02']],
@@ -109,8 +111,8 @@ final class ErpNextFixture
                 ['p3', 'MILK', 'Standard Buying', '11000.000000000', 'Nos', null, null, 'SUP-0001', null, '2025-01-03'],
             ],
             'Customer' => [
-                ['CUST-0001', 'Local Customer', null, 'Company', null, null, null, null, null, 0, '2025-01-01'],
-                ['CUST-0002', 'کۆمپانیای البیلاد', 'Retail', 'Individual', '400-2', '0750 111 2233', 'not-an-email', 'Gulan St.<br>Erbil<br>', 'Standard Selling', 0, '2025-01-02'],
+                ['CUST-0001', 'Local Customer', null, 'Company', null, null, null, null, null, 0, '2025-01-01', null],
+                ['CUST-0002', 'کۆمپانیای البیلاد', 'Retail', 'Individual', '400-2', '0750 111 2233', 'not-an-email', 'Gulan St.<br>Erbil<br>', 'Standard Selling', 0, '2025-01-02', 'Erbil Zone 1'],
             ],
             'Supplier' => [['SUP-0001', 'Nutri Holland', 'Distributor', 'Company', null, '0770 000 0000', 'sales@nutri.example', null, 'Standard Buying', 'USD', 0, '2025-01-01']],
             'Batch' => [['B-001', 'B-001', 'MILK', '2025-01-01', '2026-06-30', 0, '2025-01-05'], ['OLD-1', 'OLD-1', 'DIAPER', null, '2025-03-01', 0, '2025-01-06']],
@@ -136,7 +138,7 @@ final class ErpNextFixture
         $tables = [
             'Sales Invoice' => [...$doc, 'name', 'customer', 'posting_date', 'due_date', 'currency', 'conversion_rate', 'selling_price_list', 'update_stock', 'set_warehouse', 'cost_center',
                 'total_qty', 'total', 'net_total', 'total_taxes_and_charges', 'grand_total', 'rounded_total', 'base_grand_total', 'base_rounded_total', 'disable_rounded_total',
-                'outstanding_amount', 'is_return', 'return_against', 'is_pos', 'paid_amount'],
+                'outstanding_amount', 'is_return', 'return_against', 'is_pos', 'paid_amount', 'territory'],
             'Purchase Invoice' => [...$doc, 'name', 'supplier', 'posting_date', 'due_date', 'bill_no', 'bill_date', 'currency', 'conversion_rate', 'buying_price_list', 'update_stock',
                 'set_warehouse', 'cost_center', 'total_qty', 'total', 'net_total', 'total_taxes_and_charges', 'grand_total', 'rounded_total', 'base_grand_total', 'base_rounded_total',
                 'disable_rounded_total', 'outstanding_amount', 'is_return', 'return_against'],
@@ -222,6 +224,7 @@ final class ErpNextFixture
                 'selling_price_list' => 'Standard Selling', 'total_qty' => '1', 'total' => '1', 'net_total' => '1', 'total_taxes_and_charges' => '0', 'grand_total' => '1', 'rounded_total' => '1',
                 'base_grand_total' => '1', 'base_rounded_total' => '1', 'outstanding_amount' => '1', 'is_return' => 0, 'return_against' => null, 'is_pos' => 0, 'paid_amount' => '0'],
         ]);
+        $db->table('tabSales Invoice')->where('name', 'ACC-SINV-2025-00005')->update(['territory' => 'Erbil Zone 1']);
         $line = ['uom' => 'Nos', 'conversion_factor' => '1', 'discount_percentage' => '0', 'income_account' => 'Sales - S', 'warehouse' => 'Sofia Center - S', 'cost_center' => 'Main - S'];
         $put('Sales Invoice Item', [
             $line + ['parent' => 'ACC-SINV-2025-00005', 'idx' => 1, 'item_code' => 'MILK', 'item_name' => 'Aptamil 1', 'qty' => '4', 'stock_qty' => '4', 'price_list_rate' => '15000', 'rate' => '15000', 'amount' => '60000', 'net_amount' => '60000'],
