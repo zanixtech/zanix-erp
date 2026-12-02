@@ -771,7 +771,7 @@ final class SellingDocTypes
                             ? 'Credit on account: lowers what the customer owes (the invoice first). Refund: money paid back now.'
                             : 'Credit on account: lowers what you owe the supplier (the invoice first). Refund: the supplier pays the money back now.'),
                     Field::link('payment_method_id', 'payment_method', 'Refund By')->linkFilters(['company_id' => '$company_id'])
-                        ->description($kind === 'sales' ? 'Empty, for a refund: the territory\'s cash payment method.' : null),
+                        ->description($kind === 'sales' ? 'Empty, for a refund: the territory\'s cash payment method.' : 'How the supplier pays the money back.'),
                     Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
                         ->description($kind === 'sales' ? 'On: the goods come back into stock.' : 'On: the goods leave stock, back to the supplier.'),
                     Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
