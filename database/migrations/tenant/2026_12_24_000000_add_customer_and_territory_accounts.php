@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
  * Accounts per customer and per territory, as in ERPNext (spec §6.3):
  * a customer's own receivable account per company (ERPNext's Party Account);
  * a territory's receivable, sales, cost-of-goods and discount accounts,
- * warehouse and usual discount (NLD's "Territories Account"). Invoices keep
+ * warehouse, cash payment method and usual discount (NLD's "Territories Account"). Invoices keep
  * the receivable account they were posted to ("Debit To"), take an invoice
  * discount (% or amount) that can be booked to a discount account, and each
  * line keeps its cost-of-goods account and its share of the discount.
@@ -30,6 +30,7 @@ return new class extends Migration
                 $table->foreignId($account)->nullable()->index()->constrained('accounts');
             }
             $table->foreignId('warehouse_id')->nullable()->index()->constrained('warehouses');
+            $table->foreignId('payment_method_id')->nullable()->index()->constrained('payment_methods');
             $table->decimal('discount_percentage', 21, 9)->nullable();
             $table->decimal('discount_amount', 21, 3)->nullable();
         });

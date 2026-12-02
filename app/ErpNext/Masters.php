@@ -28,6 +28,7 @@ class Masters
     public function import(Company $company, User $admin): void
     {
         $this->paymentMethods($company, $admin);
+        $this->territoryCash($company);
         $this->salesPersons($admin);
         $this->items($admin);
         $this->itemPrices($admin);
@@ -47,6 +48,28 @@ class Masters
                 continue;
             }
             $this->create('Mode of Payment', $m->name, 'payment_method', ['method_name' => $m->name, 'account_id' => $account, 'company_id' => $company->id, 'is_enabled' => (bool) $m->enabled], $admin, 'Payment methods');
+        }
+    }
+
+    /**
+     * A territory's cash account (NLD's "Territories Account") becomes its cash payment
+     * method: the company's method on that account, or a new one named after the account.
+     */
+    private function territoryCash(Company $company): void
+    {
+        if (! $this->source->has('Territories Account')) {
+            return;
+        }
+        foreach ($this->source->table('Territories Account')->whereNotNull('cash__bank_account')->where('cash__bank_account', '!=', '')->get() as $t) {
+            $territory = $this->links->get('Territory', $t->territory);
+            $account = $this->links->get('Account', $t->cash__bank_account);
+            if (! $territory || ! $account) {
+                continue;
+            }
+            $method = DB::table('payment_methods')->where(['company_id' => $company->id, 'account_id' => $account])->orderBy('id')->value('id')
+                ?? DB::table('payment_methods')->insertGetId(['company_id' => $company->id, 'method_name' => DB::table('accounts')->where('id', $account)->value('account_name'),
+                    'account_id' => $account, 'is_enabled' => true, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('territory_accounts')->where(['parent_type' => 'territory', 'parent_id' => $territory, 'company_id' => $company->id])->update(['payment_method_id' => $method]);
         }
     }
 

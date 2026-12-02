@@ -146,7 +146,7 @@ class CompanyStructure
     /**
      * The accounts each territory posts to, from the "Territories Account" doctype some
      * customers' ERPNext has (NLD): receivable, sales, cost of goods, discount, warehouse
-     * and usual discount. Its cash account has no place in Zanix yet and is listed.
+     * and usual discount. Its cash account is set later, with the payment methods (Masters).
      */
     private function territoryAccounts(Company $company): void
     {
@@ -167,9 +167,6 @@ class CompanyStructure
                 'discount_percentage' => (float) ($t->discount_percentage ?? 0) > 0 ? $t->discount_percentage : null,
                 'discount_amount' => (float) ($t->discount_amount ?? 0) > 0 ? Masters::amount($t->discount_amount) : null,
             ]);
-            if (filled($t->cash__bank_account ?? null)) {
-                $this->report->skip(__('Territory cash account (Zanix uses payment methods for this; choose one on the invoice)'), $t->territory.' → '.$t->cash__bank_account);
-            }
             $this->report->count(__('Territory accounts'));
         }
     }

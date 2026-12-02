@@ -20,7 +20,7 @@ When you submit, the customer owes the **grand total** (the **Outstanding** amou
 
 ### Paid now
 
-When the customer pays on the spot, choose how under **Paid Now → Paid With** (for example Cash or FIB) before you submit. Zanix makes and submits the **Payment** by itself, and the invoice shows **Paid**. To take only part now, type the **Amount Paid Now**; the rest stays owed. The payment is a normal Payment (it shows which invoice made it), so reports and the cash account are the same as when you enter it yourself. Cancelling the invoice cancels its payment too. What is paid now doesn't count against the customer's credit limit.
+When the customer pays on the spot, choose how under **Paid Now → Paid With** (for example Cash or FIB) before you submit. Zanix makes and submits the **Payment** by itself, and the invoice shows **Paid**. To take only part now, type the **Amount Paid Now**; the rest stays owed. If you type an amount and leave **Paid With** empty, the money goes to the customer's territory's **Cash Payment Method**. The payment is a normal Payment (it shows which invoice made it), so reports and the cash account are the same as when you enter it yourself. Cancelling the invoice cancels its payment too. What is paid now doesn't count against the customer's credit limit.
 
 Purchase invoices have the same option for paying a supplier at once. The method must be in the invoice's currency.
 

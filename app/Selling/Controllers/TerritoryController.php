@@ -35,6 +35,10 @@ class TerritoryController extends DocumentController
             if ($warehouse && ((int) $warehouse->company_id !== $company || $warehouse->is_group)) {
                 $errors["accounts.{$i}.warehouse_id"] = __('Row :n: choose a warehouse of that company that isn\'t a group.', ['n' => $n]);
             }
+            $method = filled($row['payment_method_id'] ?? null) ? DB::table('payment_methods')->find($row['payment_method_id']) : null;
+            if ($method && (int) $method->company_id !== $company) {
+                $errors["accounts.{$i}.payment_method_id"] = __('Row :n: choose a payment method of that company.', ['n' => $n]);
+            }
             if (is_numeric($row['discount_percentage'] ?? null) && (bccomp((string) $row['discount_percentage'], '0', 9) < 0 || bccomp((string) $row['discount_percentage'], '100', 9) > 0)) {
                 $errors["accounts.{$i}.discount_percentage"] = __('Row :n: the discount is a percentage from 0 to 100.', ['n' => $n]);
             }

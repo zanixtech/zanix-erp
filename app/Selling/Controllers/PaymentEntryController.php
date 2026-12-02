@@ -51,8 +51,14 @@ class PaymentEntryController extends DocumentController
         }
         $date = Carbon::parse($data['posting_date'] ?? now())->toDateString();
 
+        // A customer's payment that doesn't say how goes to their territory's cash payment method (spec §6.3).
+        $territoryCash = $receive && filled($data['customer_id'] ?? null)
+            ? PartyAccounts::territory($company->id, (int) DB::table('customers')->where('id', $data['customer_id'])->value('territory_id') ?: null)?->payment_method_id : null;
         $paid = $fees = '0';
         foreach ($data['lines'] ?? [] as $i => $line) {
+            if ($territoryCash && blank($line['payment_method_id'] ?? null)) {
+                $line['payment_method_id'] = $territoryCash;
+            }
             $account = DB::table('payment_methods')->join('accounts', 'accounts.id', '=', 'payment_methods.account_id')
                 ->where('payment_methods.id', $line['payment_method_id'] ?? 0)->first(['accounts.account_currency_id']);
             $currency = $account?->account_currency_id ?: $company->default_currency_id;

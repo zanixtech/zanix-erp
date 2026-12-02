@@ -30,6 +30,7 @@ screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, 
 - **Cost of Goods Account**: the cost of what its invoices and delivery notes take out of stock.
 - **Discount Account**: an invoice discount is booked here, and the sale at its full amount (sold 120,000, discount 12,000, owed 108,000). Leave it empty to take the discount off the sale instead.
 - **Warehouse**: for documents that don't choose one.
+- **Cash Payment Method** (e.g. *Erbil Cash*, a payment method on the territory's own cash account): where its customers' money goes when nobody says how. That covers an **Amount Paid Now** on an invoice with **Paid With** empty, a payment line with no method, and a refund with **Refund By** empty.
 - **Usual Discount** (a % or an amount): filled in on new quotations, orders, delivery notes and invoices for its customers; change it on the document when needed.
 
 A zone without its own row uses the one of the territory above it, so *Erbil Zone 1* posts like *Erbil*.

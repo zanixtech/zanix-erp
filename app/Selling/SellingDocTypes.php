@@ -75,6 +75,8 @@ final class SellingDocTypes
                 Field::link('discount_account_id', 'account', 'Discount Account')->linkFilters(['is_group' => false])
                     ->description('An invoice discount is booked here, and the sale at its full amount. Empty: the discount is taken off the sale.'),
                 Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false])->description('For documents that don\'t choose one.'),
+                Field::link('payment_method_id', 'payment_method', 'Cash Payment Method')->linkFilters(['is_enabled' => true])
+                    ->description('Where its customers\' money goes (e.g. Erbil Cash) when a payment, an amount paid now or a refund doesn\'t say how.'),
                 Field::make('discount_percentage', FieldType::Float, 'Usual Discount (%)')->description('Filled in on new documents for its customers.'),
                 Field::make('discount_amount', FieldType::Currency, 'Usual Discount Amount')->description('Instead of a %: an amount off each document.'),
             ]));
@@ -343,7 +345,9 @@ final class SellingDocTypes
                     Field::section('paid_now_section', 'Paid Now'),
                     Field::link('paid_now_method_id', 'payment_method', 'Paid With')->linkFilters(['company_id' => '$company_id', 'is_enabled' => true])
                         ->description($kind === 'sales' ? 'When the customer pays now: how. Submitting makes the Payment by itself.' : 'When you pay the supplier now: how. Submitting makes the Payment by itself.'),
-                    Field::make('paid_now_amount', FieldType::Currency, 'Amount Paid Now')->description('Empty: the whole invoice. Less: the rest stays owed.'),
+                    Field::make('paid_now_amount', FieldType::Currency, 'Amount Paid Now')->description($kind === 'sales'
+                        ? 'Empty: the whole invoice. Less: the rest stays owed. An amount with "Paid With" empty: paid to the territory\'s cash payment method.'
+                        : 'Empty: the whole invoice. Less: the rest stays owed.'),
                     Field::section('schedule_section', 'Payment Schedule'),
                     Field::table('payment_schedule', 'payment_schedule', 'Payment Schedule'),
                     Field::table('advances', 'credit_allocation', 'Advances and Credit Used')->readOnly()
@@ -472,7 +476,8 @@ final class SellingDocTypes
         $registry->register('payment_entry_line', fn () => DocTypeDefinition::make('payment_entry_line', 'payment_entry_lines')
             ->module('accounting')->label('Payment Line')->child()
             ->fields([
-                Field::link('payment_method_id', 'payment_method', 'Payment Method')->required()->inListView()->linkFilters(['company_id' => '$company_id']),
+                Field::link('payment_method_id', 'payment_method', 'Payment Method')->inListView()->linkFilters(['company_id' => '$company_id'])
+                    ->description('Empty, when a customer pays: their territory\'s cash payment method.'),
                 Field::make('amount', FieldType::Currency, 'Amount')->required()->inListView()->description('In the payment method\'s currency.'),
                 Field::link('currency_id', 'currency', 'Currency')->readOnly()->inListView(),
                 Field::make('exchange_rate', FieldType::Float, 'Exchange Rate')->inListView()->description('Empty: your rate for the day.'),
@@ -765,7 +770,8 @@ final class SellingDocTypes
                         ->description($kind === 'sales'
                             ? 'Credit on account: lowers what the customer owes (the invoice first). Refund: money paid back now.'
                             : 'Credit on account: lowers what you owe the supplier (the invoice first). Refund: the supplier pays the money back now.'),
-                    Field::link('payment_method_id', 'payment_method', 'Refund By')->linkFilters(['company_id' => '$company_id']),
+                    Field::link('payment_method_id', 'payment_method', 'Refund By')->linkFilters(['company_id' => '$company_id'])
+                        ->description($kind === 'sales' ? 'Empty, for a refund: the territory\'s cash payment method.' : null),
                     Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
                         ->description($kind === 'sales' ? 'On: the goods come back into stock.' : 'On: the goods leave stock, back to the supplier.'),
                     Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),

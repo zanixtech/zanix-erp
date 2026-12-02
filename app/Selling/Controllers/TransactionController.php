@@ -224,6 +224,16 @@ abstract class TransactionController extends DocumentController
                 $data['receivable_account_id'] = PartyAccounts::receivable($company, $party?->id);
                 $data['discount_account_id'] = $territory?->discount_account_id;
             }
+            // Money taken without saying how goes to the territory's cash payment method (NLD's territory cash account).
+            if ($territory?->payment_method_id) {
+                if ($this instanceof ReturnController) {
+                    if (($data['refund_mode'] ?? '') === 'Refund' && blank($data['payment_method_id'] ?? null)) {
+                        $data['payment_method_id'] = $territory->payment_method_id;
+                    }
+                } elseif ($this->postsReceivable() && filled($data['paid_now_amount'] ?? null) && blank($data['paid_now_method_id'] ?? null)) {
+                    $data['paid_now_method_id'] = $territory->payment_method_id;
+                }
+            }
         }
         $data['cost_center_id'] = ($data['cost_center_id'] ?? null) ?: $company->default_cost_center_id;
 

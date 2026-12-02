@@ -34,6 +34,8 @@ class TerritoryAccountsTest extends MetadataTestCase
 
     private int $supplier;
 
+    private int $erbilCash;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -44,11 +46,13 @@ class TerritoryAccountsTest extends MetadataTestCase
         $this->account('4101', 'Erbil Sales', '4100', 'Income');
         $this->account('5101', 'COGS Erbil', '5100', 'Expense');
         $this->account('5201', 'Discount Erbil', '5100', 'Expense');
+        $this->erbilCash = $this->documents->create(DocType::named('payment_method'), ['method_name' => 'Erbil Cash', 'account_id' => $this->id('1115'),
+            'company_id' => $this->company->id, 'is_enabled' => true], $this->admin)->id;
         $this->main = (int) DB::table('warehouses')->where('warehouse_name', 'like', 'Main Store%')->value('id');
 
         $this->erbil = $this->territory('Erbil', true, [[
             'company_id' => $this->company->id, 'receivable_account_id' => $this->erbilDebtors, 'income_account_id' => $this->id('4101'),
-            'cogs_account_id' => $this->id('5101'), 'discount_account_id' => $this->id('5201'), 'warehouse_id' => $this->main, 'discount_percentage' => '10',
+            'cogs_account_id' => $this->id('5101'), 'discount_account_id' => $this->id('5201'), 'warehouse_id' => $this->main, 'payment_method_id' => $this->erbilCash, 'discount_percentage' => '10',
         ]]);
         $this->zone = $this->territory('Erbil Zone 1', false, [], $this->erbil);
         $this->slemani = $this->territory('Slemani', false, [['company_id' => $this->company->id, 'receivable_account_id' => $this->slemaniDebtors]]);
@@ -153,9 +157,34 @@ class TerritoryAccountsTest extends MetadataTestCase
         }
     }
 
-    private function sell(int $customer, string $qty): Document
+    public function test_money_taken_without_saying_how_goes_to_the_territorys_cash(): void
     {
-        return $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $customer, 'company_id' => $this->company->id,
+        $customer = $this->customer('C-1', $this->zone);
+        $invoice = $this->sell($customer, '1', ['paid_now_amount' => '50000']);
+        $this->assertSame([$this->erbilCash, '4000.000'], [(int) $invoice->paid_now_method_id, (string) $invoice->outstanding_amount], 'An amount paid now, "Paid With" empty');
+        $paidNow = DocType::named('payment_entry')->newDocumentQuery()->where(['paid_with_type' => 'sales_invoice', 'paid_with_id' => $invoice->id])->sole();
+        $this->assertSame(['50000.000', '0.000'], $this->gl($paidNow)['1115']);
+
+        $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin);
+        $return = $this->documents->update($return, ['refund_mode' => 'Refund'], $this->admin);
+        $this->assertSame($this->erbilCash, (int) $return->payment_method_id, 'A refund that doesn\'t say how');
+
+        $payment = $this->documents->create(DocType::named('payment_entry'), ['payment_type' => 'Receive', 'customer_id' => $customer, 'company_id' => $this->company->id,
+            'lines' => [['amount' => '4000']], 'references' => [['reference_name' => $invoice->name, 'allocated_amount' => '4000']]], $this->admin);
+        $this->assertSame($this->erbilCash, (int) $this->documents->rows($payment, 'lines')->first()->payment_method_id, 'A payment line without a method');
+
+        try {
+            $this->documents->create(DocType::named('payment_entry'), ['payment_type' => 'Receive', 'customer_id' => $this->customer('C-2', $this->slemani),
+                'company_id' => $this->company->id, 'lines' => [['amount' => '4000']]], $this->admin);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('lines.0.payment_method_id', $e->errors(), 'Slemani has no cash payment method: the payment must say how');
+        }
+    }
+
+    private function sell(int $customer, string $qty, array $extra = []): Document
+    {
+        return $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), $extra + ['customer_id' => $customer, 'company_id' => $this->company->id,
             'items' => [['item_id' => $this->fan, 'qty' => $qty]]], $this->admin), $this->admin)->refresh();
     }
 

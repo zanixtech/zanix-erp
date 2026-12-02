@@ -71,6 +71,8 @@ class ErpNextImportTest extends TenantTestCase
                 $erbil->discount_account_id, DB::table('warehouses')->where('id', $erbil->warehouse_id)->value('warehouse_name'), (string) $erbil->discount_percentage], 'NLD\'s territory accounts');
             $this->assertSame(['Nutri Holland', 'sales@nutri.example', 'USD'], [$supplier->supplier_name, $supplier->email, DB::table('currencies')->where('id', $supplier->default_currency_id)->value('code')]);
             $this->assertSame(['Cash'], DB::table('payment_methods')->pluck('method_name')->all(), 'Cheque has no account for Sofia in ERPNext');
+            $this->assertSame((int) DB::table('payment_methods')->where('method_name', 'Cash')->value('id'), (int) $erbil->payment_method_id,
+                'The territory\'s cash account: the payment method already on it, not a second one');
             $this->assertSame(['Rebin'], DB::table('sales_persons')->pluck('person_name')->all());
             $this->assertSame(['B-001'], DB::table('batches')->pluck('batch_no')->all(), 'Batches of items that stopped keeping them stay behind');
             $this->assertFalse((bool) Setting::get(SetupWizard::PENDING));
