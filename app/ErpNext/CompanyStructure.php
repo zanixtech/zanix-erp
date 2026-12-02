@@ -38,6 +38,7 @@ class CompanyStructure
             $this->tree('Supplier Group', 'supplier_groups', 'supplier_group_name', 'parent_supplier_group', 'parent_supplier_group_id');
             $this->tree('Territory', 'territories', 'territory_name', 'parent_territory', 'parent_territory_id');
             $this->warehouses($company, $erp->name);
+            $this->territoryAccounts($company);
             $this->priceLists();
             $this->brands();
         });
@@ -139,6 +140,34 @@ class CompanyStructure
                 $nameColumn => $row->name, $parentColumn => $this->links->get($doctype, $row->{$erpParent}), 'is_group' => (bool) $row->is_group,
             ]));
             $this->report->count(Str::plural($doctype), 1);
+        }
+    }
+
+    /**
+     * The accounts each territory posts to, from the "Territories Account" doctype some
+     * customers' ERPNext has (NLD): receivable, sales, cost of goods, discount, warehouse
+     * and usual discount. Its cash account is set later, with the payment methods (Masters).
+     */
+    private function territoryAccounts(Company $company): void
+    {
+        if (! $this->source->has('Territories Account')) {
+            return;
+        }
+        foreach ($this->source->table('Territories Account')->orderBy('name')->get() as $t) {
+            $territory = $this->links->get('Territory', $t->territory);
+            if (! $territory) {
+                continue;
+            }
+            $account = fn (?string $name) => $this->links->get('Account', $name);
+            $this->insert('territory_accounts', [
+                'parent_type' => 'territory', 'parent_id' => $territory, 'parent_field' => 'accounts', 'idx' => 1, 'company_id' => $company->id,
+                'receivable_account_id' => $account($t->deboers ?? null), 'income_account_id' => $account($t->income_accounts ?? null),
+                'cogs_account_id' => $account($t->express_accounts ?? null), 'discount_account_id' => $account($t->discount_accounts ?? null),
+                'warehouse_id' => $this->links->get('Warehouse', $t->warehouse ?? null),
+                'discount_percentage' => (float) ($t->discount_percentage ?? 0) > 0 ? $t->discount_percentage : null,
+                'discount_amount' => (float) ($t->discount_amount ?? 0) > 0 ? Masters::amount($t->discount_amount) : null,
+            ]);
+            $this->report->count(__('Territory accounts'));
         }
     }
 

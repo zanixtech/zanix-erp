@@ -16,11 +16,24 @@ screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, 
 - **Tax ID:** the unified tax number from the tax office, printed on invoices.
 - **Phone**, **Email** and **Address**. Customers can be found by name (in any language), code or phone number.
 - **Price List:** the prices this customer normally gets, for example *Wholesale*.
+- **Accounts:** one row per company with the account what this customer owes is kept in, for example *Erbil Debtors*. With no row, the company's receivable account is used. When the customer's territory has a receivable account, it is filled in for you, and moving the customer to another territory changes it. Their invoices, returns and payments all use this account.
 - **Credit Limits:** one row per company with the most this customer may owe that company. Leave the amount empty, or add no row, for unlimited. Sales over the limit will be blocked unless a manager approves them.
 
 ## Territories
 
 **Selling → Territory** holds your areas as a tree. Every company starts with *All Territories*. Add a territory such as *Erbil* under it and tick **Is Group** when it will hold others, then add its zones (*Erbil Zone 1*, *Erbil Zone 2*) with *Erbil* as their **Parent Territory**. Zones can hold smaller zones in the same way. A territory that still holds others must stay a group, and a territory can't be put inside itself. A customer can be in a group territory (*Erbil*) when you don't know their zone yet.
+
+**Accounts per territory.** Under **Accounts** on a territory, add a row per company with the accounts its sales post to:
+
+- **Receivable Account** (e.g. *Erbil Debtors*): new customers in the territory get it as their own account.
+- **Sales Account**: every line of its invoices is sold to it.
+- **Cost of Goods Account**: the cost of what its invoices and delivery notes take out of stock.
+- **Discount Account**: an invoice discount is booked here, and the sale at its full amount (sold 120,000, discount 12,000, owed 108,000). Leave it empty to take the discount off the sale instead.
+- **Warehouse**: for documents that don't choose one.
+- **Cash Payment Method** (e.g. *Erbil Cash*, a payment method on the territory's own cash account): where its customers' money goes when nobody says how. That covers an **Amount Paid Now** on an invoice with **Paid With** empty, a payment line with no method, and a refund with **Refund By** empty.
+- **Usual Discount** (a % or an amount): filled in on new quotations, orders, delivery notes and invoices for its customers; change it on the document when needed.
+
+A zone without its own row uses the one of the territory above it, so *Erbil Zone 1* posts like *Erbil*.
 
 Quotations, orders, invoices and returns take the customer's territory, so **Reports → Sales by Territory** can show sales per area (see *Sales and purchase invoices*). Leads have a territory too, and the customer made from a lead gets it.
 

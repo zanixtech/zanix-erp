@@ -1,0 +1,227 @@
+<?php
+
+namespace Tests\Feature\Selling;
+
+use App\Metadata\DocumentService;
+use App\Models\Account;
+use App\Models\DocType;
+use App\Models\Document;
+use App\Models\GlEntry;
+use App\Selling\Controllers\SalesInvoiceController;
+use App\Selling\SellingChain;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Tests\Feature\Metadata\MetadataTestCase;
+
+/** Accounts per customer and per territory (spec §6.3), posted as NLD's ERPNext did. */
+class TerritoryAccountsTest extends MetadataTestCase
+{
+    private DocumentService $documents;
+
+    private int $erbil;
+
+    private int $zone;
+
+    private int $slemani;
+
+    private int $erbilDebtors;
+
+    private int $slemaniDebtors;
+
+    private int $main;
+
+    private int $fan;
+
+    private int $supplier;
+
+    private int $erbilCash;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->documents = app(DocumentService::class);
+
+        $this->erbilDebtors = $this->account('1131', 'Erbil Debtors', '1130', 'Asset');
+        $this->slemaniDebtors = $this->account('1132', 'Slemani Debtors', '1130', 'Asset');
+        $this->account('4101', 'Erbil Sales', '4100', 'Income');
+        $this->account('5101', 'COGS Erbil', '5100', 'Expense');
+        $this->account('5201', 'Discount Erbil', '5100', 'Expense');
+        $this->erbilCash = $this->documents->create(DocType::named('payment_method'), ['method_name' => 'Erbil Cash', 'account_id' => $this->id('1115'),
+            'company_id' => $this->company->id, 'is_enabled' => true], $this->admin)->id;
+        $this->main = (int) DB::table('warehouses')->where('warehouse_name', 'like', 'Main Store%')->value('id');
+
+        $this->erbil = $this->territory('Erbil', true, [[
+            'company_id' => $this->company->id, 'receivable_account_id' => $this->erbilDebtors, 'income_account_id' => $this->id('4101'),
+            'cogs_account_id' => $this->id('5101'), 'discount_account_id' => $this->id('5201'), 'warehouse_id' => $this->main, 'payment_method_id' => $this->erbilCash, 'discount_percentage' => '10',
+        ]]);
+        $this->zone = $this->territory('Erbil Zone 1', false, [], $this->erbil);
+        $this->slemani = $this->territory('Slemani', false, [['company_id' => $this->company->id, 'receivable_account_id' => $this->slemaniDebtors]]);
+
+        $this->fan = $this->documents->create(DocType::named('item'), ['name' => 'FAN', 'item_name' => 'Ceiling fan',
+            'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Products')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Piece')->value('id')], $this->admin)->id;
+        $this->documents->create(DocType::named('item_price'), ['item_id' => $this->fan, 'price_list_rate' => '60000',
+            'price_list_id' => DB::table('price_lists')->where('price_list_name', 'Standard Selling')->value('id')], $this->admin);
+        $this->supplier = $this->documents->create(DocType::named('supplier'), ['name' => 'S-ALI', 'supplier_name' => 'Ali Trading',
+            'supplier_group_id' => DB::table('supplier_groups')->where('supplier_group_name', 'Local')->value('id')], $this->admin)->id;
+        $this->documents->submit($this->documents->create(DocType::named('purchase_invoice'), ['supplier_id' => $this->supplier, 'set_warehouse_id' => $this->main,
+            'items' => [['item_id' => $this->fan, 'qty' => '10', 'rate' => '40000']]], $this->admin), $this->admin);
+    }
+
+    public function test_a_customer_gets_its_territorys_receivable_account(): void
+    {
+        $inZone = $this->customer('C-1', $this->zone);
+        $this->assertSame([$this->erbilDebtors], $this->receivables($inZone), 'A zone without its own accounts uses Erbil\'s');
+
+        $own = $this->customer('C-2', $this->zone, [['company_id' => $this->company->id, 'receivable_account_id' => $this->id('1130')]]);
+        $this->assertSame([$this->id('1130')], $this->receivables($own), 'An account chosen on the customer is kept');
+
+        $this->documents->update(DocType::named('customer')->newDocumentQuery()->find($own), ['territory_id' => $this->slemani], $this->admin);
+        $this->assertSame([$this->slemaniDebtors], $this->receivables($own), 'Moving to another territory takes its account');
+
+        $none = $this->customer('C-3');
+        $this->assertSame([], $this->receivables($none), 'No territory, no row: the company\'s receivable account is used');
+
+        try {
+            $this->documents->update(DocType::named('customer')->newDocumentQuery()->find($none), ['accounts' => [['company_id' => $this->company->id, 'receivable_account_id' => $this->id('1100')]]], $this->admin);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('accounts.0.receivable_account_id', $e->errors(), 'A group account is refused');
+        }
+    }
+
+    public function test_an_invoice_posts_to_the_territorys_accounts_with_the_discount_apart(): void
+    {
+        $invoice = $this->sell($this->customer('C-1', $this->zone), '2');
+
+        $this->assertSame(['10.000000000', '12000.000', '108000.000', $this->erbilDebtors, $this->id('5201')], [(string) $invoice->additional_discount_percentage,
+            (string) $invoice->discount_amount, (string) $invoice->grand_total, (int) $invoice->receivable_account_id, (int) $invoice->discount_account_id], 'The territory\'s usual 10%');
+        $row = $this->documents->rows($invoice, 'items')->first();
+        $this->assertSame([$this->id('4101'), $this->id('5101'), $this->main, '12000.000'], [(int) $row->income_account_id, (int) $row->expense_account_id, (int) $row->warehouse_id, (string) $row->distributed_discount_amount]);
+
+        $this->assertSame([
+            '1131' => ['108000.000', '0.000'], // the customer owes it, in Erbil Debtors
+            '1140' => ['0.000', '80000.000'],
+            '4101' => ['0.000', '120000.000'], // sold at the full amount
+            '5101' => ['80000.000', '0.000'], // cost of the two fans, Erbil's
+            '5201' => ['12000.000', '0.000'], // the discount, apart
+        ], $this->gl($invoice));
+    }
+
+    public function test_a_return_and_a_payment_come_off_the_same_accounts(): void
+    {
+        $customer = $this->customer('C-1', $this->zone);
+        $invoice = $this->sell($customer, '2');
+
+        $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin);
+        $row = $this->documents->rows($return, 'items')->first();
+        $return = $this->documents->submit($this->documents->update($return, ['items' => [['id' => $row->id, 'item_id' => $this->fan, 'qty' => '1']]], $this->admin), $this->admin);
+        $this->assertSame([
+            '1131' => ['0.000', '54000.000'],
+            '1140' => ['40000.000', '0.000'],
+            '4101' => ['60000.000', '0.000'], // the sale comes back at its full amount
+            '5101' => ['0.000', '40000.000'],
+            '5201' => ['0.000', '6000.000'], // and its share of the discount back out
+        ], $this->gl($return));
+
+        $payment = $this->documents->submit($this->documents->create(DocType::named('payment_entry'), ['payment_type' => 'Receive', 'customer_id' => $customer,
+            'company_id' => $this->company->id, 'lines' => [['payment_method_id' => DB::table('payment_methods')->where('method_name', 'Cash')->value('id'), 'amount' => '54000']],
+            'references' => [['reference_name' => $invoice->name, 'allocated_amount' => '54000']]], $this->admin), $this->admin);
+        $this->assertSame(['0.000', '54000.000'], $this->gl($payment)['1131']);
+        $this->assertSame('0.000', (string) $invoice->refresh()->outstanding_amount);
+        $this->assertSame('0.000', bcadd((string) GlEntry::query()->where(['account_id' => $this->erbilDebtors, 'is_cancelled' => false])->sum(DB::raw('debit - credit')), '0', 3), 'Erbil Debtors is settled');
+    }
+
+    public function test_an_order_passes_its_discount_to_the_invoice_in_proportion(): void
+    {
+        $order = $this->documents->submit($this->documents->create(DocType::named('sales_order'), ['customer_id' => $this->customer('C-1', $this->zone),
+            'company_id' => $this->company->id, 'discount_amount' => '10000', 'items' => [['item_id' => $this->fan, 'qty' => '2']]], $this->admin), $this->admin);
+        $this->assertSame([null, '10000.000'], [$order->additional_discount_percentage, (string) $order->discount_amount], 'A typed amount, not the territory\'s %');
+
+        $invoice = app(SellingChain::class)->make($order, 'sales_invoice', $this->admin, fn ($r) => '1');
+        $this->assertSame('5000.000', (string) $invoice->discount_amount, 'Half the order billed: half its discount');
+    }
+
+    public function test_a_payment_is_refused_for_an_invoice_kept_in_another_account(): void
+    {
+        $customer = $this->customer('C-1', $this->zone);
+        $invoice = $this->sell($customer, '1');
+        $this->documents->update(DocType::named('customer')->newDocumentQuery()->find($customer), ['territory_id' => $this->slemani], $this->admin);
+
+        try {
+            $this->documents->create(DocType::named('payment_entry'), ['payment_type' => 'Receive', 'customer_id' => $customer, 'company_id' => $this->company->id,
+                'lines' => [['payment_method_id' => DB::table('payment_methods')->where('method_name', 'Cash')->value('id'), 'amount' => '54000']],
+                'references' => [['reference_name' => $invoice->name, 'allocated_amount' => '54000']]], $this->admin);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('is owed in account Erbil Debtors', $e->errors()['references.0.reference_name'][0]);
+        }
+    }
+
+    public function test_money_taken_without_saying_how_goes_to_the_territorys_cash(): void
+    {
+        $customer = $this->customer('C-1', $this->zone);
+        $invoice = $this->sell($customer, '1', ['paid_now_amount' => '50000']);
+        $this->assertSame([$this->erbilCash, '4000.000'], [(int) $invoice->paid_now_method_id, (string) $invoice->outstanding_amount], 'An amount paid now, "Paid With" empty');
+        $paidNow = DocType::named('payment_entry')->newDocumentQuery()->where(['paid_with_type' => 'sales_invoice', 'paid_with_id' => $invoice->id])->sole();
+        $this->assertSame(['50000.000', '0.000'], $this->gl($paidNow)['1115']);
+
+        $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin);
+        $return = $this->documents->update($return, ['refund_mode' => 'Refund'], $this->admin);
+        $this->assertSame($this->erbilCash, (int) $return->payment_method_id, 'A refund that doesn\'t say how');
+
+        $payment = $this->documents->create(DocType::named('payment_entry'), ['payment_type' => 'Receive', 'customer_id' => $customer, 'company_id' => $this->company->id,
+            'lines' => [['amount' => '4000']], 'references' => [['reference_name' => $invoice->name, 'allocated_amount' => '4000']]], $this->admin);
+        $this->assertSame($this->erbilCash, (int) $this->documents->rows($payment, 'lines')->first()->payment_method_id, 'A payment line without a method');
+
+        try {
+            $this->documents->create(DocType::named('payment_entry'), ['payment_type' => 'Receive', 'customer_id' => $this->customer('C-2', $this->slemani),
+                'company_id' => $this->company->id, 'lines' => [['amount' => '4000']]], $this->admin);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('lines.0.payment_method_id', $e->errors(), 'Slemani has no cash payment method: the payment must say how');
+        }
+    }
+
+    private function sell(int $customer, string $qty, array $extra = []): Document
+    {
+        return $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), $extra + ['customer_id' => $customer, 'company_id' => $this->company->id,
+            'items' => [['item_id' => $this->fan, 'qty' => $qty]]], $this->admin), $this->admin)->refresh();
+    }
+
+    private function customer(string $code, ?int $territory = null, array $accounts = []): int
+    {
+        return $this->documents->create(DocType::named('customer'), ['name' => $code, 'customer_name' => "{$code} shop", 'territory_id' => $territory, 'accounts' => $accounts,
+            'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
+    }
+
+    /** @return list<int> */
+    private function receivables(int $customer): array
+    {
+        return DB::table('customer_accounts')->where(['parent_type' => 'customer', 'parent_id' => $customer])->pluck('receivable_account_id')->map(fn ($v) => (int) $v)->all();
+    }
+
+    private function territory(string $name, bool $group, array $accounts, ?int $parent = null): int
+    {
+        return $this->documents->create(DocType::named('territory'), ['territory_name' => $name, 'is_group' => $group, 'parent_territory_id' => $parent, 'accounts' => $accounts], $this->admin)->id;
+    }
+
+    private function account(string $number, string $name, string $sibling, string $root): int
+    {
+        return $this->documents->create(DocType::named('account'), ['account_name' => $name, 'account_number' => $number, 'company_id' => $this->company->id,
+            'parent_account_id' => Account::query()->find($this->id($sibling))->parent_account_id, 'root_type' => $root], $this->admin)->id;
+    }
+
+    private function id(string $number): int
+    {
+        return (int) Account::query()->where(['company_id' => $this->company->id, 'account_number' => $number])->value('id');
+    }
+
+    /** @return array<string, array{0: string, 1: string}> account number => [debit, credit] */
+    private function gl(Document $voucher): array
+    {
+        return GlEntry::query()->join('accounts', 'accounts.id', '=', 'gl_entries.account_id')
+            ->where(['voucher_type' => $voucher->docType()->name, 'voucher_id' => $voucher->id, 'is_cancelled' => false])
+            ->groupBy('accounts.account_number')->orderBy('accounts.account_number')->selectRaw('accounts.account_number, sum(debit) as debit, sum(credit) as credit')->get()
+            ->mapWithKeys(fn ($r) => [$r->account_number => [bcadd((string) $r->debit, '0', 3), bcadd((string) $r->credit, '0', 3)]])->all();
+    }
+}

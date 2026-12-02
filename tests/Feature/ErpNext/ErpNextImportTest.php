@@ -62,8 +62,17 @@ class ErpNextImportTest extends TenantTestCase
             $territory = DB::table('territories')->where('id', $customer->territory_id)->sole();
             $this->assertSame(['Erbil Zone 1', 'Erbil'], [$territory->territory_name, DB::table('territories')->where('id', $territory->parent_territory_id)->value('territory_name')], 'Territories come over as a tree');
             $this->assertNull($local->territory_id);
+            $debtors = (int) DB::table('accounts')->where('account_name', 'Debtors')->value('id');
+            $this->assertSame([$debtors], DB::table('customer_accounts')->where('parent_id', $customer->id)->pluck('receivable_account_id')->map(fn ($v) => (int) $v)->all(),
+                'The customer\'s own receivable account in this company (not another company\'s)');
+            $erbil = DB::table('territory_accounts')->where('parent_id', DB::table('territories')->where('territory_name', 'Erbil')->value('id'))->sole();
+            $this->assertSame([$debtors, 'Sales', 'Cost of Goods Sold', null, 'Sofia Center - S', '5.000000000'], [(int) $erbil->receivable_account_id,
+                DB::table('accounts')->where('id', $erbil->income_account_id)->value('account_name'), DB::table('accounts')->where('id', $erbil->cogs_account_id)->value('account_name'),
+                $erbil->discount_account_id, DB::table('warehouses')->where('id', $erbil->warehouse_id)->value('warehouse_name'), (string) $erbil->discount_percentage], 'NLD\'s territory accounts');
             $this->assertSame(['Nutri Holland', 'sales@nutri.example', 'USD'], [$supplier->supplier_name, $supplier->email, DB::table('currencies')->where('id', $supplier->default_currency_id)->value('code')]);
             $this->assertSame(['Cash'], DB::table('payment_methods')->pluck('method_name')->all(), 'Cheque has no account for Sofia in ERPNext');
+            $this->assertSame((int) DB::table('payment_methods')->where('method_name', 'Cash')->value('id'), (int) $erbil->payment_method_id,
+                'The territory\'s cash account: the payment method already on it, not a second one');
             $this->assertSame(['Rebin'], DB::table('sales_persons')->pluck('person_name')->all());
             $this->assertSame(['B-001'], DB::table('batches')->pluck('batch_no')->all(), 'Batches of items that stopped keeping them stay behind');
             $this->assertFalse((bool) Setting::get(SetupWizard::PENDING));

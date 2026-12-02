@@ -34,6 +34,8 @@ final class ErpNextFixture
             'Customer Group' => ['name', 'parent_customer_group', 'is_group', 'lft'],
             'Supplier Group' => ['name', 'parent_supplier_group', 'is_group', 'lft'],
             'Territory' => ['name', 'parent_territory', 'is_group', 'lft'],
+            'Party Account' => ['parent', 'parenttype', 'company', 'account'],
+            'Territories Account' => ['name', 'territory', 'deboers', 'income_accounts', 'express_accounts', 'discount_accounts', 'discount_percentage', 'discount_amount', 'cash__bank_account', 'warehouse'],
             'Warehouse' => ['name', 'parent_warehouse', 'is_group', 'company', 'disabled', 'warehouse_type', 'lft'],
             'Price List' => ['name', 'currency', 'selling', 'buying', 'enabled', 'creation'],
             'Brand' => ['name'],
@@ -92,6 +94,8 @@ final class ErpNextFixture
             'Customer Group' => [['All Customer Groups', null, 1, 1], ['Retail', 'All Customer Groups', 0, 2]],
             'Supplier Group' => [['All Supplier Groups', null, 1, 1], ['Distributor', 'All Supplier Groups', 0, 2]],
             'Territory' => [['All Territories', null, 1, 1], ['Erbil', 'All Territories', 1, 2], ['Erbil Zone 1', 'Erbil', 0, 3]],
+            'Party Account' => [['CUST-0002', 'Customer', 'Sofia', 'Debtors - S'], ['CUST-0002', 'Customer', 'Another Co', 'Debtors - A']],
+            'Territories Account' => [['1', 'Erbil', 'Debtors - S', 'Sales - S', 'Cost of Goods Sold - S', null, '5', '0', 'Cash - S', 'Sofia Center - S']],
             'Warehouse' => [['All Warehouses - S', null, 1, 'Sofia', 0, null, 1], ['Sofia Center - S', 'All Warehouses - S', 0, 'Sofia', 0, null, 2],
                 ['Goods In Transit - S', 'All Warehouses - S', 0, 'Sofia', 0, 'Transit', 3]],
             'Price List' => [['Standard Selling', 'IQD', 1, 0, 1, '2025-01-01'], ['Standard Buying', 'IQD', 0, 1, 1, '2025-01-02']],
@@ -138,7 +142,7 @@ final class ErpNextFixture
         $tables = [
             'Sales Invoice' => [...$doc, 'name', 'customer', 'posting_date', 'due_date', 'currency', 'conversion_rate', 'selling_price_list', 'update_stock', 'set_warehouse', 'cost_center',
                 'total_qty', 'total', 'net_total', 'total_taxes_and_charges', 'grand_total', 'rounded_total', 'base_grand_total', 'base_rounded_total', 'disable_rounded_total',
-                'outstanding_amount', 'is_return', 'return_against', 'is_pos', 'paid_amount', 'territory'],
+                'outstanding_amount', 'is_return', 'return_against', 'is_pos', 'paid_amount', 'territory', 'debit_to'],
             'Purchase Invoice' => [...$doc, 'name', 'supplier', 'posting_date', 'due_date', 'bill_no', 'bill_date', 'currency', 'conversion_rate', 'buying_price_list', 'update_stock',
                 'set_warehouse', 'cost_center', 'total_qty', 'total', 'net_total', 'total_taxes_and_charges', 'grand_total', 'rounded_total', 'base_grand_total', 'base_rounded_total',
                 'disable_rounded_total', 'outstanding_amount', 'is_return', 'return_against'],
@@ -224,7 +228,7 @@ final class ErpNextFixture
                 'selling_price_list' => 'Standard Selling', 'total_qty' => '1', 'total' => '1', 'net_total' => '1', 'total_taxes_and_charges' => '0', 'grand_total' => '1', 'rounded_total' => '1',
                 'base_grand_total' => '1', 'base_rounded_total' => '1', 'outstanding_amount' => '1', 'is_return' => 0, 'return_against' => null, 'is_pos' => 0, 'paid_amount' => '0'],
         ]);
-        $db->table('tabSales Invoice')->where('name', 'ACC-SINV-2025-00005')->update(['territory' => 'Erbil Zone 1']);
+        $db->table('tabSales Invoice')->where('name', 'ACC-SINV-2025-00005')->update(['territory' => 'Erbil Zone 1', 'debit_to' => 'Debtors - S']);
         $line = ['uom' => 'Nos', 'conversion_factor' => '1', 'discount_percentage' => '0', 'income_account' => 'Sales - S', 'warehouse' => 'Sofia Center - S', 'cost_center' => 'Main - S'];
         $put('Sales Invoice Item', [
             $line + ['parent' => 'ACC-SINV-2025-00005', 'idx' => 1, 'item_code' => 'MILK', 'item_name' => 'Aptamil 1', 'qty' => '4', 'stock_qty' => '4', 'price_list_rate' => '15000', 'rate' => '15000', 'amount' => '60000', 'net_amount' => '60000'],

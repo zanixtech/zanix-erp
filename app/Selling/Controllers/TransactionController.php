@@ -12,6 +12,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\SecurityLog;
 use App\Selling\Approvals;
+use App\Selling\PartyAccounts;
 use App\Selling\PriceLookup;
 use App\Selling\PricingRules;
 use Illuminate\Support\Carbon;
@@ -116,10 +117,49 @@ abstract class TransactionController extends DocumentController
         return false;
     }
 
-    /** @return array{0: array, 1: string} the document and its discount off the whole (none by default) */
+    /**
+     * The discount off the whole document (ERPNext's additional discount): a % of the total, or an amount.
+     *
+     * @return array{0: array, 1: string} the document and its discount off the whole
+     */
     protected function documentDiscount(array $data, string $gross): array
     {
-        return [$data, '0'];
+        if (! $this->hasDocumentDiscount()) {
+            return [$data, '0'];
+        }
+        $percent = is_numeric($data['additional_discount_percentage'] ?? null) && bccomp((string) $data['additional_discount_percentage'], '0', 9) > 0
+            ? (string) $data['additional_discount_percentage'] : null;
+        $amount = $percent !== null
+            ? TaxCalculator::round(bcdiv(bcmul($gross, $percent, 12), '100', 12))
+            : (is_numeric($data['discount_amount'] ?? null) ? bcadd((string) $data['discount_amount'], '0', 3) : '0.000');
+        $amount = bccomp($amount, '0', 3) > 0 ? (bccomp($amount, $gross, 3) > 0 ? $gross : $amount) : '0.000';
+        $data['discount_amount'] = $amount; // kept even when 0, so the territory's usual discount isn't filled in again
+
+        return [$data, $amount];
+    }
+
+    /** Quotations, orders, delivery notes and sales invoices take a discount off the whole document. */
+    protected function hasDocumentDiscount(): bool
+    {
+        return $this->kind() === 'sales' && ! $this instanceof ReturnController;
+    }
+
+    /** Sales invoices and returns post to the customer's receivable account. */
+    protected function postsReceivable(): bool
+    {
+        return false;
+    }
+
+    /** Sales invoice and return lines keep their share of the invoice discount, to book it to a discount account. */
+    protected function keepsDiscountShare(): bool
+    {
+        return $this->postsReceivable();
+    }
+
+    /** Lines that take goods out of stock keep their cost-of-goods account. */
+    protected function hasCogsAccount(): bool
+    {
+        return false;
     }
 
     /** Takes a whole-document discount off the lines in proportion; the last line takes the rounding. */
@@ -133,6 +173,7 @@ abstract class TransactionController extends DocumentController
         foreach ($lines as $i => $line) {
             $share = $i === $last ? $left : TaxCalculator::round(bcdiv(bcmul((string) $line['amount'], $discount, 12), $gross, 12));
             $lines[$i]['amount'] = bcsub((string) $line['amount'], $share, 3);
+            $lines[$i]['share'] = $share;
             $left = bcsub($left, $share, 3);
         }
 
@@ -166,8 +207,33 @@ abstract class TransactionController extends DocumentController
             $data['conversion_rate'] = $this->rate($company, (int) $data['currency_id'], (int) $company->default_currency_id, $date);
         }
         $data['payment_terms_template_id'] = ($data['payment_terms_template_id'] ?? null) ?: $party?->payment_terms_template_id;
+        // The territory's accounts (spec §6.3, NLD's "Territories Account"): its warehouse and usual discount when the document has none.
+        $territory = null;
         if ($this->kind() === 'sales') {
             $data['territory_id'] = ($data['territory_id'] ?? null) ?: $party?->territory_id;
+            $territory = PartyAccounts::territory($company->id, filled($data['territory_id']) ? (int) $data['territory_id'] : null);
+            if ($territory?->warehouse_id && blank($data['set_warehouse_id'] ?? null)) {
+                $data['set_warehouse_id'] = $territory->warehouse_id;
+            }
+            if ($territory && $this->hasDocumentDiscount() && ! is_numeric($data['additional_discount_percentage'] ?? null) && ! is_numeric($data['discount_amount'] ?? null)) {
+                $data['additional_discount_percentage'] = $territory->discount_percentage !== null && bccomp((string) $territory->discount_percentage, '0', 9) > 0 ? $territory->discount_percentage : null;
+                $data['discount_amount'] = $territory->discount_amount !== null && bccomp((string) $territory->discount_amount, '0', 3) > 0 ? $territory->discount_amount : null;
+            }
+            // An invoice posts to the customer's receivable account and books its discount to the territory's discount account (a return: its invoice's).
+            if ($this->postsReceivable() && ! $this instanceof ReturnController) {
+                $data['receivable_account_id'] = PartyAccounts::receivable($company, $party?->id);
+                $data['discount_account_id'] = $territory?->discount_account_id;
+            }
+            // Money taken without saying how goes to the territory's cash payment method (NLD's territory cash account).
+            if ($territory?->payment_method_id) {
+                if ($this instanceof ReturnController) {
+                    if (($data['refund_mode'] ?? '') === 'Refund' && blank($data['payment_method_id'] ?? null)) {
+                        $data['payment_method_id'] = $territory->payment_method_id;
+                    }
+                } elseif ($this->postsReceivable() && filled($data['paid_now_amount'] ?? null) && blank($data['paid_now_method_id'] ?? null)) {
+                    $data['paid_now_method_id'] = $territory->payment_method_id;
+                }
+            }
         }
         $data['cost_center_id'] = ($data['cost_center_id'] ?? null) ?: $company->default_cost_center_id;
 
@@ -221,7 +287,12 @@ abstract class TransactionController extends DocumentController
             $row['warehouse_id'] = ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $defaults?->default_warehouse_id);
             $row['cost_center_id'] = ($row['cost_center_id'] ?? null) ?: $data['cost_center_id'];
             if ($field = $this->accountField()) {
-                $row[$field] = ($row[$field] ?? null) ?: $this->defaultAccount($company, $item, $defaults, ! empty($data['update_stock']));
+                // The territory's sales account wins, as in NLD's ERPNext; a returned line keeps its invoice's.
+                $own = $this->kind() === 'sales' && $territory?->income_account_id && blank($row['invoice_detail_id'] ?? null) ? $territory->income_account_id : null;
+                $row[$field] = $own ?: (($row[$field] ?? null) ?: $this->defaultAccount($company, $item, $defaults, ! empty($data['update_stock'])));
+            }
+            if ($this->kind() === 'sales' && $territory?->cogs_account_id && $this->hasCogsAccount() && blank($row['invoice_detail_id'] ?? null)) {
+                $row['expense_account_id'] = $territory->cogs_account_id;
             }
             $data['items'][$i] = $row;
             $lines[] = ['item_id' => $item->id, 'amount' => $row['amount']];
@@ -231,6 +302,11 @@ abstract class TransactionController extends DocumentController
         $gross = array_reduce($lines, fn (string $s, $l) => bcadd($s, (string) $l['amount'], 3), '0');
         [$data, $discount] = $this->documentDiscount($data, $gross);
         $lines = self::spread($lines, $discount, $gross);
+        foreach ($lines as $i => $line) {
+            if (isset($data['items'][$i]) && $this->keepsDiscountShare()) {
+                $data['items'][$i]['distributed_discount_amount'] = $line['share'] ?? null;
+            }
+        }
 
         $result = app(TaxCalculator::class)->compute($company, $lines, array_map(fn ($t) => [
             'account_id' => (int) ($t['account_id'] ?? 0), 'rate' => is_numeric($t['rate'] ?? null) ? (string) $t['rate'] : '0',

@@ -32,6 +32,11 @@ class DeliveryNoteController extends TransactionController
         private readonly StockOut $stockOut,
     ) {}
 
+    protected function hasCogsAccount(): bool
+    {
+        return true;
+    }
+
     protected function kind(): string
     {
         return 'sales';

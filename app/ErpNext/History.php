@@ -78,7 +78,12 @@ class History
                     'total_qty' => $this->abs($r->total_qty), 'total' => $this->abs($r->total), 'net_total' => $this->abs($r->net_total),
                     'total_taxes' => $this->abs($r->total_taxes_and_charges), 'grand_total' => $this->abs($grand), 'base_grand_total' => $this->abs($baseGrand),
                     'remarks' => $this->text($r->remarks), 'docstatus' => 1, 'created_at' => $r->creation, 'updated_at' => $r->modified,
-                ] + ($kind === 'sales' ? ['territory_id' => $this->links->get('Territory', $r->territory ?? null)] : []);
+                ] + ($kind === 'sales' ? [
+                    'territory_id' => $this->links->get('Territory', $r->territory ?? null),
+                    // The account it was posted to, and where its discount was booked (ERPNext's discount accounting).
+                    'receivable_account_id' => $this->links->get('Account', $r->debit_to ?? null),
+                    'discount_account_id' => $this->links->get('Account', $r->additional_discount_account ?? null),
+                ] : []);
                 if ($return) {
                     $applied = bcsub($this->abs($grand), $this->abs($r->outstanding_amount), 3);
                     $against = $this->links->get($doctype, $r->return_against);
@@ -89,7 +94,10 @@ class History
                     ]);
                     $this->links->put($doctype.' Return', $r->name, $id);
                 } else {
-                    $id = $this->insert("{$kind}_invoices", $common + [
+                    $id = $this->insert("{$kind}_invoices", $common + ($kind === 'sales' ? [
+                        'discount_amount' => (float) ($r->discount_amount ?? 0) != 0 ? $this->abs($r->discount_amount) : null,
+                        'additional_discount_percentage' => (float) ($r->additional_discount_percentage ?? 0) != 0 ? $r->additional_discount_percentage : null,
+                    ] : []) + [
                         'due_date' => $r->due_date, 'outstanding_amount' => Masters::amount($r->outstanding_amount), 'withholding_amount' => '0',
                         'status' => $this->status($r->outstanding_amount, $grand),
                     ] + ($kind === 'purchase' ? ['bill_no' => $r->bill_no, 'bill_date' => $r->bill_date] : ['pos_paid_amount' => ($r->is_pos ?? false) ? Masters::amount($r->paid_amount) : null]));
@@ -104,7 +112,10 @@ class History
                     ($return ? 'account_id' : ($kind === 'sales' ? 'income_account_id' : 'expense_account_id')) => $this->links->get('Account', $i->{$accountField}),
                     'warehouse_id' => $this->links->get('Warehouse', $i->warehouse), 'batch_id' => $this->links->get('Batch', $i->batch_no ?? null),
                     'serial_nos' => $i->serial_no ?? null, 'cost_center_id' => $this->links->get('Cost Center', $i->cost_center), 'is_free_item' => (bool) ($i->is_free_item ?? false),
-                ]));
+                ] + ($kind === 'sales' ? [
+                    'expense_account_id' => $this->links->get('Account', $i->expense_account ?? null),
+                    'distributed_discount_amount' => (float) ($i->distributed_discount_amount ?? 0) != 0 ? $this->abs($i->distributed_discount_amount) : null,
+                ] : [])));
                 $this->rows($zanix, $id, 'taxes', ($taxes[$r->name] ?? collect())->map(fn ($t) => [
                     'account_id' => $this->links->get('Account', $t->account_head), 'rate' => $t->rate, 'description' => mb_substr((string) $t->description, 0, 255),
                     'included_in_price' => (bool) ($t->included_in_print_rate ?? false), 'tax_amount' => $this->abs($t->tax_amount),

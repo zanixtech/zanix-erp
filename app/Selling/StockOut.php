@@ -31,7 +31,7 @@ class StockOut
                 : ($item->is_stock_item ? [[(int) $item->id, (string) $row->stock_qty, $row->batch_id ?? null]] : []);
             foreach ($parts as [$itemId, $qty, $batch]) {
                 $moves[] = ['item_id' => $itemId, 'warehouse_id' => (int) $row->warehouse_id, 'qty' => bcmul($qty, '-1', 6), 'batch_id' => $batch,
-                    'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) $company->default_cogs_account_id, 'cost_center_id' => $row->cost_center_id];
+                    'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) (($row->expense_account_id ?? null) ?: $company->default_cogs_account_id), 'cost_center_id' => $row->cost_center_id];
             }
         }
         if (! $moves) {
@@ -47,7 +47,7 @@ class StockOut
             if (bccomp($cost, '0', 3) === 0) {
                 continue;
             }
-            $lines[] = ['account_id' => (int) $company->default_cogs_account_id, 'debit' => $cost, 'credit' => '0', 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
+            $lines[] = ['account_id' => (int) $move['expense_account_id'], 'debit' => $cost, 'credit' => '0', 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
             $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => '0', 'credit' => $cost, 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
         }
 

@@ -20,7 +20,7 @@ When you submit, the customer owes the **grand total** (the **Outstanding** amou
 
 ### Paid now
 
-When the customer pays on the spot, choose how under **Paid Now → Paid With** (for example Cash or FIB) before you submit. Zanix makes and submits the **Payment** by itself, and the invoice shows **Paid**. To take only part now, type the **Amount Paid Now**; the rest stays owed. The payment is a normal Payment (it shows which invoice made it), so reports and the cash account are the same as when you enter it yourself. Cancelling the invoice cancels its payment too. What is paid now doesn't count against the customer's credit limit.
+When the customer pays on the spot, choose how under **Paid Now → Paid With** (for example Cash or FIB) before you submit. Zanix makes and submits the **Payment** by itself, and the invoice shows **Paid**. To take only part now, type the **Amount Paid Now**; the rest stays owed. If you type an amount and leave **Paid With** empty, the money goes to the customer's territory's **Cash Payment Method**. The payment is a normal Payment (it shows which invoice made it), so reports and the cash account are the same as when you enter it yourself. Cancelling the invoice cancels its payment too. What is paid now doesn't count against the customer's credit limit.
 
 Purchase invoices have the same option for paying a supplier at once. The method must be in the invoice's currency.
 
@@ -45,6 +45,10 @@ A sales van is a warehouse that sells from its own stock. Open the van's warehou
 Add your salespeople under **Selling → Sales Person**, each with their **Commission (%)**, and choose each customer's usual **Sales Person**. A sales invoice starts with the customer's salesperson and their rate; change either under **Sales Commission** on the invoice. The invoice shows the **Commission**: the rate times its net total (before taxes), in the company's currency. If you change the salesperson after the rate was filled in, the rate stays as it was: clear **Commission (%)** and save to take the new salesperson's rate.
 
 **Reports → Sales Commission** lists, per salesperson and period, their invoices, net sales, returns (which take their share of the commission back) and the commission. Switch on **Only invoices fully paid** to pay commission on collected sales only. Pay it through payroll or a journal entry.
+
+### Discount on the whole invoice
+
+Quotations, orders, delivery notes and sales invoices have **Discount (%)** and **Discount Amount** under the items: a discount off the whole document, before taxes, spread over the lines. Leave both empty to take the territory's usual discount. An invoice made from an order keeps the order's discount (an amount in proportion to what is billed). It counts against a role's maximum discount like a line discount. When the territory has a discount account, the invoice shows it as **Discount Account** and books the sale at its full amount with the discount apart; a return takes back its share the same way.
 
 ### Territories
 

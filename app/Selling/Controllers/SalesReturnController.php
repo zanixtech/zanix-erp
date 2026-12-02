@@ -26,6 +26,11 @@ class SalesReturnController extends ReturnController
         return 'customer';
     }
 
+    protected function postsReceivable(): bool
+    {
+        return true;
+    }
+
     protected function post(Document $return, Company $company, ?object $invoice): void
     {
         $date = $return->posting_date->toDateString();
@@ -34,22 +39,30 @@ class SalesReturnController extends ReturnController
         $lines = [];
         $total = '0';
 
+        $discount = '0';
         foreach ($rows as $row) {
             $amount = $this->base((string) $row->net_amount, $return);
             $total = bcadd($total, $amount, 3);
-            $lines[] = ['account_id' => (int) $row->account_id, 'debit' => $amount, 'credit' => '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
+            // The invoice booked its discount apart: the sale comes back at its full amount, the discount back out of the discount account.
+            $gross = $return->discount_account_id ? $this->base(bcadd((string) $row->net_amount, (string) ($row->distributed_discount_amount ?? '0'), 3), $return) : $amount;
+            $discount = bcadd($discount, bcsub($gross, $amount, 3), 3);
+            $lines[] = ['account_id' => (int) $row->account_id, 'debit' => $gross, 'credit' => '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
         }
+        if (bccomp($discount, '0', 3) !== 0) {
+            $lines[] = ['account_id' => (int) $return->discount_account_id, 'debit' => '0', 'credit' => $discount, 'cost_center_id' => $return->cost_center_id, 'remarks' => __('Discount')];
+        }
+        $receivable = (string) ($return->receivable_account_id ?: $company->default_receivable_account_id);
         foreach ($this->documents->rows($return, 'taxes') as $tax) {
             $amount = $this->base((string) $tax->tax_amount, $return);
             $total = bcadd($total, $amount, 3);
             $lines[] = ['account_id' => (int) $tax->account_id, 'debit' => $amount, 'credit' => '0', 'cost_center_id' => $return->cost_center_id, 'remarks' => $tax->description];
         }
-        $lines[] = ['account_id' => (int) $company->default_receivable_account_id, 'debit' => '0', 'credit' => $total, 'cost_center_id' => $return->cost_center_id] + $party;
+        $lines[] = ['account_id' => (int) $receivable, 'debit' => '0', 'credit' => $total, 'cost_center_id' => $return->cost_center_id] + $party;
 
         if ($return->update_stock) {
             $lines = [...$lines, ...$this->backIntoStock($return, $company, $rows, $date)];
         }
-        $lines = [...$lines, ...$this->refundLines($return, $company, $total, $party, (string) $company->default_receivable_account_id)];
+        $lines = [...$lines, ...$this->refundLines($return, $company, $total, $party, $receivable)];
 
         $this->ledger->post($return, $company->id, $date, array_values(array_filter($lines, fn ($l) => bccomp($l['debit'], '0', 3) || bccomp($l['credit'], '0', 3))), auth()->user());
         DB::table('sales_returns')->where('id', $return->getKey())->update(['base_grand_total' => $total]);
@@ -68,7 +81,7 @@ class SalesReturnController extends ReturnController
                     $rate = DB::table('bins')->where(['item_id' => $row->item_id, 'warehouse_id' => $row->warehouse_id])->value('valuation_rate')
                         ?? DB::table('bins')->where('item_id', $row->item_id)->where('valuation_rate', '>', 0)->orderByDesc('updated_at')->value('valuation_rate') ?? '0';
                     $moves[] = ['item_id' => (int) $row->item_id, 'warehouse_id' => (int) $row->warehouse_id, 'qty' => bcadd((string) $row->stock_qty, '0', 6), 'batch_id' => null,
-                        'incoming_rate' => (string) $rate, 'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) $company->default_cogs_account_id, 'cost_center_id' => $row->cost_center_id];
+                        'incoming_rate' => (string) $rate, 'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) ($row->expense_account_id ?: $company->default_cogs_account_id), 'cost_center_id' => $row->cost_center_id];
                 }
 
                 continue;
@@ -86,7 +99,7 @@ class SalesReturnController extends ReturnController
                 }
                 $moves[] = ['item_id' => (int) $sle->item_id, 'warehouse_id' => (int) ($row->warehouse_id ?: $sle->warehouse_id), 'qty' => $qty, 'batch_id' => $sle->batch_id,
                     'incoming_rate' => bcdiv(ltrim((string) $sle->stock_value_difference, '-'), ltrim((string) $sle->actual_qty, '-'), 9),
-                    'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) $company->default_cogs_account_id, 'cost_center_id' => $row->cost_center_id];
+                    'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) ($row->expense_account_id ?: $company->default_cogs_account_id), 'cost_center_id' => $row->cost_center_id];
             }
         }
         if (! $moves) {
@@ -106,7 +119,7 @@ class SalesReturnController extends ReturnController
         $lines = [];
         foreach ($moves as $i => $move) {
             $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => $values[$i], 'credit' => '0', 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
-            $lines[] = ['account_id' => (int) $company->default_cogs_account_id, 'debit' => '0', 'credit' => $values[$i], 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
+            $lines[] = ['account_id' => (int) $move['expense_account_id'], 'debit' => '0', 'credit' => $values[$i], 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
         }
 
         return $lines;

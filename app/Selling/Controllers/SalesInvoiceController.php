@@ -76,12 +76,23 @@ class SalesInvoiceController extends InvoiceController
     /** A referral code's discount comes off the whole invoice, after every other discount (spec §6.3). */
     protected function documentDiscount(array $data, string $gross): array
     {
+        [$data, $discount] = parent::documentDiscount($data, $gross);
         $referral = app(Referrals::class)->find($data['referral_code'] ?? null, (int) ($data['company_id'] ?? 0));
         $data['referral_code'] = filled($data['referral_code'] ?? null) ? trim((string) $data['referral_code']) : null;
         $data['referral_code_id'] = $referral?->id;
-        $data['referral_discount'] = app(Referrals::class)->discount($referral, $gross);
+        $data['referral_discount'] = app(Referrals::class)->discount($referral, bcsub($gross, $discount, 3));
 
-        return [$data, $data['referral_discount']];
+        return [$data, bcadd($discount, $data['referral_discount'], 3)];
+    }
+
+    protected function postsReceivable(): bool
+    {
+        return true;
+    }
+
+    protected function hasCogsAccount(): bool
+    {
+        return true;
     }
 
     protected function documentErrors(array $data, ?Document $existing): array
@@ -215,18 +226,25 @@ class SalesInvoiceController extends InvoiceController
         $date = $invoice->posting_date->toDateString();
         $lines = [];
         $receivable = '0';
+        $discount = '0';
 
         foreach ($rows as $row) {
             $amount = $this->base((string) $row->net_amount, $invoice);
             $receivable = bcadd($receivable, $amount, 3);
-            $lines[] = ['account_id' => (int) $row->income_account_id, 'debit' => '0', 'credit' => $amount, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
+            // With a discount account (the territory's), the sale is booked at its full amount and the discount apart, as in ERPNext.
+            $gross = $invoice->discount_account_id ? $this->base(bcadd((string) $row->net_amount, (string) ($row->distributed_discount_amount ?? '0'), 3), $invoice) : $amount;
+            $discount = bcadd($discount, bcsub($gross, $amount, 3), 3);
+            $lines[] = ['account_id' => (int) $row->income_account_id, 'debit' => '0', 'credit' => $gross, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
+        }
+        if (bccomp($discount, '0', 3) !== 0) {
+            $lines[] = ['account_id' => (int) $invoice->discount_account_id, 'debit' => $discount, 'credit' => '0', 'cost_center_id' => $invoice->cost_center_id, 'remarks' => __('Discount')];
         }
         foreach ($this->documents->rows($invoice, 'taxes') as $tax) {
             $amount = $this->base((string) $tax->tax_amount, $invoice);
             $receivable = bcadd($receivable, $amount, 3);
             $lines[] = ['account_id' => (int) $tax->account_id, 'debit' => '0', 'credit' => $amount, 'cost_center_id' => $invoice->cost_center_id, 'remarks' => $tax->description];
         }
-        array_unshift($lines, ['account_id' => (int) $company->default_receivable_account_id, 'debit' => $receivable, 'credit' => '0',
+        array_unshift($lines, ['account_id' => (int) ($invoice->receivable_account_id ?: $company->default_receivable_account_id), 'debit' => $receivable, 'credit' => '0',
             'party_type' => 'customer', 'party_id' => (int) $invoice->customer_id, 'cost_center_id' => $invoice->cost_center_id]);
 
         if ($invoice->update_stock) {
