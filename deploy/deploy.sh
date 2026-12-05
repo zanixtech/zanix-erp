@@ -23,7 +23,7 @@ set -euo pipefail
 
 ROOT=${1:?site root}
 REF=${2:?git ref}
-REPO=${ZANIX_REPO:-git@github.com:petrichor-494/zanix-erp.git}
+REPO=${ZANIX_REPO:-git@github.com:zanixtech/zanix-erp.git}
 PHP=${ZANIX_PHP:-/usr/local/lsws/lsphp84/bin/php}
 COMPOSER=${ZANIX_COMPOSER:-/usr/bin/composer}
 
