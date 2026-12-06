@@ -105,6 +105,7 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 - React screens: every word the interface shows itself goes in `App\Frontend\UiStrings` (with `__()`) and is read with `t()`; a word that isn't listed stays English (the browser console warns in `npm run dev`). Labels the server already translates (sidebar, fields, messages) come in the page's props.
 - React screens run beside the ERP panel: their routes set the panel (`UseAppPanel`) and use the panel's checks (2FA policy, demo restrictions, session security). A new React route group needs the same middleware list.
 - Feature tests that open a React page call `$this->withoutVite()` (CI's PHP job has no build).
+- Business code (controllers, reports, jobs, notifications) doesn't use Filament classes, so it works on both interfaces: fields a report or button asks for are `App\Forms\Input`, messages are `App\Notices\Notice` (`send()` for the screen, `sendToDatabase()` / `toDatabase()` for the bell), and document links come from `App\Documents\DocumentUrls`.
 
 ## 10. For Claude Code
 

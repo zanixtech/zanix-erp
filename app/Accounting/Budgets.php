@@ -6,8 +6,8 @@ use App\Models\Account;
 use App\Models\CostCenter;
 use App\Models\FiscalYear;
 use App\Models\GlEntry;
+use App\Notices\Notice;
 use App\Printing\Money;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -66,7 +66,7 @@ class Budgets
                     throw ValidationException::withMessages(['accounts' => $message.' '.__('Reduce the amount, or ask whoever manages budgets to raise it.')]);
                 }
                 if (! app()->runningInConsole() || app()->runningUnitTests()) {
-                    Notification::make()->warning()->title(__('Over budget'))->body($message)->persistent()->send();
+                    Notice::warning(__('Over budget'))->body($message)->persistent()->send();
                 }
             }
         }

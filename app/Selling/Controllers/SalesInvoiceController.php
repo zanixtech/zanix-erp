@@ -7,13 +7,13 @@ use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
 use App\Models\User;
+use App\Notices\Notice;
 use App\Printing\Money;
 use App\Selling\Approvals;
 use App\Selling\Loyalty;
 use App\Selling\Referrals;
 use App\Selling\SellingChain;
 use App\Selling\StockOut;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -141,7 +141,7 @@ class SalesInvoiceController extends InvoiceController
             }
         }
         if ($below && (! app()->runningInConsole() || app()->runningUnitTests())) {
-            Notification::make()->warning()->title(__('Selling below cost'))->body(implode(' ', $below))->persistent()->send();
+            Notice::warning(__('Selling below cost'))->body(implode(' ', $below))->persistent()->send();
         }
     }
 

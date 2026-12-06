@@ -3,11 +3,9 @@
 namespace App\Jobs;
 
 use App\Exports\DataExport;
-use App\Filament\App\Pages\DataExportPage;
 use App\Models\Tenant;
 use App\Models\User;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
+use App\Notices\Notice;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -25,9 +23,9 @@ class ExportTenantData implements ShouldQueue
         Tenant::query()->findOrFail($this->tenantId)->run(function () {
             $file = app(DataExport::class)->make();
             $user = User::query()->find($this->userId);
-            $user && Notification::make()->success()->title(__('Your data export is ready'))
+            $user && Notice::success(__('Your data export is ready'))
                 ->body(__('One ZIP with all your records and files. It can be downloaded for :days days.', ['days' => DataExport::KEEP_DAYS]))
-                ->actions([Action::make('download')->label(__('Download'))->button()->url(DataExportPage::downloadUrl(basename($file)))])
+                ->link(__('Download'), route('zanix.export.download', ['subdomain' => tenant()->subdomain(), 'file' => basename($file)]))
                 ->sendToDatabase($user);
         });
     }

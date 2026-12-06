@@ -4,7 +4,7 @@ namespace App\Tenancy;
 
 use App\Enums\TenantStatus;
 use App\Models\Tenant;
-use Filament\Notifications\Notification;
+use App\Notices\Notice;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -53,7 +53,7 @@ class TenantAccess
             return;
         }
         if (! app()->runningInConsole()) {
-            Notification::make()->danger()->title($this->message())->persistent()->send();
+            Notice::danger($this->message())->persistent()->send();
         }
         throw ValidationException::withMessages(['access' => $this->message()]);
     }

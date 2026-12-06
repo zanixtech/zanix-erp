@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Notices\Notice;
 use App\Updates\Releases;
 use App\Updates\UpdateLauncher;
-use Filament\Notifications\Notification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -26,7 +26,7 @@ class UpdateController
         try {
             $launcher->start(tenant(), $pending['release'], $request->user()->email);
         } catch (RuntimeException $e) {
-            Notification::make()->warning()->title($e->getMessage())->send();
+            Notice::warning($e->getMessage())->send();
         }
 
         return redirect()->to(filament()->getPanel('app')->getUrl());

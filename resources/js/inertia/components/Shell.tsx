@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { ArrowRightStartOnRectangleIcon, Bars3Icon, ChevronDownIcon, LanguageIcon, UserCircleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useState, type ReactNode } from 'react';
 import Icon from './Icon';
+import Notices from './Notices';
 import { useT } from '../lib/i18n';
 import type { SharedProps, SidebarItem } from '../lib/types';
 
@@ -154,6 +155,7 @@ export default function Shell({ title, children }: { title: string; children: Re
                     <UserMenu />
                 </header>
                 <main className="p-4 sm:p-6">{children}</main>
+                <Notices />
             </div>
         </div>
     );

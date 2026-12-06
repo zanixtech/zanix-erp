@@ -3,11 +3,13 @@
 namespace App\Providers;
 
 use App\Billing\PlanLimits;
+use App\Filament\Notices\FilamentNoticeDisplay;
 use App\Filament\ZanixLoadingIndicator;
 use App\Models\SecurityEvent;
 use App\Models\User;
 use App\Models\UserDevice;
 use App\Models\UserSession;
+use App\Notices\NoticeDisplay;
 use App\Security\SecurityEventSubscriber;
 use App\Tenancy\TenantAccess;
 use App\Updates\Releases;
@@ -30,7 +32,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(PlanLimits::class);
-        //
+        $this->app->singleton(NoticeDisplay::class, FilamentNoticeDisplay::class);
     }
 
     public function boot(): void
