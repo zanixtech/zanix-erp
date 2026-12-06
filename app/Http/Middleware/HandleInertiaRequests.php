@@ -6,6 +6,7 @@ use App\Frontend\Sidebar;
 use App\Frontend\UiStrings;
 use App\Models\Language;
 use App\Models\User;
+use App\Notices\NoticeDisplay;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -41,6 +42,8 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebar' => fn () => $user instanceof User ? Sidebar::for($user, $request->url()) : [],
             'strings' => fn () => UiStrings::all(),
+            // Notices sent while handling this or the previous request (App\Notices\Notice::send), shown once.
+            'notices' => fn () => $request->hasSession() ? $request->session()->pull(NoticeDisplay::SESSION_KEY, []) : [],
         ];
     }
 }

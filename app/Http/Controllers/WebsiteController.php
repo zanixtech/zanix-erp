@@ -8,11 +8,10 @@ use App\Models\Language;
 use App\Models\OwnerUser;
 use App\Models\Plan;
 use App\Models\Tenant;
+use App\Notices\Notice;
 use App\Support\CurrencyCatalog;
 use App\Tenancy\NewTenant;
 use App\Tenancy\TenantProvisioner;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -135,9 +134,9 @@ class WebsiteController
     private function tellTheTeam(Tenant $tenant, string $phone): void
     {
         try {
-            $note = Notification::make()->success()->title(__('New signup: :customer', ['customer' => $tenant->name]))
+            $note = Notice::success(__('New signup: :customer', ['customer' => $tenant->name]))
                 ->body(__(':address · :phone · trial until :date', ['address' => $tenant->subdomain(), 'phone' => $phone, 'date' => $tenant->trial_ends_at?->toDateString()]))
-                ->actions([Action::make('open')->label(__('Customers'))->url(url('/owner/customers'))]);
+                ->link(__('Customers'), url('/owner/customers'));
             OwnerUser::query()->where('is_active', true)->get()->each(fn (OwnerUser $owner) => $note->sendToDatabase($owner));
         } catch (Throwable $e) {
             Log::warning('Could not tell the team about a signup', ['tenant' => $tenant->id, 'error' => $e->getMessage()]);

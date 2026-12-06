@@ -8,8 +8,8 @@ use App\Models\Release;
 use App\Models\Setting;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Notices\Notice;
 use App\Support\ErrorReference;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -69,7 +69,7 @@ class TenantUpdater
             }
 
             $tenant->update(['updating_since' => null, 'update_target' => null, 'update_by' => null]);
-            $this->tell($tenant, Notification::make()->success()->title(__('Zanix was updated to :version.', ['version' => $release->version]))
+            $this->tell($tenant, Notice::success(__('Zanix was updated to :version.', ['version' => $release->version]))
                 ->body(__('See what is new in the release notes.')));
 
             return true;
@@ -97,12 +97,12 @@ class TenantUpdater
         $stuck = ! $restored && $from !== null;
         $tenant->update($stuck ? ['update_target' => null, 'update_by' => null] : ['updating_since' => null, 'update_target' => null, 'update_by' => null]);
 
-        $this->tell($tenant, Notification::make()->danger()->persistent()->title(__('The update to :version did not finish.', ['version' => $release->version]))
+        $this->tell($tenant, Notice::danger(__('The update to :version did not finish.', ['version' => $release->version]))->persistent()
             ->body($stuck ? __('Zanix\'s team has been told and is restoring your data now. Reference: :ref.', ['ref' => $reference])
                 : __('Nothing was changed: Zanix is working as before. The team has been told and will fix it before you try again. Reference: :ref.', ['ref' => $reference])));
 
         try {
-            $note = Notification::make()->danger()->persistent()->title(__('Update of :customer to :version failed', ['customer' => $tenant->name, 'version' => $release->version]))
+            $note = Notice::danger(__('Update of :customer to :version failed', ['customer' => $tenant->name, 'version' => $release->version]))->persistent()
                 ->body(($stuck ? __('Restoring the backup failed too: the customer is paused. Restore it by hand.') : __('The backup was restored; the customer is on the old release.')).' '.$reference.': '.mb_strimwidth($e->getMessage(), 0, 300, '…'));
             OwnerUser::query()->where('is_active', true)->get()->each(fn (OwnerUser $owner) => $note->sendToDatabase($owner));
         } catch (Throwable $notify) {
@@ -110,7 +110,7 @@ class TenantUpdater
         }
     }
 
-    private function tell(Tenant $tenant, Notification $note): void
+    private function tell(Tenant $tenant, Notice $note): void
     {
         try {
             $tenant->run(fn () => User::query()->where(['is_admin' => true, 'is_active' => true])->get()->each(fn (User $user) => $note->sendToDatabase($user)));
