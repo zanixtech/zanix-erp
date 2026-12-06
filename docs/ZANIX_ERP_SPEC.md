@@ -35,7 +35,7 @@
 | Area | Decision |
 |---|---|
 | Backend framework | **Laravel** |
-| UI | **Filament v5** (MIT, free) with its **default theme**, on **Livewire 4**. Source: https://github.com/filamentphp/filament/tree/5.x. Paid plugins (e.g. Blueprint) are not required. |
+| UI | **Moving from Filament to React (Hunar, 2026-12-06; Aga approves by merging the change that starts it):** new screens are **React with TypeScript, served by Laravel through Inertia.js**, styled with Tailwind in the Zanix brand colours, and signed in with the same Laravel session as today. Screens move over one at a time (plan: "Zanix ERP: replacing Filament with React"); until a screen is moved, it stays on **Filament v5** with its default theme on **Livewire 4**, and Filament is removed when the last one has moved. The React build is made by the release workflow (the servers don't run Node). |
 | Database | **PostgreSQL** |
 | API | Clean, documented API from day one for every feature (a Flutter mobile app comes later, and an open API is a product feature) |
 | Server | **Hostinger VPS KVM 2** (already bought), Linux |
@@ -81,7 +81,7 @@ Requirements:
   - Admins can also set defaults **per role or per company** (for example the default warehouse for all cashiers). The user's own default wins.
 - **Data model should map cleanly from ERPNext doctypes** (to support migration, §9.4).
 - Custom field values must be stored so they can be indexed, filtered and sorted at 500K+ rows.
-- **UI rule (Filament):** forms and lists are **generated from metadata at runtime** as Filament schemas by one generic document page/resource. Do not hand-write a separate Filament form per document type; module-specific behaviour hooks into the generic page.
+- **UI rule:** forms and lists are **generated from metadata at runtime** by one generic document page (Filament schemas today, one generic React form and list once documents move, §3). Do not hand-write a separate form per document type, in Filament or React; module-specific behaviour hooks into the generic page.
 
 ### 4.3 Internationalisation (i18n) and RTL
 
@@ -239,7 +239,7 @@ Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
 - **Light and dark:** `theme` option `null` (light), `'dark'`, or `'auto'` (follows the system). Wire it to the user's light/dark setting.
 - **RTL:** `dir: 'rtl'` for Kurdish and Arabic labels. Labels are translated text from the translation system (§4.3), never hard-coded English.
 - Respects the user's **reduce motion** setting, and uses `role="status"`, `aria-live` and `aria-busy` for screen readers. Keep these.
-- Integrate it with Livewire's loading states (for example `wire:loading` and navigation events) so every Filament page, table, form and action uses it instead of the default spinners.
+- Integrate it with Livewire's loading states (for example `wire:loading` and navigation events) so every Filament page, table, form and action uses it instead of the default spinners. React screens use it too: Inertia's page changes show the page loader (Inertia's own progress bar is off).
 
 ## 5. Onboarding
 
@@ -463,7 +463,7 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 
 ## 11. First steps (read before writing code)
 
-1. **The UI must use Filament v5 with its default theme** (chosen by Aga, 2026-10-17). Do not choose or invent another UI style, CSS framework or component library. Forms and lists come from the metadata core (§4.2).
+1. **The UI is moving from Filament v5 to React with Inertia (§3).** Screens not yet moved keep Filament with its default theme; new and moved screens are React, in the Zanix brand. Don't add another UI framework or component library without Aga. Forms and lists come from the metadata core (§4.2).
 2. **GitHub repository: [OPEN].** Aga will create it and attach it. All work goes through PRs with passing tests and review by Aga or Hunar (§2).
 3. **Main domain: [OPEN].** Make the domain a configuration value; never hard-code it.
 4. **Branding is decided (§4.14).** Use the files in `/mnt/project-files/brand/`: set Filament's primary colour to Zanix Red `#C8102E`, use the supplied favicon and logo files, and use the Zanix loader kit for every loading state. Keep colours in theme configuration, not hard-coded.

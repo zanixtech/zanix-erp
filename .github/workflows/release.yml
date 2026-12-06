@@ -23,6 +23,10 @@ jobs:
     if: vars.STAGING_ROOT != ''
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: public/build
       - name: Deploy to staging
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -31,9 +35,15 @@ jobs:
         run: |
           install -m 600 /dev/null ~/.ssh_key && printf '%s\n' "$SSH_KEY" > ~/.ssh_key
           NOTES_B64=$(printf '%s' "$NOTES" | base64 -w0)
+          # The React build (made by CI; the server has no Node), copied beside the deploy and readable by the site's user.
+          BUILD="/tmp/zanix-build-${{ github.run_id }}-staging.tgz"
+          tar -czf build.tgz -C public build
+          scp -i ~/.ssh_key -o StrictHostKeyChecking=accept-new build.tgz "$TARGET:$BUILD"
+          ssh -i ~/.ssh_key "$TARGET" "chmod 644 '$BUILD'"
           ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new "$TARGET" \
-            "sudo -u '${{ vars.STAGING_USER }}' -H env ZANIX_UPDATE_ALL=1 ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.STAGING_ROOT }}' '${{ github.event.release.tag_name }}'" \
+            "sudo -u '${{ vars.STAGING_USER }}' -H env ZANIX_UPDATE_ALL=1 ZANIX_BUILD='$BUILD' ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.STAGING_ROOT }}' '${{ github.event.release.tag_name }}'" \
             < deploy/deploy.sh
+          ssh -i ~/.ssh_key "$TARGET" "rm -f '$BUILD'"
 
   production:
     needs: staging
@@ -42,6 +52,10 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: public/build
       - name: Deploy to production (customers stay on their version)
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -50,6 +64,11 @@ jobs:
         run: |
           install -m 600 /dev/null ~/.ssh_key && printf '%s\n' "$SSH_KEY" > ~/.ssh_key
           NOTES_B64=$(printf '%s' "$NOTES" | base64 -w0)
+          BUILD="/tmp/zanix-build-${{ github.run_id }}-production.tgz"
+          tar -czf build.tgz -C public build
+          scp -i ~/.ssh_key -o StrictHostKeyChecking=accept-new build.tgz "$TARGET:$BUILD"
+          ssh -i ~/.ssh_key "$TARGET" "chmod 644 '$BUILD'"
           ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new "$TARGET" \
-            "sudo -u '${{ vars.PRODUCTION_USER }}' -H env ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.PRODUCTION_ROOT }}' '${{ github.event.release.tag_name }}'" \
+            "sudo -u '${{ vars.PRODUCTION_USER }}' -H env ZANIX_BUILD='$BUILD' ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.PRODUCTION_ROOT }}' '${{ github.event.release.tag_name }}'" \
             < deploy/deploy.sh
+          ssh -i ~/.ssh_key "$TARGET" "rm -f '$BUILD'"

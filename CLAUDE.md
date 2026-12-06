@@ -5,7 +5,7 @@ Multi-tenant SaaS ERP. **Read `docs/ZANIX_ERP_SPEC.md` first**; it is the source
 **New to the project? Read `docs/DEVELOPING.md`**: how a change gets in (branch, PR, review, release), customer data and secrets, translations, and the gotchas we have hit.
 
 ## Stack
-Laravel 13, Filament 5 (default theme, Zanix Red primary), Livewire 4, PostgreSQL 16 (one database per tenant), stancl/tenancy 3, Redis (cache, sessions, queues).
+Laravel 13, PostgreSQL 16 (one database per tenant), stancl/tenancy 3, Redis (cache, sessions, queues). UI: moving from Filament 5 (Livewire 4) to React + TypeScript through Inertia, screen by screen (spec §3). React screens live under `/next` (`resources/js/inertia/`, routes in `routes/web.php`); interface words go through `App\Frontend\UiStrings` and `t()`.
 
 ## Layout
 - Landlord DB (`central` connection): `owner_users`, `tenants`, `domains`. Migrations in `database/migrations/`.

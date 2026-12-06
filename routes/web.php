@@ -13,14 +13,22 @@ use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Controllers\UpdateController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\BlockSuspendedTenant;
+use App\Http\Middleware\DemoRestrictions;
 use App\Http\Middleware\EnforceSessionSecurity;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireTwoFactorByPolicy;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\UseAppPanel;
+use App\Models\Language;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 
@@ -71,6 +79,23 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/invite/{token}', [PortalController::class, 'invite'])->name('zanix.portal.invite');
         Route::post('/invite/{token}', [PortalController::class, 'acceptInvite'])->middleware('throttle:10,1');
         Route::get('/invoices/{id}/pdf', [PortalController::class, 'invoice'])->whereNumber('id')->middleware('auth:portal')->name('zanix.portal.invoice');
+    });
+
+// The new React screens (spec §3), moving over from Filament screen by screen; signed in
+// with the same session and held to the same checks as the ERP panel.
+Route::domain('{subdomain}.'.config('zanix.domain'))
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, UseAppPanel::class,
+        'auth:web', AuthenticateSession::class, EnforceSessionSecurity::class, RequireTwoFactorByPolicy::class, DemoRestrictions::class, SetLocale::class, HandleInertiaRequests::class])
+    ->prefix('next')
+    ->group(function () {
+        Route::get('/', fn () => Inertia::render('Home'))->name('zanix.next.home');
+        Route::post('/language', function (Request $request) {
+            $data = $request->validate(['locale' => ['required', 'string', Rule::in(Language::enabled()->pluck('code')->all())]],
+                ['locale.*' => __('Choose one of the languages this company uses.')]);
+            $request->user()->update(['locale' => $data['locale']]);
+
+            return back();
+        })->name('zanix.next.language');
     });
 
 // Tenant subdomains: small endpoints outside the panel.

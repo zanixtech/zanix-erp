@@ -14,6 +14,7 @@ For anyone joining the project, and for their Claude Code. Read this once before
 2. Set up locally with the **README** (PHP 8.4, PostgreSQL 16, Redis, Composer, Node 22). Laravel Herd serves `zanix.test` and `*.zanix.test`.
 3. Make an owner account and a test company: `php artisan zanix:owner:create`, then `php artisan zanix:tenant:create acme`. Open `http://zanix.test/owner` and `http://acme.zanix.test`.
 4. Run the tests once so you know your setup works: `php artisan test --parallel` (needs the `zanix_testing` database).
+5. For the React screens (`/next`): `npm install`, then `npm run dev` while you work (or `npm run build` once). Open `http://acme.zanix.test/next`.
 
 You don't need access to the servers. Releases deploy themselves (section 5).
 
@@ -21,9 +22,9 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 
 1. **Branch from an up-to-date `main`**: `feat/<short-name>` for features, `fix/<short-name>` for fixes. One topic per branch; keep PRs reviewable.
 2. **Write tests with the change.** Every behaviour change needs a test that would fail without it.
-3. **Before pushing**: `vendor/bin/pint --dirty` and `php artisan test --parallel`.
+3. **Before pushing**: `vendor/bin/pint --dirty` and `php artisan test --parallel`; for React changes also `npx tsc --noEmit` and `npm run build`.
 4. **Open a PR to `main`.** The description says what changes, why, and how it was checked (tests, screenshots for screens, a rendered PDF for print changes).
-5. **CI must pass**: Pint, then PHPUnit on PostgreSQL 16 (`.github/workflows/ci.yml`).
+5. **CI must pass**: Pint, then PHPUnit on PostgreSQL 16, and the React type check and build (`.github/workflows/ci.yml`).
 6. **Aga (or Hunar) reviews and merges** with **"Create a merge commit"**. Never merge your own PR, and never push to `main` directly.
 
 **Commits and PRs carry only the human author's name.** No `Co-Authored-By: Claude` lines and no "Generated with Claude Code" lines, even if Claude Code adds them by default. This is a project rule.
@@ -82,6 +83,7 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 | Translations | `app/I18n/`, `resources/translations/` |
 | ERPNext importer | `app/ErpNext/` |
 | Owner portal / ERP panels | `app/Filament/Owner/`, `app/Filament/App/` |
+| React screens (Inertia, moving over from Filament) | `resources/js/inertia/` (pages, components), `app/Http/Middleware/HandleInertiaRequests.php`, `app/Frontend/` |
 | Guides for the owner team | `docs/owner/` |
 | Learning Hub pages | `docs/learning-hub/en/` |
 | Artisan commands | `php artisan list zanix` |
@@ -100,6 +102,9 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 - Seed or browser scripts must not call `auth()->login()` or leave sessions behind: each account can be signed in on only 2 devices. Delete the sessions your scripts create.
 - In a sandboxed shell, `curl` to a Herd site may need `--resolve acme.zanix.test:80:127.0.0.1`.
 - `zanix:metadata:sync` fails when a doc type's column or required index is missing: add the migration first.
+- React screens: every word the interface shows itself goes in `App\Frontend\UiStrings` (with `__()`) and is read with `t()`; a word that isn't listed stays English (the browser console warns in `npm run dev`). Labels the server already translates (sidebar, fields, messages) come in the page's props.
+- React screens run beside the ERP panel: their routes set the panel (`UseAppPanel`) and use the panel's checks (2FA policy, demo restrictions, session security). A new React route group needs the same middleware list.
+- Feature tests that open a React page call `$this->withoutVite()` (CI's PHP job has no build).
 
 ## 10. For Claude Code
 
