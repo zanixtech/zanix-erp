@@ -10,3 +10,29 @@ export type SharedProps = {
     strings: Record<string, string>;
     errors: Record<string, string>;
 };
+
+/** A field described by the server (App\Forms\Input::toArray), with its current value. */
+export type FieldValue = string | number | boolean | null;
+export type Option = { value: string; label: string };
+export type Field = {
+    type: 'text' | 'textarea' | 'email' | 'number' | 'date' | 'select' | 'toggle' | 'file';
+    name: string;
+    label: string;
+    required: boolean;
+    visible: boolean;
+    value: FieldValue;
+    help?: string;
+    default?: FieldValue;
+    options?: Option[];
+    link?: string;
+    searchable?: boolean;
+    noEmptyOption?: boolean;
+    afterOrEqual?: string;
+    live?: boolean;
+    min?: number;
+    max?: number;
+    integer?: boolean;
+    maxLength?: number;
+    rows?: number;
+    accept?: string[];
+};
