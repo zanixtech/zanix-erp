@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, FunnelIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { useEffect, useRef, useState } from 'react';
 import Shell from '../../components/Shell';
@@ -83,10 +83,10 @@ export default function DocumentIndex() {
                     {t('Open in the current interface')}
                 </a>
                 {createUrl && (
-                    <a href={createUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-zanix-red px-3 py-2 text-sm font-medium text-white hover:bg-zanix-deep-red">
+                    <Link href={createUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-zanix-red px-3 py-2 text-sm font-medium text-white hover:bg-zanix-deep-red">
                         <PlusIcon className="size-4" aria-hidden="true" />
                         {t('New :doctype', { doctype: docType.label })}
-                    </a>
+                    </Link>
                 )}
             </div>
 
@@ -139,13 +139,13 @@ export default function DocumentIndex() {
                                 </tr>
                             )}
                             {list.rows.map((row) => (
-                                <tr key={row.id} className="cursor-pointer border-t border-zanix-orbit/40 hover:bg-zanix-paper" onClick={() => (window.location.href = row.url)}>
+                                <tr key={row.id} className="cursor-pointer border-t border-zanix-orbit/40 hover:bg-zanix-paper" onClick={() => router.visit(row.url)}>
                                     {row.cells.map((cell, i) => (
                                         <td key={i} className={`px-3 py-2 ${list.columns[i].kind === 'number' ? 'whitespace-nowrap text-end tabular-nums' : ''}`}>
                                             {i === 0 ? (
-                                                <a href={row.url} className="font-medium text-zanix-ink hover:text-zanix-red" onClick={(e) => e.stopPropagation()}>
+                                                <Link href={row.url} className="font-medium text-zanix-ink hover:text-zanix-red" onClick={(e) => e.stopPropagation()}>
                                                     <CellView cell={cell} kind={list.columns[i].kind} />
-                                                </a>
+                                                </Link>
                                             ) : (
                                                 <CellView cell={cell} kind={list.columns[i].kind} />
                                             )}

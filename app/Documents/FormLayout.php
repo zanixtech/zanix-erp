@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Documents;
+
+use App\Metadata\FieldType;
+use App\Metadata\NamingRule;
+use App\Models\DocField;
+use App\Models\DocType;
+
+/**
+ * The form of any doc type from its metadata (spec §4.2), described as data
+ * for the React screens: tab, section and column breaks become the layout,
+ * data fields become inputs, table fields become child tables. The same
+ * rules as the Filament form (App\Filament\App\Documents\DocumentForm):
+ * required fields always show; optional ones can be hidden for everyone or
+ * by the user ("My form"); read-only fields are shown, never sent back.
+ * Validation stays in DocumentService.
+ */
+final class FormLayout
+{
+    /**
+     * @param  'create'|'edit'  $operation
+     * @param  list<string>  $hiddenForUser
+     * @param  list<string>  $namingPatterns  numbering patterns the user can choose from (create only)
+     * @return list<array{label: ?string, sections: list<array{label: ?string, columns: list<list<array<string, mixed>>>}>}>
+     */
+    public static function for(DocType $docType, string $operation, array $hiddenForUser = [], array $namingPatterns = []): array
+    {
+        $tabs = [['label' => null, 'sections' => [['label' => null, 'columns' => [[]]]]]];
+
+        foreach ($docType->fields as $field) {
+            if ($field->is_archived) {
+                continue;
+            }
+            $t = array_key_last($tabs);
+            $s = array_key_last($tabs[$t]['sections']);
+            $c = array_key_last($tabs[$t]['sections'][$s]['columns']);
+
+            match ($field->fieldtype) {
+                FieldType::TabBreak => $tabs[] = ['label' => $field->displayLabel(), 'sections' => [['label' => null, 'columns' => [[]]]]],
+                FieldType::SectionBreak => $tabs[$t]['sections'][] = ['label' => $field->displayLabel(), 'columns' => [[]]],
+                FieldType::ColumnBreak => $tabs[$t]['sections'][$s]['columns'][] = [],
+                default => self::isVisible($field, $hiddenForUser)
+                    ? $tabs[$t]['sections'][$s]['columns'][$c][] = $field->fieldtype === FieldType::Table ? self::table($docType, $field) : self::field($field)
+                    : null,
+            };
+        }
+
+        if ($identity = self::identity($docType, $operation, $namingPatterns)) {
+            array_unshift($tabs[0]['sections'][0]['columns'][0], $identity);
+        }
+
+        // Empty columns, sections and tabs (everything in them hidden) disappear.
+        $sections = fn (array $tab) => array_values(array_filter(
+            array_map(fn (array $section) => ['label' => $section['label'], 'columns' => array_values(array_filter($section['columns']))], $tab['sections']),
+            fn (array $section) => $section['columns'] !== [],
+        ));
+        $tabs = array_values(array_filter(
+            array_map(fn (array $tab) => ['label' => $tab['label'], 'sections' => $sections($tab)], $tabs),
+            fn (array $tab) => $tab['sections'] !== [],
+        ));
+
+        if (count($tabs) > 1 && $tabs[0]['label'] === null) {
+            $tabs[0]['label'] = __('Details');
+        }
+
+        return $tabs;
+    }
+
+    /** @return array<string, mixed> one input */
+    public static function field(DocField $field): array
+    {
+        return array_filter([
+            'name' => $field->fieldname,
+            'label' => $field->displayLabel(),
+            'type' => $field->fieldtype->value,
+            'required' => (bool) $field->is_required,
+            'readOnly' => (bool) $field->is_read_only,
+            'help' => $field->displayDescription(),
+            'maxLength' => in_array($field->fieldtype, [FieldType::Data, FieldType::Email, FieldType::Phone, FieldType::Password], true)
+                ? ($field->length ?? $field->fieldtype->defaultLength()) : null,
+            'options' => $field->fieldtype === FieldType::Select
+                ? collect($field->selectChoices())->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values()->all() : null,
+            'link' => $field->linkTarget(),
+            'translatable' => (bool) $field->is_translatable,
+        ], fn ($v) => $v !== null && $v !== false) + ['required' => (bool) $field->is_required, 'readOnly' => (bool) $field->is_read_only];
+    }
+
+    /** Child rows as an editable table; the columns come from the child doc type. */
+    private static function table(DocType $docType, DocField $field): array
+    {
+        $child = $docType->childDocType($field);
+        $columns = $child->dataFields()->reject(fn (DocField $f) => $f->is_hidden)->values();
+        // Like ERPNext's grid: when the line type marks "in list view" fields, the table shows those
+        // (other values, e.g. a computed rate, are filled in by the document's rules).
+        if ($columns->contains('in_list_view', true)) {
+            $columns = $columns->filter(fn (DocField $f) => $f->in_list_view || $f->is_required)->values();
+        }
+
+        return self::field($field) + ['columns' => $columns->map(fn (DocField $f) => self::field($f))->all()];
+    }
+
+    /** Required fields are always shown; optional ones can be hidden globally or by the user. */
+    private static function isVisible(DocField $field, array $hiddenForUser): bool
+    {
+        return $field->is_required || (! $field->is_hidden && ! in_array($field->fieldname, $hiddenForUser, true));
+    }
+
+    /** The document number / ID field, depending on the naming rule. */
+    private static function identity(DocType $docType, string $operation, array $namingPatterns): ?array
+    {
+        return match (true) {
+            $docType->naming_rule === NamingRule::ManualOrSeries => ['name' => 'name', 'label' => __('ID'), 'type' => 'data', 'required' => false,
+                'readOnly' => $operation === 'edit', 'maxLength' => 140]
+                + ($operation === 'create' && $namingPatterns ? ['help' => __('Leave empty to number it automatically.')] : []),
+            $docType->naming_rule === NamingRule::Series && $operation === 'edit' => ['name' => 'name', 'label' => __('Number'), 'type' => 'data', 'required' => false, 'readOnly' => true],
+            $docType->naming_rule === NamingRule::Series && count($namingPatterns) > 1 => ['name' => 'naming_pattern', 'label' => __('Numbering'), 'type' => 'select',
+                'required' => true, 'readOnly' => false, 'options' => array_map(fn (string $p) => ['value' => $p, 'label' => $p], $namingPatterns)],
+            default => null,
+        };
+    }
+}
