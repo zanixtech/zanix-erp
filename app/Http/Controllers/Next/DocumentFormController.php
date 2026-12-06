@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Next;
 
+use App\Attachments\AttachmentService;
 use App\Documents\FormLayout;
 use App\Forms\Input;
+use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentService;
@@ -12,6 +14,7 @@ use App\Metadata\FieldType;
 use App\Metadata\LinkOptions;
 use App\Metadata\NamingSeriesGenerator;
 use App\Metadata\UserFormPreferences;
+use App\Models\Attachment;
 use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
@@ -54,7 +57,8 @@ final class DocumentFormController
             $values['naming_pattern'] = $patterns[0];
         }
 
-        return $this->render($docType, $user, null, $this->forScreen($docType, $values), FormLayout::for($docType, 'create', $this->hidden($user, $docType), $patterns));
+        return $this->render($docType, $user, null, $this->forScreen($docType, $values), FormLayout::for($docType, 'create', $this->hidden($user, $docType), $patterns),
+            app(DocumentExtras::class)->forNew($docType, $user));
     }
 
     public function store(Request $request, string $subdomain, string $doctype): RedirectResponse
@@ -68,6 +72,14 @@ final class DocumentFormController
         if (! $document instanceof Document) {
             return $document;
         }
+        // Item image or company logo picked before the record existed.
+        if (($image = $request->file('image')) && in_array($docType->name, ['item', 'company'], true)) {
+            try {
+                app(AttachmentService::class)->store($document, $image, $user, $docType->name === 'item' ? Attachment::ITEM_IMAGE : Attachment::LOGO);
+            } catch (ValidationException $e) {
+                Notice::warning(__('Saved without the image: :reason', ['reason' => collect($e->errors())->flatten()->first()]))->persistent()->send();
+            }
+        }
         Notice::success(__(':doctype :title saved.', ['doctype' => $docType->displayLabel(), 'title' => $document->title()]))->send();
 
         return redirect()->to($this->url($docType, $document));
@@ -78,7 +90,10 @@ final class DocumentFormController
         [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
         $document = $this->find($docType, $user, $id);
 
-        return $this->render($docType, $user, $document, $this->values($docType, $document), FormLayout::for($docType, 'edit', $this->hidden($user, $docType)));
+        $activity = max(DocumentExtras::ACTIVITY_PAGE, min(1000, (int) $request->query('activity', DocumentExtras::ACTIVITY_PAGE)));
+
+        return $this->render($docType, $user, $document, $this->values($docType, $document), FormLayout::for($docType, 'edit', $this->hidden($user, $docType)),
+            app(DocumentExtras::class)->forDocument($docType, $user, $document, $activity));
     }
 
     public function update(Request $request, string $subdomain, string $doctype, int $id): RedirectResponse
@@ -254,7 +269,7 @@ final class DocumentFormController
         return back();
     }
 
-    private function render(DocType $docType, User $user, ?Document $document, array $values, array $layout): Response
+    private function render(DocType $docType, User $user, ?Document $document, array $values, array $layout, array $extras): Response
     {
         $what = fn () => ['doctype' => $docType->displayLabel(), 'name' => $document?->title()];
         $can = fn (PermissionType $p) => $this->permissions->can($user, $docType, $p);
@@ -293,6 +308,7 @@ final class DocumentFormController
                     'fields' => array_map(fn (Input $input) => $input->toArray([]) + ['value' => $input->default instanceof \Closure ? ($input->default)() : $input->default],
                         $a->form instanceof \Closure ? ($a->form)($document) : $a->form),
                 ])->values()->all() : [],
+            'extras' => $extras,
             'urls' => [
                 'list' => '/next/d/'.$docType->name,
                 'classic' => $document ? '/d/'.$docType->name.'/'.$document->getKey() : '/d/'.$docType->name.'/new',
@@ -324,6 +340,7 @@ final class DocumentFormController
         foreach ($docType->tableFields() as $table) {
             $values[$table->fieldname] = $this->documents->rows($document, $table->fieldname)->map->attributesToArray()->all();
         }
+        $values['_translations'] = (object) app(DataTranslations::class)->for($docType, (int) $document->getKey());
 
         return $this->forScreen($docType, $values);
     }
@@ -332,7 +349,7 @@ final class DocumentFormController
     private function forScreen(DocType $docType, array $values): array
     {
         $out = [];
-        foreach (['id', 'name', 'naming_pattern'] as $key) {
+        foreach (['id', 'name', 'naming_pattern', '_translations'] as $key) {
             array_key_exists($key, $values) && $out[$key] = $values[$key];
         }
         foreach ($docType->dataFields() as $field) {

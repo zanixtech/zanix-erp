@@ -1,9 +1,12 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useCallback, useState, type ReactNode } from 'react';
 import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
 import FormField from '../../components/FormField';
+import { Button, Dialog } from '../../components/ui';
+import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
+import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
 import { useT } from '../../lib/i18n';
 import type { DocFieldDef, Field, FieldValue, FormTab, Option, SharedProps } from '../../lib/types';
 
@@ -13,7 +16,20 @@ type Row = Record<string, DocValue> & { id?: number | null; _key?: string };
 let lines = 0;
 const keyed = (values: Values): Values =>
     Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Array.isArray(v) ? v.map((row) => ({ ...row, _key: `line-${++lines}` })) : v]));
-type Values = Record<string, DocValue | Row[]>;
+type Translations = Record<string, Record<string, string | null>>;
+type Values = Record<string, DocValue | Row[] | Translations>;
+type Extras = {
+    image: ImageInfo | null;
+    myForm: MyFormInfo;
+    languages: LanguageInfo[];
+    attachments?: AttachmentInfo;
+    activity?: ActivityInfo;
+    summary?: SummaryInfo | null;
+    print?: PrintInfo;
+    send?: SendInfo;
+    repeatUrl?: string | null;
+};
+type Tool = 'print' | 'email' | 'whatsapp' | 'myForm' | { translate: DocFieldDef };
 type Step = { label: string; confirm?: string; detail?: string; yes?: string };
 type Action = { name: string; label: string; fields: Field[] };
 
@@ -26,6 +42,7 @@ type Props = SharedProps & {
     editable: boolean;
     steps: Partial<Record<'submit' | 'cancel' | 'amend' | 'delete', Step>>;
     actions: Action[];
+    extras: Extras;
     urls: { list: string; classic: string };
 };
 
@@ -38,15 +55,18 @@ const badge = {
 /** New, edit or read-only form of any doc type (App\Http\Controllers\Next\DocumentFormController). */
 export default function DocumentFormPage() {
     const t = useT();
-    const { docType, document, layout, values, labels, editable, steps, actions, urls } = usePage<Props>().props;
-    const form = useForm<{ values: Values }>({ values: keyed(values) });
+    const { docType, document, layout, values, labels, editable, steps, actions, extras, urls } = usePage<Props>().props;
+    const form = useForm<{ values: Values; image: File | null }>({ values: keyed(values), image: null });
+    const [tool, setTool] = useState<Tool | null>(null);
+    const [sendMenu, setSendMenu] = useState(false);
     const [tab, setTab] = useState(0);
     const [asking, setAsking] = useState<{ step: keyof Props['steps'] } | { action: Action } | null>(null);
     const base = `/next/d/${docType.name}`;
     const title = document ? document.title : t('New :doctype', { doctype: docType.label });
     const options = { preserveScroll: true, preserveState: 'errors' as const };
 
-    const set = (name: string, value: DocValue | Row[]) => form.setData('values', { ...form.data.values, [name]: value });
+    const set = (name: string, value: DocValue | Row[] | Translations) => form.setData('values', { ...form.data.values, [name]: value });
+    const translations = (form.data.values._translations ?? {}) as Translations;
     const error = (path: string) => form.errors[`values.${path}` as keyof typeof form.errors] as string | undefined;
 
     /** The form's own values for link filters ("$company_id"): only plain values travel. */
@@ -86,6 +106,10 @@ export default function DocumentFormPage() {
                         e.preventDefault();
                         if (editable) save();
                     }
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'p' && extras.print) {
+                        e.preventDefault();
+                        setTool('print');
+                    }
                 }}
             >
                 <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -99,6 +123,39 @@ export default function DocumentFormPage() {
                     <a href={urls.classic} className="px-1 text-sm text-zanix-graphite underline hover:text-zanix-red">
                         {t('Open in the current interface')}
                     </a>
+                    <ToolButton label={t('My form')} onClick={() => setTool('myForm')}>
+                        <EyeSlashIcon className="size-4" />
+                    </ToolButton>
+                    {extras.repeatUrl && (
+                        <Link href={extras.repeatUrl} title={t('Repeat')} className="inline-flex items-center gap-1.5 rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm hover:border-zanix-red">
+                            <ArrowPathIcon className="size-4" aria-hidden="true" />
+                            {t('Repeat')}
+                        </Link>
+                    )}
+                    {extras.send && (
+                        <div className="relative">
+                            <ToolButton label={t('Send')} onClick={() => setSendMenu(!sendMenu)} expanded={sendMenu}>
+                                <PaperAirplaneIcon className="size-4" />
+                            </ToolButton>
+                            {sendMenu && (
+                                <div className="absolute end-0 z-20 mt-1 w-40 rounded-xl border border-zanix-orbit bg-white py-1 text-sm shadow-lg">
+                                    {(['email', 'whatsapp'] as const).map((how) => (
+                                        <button key={how} type="button" className="block w-full px-3 py-2 text-start hover:bg-zanix-paper" onClick={() => {
+                                            setSendMenu(false);
+                                            setTool(how);
+                                        }}>
+                                            {how === 'email' ? t('Email') : t('WhatsApp')}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {extras.print && (
+                        <ToolButton label={t('Print')} onClick={() => setTool('print')}>
+                            <PrinterIcon className="size-4" />
+                        </ToolButton>
+                    )}
                     {actions.map((action) => (
                         <Button key={action.name} onClick={() => setAsking({ action })} disabled={form.processing}>
                             {action.label}
@@ -130,6 +187,15 @@ export default function DocumentFormPage() {
                         </Button>
                     )}
                 </div>
+
+                {extras.image && (
+                    <ImageHeader
+                        image={extras.image}
+                        uploadUrl={document ? `${base}/${document.id}/image` : undefined}
+                        onPick={document ? undefined : (file) => form.setData('image', file)}
+                        picked={form.data.image}
+                    />
+                )}
 
                 {Object.keys(form.errors).length > 0 && (
                     <div role="alert" className="mb-4 rounded-xl border border-zanix-red/40 bg-zanix-blush/40 p-3 text-sm text-zanix-deep-red">
@@ -175,7 +241,12 @@ export default function DocumentFormPage() {
                                                         search={(f, row) => search(f, field.name, row)}
                                                     />
                                                 ) : (
-                                                    <Labelled key={field.name} field={field} error={error(field.name)}>
+                                                    <Labelled
+                                                        key={field.name}
+                                                        field={field}
+                                                        error={error(field.name)}
+                                                        translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
+                                                    >
                                                         <DocInput
                                                             id={`f-${field.name}`}
                                                             field={field}
@@ -198,6 +269,13 @@ export default function DocumentFormPage() {
                 ))}
             </form>
 
+            {document && (
+                <div className="mt-4 space-y-4">
+                    {extras.attachments && <Attachments info={extras.attachments} url={`${base}/${document.id}/attachments`} />}
+                    {extras.activity && <ActivityLog info={extras.activity} />}
+                </div>
+            )}
+
             {asking && 'step' in asking && steps[asking.step] && (
                 <Dialog
                     title={steps[asking.step]!.confirm ?? steps[asking.step]!.label}
@@ -209,11 +287,25 @@ export default function DocumentFormPage() {
                 />
             )}
             {asking && 'action' in asking && document && <ActionDialog action={asking.action} url={`${base}/${document.id}/actions/${asking.action.name}`} onClose={() => setAsking(null)} />}
+            {tool === 'print' && document && extras.print && <PrintDialog info={extras.print} title={document.title} base={`${base}/${document.id}`} onClose={() => setTool(null)} />}
+            {tool === 'email' && document && extras.send && <EmailDialog info={extras.send.email} title={document.title} base={`${base}/${document.id}`} onClose={() => setTool(null)} />}
+            {tool === 'whatsapp' && document && extras.send && <WhatsAppDialog info={extras.send.whatsapp} title={document.title} base={`${base}/${document.id}`} onClose={() => setTool(null)} />}
+            {tool === 'myForm' && <MyFormDialog info={extras.myForm} docLabel={docType.label} url={`${base}/my-form`} search={(f) => search(f)} onClose={() => setTool(null)} />}
+            {tool && typeof tool === 'object' && (
+                <TranslateDialog
+                    label={tool.translate.label}
+                    languages={extras.languages}
+                    values={translations[tool.translate.name] ?? {}}
+                    onDone={(byLanguage) => set('_translations', { ...translations, [tool.translate.name]: byLanguage })}
+                    onClose={() => setTool(null)}
+                />
+            )}
         </Shell>
     );
 }
 
-function Labelled({ field, error, children }: { field: DocFieldDef; error?: string; children: ReactNode }) {
+function Labelled({ field, error, translate, children }: { field: DocFieldDef; error?: string; translate?: () => void; children: ReactNode }) {
+    const t = useT();
     if (field.type === 'check') {
         return (
             <div>
@@ -228,10 +320,17 @@ function Labelled({ field, error, children }: { field: DocFieldDef; error?: stri
     }
     return (
         <div>
-            <label htmlFor={`f-${field.name}`} className="mb-1 block text-sm font-medium">
-                {field.label}
-                {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
-            </label>
+            <div className="mb-1 flex items-center gap-2">
+                <label htmlFor={`f-${field.name}`} className="flex-1 text-sm font-medium">
+                    {field.label}
+                    {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                </label>
+                {translate && (
+                    <button type="button" onClick={translate} title={t('In other languages')} aria-label={t('In other languages')} className="text-zanix-graphite hover:text-zanix-red">
+                        <LanguageIcon className="size-4" />
+                    </button>
+                )}
+            </div>
             {children}
             {field.help && <p className="mt-1 text-xs text-zanix-graphite">{field.help}</p>}
             {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
@@ -383,61 +482,16 @@ function ActionDialog({ action, url, onClose }: { action: Action; url: string; o
     );
 }
 
-function Dialog({
-    title,
-    detail,
-    yes,
-    danger,
-    busy,
-    onYes,
-    onNo,
-    children,
-}: {
-    title: string;
-    detail?: string;
-    yes: string;
-    danger?: boolean;
-    busy?: boolean;
-    onYes: () => void;
-    onNo: () => void;
-    children?: ReactNode;
-}) {
-    const t = useT();
+function ToolButton({ label, onClick, expanded, children }: { label: string; onClick: () => void; expanded?: boolean; children: ReactNode }) {
     return (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-zanix-ink/30 p-4" onKeyDown={(e) => e.key === 'Escape' && onNo()}>
-            <div role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-                <h2 id="dialog-title" className="text-base font-semibold">
-                    {title}
-                </h2>
-                {detail && <p className="mt-2 text-sm text-zanix-graphite">{detail}</p>}
-                {children && <div className="mt-4">{children}</div>}
-                <div className="mt-5 flex justify-end gap-2">
-                    <Button onClick={onNo} autoFocus>
-                        {t('Go back')}
-                    </Button>
-                    <Button tone={danger ? 'danger' : 'primary'} onClick={onYes} disabled={busy}>
-                        {yes}
-                    </Button>
-                </div>
-            </div>
-        </div>
-    );
-}
-
-function Button({
-    tone = 'plain',
-    type = 'button',
-    children,
-    ...props
-}: { tone?: 'plain' | 'primary' | 'danger'; type?: 'button' | 'submit'; children: ReactNode; onClick?: () => void; disabled?: boolean; autoFocus?: boolean }) {
-    const look = {
-        plain: 'border border-zanix-orbit bg-white hover:border-zanix-red',
-        primary: 'bg-zanix-red text-white hover:bg-zanix-deep-red',
-        danger: 'border border-zanix-red/50 bg-white text-zanix-red hover:bg-zanix-blush/30',
-    }[tone];
-    return (
-        <button type={type} className={`rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50 ${look}`} {...props}>
+        <button
+            type="button"
+            onClick={onClick}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm hover:border-zanix-red"
+        >
             {children}
+            {label}
         </button>
     );
 }
