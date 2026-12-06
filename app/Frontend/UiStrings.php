@@ -44,6 +44,18 @@ final class UiStrings
             'Open in the current interface' => __('Open in the current interface'),
             'Nothing to show for these filters.' => __('Nothing to show for these filters.'),
             'Amounts in :currency' => __('Amounts in :currency'),
+            'Search :doctype' => __('Search :doctype'),
+            'New :doctype' => __('New :doctype'),
+            'Clear filters' => __('Clear filters'),
+            'Nothing matches this search or these filters.' => __('Nothing matches this search or these filters.'),
+            'No :doctype yet.' => __('No :doctype yet.'),
+            'Yes' => __('Yes'),
+            'No' => __('No'),
+            'Pages' => __('Pages'),
+            'Showing :first to :last of :total' => __('Showing :first to :last of :total'),
+            'Per page' => __('Per page'),
+            'Previous' => __('Previous'),
+            'Next' => __('Next'),
         ];
     }
 }

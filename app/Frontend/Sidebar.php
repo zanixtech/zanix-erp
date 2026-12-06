@@ -58,7 +58,7 @@ final class Sidebar
     {
         $path = (string) parse_url($url, PHP_URL_PATH);
 
-        return preg_match('#^/reports/[a-z0-9-]+$#', $path) ? str_replace($path, '/next'.$path, $url) : $url;
+        return preg_match('#^/(reports/[a-z0-9-]+|d/[a-z0-9_]+)$#', $path) ? str_replace($path, '/next'.$path, $url) : $url;
     }
 
     /** "heroicon-o-shopping-bag" → "shopping-bag"; the React side has the same outline icons. */
