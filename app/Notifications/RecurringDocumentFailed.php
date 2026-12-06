@@ -2,7 +2,7 @@
 
 namespace App\Notifications;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification as FilamentNotification;
 use Illuminate\Notifications\Notification;
@@ -28,7 +28,7 @@ class RecurringDocumentFailed extends Notification
             ->danger()
             ->title(__('Recurring document not copied: :title', ['title' => $this->title]))
             ->body($this->reason.' '.__('It will try again tomorrow.'))
-            ->actions([Action::make('open')->label(__('Open'))->button()->url(EditDocument::getUrl(['doctype' => 'auto_repeat', 'id' => $this->repeatId]))])
+            ->actions([Action::make('open')->label(__('Open'))->button()->url(DocumentUrls::edit('auto_repeat', $this->repeatId))])
             ->getDatabaseMessage();
     }
 }

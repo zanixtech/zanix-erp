@@ -2,7 +2,7 @@
 
 namespace App\Reports\Stock;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
 use App\Models\DocType;
 use App\Models\User;
 use App\Reports\ReportResult;
@@ -69,7 +69,7 @@ class StockLedgerReport extends StockReport
                 'value' => (string) $e->stock_value,
                 'voucher' => $e->voucher_no,
                 'voucher_type' => $docTypes->get($e->voucher_type)?->displayLabel(),
-                '_url' => EditDocument::getUrl(['doctype' => $e->voucher_type, 'id' => $e->voucher_id]),
+                '_url' => DocumentUrls::edit($e->voucher_type, $e->voucher_id),
             ];
         }
 

@@ -3,6 +3,7 @@
 namespace App\Accounting\Controllers;
 
 use App\Accounting\Assets\Depreciation;
+use App\Forms\Input;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
@@ -12,8 +13,6 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -124,11 +123,10 @@ class AssetController extends DocumentController
                 fn (Document $d, User $u, array $data) => $this->depreciation->scrap($d, Carbon::parse($data['date'])->toDateString(), (int) $data['loss_account_id']),
                 __('The asset was taken out of the books: depreciation up to the date was posted, and what was left of its value went to the loss account.'),
                 form: fn (Document $d) => [
-                    DatePicker::make('date')->label(__('Scrapped on'))->required()->default(now()->toDateString()),
-                    Select::make('loss_account_id')->label(__('Loss account'))->required()->searchable()
-                        ->options(Account::query()->where(['company_id' => $d->company_id, 'is_group' => false, 'root_type' => 'Expense'])->orderBy('account_number')->get()
-                            ->mapWithKeys(fn (Account $a) => [$a->id => $a->label()])->all())
-                        ->helperText(__('What is left of its book value is charged here.')),
+                    Input::date('date', __('Scrapped on'))->required()->default(now()->toDateString()),
+                    Input::select('loss_account_id', __('Loss account'), Account::query()->where(['company_id' => $d->company_id, 'is_group' => false, 'root_type' => 'Expense'])
+                        ->orderBy('account_number')->get()->mapWithKeys(fn (Account $a) => [$a->id => $a->label()])->all())
+                        ->required()->searchable()->help(__('What is left of its book value is charged here.')),
                 ]),
         ];
     }

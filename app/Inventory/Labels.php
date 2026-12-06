@@ -2,11 +2,10 @@
 
 namespace App\Inventory;
 
+use App\Forms\Input;
 use App\Metadata\DataTranslations;
 use App\Models\DocType;
 use App\Models\Language;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Illuminate\Support\Facades\DB;
 use Mpdf\Mpdf;
 
@@ -81,13 +80,17 @@ class Labels
         return (10 - $sum % 10) % 10 === (int) $code[12];
     }
 
-    /** The questions the Print labels buttons ask. */
+    /**
+     * The questions the Print labels buttons ask.
+     *
+     * @return list<Input>
+     */
     public static function form(bool $withQuantity): array
     {
         return array_values(array_filter([
-            $withQuantity ? TextInput::make('count')->label(__('How many labels'))->integer()->minValue(1)->maxValue(self::MAX)->default(1)->required() : null,
-            Select::make('size')->label(__('Label size'))->options(array_map(fn ($l) => __($l), self::SIZES))->default('roll-50x25')->required()->selectablePlaceholder(false),
-            Select::make('lang')->label(__('Print language'))->options(fn () => Language::enabled()->pluck('native_name', 'code')->all())->default(app()->getLocale())->required()->selectablePlaceholder(false),
+            $withQuantity ? Input::number('count', __('How many labels'))->integer()->min(1)->max(self::MAX)->default(1)->required() : null,
+            Input::select('size', __('Label size'), array_map(fn ($l) => __($l), self::SIZES))->default('roll-50x25')->required()->noEmptyOption(),
+            Input::select('lang', __('Print language'), fn () => Language::enabled()->pluck('native_name', 'code')->all())->default(app()->getLocale())->required()->noEmptyOption(),
         ]));
     }
 

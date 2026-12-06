@@ -2,14 +2,12 @@
 
 namespace App\Reports\Selling;
 
-use App\Filament\App\Pages\Documents\EditDocument;
-use App\Metadata\LinkOptions;
+use App\Documents\DocumentUrls;
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
 use App\Selling\Territories;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -33,13 +31,9 @@ abstract class AgingReport extends AccountingReport
 
         return [
             $this->companyField($user),
-            Select::make('party_id')->label($this->receivable() ? __('Customer') : __('Supplier'))->searchable()->live()
-                ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search(substr($parties, 0, -1), $search))
-                ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label(substr($parties, 0, -1), $value)),
-            ...($this->receivable() ? [Select::make('territory_id')->label(__('Territory'))->searchable()->live()->helperText(__('Customers in it, and in the zones inside it.'))
-                ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search('territory', $search))
-                ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label('territory', $value))] : []),
-            Toggle::make('summary')->label($this->receivable() ? __('One line per customer') : __('One line per supplier'))->live(),
+            Input::link('party_id', $this->receivable() ? __('Customer') : __('Supplier'), substr($parties, 0, -1)),
+            ...($this->receivable() ? [Input::link('territory_id', __('Territory'), 'territory')->help(__('Customers in it, and in the zones inside it.'))] : []),
+            Input::toggle('summary', $this->receivable() ? __('One line per customer') : __('One line per supplier')),
         ];
     }
 
@@ -73,7 +67,7 @@ abstract class AgingReport extends AccountingReport
             $bucket = match (true) {
                 $days <= 0 => 'not_due', $days <= 30 => 'b30', $days <= 60 => 'b60', $days <= 90 => 'b90', default => 'b90p',
             };
-            $rows[] = ['party' => $invoice->code.' · '.$invoice->party, 'voucher' => $invoice->name, '_url' => EditDocument::getUrl(['doctype' => substr($table, 0, -1), 'id' => $invoice->id]),
+            $rows[] = ['party' => $invoice->code.' · '.$invoice->party, 'voucher' => $invoice->name, '_url' => DocumentUrls::edit(substr($table, 0, -1), $invoice->id),
                 'posting_date' => (string) $invoice->posting_date, 'due_date' => (string) ($invoice->due_date ?? $invoice->posting_date), 'days' => $days > 0 ? (string) $days : '',
                 'outstanding' => $amount] + array_merge($buckets, [$bucket => $amount]);
         }
@@ -85,7 +79,7 @@ abstract class AgingReport extends AccountingReport
             ->get(['e.id', 'e.name', 'e.posting_date', DB::raw('e.unallocated_amount - e.advance_used as unallocated_amount'), "p.{$name} as party", 'p.name as code']);
         foreach ($advances as $advance) {
             $amount = bcmul((string) $advance->unallocated_amount, '-1', 3);
-            $rows[] = ['party' => $advance->code.' · '.$advance->party, 'voucher' => $advance->name, '_url' => EditDocument::getUrl(['doctype' => 'payment_entry', 'id' => $advance->id]),
+            $rows[] = ['party' => $advance->code.' · '.$advance->party, 'voucher' => $advance->name, '_url' => DocumentUrls::edit('payment_entry', $advance->id),
                 'posting_date' => (string) $advance->posting_date, 'due_date' => __('Advance'), 'days' => '', 'outstanding' => $amount] + array_merge($buckets, ['not_due' => $amount]);
         }
 
@@ -96,7 +90,7 @@ abstract class AgingReport extends AccountingReport
             ->get(['r.id', 'r.name', 'r.posting_date', 'r.grand_total', DB::raw('r.applied_to_invoice + r.credit_used as applied_to_invoice'), 'r.conversion_rate', "p.{$name} as party", 'p.name as code']);
         foreach ($returns as $return) {
             $amount = bcmul(bcadd(bcmul(bcsub((string) $return->grand_total, (string) $return->applied_to_invoice, 3), (string) $return->conversion_rate, 9), '0.0005', 3), '-1', 3);
-            $rows[] = ['party' => $return->code.' · '.$return->party, 'voucher' => $return->name, '_url' => EditDocument::getUrl(['doctype' => $this->receivable() ? 'sales_return' : 'purchase_return', 'id' => $return->id]),
+            $rows[] = ['party' => $return->code.' · '.$return->party, 'voucher' => $return->name, '_url' => DocumentUrls::edit($this->receivable() ? 'sales_return' : 'purchase_return', $return->id),
                 'posting_date' => (string) $return->posting_date, 'due_date' => __('Credit'), 'days' => '', 'outstanding' => $amount] + array_merge($buckets, ['not_due' => $amount]);
         }
 

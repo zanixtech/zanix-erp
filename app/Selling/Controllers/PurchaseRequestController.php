@@ -2,17 +2,16 @@
 
 namespace App\Selling\Controllers;
 
+use App\Forms\Input;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
-use App\Metadata\LinkOptions;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\SellingChain;
-use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -63,9 +62,7 @@ class PurchaseRequestController extends DocumentController
             fn (Document $d, User $u, array $data) => app(SellingChain::class)->make($d, 'purchase_order', $u,
                 fn ($r) => SellingChain::left($r, 'ordered_qty'), ['supplier_id' => $data['supplier_id']]),
             __('Purchase order created as a draft. Check the prices, then submit it.'),
-            form: [Select::make('supplier_id')->label(__('Supplier'))->required()->searchable()
-                ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search('supplier', $search))
-                ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label('supplier', $value))],
+            form: [Input::link('supplier_id', __('Supplier'), 'supplier')->required()],
         )];
     }
 }

@@ -4,7 +4,6 @@ namespace App\Documents;
 
 use App\Audit\Activity;
 use App\ErpNext\Links;
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocStatus;
 use App\Models\Currency;
 use App\Models\DocType;
@@ -165,13 +164,13 @@ class DocumentSummary
         $kind = $docType->name;
         if (in_array($kind, ['sales_invoice', 'purchase_invoice'], true)) {
             foreach (DB::table(str_replace('invoice', 'return', $kind).'s')->where(['return_against_id' => $document->getKey(), 'docstatus' => 1])->get(['id', 'name', 'grand_total']) as $r) {
-                $details[] = ['label' => __('Return'), 'value' => $r->name, 'sub' => $money($r->grand_total), 'url' => EditDocument::getUrl(['doctype' => str_replace('invoice', 'return', $kind), 'id' => $r->id])];
+                $details[] = ['label' => __('Return'), 'value' => $r->name, 'sub' => $money($r->grand_total), 'url' => DocumentUrls::edit(str_replace('invoice', 'return', $kind), $r->id)];
             }
             $payments = DB::table('payment_entry_references as r')->join('payment_entries as p', 'p.id', '=', 'r.parent_id')
                 ->where(['r.parent_type' => 'payment_entry', 'r.reference_type' => $kind, 'r.reference_id' => $document->getKey(), 'p.docstatus' => 1])
                 ->orderBy('p.posting_date')->get(['p.id', 'p.name', 'p.posting_date', 'r.allocated_amount']);
             foreach ($payments as $p) {
-                $details[] = ['label' => __('Payment'), 'value' => $p->name, 'sub' => $money($p->allocated_amount).' · '.Carbon::parse($p->posting_date)->toDateString(), 'url' => EditDocument::getUrl(['doctype' => 'payment_entry', 'id' => $p->id])];
+                $details[] = ['label' => __('Payment'), 'value' => $p->name, 'sub' => $money($p->allocated_amount).' · '.Carbon::parse($p->posting_date)->toDateString(), 'url' => DocumentUrls::edit('payment_entry', $p->id)];
             }
         }
 

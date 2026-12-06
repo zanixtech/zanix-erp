@@ -3,10 +3,9 @@
 namespace App\Reports\Accounting;
 
 use App\Accounting\ExchangeRates;
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
 
 /**
@@ -41,9 +40,9 @@ class BalanceSheetReport extends AccountingReport
     {
         return [
             $this->companyField($user),
-            DatePicker::make('to_date')->label(__('As of'))->required()->live(onBlur: true),
+            Input::date('to_date', __('As of'))->required(),
             ...$this->presentationFields(),
-            Toggle::make('compare')->label(__('Compare with a year earlier'))->live(),
+            Input::toggle('compare', __('Compare with a year earlier')),
         ];
     }
 

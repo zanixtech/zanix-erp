@@ -2,7 +2,7 @@
 
 namespace App\Reports\Stock;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
 use App\Models\User;
 use App\Reports\ReportResult;
 use Illuminate\Support\Carbon;
@@ -51,7 +51,7 @@ class GoodsInTransitReport extends StockReport
             ->get(['e.id', 'e.name', 'e.posting_date', 'items.id as item_id', 'items.name as code', 'items.item_name', 'uoms.uom_name', 's.warehouse_name as from_name', 'f.warehouse_name as to_name', 'd.transfer_qty', 'd.received_qty']);
 
         $out = $rows->map(fn ($r) => [
-            'posting_date' => (string) $r->posting_date, 'voucher' => $r->name, '_url' => EditDocument::getUrl(['doctype' => 'stock_entry', 'id' => $r->id]),
+            'posting_date' => (string) $r->posting_date, 'voucher' => $r->name, '_url' => DocumentUrls::edit('stock_entry', $r->id),
             'item' => $r->code.' · '.$r->item_name, 'from' => $r->from_name, 'to' => $r->to_name,
             'sent' => self::qty((string) $r->transfer_qty), 'received' => self::qty((string) $r->received_qty),
             'on_road' => self::qty(bcsub((string) $r->transfer_qty, (string) $r->received_qty, 6)).' '.$r->uom_name,

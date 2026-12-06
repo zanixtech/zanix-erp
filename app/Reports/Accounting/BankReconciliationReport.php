@@ -2,13 +2,11 @@
 
 namespace App\Reports\Accounting;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
+use App\Forms\Input;
 use App\Models\Account;
 use App\Models\User;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -44,9 +42,8 @@ class BankReconciliationReport extends AccountingReport
     {
         return [
             $this->companyField($user),
-            Select::make('account_id')->label(__('Bank Account'))->required()->searchable()->live()
-                ->options(fn (Get $get) => $this->bankAccounts($get('company_id') ? (int) $get('company_id') : null)),
-            DatePicker::make('to_date')->label(__('As of'))->required()->live(onBlur: true),
+            Input::select('account_id', __('Bank Account'), fn (array $v) => $this->bankAccounts($v['company_id'] ? (int) $v['company_id'] : null))->required()->searchable(),
+            Input::date('to_date', __('As of'))->required(),
         ];
     }
 
@@ -89,7 +86,7 @@ class BankReconciliationReport extends AccountingReport
                 ['voucher' => __('Balance in the books'), 'deposit' => $books, '_bold' => true],
                 ...$open->map(fn ($e) => [
                     'posting_date' => (string) $e->posting_date, 'voucher' => $e->voucher_no, 'remarks' => $e->remarks, '_indent' => 1,
-                    '_url' => EditDocument::getUrl(['doctype' => $e->voucher_type, 'id' => $e->voucher_id]),
+                    '_url' => DocumentUrls::edit($e->voucher_type, $e->voucher_id),
                     'deposit' => bccomp((string) $e->debit, '0', 3) > 0 ? (string) $e->debit : null,
                     'withdrawal' => bccomp((string) $e->credit, '0', 3) > 0 ? (string) $e->credit : null,
                 ])->all(),

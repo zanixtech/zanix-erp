@@ -2,10 +2,10 @@
 
 namespace App\Metadata;
 
+use App\Forms\Input;
 use App\Models\Document;
 use App\Models\User;
 use Closure;
-use Filament\Schemas\Components\Component;
 
 /**
  * A button a doc type adds to its document page, e.g. "Receive" on a stock
@@ -18,7 +18,7 @@ final class DocumentAction
     /**
      * @param  Closure(Document, User): bool  $visible
      * @param  Closure(Document, User, array<string, mixed>): (Document|string|null)  $handler
-     * @param  list<Component>|Closure(Document): list<Component>  $form
+     * @param  list<Input>|Closure(Document): list<Input>  $form
      */
     public function __construct(
         public readonly string $name,

@@ -2,10 +2,9 @@
 
 namespace App\Reports\Stock;
 
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -31,10 +30,10 @@ class StockBalanceReport extends StockReport
     {
         return [
             $this->companyField($user),
-            DatePicker::make('to_date')->label(__('As of'))->required()->live(onBlur: true),
+            Input::date('to_date', __('As of'))->required(),
             $this->warehouseField(),
             $this->itemField(),
-            Toggle::make('by_template')->label(__('Add variants up by template'))->live(),
+            Input::toggle('by_template', __('Add variants up by template')),
         ];
     }
 

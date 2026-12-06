@@ -3,6 +3,7 @@
 namespace App\Selling\Controllers;
 
 use App\Accounting\GeneralLedger;
+use App\Forms\Input;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
@@ -12,7 +13,6 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
-use Filament\Forms\Components\DatePicker;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -111,7 +111,7 @@ class ChequeController extends DocumentController
                 fn (Document $d, User $u) => $d->status === self::IN_HAND && app(Permissions::class)->can($u, $payments(), PermissionType::Submit),
                 fn (Document $d, User $u, array $data) => $this->clear($d, $u, Carbon::parse($data['cleared_date'])->toDateString()),
                 __('The cheque cleared: the money is now in the bank account.'),
-                form: [DatePicker::make('cleared_date')->label(__('Cleared on'))->required()->default(now()->toDateString())]),
+                form: [Input::date('cleared_date', __('Cleared on'))->required()->default(now()->toDateString())]),
             new DocumentAction('bounceCheque', __('Bounced'), 'heroicon-o-x-circle',
                 fn (Document $d, User $u) => in_array($d->status, [self::IN_HAND, 'Cleared'], true) && app(Permissions::class)->can($u, $payments(), PermissionType::Cancel),
                 fn (Document $d, User $u) => $this->bounce($d, $u),

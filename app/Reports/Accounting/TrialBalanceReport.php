@@ -3,15 +3,12 @@
 namespace App\Reports\Accounting;
 
 use App\Accounting\FiscalYears;
+use App\Forms\Input;
 use App\Models\Account;
 use App\Models\FiscalYear;
 use App\Models\GlEntry;
 use App\Models\User;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Toggle;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
 
 /**
  * Trial balance (spec §6.1): for each account, the opening balance, the
@@ -42,19 +39,15 @@ class TrialBalanceReport extends AccountingReport
     public function filters(User $user): array
     {
         return [
-            $this->companyField($user)->afterStateUpdated(fn (Set $set) => $set('fiscal_year_id', null)),
-            Select::make('fiscal_year_id')->label(__('Fiscal Year'))->live()
-                ->options(fn (Get $get) => FiscalYear::query()->where('company_id', $get('company_id'))->orderByDesc('year_start_date')->pluck('year_name', 'id')->all())
-                ->afterStateUpdated(function (?string $state, Set $set) {
-                    if ($year = $state ? FiscalYear::query()->find($state) : null) {
-                        $set('from_date', $year->year_start_date->toDateString());
-                        $set('to_date', $year->year_end_date->toDateString());
-                    }
-                }),
+            $this->companyField($user)->onChange(fn () => ['fiscal_year_id' => null]),
+            Input::select('fiscal_year_id', __('Fiscal Year'), fn (array $v) => FiscalYear::query()->where('company_id', $v['company_id'])->orderByDesc('year_start_date')->pluck('year_name', 'id')->all())
+                // Choosing a year fills in its dates.
+                ->onChange(fn ($year) => ($year = filled($year) ? FiscalYear::query()->find($year) : null)
+                    ? ['from_date' => $year->year_start_date->toDateString(), 'to_date' => $year->year_end_date->toDateString()] : []),
             ...$this->dateFields(),
-            Toggle::make('include_closing')->label(__('Include the year-closing entry'))->live()
-                ->helperText(__('Off: income and expense accounts show the year\'s figures even after the year is closed.')),
-            Toggle::make('show_zero')->label(__('Show accounts with no balance'))->live(),
+            Input::toggle('include_closing', __('Include the year-closing entry'))
+                ->help(__('Off: income and expense accounts show the year\'s figures even after the year is closed.')),
+            Input::toggle('show_zero', __('Show accounts with no balance')),
         ];
     }
 

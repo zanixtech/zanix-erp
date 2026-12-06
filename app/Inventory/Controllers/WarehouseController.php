@@ -3,6 +3,7 @@
 namespace App\Inventory\Controllers;
 
 use App\Filament\App\Pages\Documents\CreateDocument;
+use App\Forms\Input;
 use App\Inventory\InventoryDocTypes;
 use App\Inventory\TreeRules;
 use App\Metadata\DocumentAction;
@@ -14,8 +15,6 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -81,11 +80,11 @@ class WarehouseController extends DocumentController
                 fn (Document $d, User $u, array $data) => $this->handIn($d, $u, (int) $data['account_id'], (string) $data['amount']),
                 __('A draft journal entry moves the cash to the account you chose. Submit it when the money is counted.'),
                 form: fn (Document $d) => [
-                    Select::make('account_id')->label(__('Hand in to'))->required()->searchable()
-                        ->options(Account::query()->where(['company_id' => $d->company_id, 'is_group' => false])->whereIn('account_type', ['Cash', 'Bank'])
-                            ->where('id', '!=', self::cashAccount($d))->orderBy('account_number')->get()->mapWithKeys(fn (Account $a) => [$a->id => $a->label()])->all()),
-                    TextInput::make('amount')->label(__('Amount'))->required()->numeric()->minValue(0.001)
-                        ->default(fn () => bccomp($held = self::cashHeld($d), '0', 3) > 0 ? $held : null)->helperText(__('Filled with the cash the van holds.')),
+                    Input::select('account_id', __('Hand in to'), Account::query()->where(['company_id' => $d->company_id, 'is_group' => false])->whereIn('account_type', ['Cash', 'Bank'])
+                        ->where('id', '!=', self::cashAccount($d))->orderBy('account_number')->get()->mapWithKeys(fn (Account $a) => [$a->id => $a->label()])->all())
+                        ->required()->searchable(),
+                    Input::number('amount', __('Amount'))->required()->min(0.001)
+                        ->default(fn () => bccomp($held = self::cashHeld($d), '0', 3) > 0 ? $held : null)->help(__('Filled with the cash the van holds.')),
                 ]),
         ];
     }

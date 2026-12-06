@@ -4,15 +4,13 @@ namespace App\Reports\Accounting;
 
 use App\Accounting\Budgets;
 use App\Accounting\FiscalYears;
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
+use App\Forms\Input;
 use App\Models\Account;
 use App\Models\CostCenter;
 use App\Models\FiscalYear;
 use App\Models\User;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -47,11 +45,10 @@ class BudgetVarianceReport extends AccountingReport
     public function filters(User $user): array
     {
         return [
-            $this->companyField($user)->afterStateUpdated(fn (Set $set) => $set('fiscal_year_id', null)),
-            Select::make('fiscal_year_id')->label(__('Fiscal Year'))->required()->live()
-                ->options(fn (Get $get) => FiscalYear::query()->where('company_id', $get('company_id'))->orderByDesc('year_start_date')->pluck('year_name', 'id')->all()),
-            Select::make('cost_center_id')->label(__('Cost Center'))->live()
-                ->options(fn (Get $get) => CostCenter::query()->where('company_id', $get('company_id'))->orderBy('cost_center_name')->pluck('cost_center_name', 'id')->all()),
+            $this->companyField($user)->onChange(fn () => ['fiscal_year_id' => null]),
+            Input::select('fiscal_year_id', __('Fiscal Year'), fn (array $v) => FiscalYear::query()->where('company_id', $v['company_id'])->orderByDesc('year_start_date')->pluck('year_name', 'id')->all())
+                ->required(),
+            Input::select('cost_center_id', __('Cost Center'), fn (array $v) => CostCenter::query()->where('company_id', $v['company_id'])->orderBy('cost_center_name')->pluck('cost_center_name', 'id')->all()),
         ];
     }
 
@@ -93,7 +90,7 @@ class BudgetVarianceReport extends AccountingReport
                 'budget' => $budget, 'actual' => $actual, 'remaining' => $remaining,
                 'used' => bccomp($budget, '0', 3) ? bcdiv(bcmul($actual, '100', 3), $budget, 1).'%' : '',
                 'voucher' => $line->name,
-                '_url' => EditDocument::getUrl(['doctype' => 'budget', 'id' => $line->budget_id]),
+                '_url' => DocumentUrls::edit('budget', $line->budget_id),
             ];
             $totals = ['budget' => bcadd($totals['budget'], $budget, 3), 'actual' => bcadd($totals['actual'], $actual, 3), 'remaining' => bcadd($totals['remaining'], $remaining, 3)];
         }

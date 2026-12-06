@@ -2,10 +2,10 @@
 
 namespace App\Reports\Selling;
 
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Facades\DB;
 
 /** Sales commission per salesperson (spec §6.3): their invoices' net sales, returns taken off, and the commission. */
@@ -33,7 +33,7 @@ class SalesCommissionReport extends AccountingReport
 
     public function filters(User $user): array
     {
-        return [$this->companyField($user), ...$this->dateFields(), Toggle::make('paid_only')->label(__('Only invoices fully paid'))->live()];
+        return [$this->companyField($user), ...$this->dateFields(), Input::toggle('paid_only', __('Only invoices fully paid'))];
     }
 
     public function defaults(User $user): array

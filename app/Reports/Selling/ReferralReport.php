@@ -2,10 +2,10 @@
 
 namespace App\Reports\Selling;
 
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Facades\DB;
 
 /** Referral codes (spec §6.3): sales, discount given and rewards owed or paid, per code or per source. */
@@ -33,7 +33,7 @@ class ReferralReport extends AccountingReport
 
     public function filters(User $user): array
     {
-        return [$this->companyField($user), ...$this->dateFields(), Toggle::make('by_source')->label(__('One line per source'))->live()];
+        return [$this->companyField($user), ...$this->dateFields(), Input::toggle('by_source', __('One line per source'))];
     }
 
     public function defaults(User $user): array

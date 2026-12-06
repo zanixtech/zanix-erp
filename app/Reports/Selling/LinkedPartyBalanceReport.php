@@ -2,7 +2,7 @@
 
 namespace App\Reports\Selling;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
@@ -60,7 +60,7 @@ class LinkedPartyBalanceReport extends AccountingReport
             $weOwe = bcmul(bcadd((string) ($payable[$p->supplier_id] ?? '0'), '0', 3), '-1', 3);
             $net = bcsub($theyOwe, $weOwe, 3);
 
-            return ['customer' => $p->customer_name, '_url' => EditDocument::getUrl(['doctype' => 'customer', 'id' => $p->id]), 'supplier' => $p->supplier_name,
+            return ['customer' => $p->customer_name, '_url' => DocumentUrls::edit('customer', $p->id), 'supplier' => $p->supplier_name,
                 'they_owe' => $theyOwe, 'we_owe' => $weOwe, 'net' => $net,
                 'direction' => match (bccomp($net, '0', 3)) {
                     1 => __('They owe you'), -1 => __('You owe them'), default => __('Settled')

@@ -4,11 +4,10 @@ namespace App\Reports\Accounting;
 
 use App\Accounting\ExchangeRates;
 use App\Accounting\Statements\StatementEngine;
+use App\Forms\Input;
 use App\Models\User;
 use App\Printing\Money;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
 
 /**
@@ -53,10 +52,10 @@ class IraqiStatementsReport extends AccountingReport
     {
         return [
             $this->companyField($user),
-            Select::make('statement')->label(__('Statement'))->options(self::STATEMENTS)->required()->live()->selectablePlaceholder(false),
+            Input::select('statement', __('Statement'), self::STATEMENTS)->required()->noEmptyOption(),
             ...$this->dateFields(),
             ...array_slice($this->presentationFields(), 1), // no detail level: the layout is fixed
-            Toggle::make('compare')->label(__('Compare with the previous period'))->live(),
+            Input::toggle('compare', __('Compare with the previous period')),
         ];
     }
 

@@ -2,15 +2,13 @@
 
 namespace App\Reports\Accounting;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
+use App\Forms\Input;
 use App\Models\CostCenter;
 use App\Models\DocType;
 use App\Models\GlEntry;
 use App\Models\User;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -43,12 +41,11 @@ class GeneralLedgerReport extends AccountingReport
         return [
             $this->companyField($user),
             ...$this->dateFields(),
-            Select::make('account_id')->label(__('Account'))->searchable()->live()
-                ->options(fn (Get $get) => $this->accountOptions($get('company_id') ? (int) $get('company_id') : null))
-                ->helperText(__('A group includes every account inside it.')),
-            Select::make('cost_center_id')->label(__('Cost Center'))->searchable()->live()
-                ->options(fn (Get $get) => CostCenter::query()->where('company_id', $get('company_id'))->orderBy('cost_center_name')->pluck('cost_center_name', 'id')->all()),
-            TextInput::make('voucher_no')->label(__('Document Number'))->live(debounce: 500),
+            Input::select('account_id', __('Account'), fn (array $v) => $this->accountOptions($v['company_id'] ? (int) $v['company_id'] : null))->searchable()
+                ->help(__('A group includes every account inside it.')),
+            Input::select('cost_center_id', __('Cost Center'), fn (array $v) => CostCenter::query()->where('company_id', $v['company_id'])->orderBy('cost_center_name')->pluck('cost_center_name', 'id')->all())
+                ->searchable(),
+            Input::text('voucher_no', __('Document Number')),
         ];
     }
 
@@ -96,7 +93,7 @@ class GeneralLedgerReport extends AccountingReport
                 'posting_date' => $entry->posting_date->toDateString(),
                 'account' => $account?->label(),
                 'voucher' => $entry->voucher_no,
-                '_url' => EditDocument::getUrl(['doctype' => $entry->voucher_type, 'id' => $entry->voucher_id]),
+                '_url' => DocumentUrls::edit($entry->voucher_type, $entry->voucher_id),
                 'voucher_type' => $docTypes->get($entry->voucher_type)?->displayLabel() ?? (string) str($entry->voucher_type)->headline(),
                 'debit' => bccomp((string) $entry->debit, '0', 3) ? (string) $entry->debit : null,
                 'credit' => bccomp((string) $entry->credit, '0', 3) ? (string) $entry->credit : null,
