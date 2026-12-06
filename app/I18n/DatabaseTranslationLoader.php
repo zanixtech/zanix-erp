@@ -76,6 +76,12 @@ class DatabaseTranslationLoader implements Loader
         }
     }
 
+    /** Forget the versions read so far (tests: a rolled-back transaction can lower a version, which never happens on a server). */
+    public static function forgetVersions(): void
+    {
+        self::$versions = [];
+    }
+
     private function version(string $locale): int
     {
         // Re-read at most every 30 s, so long-running queue workers see edits too.
