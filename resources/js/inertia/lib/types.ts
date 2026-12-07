@@ -14,7 +14,11 @@ export type SidebarGroup = { key: string; label: string; icon: string | null; it
 export type SharedProps = {
     app: { name: string; company: string | null; version: string | null; helpUrl: string | null };
     locale: { code: string; dir: 'ltr' | 'rtl'; languages: { code: string; name: string }[] };
-    auth: { user: { name: string; email: string; isAdmin: boolean; menu: { key: string; label: string; url: string }[] } | null };
+    auth: {
+        user: { name: string; email: string; isAdmin: boolean; menu: { key: string; label: string; url: string }[] } | null;
+        /** Someone from a customer, signed in to the customer portal. */
+        portalUser: { name: string; email: string; customer: string | null } | null;
+    };
     sidebar: SidebarGroup[];
     strings: Record<string, string>;
     notices: Notice[];

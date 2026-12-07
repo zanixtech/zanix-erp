@@ -35,7 +35,7 @@ class PortalController
         Auth::guard('portal')->login($user);
         $request->session()->regenerate();
 
-        return redirect()->to('/portal');
+        return redirect()->to('/next/portal');
     }
 
     public function invoice(string $subdomain, int $id, PrintRenderer $renderer): Response
