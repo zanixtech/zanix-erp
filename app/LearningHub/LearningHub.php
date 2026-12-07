@@ -2,6 +2,7 @@
 
 namespace App\LearningHub;
 
+use App\Filament\App\Pages\HelpPage;
 use App\Models\Language;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -116,13 +117,22 @@ class LearningHub
             ->map(fn ($pages) => $pages->map(fn ($p) => ['slug' => $p['slug'], 'title' => ($titles[$p['slug']] ?? null) ?: $p['title']])->values()->all())->all();
     }
 
+    /** Where the help button on a screen goes (spec §9.2): the screen's page, or the first page. */
+    public function helpUrl(string $path): string
+    {
+        $slug = str_starts_with(trim($path, '/'), 'help/') ? null : $this->forScreen($path);
+
+        return HelpPage::urlFor($slug ?? array_key_first($this->english()));
+    }
+
     /**
      * The page about a screen, from its path inside Zanix (e.g. "d/sales_invoice/12", "pos", "crm/pipeline").
-     * A page naming that exact screen wins over a general one ("documents.edit").
+     * A page naming that exact screen wins over a general one ("documents.edit"). The React
+     * screens (/next/...) have the same pages as the screens they replace.
      */
     public function forScreen(string $path): ?string
     {
-        $path = trim($path, '/');
+        $path = preg_replace('~^next/~', '', trim($path, '/'));
         $best = null;
         $score = 0;
         foreach ($this->english() as $slug => $page) {

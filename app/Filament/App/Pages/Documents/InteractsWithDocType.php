@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages\Documents;
 
+use App\Http\Controllers\Next\OldDocumentAddress;
 use App\Models\DocType;
 use App\Models\User;
 use App\Permissions\PermissionDenied;
@@ -73,10 +74,14 @@ trait InteractsWithDocType
         return "{$m[1]}.{$rowKey}.{$m[3]}";
     }
 
-    /** Routes with constraints, so "new" is never read as a record id. */
+    /**
+     * Routes with constraints, so "new" is never read as a record id. Pages that
+     * moved to the React screens keep their address, which redirects there.
+     */
     public static function routes(Panel $panel, ?PageConfiguration $configuration = null): void
     {
-        Route::get(static::getRoutePath($panel), static::class)
+        $moved = in_array(OpensOnReactScreens::class, class_uses(static::class), true);
+        Route::get(static::getRoutePath($panel), $moved ? OldDocumentAddress::class : static::class)
             ->middleware(static::getRouteMiddleware($panel))
             ->withoutMiddleware(static::getWithoutRouteMiddleware($panel))
             ->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])

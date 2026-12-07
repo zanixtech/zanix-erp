@@ -115,6 +115,7 @@ final class UiStrings
             'To' => __('To'),
             'WhatsApp' => __('WhatsApp'),
             'by :name' => __('by :name'),
+            'Customize form' => __('Customize form'),
         ];
     }
 }

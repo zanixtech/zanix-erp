@@ -32,11 +32,12 @@ class PermissionPagesTest extends MetadataTestCase
 
     public function test_a_user_without_access_is_told_what_is_missing(): void
     {
+        $this->withoutVite();
         $this->actingAs($this->clerk);
 
         Livewire::test(ListDocuments::class, ['doctype' => 'company'])
             ->assertForbidden();
-        $this->get('http://acme.zanix.test/d/company')
+        $this->get('http://acme.zanix.test/next/d/company')
             ->assertForbidden()
             ->assertSee('Ask an administrator to give one of your roles the &quot;See&quot; permission for Company.', false);
         $this->assertNotContains('Company', collect(ListDocuments::getNavigationItems())->map->getLabel()->all());

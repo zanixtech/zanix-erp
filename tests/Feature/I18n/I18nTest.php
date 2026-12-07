@@ -55,9 +55,10 @@ class I18nTest extends MetadataTestCase
 
     public function test_each_user_sees_their_own_language_and_direction(): void
     {
+        $this->withoutVite();
         $this->admin->update(['locale' => 'ckb']);
 
-        $this->get('http://acme.zanix.test/d/company')
+        $this->get('http://acme.zanix.test/next/d/company')
             ->assertOk()
             ->assertSee('dir="rtl"', false)
             ->assertSee('lang="ckb"', false)
@@ -66,11 +67,12 @@ class I18nTest extends MetadataTestCase
 
     public function test_a_disabled_language_falls_back_to_english(): void
     {
+        $this->withoutVite();
         Language::query()->whereKey('ar')->update(['is_enabled' => false]);
         Language::flush();
         $this->admin->update(['locale' => 'ar']);
 
-        $this->get('http://acme.zanix.test/d/company')->assertOk()->assertSee('dir="ltr"', false)->assertSee('lang="en"', false);
+        $this->get('http://acme.zanix.test/next/d/company')->assertOk()->assertSee('dir="ltr"', false)->assertSee('lang="en"', false);
     }
 
     public function test_standard_labels_use_the_product_translation_and_a_company_can_override(): void

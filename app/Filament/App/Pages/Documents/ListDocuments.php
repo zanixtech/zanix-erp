@@ -25,6 +25,7 @@ class ListDocuments extends Page implements HasTable
 {
     use InteractsWithDocType;
     use InteractsWithTable;
+    use OpensOnReactScreens;
 
     protected static ?string $slug = 'd/{doctype}';
 

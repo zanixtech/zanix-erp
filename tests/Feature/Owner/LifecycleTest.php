@@ -39,9 +39,10 @@ class LifecycleTest extends MetadataTestCase
 
     public function test_read_only_means_everything_can_be_seen_but_nothing_changed(): void
     {
+        $this->withoutVite();
         $this->tenant->forceFill(['status' => TenantStatus::ReadOnly, 'status_reason' => 'The free trial ended on 2026-10-01.'])->save();
 
-        $this->get('http://acme.zanix.test/d/customer')->assertOk();
+        $this->get('http://acme.zanix.test/next/d/customer')->assertOk();
         $this->assertStringContainsString('Zanix is read-only: The free trial ended on 2026-10-01.', TenantBanner::text());
         foreach ([
             fn () => app(DocumentService::class)->create(DocType::named('brand'), ['brand_name' => 'Bosch'], $this->admin),

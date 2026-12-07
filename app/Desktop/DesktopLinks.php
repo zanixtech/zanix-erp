@@ -97,10 +97,15 @@ class DesktopLinks
         return $this->pick($this->user->desktop['shortcuts'] ?? null, self::DEFAULT_SHORTCUTS, $this->shortcutOptions(), 6);
     }
 
-    /** A link's place in the panel, e.g. "/d/sales_invoice": the same for every company, so it can be kept. */
+    /**
+     * A link's place in the panel, e.g. "/d/sales_invoice": the same for every company, so it can be kept.
+     * Screens that moved to React (/next/...) keep the key they had, so saved choices still match.
+     */
     public static function key(?string $url): string
     {
-        return '/'.ltrim((string) parse_url((string) $url, PHP_URL_PATH), '/');
+        $path = '/'.ltrim((string) parse_url((string) $url, PHP_URL_PATH), '/');
+
+        return str_starts_with($path, '/next/') ? substr($path, 5) : $path;
     }
 
     /**

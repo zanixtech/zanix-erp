@@ -43,7 +43,7 @@ type Props = SharedProps & {
     steps: Partial<Record<'submit' | 'cancel' | 'amend' | 'delete', Step>>;
     actions: Action[];
     extras: Extras;
-    urls: { list: string; classic: string };
+    urls: { list: string };
 };
 
 const badge = {
@@ -120,9 +120,6 @@ export default function DocumentFormPage() {
                     {document?.status && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${badge[document.status.color]}`}>{document.status.label}</span>}
                     {document?.amendedFrom && <span className="text-xs text-zanix-graphite">{t('Amended from :name', { name: document.amendedFrom })}</span>}
                     <span className="flex-1" />
-                    <a href={urls.classic} className="px-1 text-sm text-zanix-graphite underline hover:text-zanix-red">
-                        {t('Open in the current interface')}
-                    </a>
                     <ToolButton label={t('My form')} onClick={() => setTool('myForm')}>
                         <EyeSlashIcon className="size-4" />
                     </ToolButton>

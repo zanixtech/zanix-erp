@@ -152,6 +152,16 @@ export default function Shell({ title, children }: { title: string; children: Re
                     </button>
                     <h1 className="flex-1 truncate text-lg font-semibold">{title}</h1>
                     {app.company && <span className="hidden text-sm text-zanix-graphite md:inline">{app.company}</span>}
+                    {app.helpUrl && (
+                        <a
+                            href={app.helpUrl}
+                            title={t('Help for this screen')}
+                            aria-label={t('Help for this screen')}
+                            className="zx-help-button flex size-8 items-center justify-center rounded-full border border-zanix-orbit text-sm font-semibold text-zanix-graphite hover:border-zanix-red hover:text-zanix-red"
+                        >
+                            ?
+                        </a>
+                    )}
                     <UserMenu />
                 </header>
                 <main className="p-4 sm:p-6">{children}</main>

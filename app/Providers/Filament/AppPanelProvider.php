@@ -4,7 +4,6 @@ namespace App\Providers\Filament;
 
 use App\Demo\Demo;
 use App\Filament\App\Pages\ChooseUsersPage;
-use App\Filament\App\Pages\HelpPage;
 use App\Filament\App\Pages\PosPage;
 use App\Filament\App\Pages\Security\ApiTokensPage;
 use App\Filament\App\Pages\Security\ApprovalPinPage;
@@ -102,10 +101,8 @@ class AppPanelProvider extends PanelProvider
             ->spaUrlExceptions(['*/pos'])
             // The help button on every screen (spec §9.2): opens this screen's Learning Hub page.
             ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_BEFORE, function () {
-                $hub = app(LearningHub::class);
-                $path = trim(substr(request()->getPathInfo(), strlen(parse_url(Filament::getUrl() ?? '/', PHP_URL_PATH) ?? '')), '/');
-                $slug = str_starts_with($path, 'help/') ? null : $hub->forScreen($path);
-                $url = $slug ? HelpPage::urlFor($slug) : HelpPage::urlFor(array_key_first($hub->english()));
+                $path = substr(request()->getPathInfo(), strlen(parse_url(Filament::getUrl() ?? '/', PHP_URL_PATH) ?? ''));
+                $url = app(LearningHub::class)->helpUrl($path);
 
                 return '<a href="'.e($url).'" class="zx-help-button" title="'.e(__('Help for this screen')).'" aria-label="'.e(__('Help for this screen')).'">?</a>';
             })
