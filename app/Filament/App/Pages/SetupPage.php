@@ -2,7 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
-use App\Models\Company;
+use App\Filament\MovedToReact;
 use App\Models\Currency;
 use App\Setup\SampleData;
 use App\Setup\SetupWizard;
@@ -35,6 +35,8 @@ use Illuminate\Validation\ValidationException;
  */
 class SetupPage extends Page
 {
+    use MovedToReact;
+
     protected static ?string $slug = 'setup';
 
     protected static bool $shouldRegisterNavigation = false;
@@ -44,7 +46,7 @@ class SetupPage extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->is_admin && (SetupWizard::pending() || SampleData::exists());
+        return SetupWizard::canOpen(auth()->user());
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -59,12 +61,7 @@ class SetupPage extends Page
 
     public function mount(): void
     {
-        $company = Company::query()->orderBy('id')->firstOrFail();
-        $this->form->fill([
-            'name' => $company->name, 'tax_id' => $company->tax_id, 'taxes_enabled' => (bool) $company->taxes_enabled,
-            'currency_id' => $company->default_currency_id, 'stock_valuation_method' => $company->stock_valuation_method ?: 'FIFO',
-            'owners' => [['partner_name' => auth()->user()->name, 'share_percent' => 100]], 'sample_data' => false,
-        ]);
+        $this->form->fill(SetupWizard::defaults(auth()->user()));
     }
 
     public function form(Schema $schema): Schema
@@ -150,10 +147,7 @@ class SetupPage extends Page
 
     public function deleteSample(): void
     {
-        ['deleted' => $deleted, 'kept' => $kept] = app(SampleData::class)->delete(auth()->user());
-
-        Notification::make()->success()->title(__('Deleted :count sample records.', ['count' => $deleted]))
-            ->body($kept ? __(':count are used on documents, so they were kept. Cancel or delete those documents, then try again.', ['count' => $kept]) : null)->send();
+        $kept = app(SampleData::class)->deleteAndTell(auth()->user());
         $this->redirect($kept ? static::getUrl() : filament()->getUrl());
     }
 }

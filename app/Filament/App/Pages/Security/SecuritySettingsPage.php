@@ -2,8 +2,8 @@
 
 namespace App\Filament\App\Pages\Security;
 
+use App\Filament\MovedToReact;
 use App\Models\Role;
-use App\Permissions\SecurityLog;
 use App\Security\SecuritySettings;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -18,10 +18,13 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Validation\ValidationException;
 
 /** Company-wide security choices (spec §4.9): who must use 2FA, idle sign-out. */
 class SecuritySettingsPage extends Page
 {
+    use MovedToReact;
+
     protected static ?string $slug = 'settings/security';
 
     protected static ?int $navigationSort = 4;
@@ -91,24 +94,10 @@ class SecuritySettingsPage extends Page
 
     public function save(): void
     {
-        $state = $this->form->getState();
-        $before = SecuritySettings::current();
-
-        $after = new SecuritySettings(
-            twoFactorForAdmins: (bool) $state['two_factor_for_admins'],
-            twoFactorForEveryone: (bool) $state['two_factor_for_everyone'],
-            twoFactorRoles: array_map('intval', $state['two_factor_roles'] ?? []),
-            idleTimeoutMinutes: (int) $state['idle_timeout_minutes'],
-        );
-        $after->save();
-
-        $changes = array_filter(
-            $after->toArray(),
-            fn ($value, $key) => $before->toArray()[$key] !== $value,
-            ARRAY_FILTER_USE_BOTH,
-        );
-        if ($changes) {
-            app(SecurityLog::class)->record(SecurityLog::SECURITY_SETTINGS_CHANGED, $changes);
+        try {
+            SecuritySettings::change($this->form->getState());
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $k) => ["data.{$k}" => $m])->all());
         }
 
         Notification::make()->success()->title(__('Security settings saved.'))->send();

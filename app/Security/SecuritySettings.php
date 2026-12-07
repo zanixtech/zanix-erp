@@ -3,6 +3,9 @@
 namespace App\Security;
 
 use App\Models\Setting;
+use App\Permissions\SecurityLog;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 /** Per-tenant security choices made by an administrator (spec §4.9). */
 final readonly class SecuritySettings
@@ -30,6 +33,38 @@ final readonly class SecuritySettings
             twoFactorRoles: array_map('intval', $value['two_factor_roles'] ?? []),
             idleTimeoutMinutes: (int) ($value['idle_timeout_minutes'] ?? 120),
         );
+    }
+
+    /**
+     * Saves what an administrator chose on the security settings screen; real changes go to the security log.
+     *
+     * @param  array<string, mixed>  $state
+     *
+     * @throws ValidationException keyed by field
+     */
+    public static function change(array $state): self
+    {
+        Validator::make($state, [
+            'two_factor_for_admins' => ['boolean'], 'two_factor_for_everyone' => ['boolean'],
+            'two_factor_roles' => ['array'], 'two_factor_roles.*' => ['integer'],
+            'idle_timeout_minutes' => ['required', 'integer', 'between:5,1440'],
+        ], [], ['idle_timeout_minutes' => __('Sign out after this many minutes without activity')])->validate();
+
+        $before = self::current()->toArray();
+        $after = new self(
+            twoFactorForAdmins: (bool) ($state['two_factor_for_admins'] ?? false),
+            twoFactorForEveryone: (bool) ($state['two_factor_for_everyone'] ?? false),
+            twoFactorRoles: array_map('intval', $state['two_factor_roles'] ?? []),
+            idleTimeoutMinutes: (int) $state['idle_timeout_minutes'],
+        );
+        $after->save();
+
+        $changes = array_filter($after->toArray(), fn ($value, $key) => $before[$key] !== $value, ARRAY_FILTER_USE_BOTH);
+        if ($changes) {
+            app(SecurityLog::class)->record(SecurityLog::SECURITY_SETTINGS_CHANGED, $changes);
+        }
+
+        return $after;
     }
 
     public function save(): void

@@ -28,7 +28,7 @@ class RequireTwoFactorByPolicy
         $user = Filament::auth()->user();
 
         if (! $user instanceof User
-            || $request->routeIs(DeviceLimit::getRouteName(), 'filament.*.auth.logout')
+            || $request->routeIs(DeviceLimit::getRouteName(), 'zanix.next.device-limit*', 'filament.*.auth.logout')
             || ! app(TwoFactorPolicy::class)->requiredFor($user)
             || MultiFactorChallenge::make()->hasEnabledProviders($user)) {
             return $next($request);

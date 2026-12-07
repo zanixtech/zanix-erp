@@ -7,6 +7,7 @@ use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Setting;
 use App\Models\User;
+use App\Notices\Notice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -79,6 +80,16 @@ class SampleData
         Setting::put(self::KEY, array_merge(Setting::get(self::KEY, []), $made));
 
         return compact('items', 'costs', 'install', 'supplier', 'customers', 'brands');
+    }
+
+    /** Deletes the sample data and says how it went; returns whether some were kept because documents use them. */
+    public function deleteAndTell(User $admin): bool
+    {
+        ['deleted' => $deleted, 'kept' => $kept] = $this->delete($admin);
+        Notice::success(__('Deleted :count sample records.', ['count' => $deleted]))
+            ->body($kept ? __(':count are used on documents, so they were kept. Cancel or delete those documents, then try again.', ['count' => $kept]) : null)->send();
+
+        return $kept > 0;
     }
 
     /** @return array{deleted: int, kept: int} records used on a document stay (and stay listed, to try again later) */

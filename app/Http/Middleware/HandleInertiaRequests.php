@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Frontend\ShellNotices;
 use App\Frontend\Sidebar;
 use App\Frontend\UiStrings;
+use App\Frontend\UserMenu;
 use App\LearningHub\LearningHub;
 use App\Models\Language;
 use App\Models\User;
@@ -41,7 +42,7 @@ class HandleInertiaRequests extends Middleware
                 'languages' => Language::enabled()->map(fn (Language $l) => ['code' => $l->code, 'name' => $l->native_name])->values()->all(),
             ],
             'auth' => [
-                'user' => $user instanceof User ? ['name' => $user->name, 'email' => $user->email, 'isAdmin' => (bool) $user->is_admin] : null,
+                'user' => $user instanceof User ? ['name' => $user->name, 'email' => $user->email, 'isAdmin' => (bool) $user->is_admin, 'menu' => tenancy()->initialized ? UserMenu::items($user) : []] : null,
             ],
             'sidebar' => fn () => $user instanceof User ? Sidebar::for($user, $request->url()) : [],
             'strings' => fn () => UiStrings::all(),

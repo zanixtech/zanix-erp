@@ -2,12 +2,12 @@
 
 namespace App\Filament\App\Pages\Security;
 
+use App\Api\ApiTokens;
+use App\Filament\MovedToReact;
 use App\Models\User;
-use App\Permissions\SecurityLog;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -23,7 +23,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 /** Personal API tokens (spec §4.13): act as you, with your permissions. */
 class ApiTokensPage extends Page implements HasTable
 {
-    use InteractsWithTable;
+    use InteractsWithTable, MovedToReact;
 
     protected static ?string $slug = 'api-tokens';
 
@@ -78,11 +78,7 @@ class ApiTokensPage extends Page implements HasTable
             ->recordActions([
                 Action::make('revoke')->label(__('Revoke'))->color('danger')->requiresConfirmation()
                     ->modalDescription(__('Programs using this token stop working at once.'))
-                    ->action(function (PersonalAccessToken $record) {
-                        $record->delete();
-                        app(SecurityLog::class)->record(SecurityLog::API_TOKEN_REVOKED, ['token' => $record->name], $this->user());
-                        Notification::make()->success()->title(__('Token ":name" revoked.', ['name' => $record->name]))->send();
-                    }),
+                    ->action(fn (PersonalAccessToken $record) => app(ApiTokens::class)->revoke($this->user(), $record)->send()),
             ]);
     }
 
@@ -93,13 +89,9 @@ class ApiTokensPage extends Page implements HasTable
                 ->schema([
                     TextInput::make('name')->label(__('Name'))->required()->maxLength(100)->placeholder(__('e.g. Online shop, Accounting export')),
                     Select::make('expires')->label(__('Expires'))->selectablePlaceholder(false)->default('90')
-                        ->options(['30' => __('In 30 days'), '90' => __('In 90 days'), '365' => __('In a year'), 'never' => __('Never')]),
+                        ->options(ApiTokens::expiries()),
                 ])
-                ->action(function (array $data) {
-                    $token = $this->user()->createToken($data['name'], ['*'], $data['expires'] === 'never' ? null : now()->addDays((int) $data['expires']));
-                    $this->plainToken = $token->plainTextToken;
-                    app(SecurityLog::class)->record(SecurityLog::API_TOKEN_CREATED, ['token' => $data['name'], 'expires' => $data['expires']], $this->user());
-                }),
+                ->action(fn (array $data) => $this->plainToken = app(ApiTokens::class)->create($this->user(), $data['name'], $data['expires'])),
             Action::make('docs')->label(__('API documentation'))->color('gray')->url(fn () => ApiDocsPage::getUrl()),
         ];
     }

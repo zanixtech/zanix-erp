@@ -89,6 +89,25 @@ class SessionTracker
         $this->log->record(SecurityLog::SESSION_ENDED, ['device' => $session->device_label, 'reason' => $reason], $session->user, $by);
     }
 
+    /** Signs out one of the user's own devices. */
+    public function signOutDevice(User $user, int $sessionId, string $reason): UserSession
+    {
+        $session = UserSession::query()->where('user_id', $user->id)->findOrFail($sessionId);
+        $this->end($session, $reason, $user);
+
+        return $session;
+    }
+
+    /** Signs out every device of the user except this one. */
+    public function signOutOthers(User $user, ?UserSession $current): void
+    {
+        foreach (UserSession::query()->live()->where('user_id', $user->id)->get() as $session) {
+            if ($session->id !== $current?->id) {
+                $this->end($session, 'removed', $user);
+            }
+        }
+    }
+
     public function activatePendingIfRoom(UserSession $session): bool
     {
         if ($session->status !== UserSession::PENDING) {

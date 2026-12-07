@@ -3,16 +3,16 @@
 namespace App\Filament\App\Pages;
 
 use App\Exports\DataExport;
-use App\Jobs\ExportTenantData;
-use Filament\Notifications\Notification;
+use App\Filament\MovedToReact;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Number;
 
 /** Settings → Export all data (spec §8.3): one ZIP with every record and file, made in the background. Works when read-only too. */
 class DataExportPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.data-export';
 
     protected static ?string $slug = 'settings/export';
@@ -44,19 +44,17 @@ class DataExportPage extends Page
 
     public static function downloadUrl(string $file): string
     {
-        return route('zanix.export.download', ['subdomain' => tenant()?->subdomain(), 'file' => $file]);
+        return DataExport::downloadUrl($file);
     }
 
     public function prepare(): void
     {
-        ExportTenantData::dispatch((string) tenant()->getTenantKey(), (int) auth()->id());
-        Notification::make()->success()->title(__('The export is being prepared. You\'ll get a notification with the download when it\'s ready (a few minutes for a big company).'))->send();
+        DataExport::prepare(auth()->user())->send();
     }
 
     /** @return list<array{name: string, size: string, made: string, url: string}> */
     public function exports(): array
     {
-        return array_map(fn ($e) => ['name' => $e['name'], 'size' => Number::fileSize($e['size']), 'made' => date('Y-m-d H:i', $e['made']), 'url' => self::downloadUrl($e['name'])],
-            app(DataExport::class)->ready());
+        return app(DataExport::class)->listed();
     }
 }

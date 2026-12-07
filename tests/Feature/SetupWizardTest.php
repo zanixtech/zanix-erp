@@ -27,7 +27,8 @@ class SetupWizardTest extends MetadataTestCase
     public function test_a_new_customer_is_sent_to_the_wizard_until_it_is_finished(): void
     {
         Livewire::test(Dashboard::class)->assertRedirect(SetupPage::getUrl());
-        $this->get('http://acme.zanix.test/setup')->assertOk()->assertSee('let&#039;s set up your company', false)->assertSee('Owners')->assertSee('Sample data');
+        $this->get('http://acme.zanix.test/setup')->assertRedirect('/next/setup');
+        $this->withoutVite()->get('http://acme.zanix.test/next/setup')->assertOk()->assertInertia(fn ($page) => $page->component('Setup')->where('pending', true)->etc());
 
         Livewire::test(SetupPage::class)
             ->fillForm(['name' => 'Acme Trading LLC', 'tax_id' => '123456789', 'currency_id' => $this->currencyId('USD'), 'stock_valuation_method' => 'Moving Average',

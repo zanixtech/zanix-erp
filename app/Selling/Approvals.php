@@ -7,9 +7,12 @@ use App\Models\Company;
 use App\Models\Document;
 use App\Models\GlEntry;
 use App\Models\User;
+use App\Permissions\SecurityLog;
 use App\Printing\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Discount and refund controls (spec §6.3): a maximum discount per role,
@@ -36,6 +39,32 @@ class Approvals
     {
         return $user->is_admin || DB::table('roles')->join('role_user', 'role_user.role_id', '=', 'roles.id')
             ->where(['role_user.user_id' => $user->id, 'roles.can_approve' => true])->exists();
+    }
+
+    /**
+     * Sets a manager's approval PIN, after checking their password; no two managers share a PIN, so approvals name the right person.
+     *
+     * @throws ValidationException keyed by field (password, pin, pin_confirmation)
+     */
+    public function setPin(User $user, array $data): void
+    {
+        Validator::make($data, [
+            'password' => ['required', 'string'],
+            'pin' => ['required', 'regex:/^\d{4,8}$/'],
+            'pin_confirmation' => ['required', 'same:pin'],
+        ], ['pin.regex' => __('The PIN is 4 to 8 digits.'), 'pin_confirmation.same' => __('The two PINs are different.')],
+            ['password' => __('Your password'), 'pin' => __('New PIN'), 'pin_confirmation' => __('New PIN again')])->validate();
+
+        if (! Hash::check($data['password'], $user->getAuthPassword())) {
+            throw ValidationException::withMessages(['password' => __('That isn\'t your password.')]);
+        }
+        $taken = User::query()->whereKeyNot($user->id)->whereNotNull('approval_pin')->get()->contains(fn (User $other) => Hash::check($data['pin'], $other->approval_pin));
+        if ($taken) {
+            throw ValidationException::withMessages(['pin' => __('Choose another PIN; this one is already used by someone else.')]);
+        }
+
+        $user->forceFill(['approval_pin' => Hash::make($data['pin'])])->save();
+        app(SecurityLog::class)->record(SecurityLog::APPROVAL_PIN_SET, [], $user);
     }
 
     /** The manager whose PIN this is, if any. */

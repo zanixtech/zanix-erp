@@ -16,7 +16,8 @@ final class Demo
 
     /** Personal screens the shared demo user can't open, so no visitor locks the others out. */
     public const BLOCKED_ROUTES = ['filament.app.auth.profile', 'filament.app.pages.my-sessions', 'filament.app.pages.api-tokens',
-        'filament.app.pages.approval-pin', 'filament.app.pages.telegram'];
+        'filament.app.pages.approval-pin', 'filament.app.pages.telegram',
+        'zanix.next.my-sessions*', 'zanix.next.api-tokens*', 'zanix.next.approval-pin*', 'zanix.next.telegram*'];
 
     public static function active(): bool
     {

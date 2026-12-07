@@ -23,9 +23,27 @@ class SetupWizard
 
     public function __construct(private readonly DocumentService $documents, private readonly SampleData $sample) {}
 
+    /** Administrators open setup while it is unfinished, and afterwards while the sample data is there to delete. */
+    public static function canOpen(mixed $user): bool
+    {
+        return $user instanceof User && $user->is_admin && (self::pending() || SampleData::exists());
+    }
+
     public static function pending(): bool
     {
         return (bool) Setting::get(self::PENDING);
+    }
+
+    /** @return array<string, mixed> what the wizard starts with: the company as signup made it, and the administrator as the only owner */
+    public static function defaults(User $admin): array
+    {
+        $company = Company::query()->orderBy('id')->firstOrFail();
+
+        return [
+            'name' => $company->name, 'tax_id' => $company->tax_id, 'taxes_enabled' => (bool) $company->taxes_enabled,
+            'currency_id' => $company->default_currency_id, 'stock_valuation_method' => $company->stock_valuation_method ?: 'FIFO',
+            'owners' => [['partner_name' => $admin->name, 'share_percent' => 100]], 'sample_data' => false,
+        ];
     }
 
     /** @param  list<array{share_percent: mixed}>  $owners */

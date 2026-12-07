@@ -47,7 +47,7 @@ class EnforceSessionSecurity
         }
 
         if ($session->status === UserSession::PENDING && ! $this->tracker->activatePendingIfRoom($session)
-            && ! $request->routeIs(DeviceLimit::getRouteName(), '*livewire.update', 'filament.*.auth.logout')) {
+            && ! $request->routeIs(DeviceLimit::getRouteName(), 'zanix.next.device-limit*', '*livewire.update', 'filament.*.auth.logout')) {
             return redirect()->to(DeviceLimit::getUrl());
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages\Security;
 
+use App\Filament\MovedToReact;
 use App\Messaging\TelegramBot;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -12,6 +13,8 @@ use Illuminate\Contracts\Support\Htmlable;
 /** Link your Telegram to the Zanix bot to get alerts there (spec §4.7). */
 class TelegramPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.telegram';
 
     protected static ?string $slug = 'telegram';
@@ -50,7 +53,7 @@ class TelegramPage extends Page
             Action::make('disconnect')->label(__('Disconnect'))->color('danger')->requiresConfirmation()
                 ->visible(fn () => $this->isLinked())
                 ->action(function () {
-                    auth()->user()->update(['telegram_chat_id' => null]);
+                    $this->bot()->unlink(auth()->user());
                     Notification::make()->success()->title(__('Telegram disconnected. Alerts now only appear in Zanix.'))->send();
                 }),
         ];

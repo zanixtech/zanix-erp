@@ -224,6 +224,17 @@ class AttachmentService
         return (int) (tenant('storage_limit_mb') ?? 1024) * 1024 * 1024;
     }
 
+    /** "120 MB of 1 GB used (11%)." */
+    public function usage(): string
+    {
+        $used = $this->usedBytes();
+        $limit = $this->limitBytes();
+
+        return __(':used of :limit used (:percent%). Largest files first.', [
+            'used' => self::human($used), 'limit' => self::human($limit), 'percent' => $limit ? (int) floor(100 * $used / $limit) : 0,
+        ]);
+    }
+
     public static function human(int $bytes): string
     {
         return match (true) {
