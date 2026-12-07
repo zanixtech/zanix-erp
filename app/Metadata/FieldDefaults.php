@@ -87,6 +87,25 @@ class FieldDefaults
         );
     }
 
+    /**
+     * Saves the defaults a form sent for one scope: ticks as "1" or nothing, an
+     * empty value removes the default. Read-only fields and $skip are left alone.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  list<string>  $skip
+     */
+    public function saveForm(DocType $docType, DefaultScope $scope, int $scopeId, array $values, array $skip = []): void
+    {
+        foreach ($docType->dataFields() as $field) {
+            if (! array_key_exists($field->fieldname, $values) || $field->is_read_only || in_array($field->fieldname, $skip, true)) {
+                continue;
+            }
+            $value = $values[$field->fieldname];
+            $this->set($docType, $field->fieldname, $scope, $scopeId,
+                is_bool($value) ? ($value ? '1' : null) : ($value === null || $value === '' ? null : (string) $value));
+        }
+    }
+
     /** @return array<string, string> fieldname => value set exactly at this scope */
     public function at(DocType $docType, DefaultScope $scope, int $scopeId): array
     {

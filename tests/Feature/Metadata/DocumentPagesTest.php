@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Metadata;
 
-use App\Filament\App\Pages\CustomizeForm;
 use App\Filament\App\Pages\Documents\CreateDocument;
 use App\Filament\App\Pages\Documents\EditDocument;
 use App\Filament\App\Pages\Documents\ListDocuments;
@@ -139,10 +138,9 @@ class DocumentPagesTest extends MetadataTestCase
 
     public function test_admins_add_custom_fields_from_customize_form(): void
     {
-        Livewire::test(CustomizeForm::class, ['doctype' => 'company'])
-            ->assertOk()
-            ->callTableAction('addField', data: ['label' => 'Region', 'fieldtype' => 'data', 'in_filter' => true])
-            ->assertHasNoTableActionErrors();
+        $this->withoutVite();
+        $this->post('http://acme.zanix.test/next/customize-form/company/fields', ['label' => 'Region', 'fieldtype' => 'data', 'in_filter' => true])
+            ->assertSessionHasNoErrors();
 
         $this->assertTrue(DocType::named('company')->field('custom_region')->is_indexed);
     }
@@ -151,7 +149,8 @@ class DocumentPagesTest extends MetadataTestCase
     {
         $this->actingAs(User::query()->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret']));
 
-        Livewire::test(CustomizeForm::class, ['doctype' => 'company'])->assertForbidden();
+        $this->get('http://acme.zanix.test/next/customize-form/company')->assertForbidden();
+        $this->post('http://acme.zanix.test/next/customize-form/company/fields', ['label' => 'Region', 'fieldtype' => 'data'])->assertForbidden();
     }
 
     public function test_doc_types_appear_in_the_navigation(): void
@@ -169,7 +168,8 @@ class DocumentPagesTest extends MetadataTestCase
         $this->get('http://acme.zanix.test/next/d/company')->assertOk()->assertSee('Acme Trading');
         $this->get('http://acme.zanix.test/next/d/company/new')->assertOk();
         $this->get("http://acme.zanix.test/next/d/company/{$this->company->id}")->assertOk();
-        $this->get('http://acme.zanix.test/customize-form/company')->assertOk();
+        $this->get('http://acme.zanix.test/customize-form/company')->assertRedirect('/next/customize-form/company');
+        $this->get('http://acme.zanix.test/next/customize-form/company')->assertOk();
         $this->get('http://acme.zanix.test/next/settings/naming-series')->assertOk();
         $this->get('http://acme.zanix.test/next/d/nothing')->assertNotFound();
     }

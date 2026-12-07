@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\I18n;
 
-use App\Filament\App\Pages\TranslateLabels;
 use App\Filament\Owner\Pages\Translations;
 use App\I18n\TranslationEditor;
 use App\I18n\TranslationScanner;
@@ -190,11 +189,13 @@ class I18nTest extends MetadataTestCase
     {
         $field = DocType::named('company')->field('tax_id');
 
-        Livewire::test(TranslateLabels::class)
-            ->assertOk()
-            ->call('updateTableColumnState', 'label_ar', (string) $field->id, 'الرقم الضريبي');
-
+        $this->putJson("http://acme.zanix.test/next/settings/form-labels/{$field->id}", ['locale' => 'ar', 'value' => ' الرقم الضريبي '])
+            ->assertOk()->assertJson(['value' => 'الرقم الضريبي']);
         $this->assertSame('الرقم الضريبي', $field->fresh()->label['ar']);
+
+        $this->putJson("http://acme.zanix.test/next/settings/form-labels/{$field->id}", ['locale' => 'ar', 'value' => ''])->assertOk();
+        $this->assertArrayNotHasKey('ar', $field->fresh()->label, 'Empty goes back to Zanix\'s own translation');
+        $this->putJson("http://acme.zanix.test/next/settings/form-labels/{$field->id}", ['locale' => 'en', 'value' => 'Tax'])->assertUnprocessable();
     }
 
     private function key(string $namespace, string $group, string $key, string $source): TranslationKey

@@ -197,14 +197,7 @@ final class DocumentToolsController
         $this->authorize($user, $docType, PermissionType::Read);
 
         app(UserFormPreferences::class)->setHiddenFields($user, $docType, array_values(array_filter((array) $request->input('hidden', []), 'is_string')));
-        $defaults = (array) $request->input('defaults', []);
-        foreach ($docType->dataFields() as $field) {
-            if (array_key_exists($field->fieldname, $defaults) && ! $field->is_read_only) {
-                $value = $defaults[$field->fieldname];
-                app(FieldDefaults::class)->set($docType, $field->fieldname, DefaultScope::User, $user->id,
-                    is_bool($value) ? ($value ? '1' : null) : ($value === null || $value === '' ? null : (string) $value));
-            }
-        }
+        app(FieldDefaults::class)->saveForm($docType, DefaultScope::User, $user->id, (array) $request->input('defaults', []));
         Notice::success(__('Your form settings are saved.'))->send();
 
         return back();

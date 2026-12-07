@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Filament\MovedToReact;
 use App\Metadata\FieldType;
 use App\Models\DocField;
 use App\Models\DocType;
@@ -17,7 +18,6 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Arr;
 
 /**
  * Labels of this company's forms in each language (spec §4.3), including
@@ -27,6 +27,7 @@ use Illuminate\Support\Arr;
 class TranslateLabels extends Page implements HasTable
 {
     use InteractsWithTable;
+    use MovedToReact;
 
     protected static ?string $slug = 'settings/form-labels';
 
@@ -86,9 +87,7 @@ class TranslateLabels extends Page implements HasTable
                     ->placeholder(fn (DocField $r) => __($r->label['en'] ?? '', [], $language->code))
                     ->getStateUsing(fn (DocField $r) => $r->label[$language->code] ?? null)
                     ->updateStateUsing(function (DocField $record, ?string $state) use ($language) {
-                        $label = $record->label ?? [];
-                        filled($state) ? $label[$language->code] = trim($state) : Arr::forget($label, $language->code);
-                        $record->update(['label' => $label]);
+                        $record->translateLabel($language->code, $state);
 
                         return $state;
                     }))->values()->all(),
