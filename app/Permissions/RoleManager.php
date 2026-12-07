@@ -15,6 +15,24 @@ class RoleManager
 {
     public function __construct(private readonly SecurityLog $log, private readonly Permissions $permissions) {}
 
+    /**
+     * Saves a role from the roles screen: name and description, selling controls and permissions, in one go.
+     *
+     * @param  array{name?: string, description?: ?string, max_discount?: mixed, can_approve?: bool, permissions?: array<int, list<string>>}  $data
+     */
+    public function save(?Role $role, array $data): Role
+    {
+        return DB::transaction(function () use ($role, $data) {
+            $role = $role
+                ? $this->update($role, (string) ($data['name'] ?? ''), $data['description'] ?? null)
+                : $this->create((string) ($data['name'] ?? ''), $data['description'] ?? null);
+            $this->setPermissions($role, $data['permissions'] ?? []);
+            $this->setControls($role, $data['max_discount'] ?? null, (bool) ($data['can_approve'] ?? false));
+
+            return $role;
+        });
+    }
+
     public function create(string $name, ?string $description = null): Role
     {
         $this->validateName($name, null);

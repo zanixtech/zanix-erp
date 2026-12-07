@@ -6,6 +6,7 @@ use App\Filament\App\Resources\Webhooks\Pages\CreateWebhook;
 use App\Filament\App\Resources\Webhooks\Pages\EditWebhook;
 use App\Filament\App\Resources\Webhooks\Pages\ListWebhooks;
 use App\Filament\App\Resources\Webhooks\RelationManagers\DeliveriesRelationManager;
+use App\Filament\ResourceMovedToReact;
 use App\Models\DocType;
 use App\Models\Webhook;
 use App\Webhooks\UrlGuard;
@@ -26,6 +27,8 @@ use Filament\Tables\Table;
 /** Settings → Webhooks (spec §4.13). */
 class WebhookResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = Webhook::class;
 
     protected static ?string $slug = 'settings/webhooks';
@@ -52,7 +55,7 @@ class WebhookResource extends Resource
 
     public static function eventLabels(): array
     {
-        return ['created' => __('Created'), 'updated' => __('Changed'), 'submitted' => __('Submitted'), 'cancelled' => __('Cancelled'), 'deleted' => __('Deleted')];
+        return Webhook::eventLabels();
     }
 
     public static function form(Schema $schema): Schema

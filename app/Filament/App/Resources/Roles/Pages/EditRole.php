@@ -6,7 +6,6 @@ use App\Filament\App\Resources\Roles\RoleResource;
 use App\Permissions\RoleManager;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class EditRole extends EditRecord
@@ -23,14 +22,7 @@ class EditRole extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         try {
-            return DB::transaction(function () use ($record, $data) {
-                $manager = app(RoleManager::class);
-                $manager->update($record, $data['name'], $data['description'] ?? null);
-                $manager->setPermissions($record, $data['permissions'] ?? []);
-                $manager->setControls($record, $data['max_discount'] ?? null, (bool) ($data['can_approve'] ?? false));
-
-                return $record;
-            });
+            return app(RoleManager::class)->save($record, $data);
         } catch (ValidationException $e) {
             RoleResource::rethrowForFormPublic($e);
         }

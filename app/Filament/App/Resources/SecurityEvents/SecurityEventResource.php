@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\SecurityEvents;
 
 use App\Filament\App\Resources\AdminOnly;
 use App\Filament\App\Resources\SecurityEvents\Pages\ListSecurityEvents;
+use App\Filament\ResourceMovedToReact;
 use App\Models\SecurityEvent;
 use App\Permissions\SecurityLog;
 use Filament\Resources\Resource;
@@ -14,7 +15,7 @@ use Filament\Tables\Table;
 /** Read-only security log (spec §4.9): sign-ins and permission changes. */
 class SecurityEventResource extends Resource
 {
-    use AdminOnly;
+    use AdminOnly, ResourceMovedToReact;
 
     protected static ?string $model = SecurityEvent::class;
 
@@ -52,27 +53,14 @@ class SecurityEventResource extends Resource
                 TextColumn::make('ip_address')->label(__('IP address'))->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('event')->label(__('What'))->options(collect([
-                    SecurityLog::ROLE_CREATED, SecurityLog::ROLE_RENAMED, SecurityLog::ROLE_DELETED, SecurityLog::ROLE_PERMISSIONS_CHANGED,
-                    SecurityLog::USER_CREATED, SecurityLog::USER_ROLES_CHANGED, SecurityLog::USER_RESTRICTIONS_CHANGED,
-                    SecurityLog::USER_ADMIN_CHANGED, SecurityLog::USER_ACTIVE_CHANGED, SecurityLog::USER_PASSWORD_SET,
-                ])->mapWithKeys(fn ($e) => [$e => SecurityLog::describe($e)])->all()),
+                SelectFilter::make('event')->label(__('What'))->options(collect(SecurityLog::FILTERABLE)->mapWithKeys(fn ($e) => [$e => SecurityLog::describe($e)])->all()),
             ]);
     }
 
     /** Short readable summary of the details JSON. */
     public static function details(?array $details): string
     {
-        if (! $details) {
-            return '';
-        }
-
-        if (isset($details['changes']) && is_array($details['changes'])) {
-            return ($details['role'] ?? '').': '.collect($details['changes'])->map(fn ($c, $docType) => $docType.' '.
-                implode(' ', [...array_map(fn ($p) => "+{$p}", $c['added'] ?? []), ...array_map(fn ($p) => "−{$p}", $c['removed'] ?? [])]))->implode('; ');
-        }
-
-        return collect($details)->map(fn ($v, $k) => $k.': '.(is_array($v) ? (implode(', ', $v) ?: '—') : (is_bool($v) ? ($v ? __('yes') : __('no')) : $v)))->implode(' · ');
+        return SecurityLog::summary($details);
     }
 
     public static function getPages(): array

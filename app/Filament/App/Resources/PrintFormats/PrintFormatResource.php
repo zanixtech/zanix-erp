@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\PrintFormats;
 use App\Filament\App\Resources\PrintFormats\Pages\CreatePrintFormat;
 use App\Filament\App\Resources\PrintFormats\Pages\EditPrintFormat;
 use App\Filament\App\Resources\PrintFormats\Pages\ListPrintFormats;
+use App\Filament\ResourceMovedToReact;
 use App\Models\DocType;
 use App\Models\PrintFormat;
 use App\Printing\Exceptions\TemplateError;
@@ -28,6 +29,8 @@ use Illuminate\Validation\Rule;
 /** Settings → Print formats: a company's own print templates (spec §4.6). */
 class PrintFormatResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = PrintFormat::class;
 
     protected static ?string $slug = 'settings/print-formats';
@@ -54,7 +57,7 @@ class PrintFormatResource extends Resource
 
     public static function starterTemplate(): string
     {
-        return (string) file_get_contents(resource_path('print/starter.twig'));
+        return PrintFormat::starterTemplate();
     }
 
     public static function form(Schema $schema): Schema
@@ -103,9 +106,7 @@ class PrintFormatResource extends Resource
     /** Only one default per document type. */
     public static function keepOneDefault(PrintFormat $format): void
     {
-        if ($format->is_default) {
-            PrintFormat::query()->where('doc_type_id', $format->doc_type_id)->whereKeyNot($format->id)->update(['is_default' => false]);
-        }
+        $format->keepOneDefault();
     }
 
     public static function getPages(): array

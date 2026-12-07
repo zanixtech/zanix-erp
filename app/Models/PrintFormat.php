@@ -14,6 +14,20 @@ class PrintFormat extends Model
 
     protected $casts = ['is_default' => 'boolean'];
 
+    /** The template a new print format starts from. */
+    public static function starterTemplate(): string
+    {
+        return (string) file_get_contents(resource_path('print/starter.twig'));
+    }
+
+    /** Only one default per document type: making this one the default unsets the others. */
+    public function keepOneDefault(): void
+    {
+        if ($this->is_default) {
+            self::query()->where('doc_type_id', $this->doc_type_id)->whereKeyNot($this->id)->update(['is_default' => false]);
+        }
+    }
+
     /** @return BelongsTo<DocType, $this> */
     public function docType(): BelongsTo
     {

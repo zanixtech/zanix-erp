@@ -2,26 +2,20 @@
 
 namespace App\Filament\App\Resources\Users\Pages;
 
-use App\Models\DocType;
+use App\Filament\App\Resources\Users\UserResource;
 use App\Models\User;
-use App\Permissions\UserManager;
+use App\Permissions\UserAccounts;
+use Illuminate\Validation\ValidationException;
 
-/** Roles and restrictions are saved through UserManager, so changes are logged. */
+/** Account, roles and restrictions are saved through UserAccounts (the same as the React screen), so changes are logged. */
 trait SavesAccess
 {
-    private function saveAccess(User $user, array $data): void
+    private function saveUser(?User $user, array $data): User
     {
-        $manager = app(UserManager::class);
-        $manager->setRoles($user, array_map('intval', $data['roles'] ?? []));
-
-        foreach ($data['restrictions'] ?? [] as $docType => $ids) {
-            $manager->setRestrictions($user, DocType::named($docType), array_map('intval', (array) $ids));
+        try {
+            return app(UserAccounts::class)->save($user, $data);
+        } catch (ValidationException $e) {
+            UserResource::rethrowForFormPublic($e);
         }
-    }
-
-    /** @return array<string, mixed> account fields only */
-    private function accountData(array $data): array
-    {
-        return collect($data)->only(['name', 'email', 'password', 'locale', 'default_company_id', 'is_admin', 'is_active'])->all();
     }
 }

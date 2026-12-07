@@ -6,6 +6,7 @@ use App\Filament\App\Resources\AdminOnly;
 use App\Filament\App\Resources\Roles\Pages\CreateRole;
 use App\Filament\App\Resources\Roles\Pages\EditRole;
 use App\Filament\App\Resources\Roles\Pages\ListRoles;
+use App\Filament\ResourceMovedToReact;
 use App\Models\DocType;
 use App\Models\Role;
 use App\Permissions\PermissionType;
@@ -25,7 +26,7 @@ use Filament\Tables\Table;
 /** Roles and what they may do with each document type (spec §4.11). */
 class RoleResource extends Resource
 {
-    use AdminOnly;
+    use AdminOnly, ResourceMovedToReact;
 
     protected static ?string $model = Role::class;
 

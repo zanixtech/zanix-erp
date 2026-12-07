@@ -2,10 +2,8 @@
 
 namespace App\Filament\App\Resources\Webhooks\RelationManagers;
 
-use App\Jobs\DeliverWebhook;
 use App\Models\WebhookDelivery;
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -36,11 +34,7 @@ class DeliveriesRelationManager extends RelationManager
             ->recordActions([
                 Action::make('retry')->label(__('Retry'))->icon('heroicon-o-arrow-path')
                     ->visible(fn (WebhookDelivery $r) => $r->status === 'failed')
-                    ->action(function (WebhookDelivery $record) {
-                        $record->update(['status' => 'pending', 'error' => null]);
-                        DeliverWebhook::dispatch($record->id);
-                        Notification::make()->success()->title(__('Delivery queued again.'))->send();
-                    }),
+                    ->action(fn (WebhookDelivery $record) => $record->retry()->send()),
             ]);
     }
 }

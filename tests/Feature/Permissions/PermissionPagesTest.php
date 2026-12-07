@@ -134,18 +134,19 @@ class PermissionPagesTest extends MetadataTestCase
     {
         $this->actingAs($this->clerk);
 
-        $this->get('http://acme.zanix.test/settings/users')->assertForbidden();
-        $this->get('http://acme.zanix.test/settings/roles')->assertForbidden();
-        $this->get('http://acme.zanix.test/settings/security-log')->assertForbidden();
+        $this->get('http://acme.zanix.test/next/settings/users')->assertForbidden();
+        $this->get('http://acme.zanix.test/next/settings/roles')->assertForbidden();
+        $this->get('http://acme.zanix.test/next/settings/security-log')->assertForbidden();
     }
 
     public function test_admin_screens_answer_over_http(): void
     {
-        $this->get('http://acme.zanix.test/settings/users')->assertOk()->assertSee('Acme Admin');
-        $this->get('http://acme.zanix.test/settings/users/create')->assertOk();
-        $this->get("http://acme.zanix.test/settings/users/{$this->clerk->id}/edit")->assertOk();
-        $this->get('http://acme.zanix.test/settings/roles/create')->assertOk();
-        $this->get('http://acme.zanix.test/settings/security-log')->assertOk();
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/next/settings/users')->assertOk()->assertSee('Acme Admin');
+        $this->get('http://acme.zanix.test/next/settings/users/create')->assertOk();
+        $this->get("http://acme.zanix.test/next/settings/users/{$this->clerk->id}/edit")->assertOk();
+        $this->get('http://acme.zanix.test/next/settings/roles/create')->assertOk();
+        $this->get('http://acme.zanix.test/next/settings/security-log')->assertOk();
         $this->get('http://acme.zanix.test/profile')->assertOk();
     }
 

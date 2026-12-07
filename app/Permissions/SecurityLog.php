@@ -73,6 +73,28 @@ class SecurityLog
         ]);
     }
 
+    /** The access changes administrators filter the log by. */
+    public const FILTERABLE = [
+        self::ROLE_CREATED, self::ROLE_RENAMED, self::ROLE_DELETED, self::ROLE_PERMISSIONS_CHANGED,
+        self::USER_CREATED, self::USER_ROLES_CHANGED, self::USER_RESTRICTIONS_CHANGED,
+        self::USER_ADMIN_CHANGED, self::USER_ACTIVE_CHANGED, self::USER_PASSWORD_SET,
+    ];
+
+    /** A short readable summary of an event's details. */
+    public static function summary(?array $details): string
+    {
+        if (! $details) {
+            return '';
+        }
+
+        if (isset($details['changes']) && is_array($details['changes'])) {
+            return ($details['role'] ?? '').': '.collect($details['changes'])->map(fn ($c, $docType) => $docType.' '.
+                implode(' ', [...array_map(fn ($p) => "+{$p}", $c['added'] ?? []), ...array_map(fn ($p) => "−{$p}", $c['removed'] ?? [])]))->implode('; ');
+        }
+
+        return collect($details)->map(fn ($v, $k) => $k.': '.(is_array($v) ? (implode(', ', $v) ?: '—') : (is_bool($v) ? ($v ? __('yes') : __('no')) : $v)))->implode(' · ');
+    }
+
     public static function describe(string $event): string
     {
         return match ($event) {

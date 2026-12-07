@@ -17,6 +17,12 @@ class Webhook extends Model
 
     protected $casts = ['events' => 'array', 'secret' => 'encrypted', 'is_active' => 'boolean'];
 
+    /** @return array<string, string> event => what it means */
+    public static function eventLabels(): array
+    {
+        return ['created' => __('Created'), 'updated' => __('Changed'), 'submitted' => __('Submitted'), 'cancelled' => __('Cancelled'), 'deleted' => __('Deleted')];
+    }
+
     /** @return BelongsTo<DocType, $this> */
     public function docType(): BelongsTo
     {

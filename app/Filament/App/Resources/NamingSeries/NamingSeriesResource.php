@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\NamingSeries;
 
 use App\Filament\App\Resources\NamingSeries\Pages\ManageNamingSeries;
+use App\Filament\ResourceMovedToReact;
 use App\Metadata\NamingRule;
 use App\Metadata\NamingSeriesGenerator;
 use App\Models\Company;
@@ -24,6 +25,8 @@ use Filament\Tables\Table;
 /** Settings → Naming series: document numbering per company (spec §4.2). */
 class NamingSeriesResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = NamingSeries::class;
 
     protected static ?string $slug = 'settings/naming-series';
@@ -90,7 +93,7 @@ class NamingSeriesResource extends Resource
 
     private static function preview(?string $pattern, mixed $companyId): string
     {
-        $help = __('Parts are separated by dots: YYYY, YY, MM, DD, ABBR (company abbreviation) and #### (the counter).');
+        $help = NamingSeriesGenerator::help();
 
         if (blank($pattern) || app(NamingSeriesGenerator::class)->patternError($pattern)) {
             return $help;
@@ -101,12 +104,6 @@ class NamingSeriesResource extends Resource
 
     private static function example(string $pattern, ?Company $company): string
     {
-        try {
-            [$prefix, $digits, $suffix] = app(NamingSeriesGenerator::class)->resolve($pattern, now(), $company);
-        } catch (\InvalidArgumentException) {
-            return '—';
-        }
-
-        return $prefix.str_pad('1', $digits, '0', STR_PAD_LEFT).$suffix;
+        return app(NamingSeriesGenerator::class)->example($pattern, $company);
     }
 }
