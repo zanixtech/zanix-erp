@@ -2,19 +2,15 @@
 
 namespace App\Filament\App\Pages;
 
-use App\Filament\App\Pages\Documents\EditDocument;
-use App\Metadata\DocumentService;
+use App\Filament\MovedToReact;
 use App\Models\DocType;
-use App\Models\User;
 use App\Navigation\SidebarLayout;
-use App\Permissions\Permissions;
-use App\Permissions\PermissionType;
+use App\Pos\PosScreen;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -25,6 +21,8 @@ use Illuminate\Validation\ValidationException;
  */
 class PosPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.pos';
 
     protected static ?string $slug = 'pos';
@@ -37,10 +35,7 @@ class PosPage extends Page
 
     public static function canAccess(): bool
     {
-        $user = auth()->user();
-
-        return $user instanceof User && app(Permissions::class)->can($user, DocType::named('sales_invoice'), PermissionType::Create)
-            && app(Permissions::class)->can($user, DocType::named('pos_shift'), PermissionType::Create);
+        return PosScreen::canUse(auth()->user());
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -76,22 +71,18 @@ class PosPage extends Page
     /** @return array<int, string> the tills the cashier may use */
     public function profiles(): array
     {
-        $allowed = app(Permissions::class)->allowedIds(auth()->user(), DocType::named('pos_profile'));
-
-        return DB::table('pos_profiles')->where('is_enabled', true)->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))
-            ->orderBy('profile_name')->pluck('profile_name', 'id')->all();
+        return PosScreen::profiles(auth()->user());
     }
 
     public function shift(): ?object
     {
-        return DB::table('pos_shifts')->where(['cashier_id' => auth()->id(), 'docstatus' => 0])->orderByDesc('id')->first();
+        return PosScreen::shift(auth()->user());
     }
 
     public function openShift(): void
     {
         try {
-            app(DocumentService::class)->create(DocType::named('pos_shift'), ['pos_profile_id' => $this->profileId,
-                'counts' => [['payment_method_id' => DB::table('pos_profiles')->where('id', $this->profileId)->value('cash_method_id'), 'opening_amount' => $this->openingCash ?: '0']]], auth()->user());
+            PosScreen::openShift(auth()->user(), $this->profileId, $this->openingCash);
         } catch (ValidationException $e) {
             Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();
 
@@ -103,35 +94,7 @@ class PosPage extends Page
     /** What the browser till needs: the shift, the till, its methods, the calls it may make, and its words. */
     public function config(): array
     {
-        $shift = $this->shift();
-        $profile = DB::table('pos_profiles')->find($shift->pos_profile_id);
-        $company = DB::table('companies')->find($shift->company_id);
-        $currency = DB::table('currencies')->find($company->default_currency_id);
-        $methods = DB::table('payment_methods')->whereIn('id', [$profile->cash_method_id, ...DB::table('pos_profile_methods')->where(['parent_type' => 'pos_profile', 'parent_id' => $profile->id])->orderBy('idx')->pluck('payment_method_id')])
-            ->get(['id', 'method_name'])->sortBy(fn ($m) => (int) $m->id === (int) $profile->cash_method_id ? 0 : 1)->values();
-        $route = fn (string $name, array $params = []) => route($name, ['subdomain' => request()->route('subdomain'), ...$params]);
-
-        return [
-            'shift' => ['id' => (int) $shift->id, 'name' => $shift->name],
-            'profile' => ['id' => (int) $profile->id, 'name' => $profile->profile_name, 'walkInId' => $profile->customer_id ? (int) $profile->customer_id : null,
-                'walkInName' => $profile->customer_id ? DB::table('customers')->where('id', $profile->customer_id)->value('customer_name') : __('Walk-in')],
-            'methods' => $methods->map(fn ($m) => ['id' => (int) $m->id, 'name' => $m->method_name, 'cash' => (int) $m->id === (int) $profile->cash_method_id])->all(),
-            'decimals' => (int) ($currency->fraction_digits ?? 0), 'currency' => $currency->code ?? '',
-            'urls' => [
-                'catalogue' => $route('zanix.pos.catalogue', ['profile' => $profile->id]),
-                'quote' => $route('zanix.pos.quote', ['shift' => $shift->id]),
-                'checkout' => $route('zanix.pos.checkout', ['shift' => $shift->id]),
-                'price' => $route('zanix.pos.price', ['shift' => $shift->id, 'item' => 0]),
-                'sale' => $route('zanix.pos.sale', ['shift' => $shift->id]),
-                'refund' => $route('zanix.pos.refund', ['shift' => $shift->id]),
-                'customers' => $route('zanix.pos.customers'),
-                'receipt' => $route('zanix.pos.receipt', ['invoice' => 0]),
-                'shift' => EditDocument::getUrl(['doctype' => 'pos_shift', 'id' => $shift->id]),
-                'offline' => $route('zanix.pos.offline', ['shift' => $shift->id]),
-                'sw' => $route('zanix.pos.sw'),
-            ],
-            'company' => ['name' => $company->name, 'taxId' => $company->tax_id],
-            'csrf' => csrf_token(),
+        return PosScreen::config($this->shift(), (string) request()->route('subdomain')) + [
             'rtl' => in_array(app()->getLocale(), ['ckb', 'ar'], true),
             't' => [
                 'scan' => __('Scan or type a barcode, code or name'), 'cart' => __('Cart'), 'empty' => __('Scan an item to start.'),

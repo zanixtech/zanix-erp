@@ -5,9 +5,12 @@ namespace Tests\Feature\Pos;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Notices\NoticeDisplay;
+use App\Permissions\UserManager;
 use App\Selling\Controllers\SalesInvoiceController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class PosOfflineTest extends MetadataTestCase
@@ -97,6 +100,65 @@ class PosOfflineTest extends MetadataTestCase
         $this->postJson(self::HOST."/shifts/{$this->shift->id}/offline", $this->sale('1', '60000', now()->subMinutes(10)))->assertOk()->assertJsonPath('status', 'done');
         $this->postJson(self::HOST."/shifts/{$this->shift->id}/checkout", ['client_id' => (string) Str::uuid(), 'lines' => [['item_id' => $this->fan, 'qty' => '1']]])
             ->assertUnprocessable(); // but no new online sales in a closed shift
+    }
+
+    public function test_managers_review_held_offline_sales_on_the_react_screen(): void
+    {
+        $this->withoutVite();
+        $phone = $this->phone();
+        $bad = ['client_id' => (string) Str::uuid(), 'sold_at' => now()->subMinutes(5)->toIso8601String(), 'cash' => '100000',
+            'lines' => [['item_id' => $phone, 'qty' => '1', 'rate' => '100000', 'serial_nos' => ['IMEI-9']]]];
+        $this->postJson(self::HOST."/shifts/{$this->shift->id}/offline", $bad)->assertOk()->assertJsonPath('status', 'held');
+        $hold = DB::table('pos_offline_holds')->sole();
+
+        $this->get('http://acme.zanix.test/pos-held-sales')->assertRedirect('/next/pos-held-sales');
+        $this->get('http://acme.zanix.test/next/pos-held-sales')->assertOk()->assertInertia(fn (Assert $page) => $page->component('PosHolds')
+            ->where('sales.0.what', '1 × Phone')
+            ->where('sales.0.cash', '100000')
+            ->where('sales.0.shift', fn (string $shift) => str_starts_with($shift, $this->shift->name.' · '))
+            ->where('sales.0.error', $hold->error)
+            ->where('reviewUrl', '/next/reports/pos-review')
+            ->etc());
+
+        // The serial number isn't in stock yet: Retry holds it again, with the reason.
+        session()->forget(NoticeDisplay::SESSION_KEY);
+        $this->post("http://acme.zanix.test/next/pos-held-sales/{$hold->id}/retry")->assertRedirect();
+        $this->assertSame('danger', session(NoticeDisplay::SESSION_KEY)[0]['level']);
+        $again = DB::table('pos_offline_holds')->whereNull('resolved_at')->sole();
+
+        // The phone is received: Retry records it.
+        $this->documents->submit($this->documents->create(DocType::named('stock_entry'), ['stock_entry_type' => 'Material Receipt', 'posting_date' => now()->subDay()->toDateString(),
+            'items' => [['item_id' => $phone, 'qty' => '1', 'basic_rate' => '80000', 't_warehouse_id' => $this->main, 'serial_nos' => 'IMEI-9']]], $this->admin), $this->admin);
+        session()->forget(NoticeDisplay::SESSION_KEY);
+        $this->post("http://acme.zanix.test/next/pos-held-sales/{$again->id}/retry")->assertRedirect();
+        $this->assertStringStartsWith('Recorded as ', session(NoticeDisplay::SESSION_KEY)[0]['title']);
+        $this->assertSame(1, DB::table('sales_invoices')->count());
+        $this->assertSame(0, DB::table('pos_offline_holds')->whereNull('resolved_at')->count());
+        $this->post("http://acme.zanix.test/next/pos-held-sales/{$again->id}/resolve")->assertNotFound();
+    }
+
+    public function test_a_held_sale_recorded_another_way_is_marked_resolved(): void
+    {
+        $this->postJson(self::HOST."/shifts/{$this->shift->id}/offline", ['client_id' => (string) Str::uuid(), 'sold_at' => now()->toIso8601String(), 'cash' => '100000',
+            'lines' => [['item_id' => $this->phone(), 'qty' => '1', 'rate' => '100000', 'serial_nos' => ['IMEI-9']]]])->assertJsonPath('status', 'held');
+        $hold = DB::table('pos_offline_holds')->sole();
+
+        $this->post("http://acme.zanix.test/next/pos-held-sales/{$hold->id}/resolve")->assertRedirect();
+        $this->assertSame($this->admin->name, DB::table('pos_offline_holds')->where('id', $hold->id)->value('resolved_by'));
+    }
+
+    public function test_only_managers_who_approve_review_held_sales(): void
+    {
+        $this->actingAs(app(UserManager::class)->create(['name' => 'Cashier', 'email' => 'cashier@acme.test', 'password' => 'secret-secret-1']));
+
+        $this->get('http://acme.zanix.test/next/pos-held-sales')->assertForbidden();
+        $this->post('http://acme.zanix.test/next/pos-held-sales/1/retry')->assertForbidden();
+    }
+
+    private function phone(): int
+    {
+        return $this->documents->create(DocType::named('item'), ['name' => 'PHONE', 'item_name' => 'Phone', 'has_serial_no' => true,
+            'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Products')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Piece')->value('id')], $this->admin)->id;
     }
 
     private function sale(string $qty, string $rate, $at): array

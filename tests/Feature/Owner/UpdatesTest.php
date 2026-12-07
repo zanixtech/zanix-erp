@@ -16,6 +16,7 @@ use App\Updates\Releases;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use RuntimeException;
@@ -43,7 +44,7 @@ class UpdatesTest extends MetadataTestCase
         $release = Release::query()->where('version', '1.1.0')->sole();
         $this->assertSame([null, "## New\n- Faster till"], [$release->published_at, $release->notes]);
         $this->assertNull(app(Releases::class)->pendingFor($this->tenant));
-        $this->get(self::APP.'/pos-held-sales')->assertDontSee('Zanix 1.1.0 is ready');
+        $this->assertNull($this->offer());
 
         Filament::setCurrentPanel('owner');
         $this->actingAs(OwnerUser::factory()->create(), 'owner');
@@ -58,12 +59,20 @@ class UpdatesTest extends MetadataTestCase
     {
         Release::query()->create(['version' => '1.1.0', 'notes' => '- **Faster** till', 'published_at' => now(), 'is_mandatory' => true, 'deadline_at' => now()->addWeek()]);
 
-        $this->get(self::APP.'/pos-held-sales')->assertOk()->assertSee('Zanix 1.1.0 is ready')->assertSee('<strong>Faster</strong>', false)->assertSee('This update is required.');
+        $offer = $this->offer();
+        $this->assertSame('1.1.0', $offer['version']);
+        $this->assertStringContainsString('<strong>Faster</strong>', $offer['notesHtml']);
+        $this->assertStringStartsWith('This update is required.', $offer['required']);
         $this->post(self::APP.'/zx/update/later')->assertRedirect();
-        $this->get(self::APP.'/pos-held-sales')->assertDontSee('Zanix 1.1.0 is ready');
+        $this->assertNull($this->offer(), 'Later hides it');
+    }
 
-        $clerk = app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']);
-        $this->actingAs($clerk)->get(self::APP.'/pos-held-sales')->assertDontSee('Zanix 1.1.0 is ready');
+    public function test_only_administrators_are_offered_the_update(): void
+    {
+        Release::query()->create(['version' => '1.1.0', 'notes' => '- **Faster** till', 'published_at' => now(), 'is_mandatory' => true, 'deadline_at' => now()->addWeek()]);
+        $this->actingAs(app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']));
+
+        $this->assertNull($this->offer());
         $this->post(self::APP.'/zx/update');
         $this->assertSame('1.0.0', $this->tenant->fresh()->app_version, 'Only administrators update');
     }
@@ -112,13 +121,13 @@ class UpdatesTest extends MetadataTestCase
     {
         $this->tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => '1.1.0']);
 
-        $this->get(self::APP.'/pos-held-sales')->assertStatus(503)->assertSee('Zanix is being updated')->assertSee('1.1.0');
+        $this->get(self::APP.'/next')->assertStatus(503)->assertSee('Zanix is being updated')->assertSee('1.1.0');
 
         $this->get(self::APP.'/login', [HealthCheck::HEADER => HealthCheck::signature($this->tenant)])->assertRedirect(); // the health check gets through
         $this->get(self::APP.'/login', [HealthCheck::HEADER => 'guess'])->assertStatus(503);
 
         $this->tenant->update(['updating_since' => now()->subHours(2)->toIso8601String()]);
-        $this->get(self::APP.'/pos-held-sales')->assertOk(); // a pause over an hour old no longer blocks
+        $this->withoutVite()->get(self::APP.'/next')->assertOk(); // a pause over an hour old no longer blocks
 
         $this->tenant->update(['updating_since' => now()->toIso8601String()]);
         Sanctum::actingAs($this->admin);
@@ -198,9 +207,9 @@ class UpdatesTest extends MetadataTestCase
 
         $pending = app(Releases::class)->pendingFor($this->tenant);
         $this->assertSame(['1.1.0', ['1.0.1', '1.1.0']], [$pending['release']->version, $pending['waiting']->pluck('version')->all()]);
-        $this->get(self::APP.'/pos-held-sales')->assertOk()->assertSee('Zanix 1.1.0 is ready')
-            ->assertSee('You&#039;re on 1.0.0. 2 updates are waiting (1.0.1, 1.1.0); updating installs them all at once.', false)
-            ->assertSeeInOrder(['A dashboard', 'Chart names in your language'], false);
+        $offer = $this->offer();
+        $this->assertSame(['1.1.0', '1.0.0', ['1.0.1', '1.1.0']], [$offer['version'], $offer['current'], $offer['waiting']]);
+        $this->assertLessThan(strpos($offer['notesHtml'], 'Chart names in your language'), strpos($offer['notesHtml'], 'A dashboard'), 'Newest first');
 
         $this->post(self::APP.'/zx/update')->assertRedirect();
         $this->assertSame('1.1.0', $this->tenant->fresh()->app_version, 'Straight to the newest');
@@ -256,5 +265,16 @@ class UpdatesTest extends MetadataTestCase
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($root));
 
         return $root;
+    }
+
+    /** The update the React shell offers on every screen, if any. */
+    private function offer(): ?array
+    {
+        $offer = null;
+        $this->withoutVite()->get(self::APP.'/next')->assertOk()->assertInertia(function (Assert $page) use (&$offer) {
+            $offer = $page->toArray()['props']['update'];
+        });
+
+        return $offer;
     }
 }

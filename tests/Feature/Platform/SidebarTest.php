@@ -6,6 +6,7 @@ use App\Livewire\ArrangeSidebar;
 use App\Navigation\SidebarLayout;
 use Filament\Facades\Filament;
 use Filament\Navigation\NavigationGroup;
+use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
@@ -15,11 +16,9 @@ class SidebarTest extends MetadataTestCase
 
     public function test_modules_come_most_used_first_with_icons_and_everyday_documents_on_top(): void
     {
-        $html = $this->get(self::APP.'/pos-held-sales')->assertOk()->getContent();
-
-        $this->assertSame(['Selling', 'POS', 'Stock', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->sidebarModules($html));
-        $this->assertStringContainsString('Arrange sidebar', $html);
-        $this->assertSeeInOrder($html, ['Sales Invoice', 'Quotation', 'Sales Order', 'Customer', 'Customer Group']);
+        $this->assertSame(['Selling', 'POS', 'Stock', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->sidebarModules());
+        $selling = collect($this->sidebar())->firstWhere('key', 'selling');
+        $this->assertSeeInOrder(array_column($selling['items'], 'label'), ['Sales Invoice', 'Quotation', 'Sales Order', 'Customer', 'Customer Group']);
         $this->assertSame('heroicon-o-shopping-bag', SidebarLayout::groups($this->admin)['selling']->getIcon());
     }
 
@@ -31,7 +30,7 @@ class SidebarTest extends MetadataTestCase
 
         $this->assertSame(['order' => ['accounting', 'stock']], $this->admin->refresh()->sidebar);
         $this->assertSame(['accounting', 'stock', 'selling', 'pos'], array_slice(SidebarLayout::order($this->admin), 0, 4), 'Modules not placed keep the standard order after');
-        $this->assertSame(['Accounting', 'Stock', 'Selling', 'POS'], array_slice($this->sidebarModules($this->get(self::APP.'/pos-held-sales')->getContent()), 0, 4));
+        $this->assertSame(['Accounting', 'Stock', 'Selling', 'POS'], array_slice($this->sidebarModules(), 0, 4));
 
         $this->admin->forceFill(['sidebar' => null])->save();
         $this->assertSame(array_keys(SidebarLayout::MODULES), SidebarLayout::order($this->admin->refresh()), 'Back to the standard order');
@@ -39,27 +38,38 @@ class SidebarTest extends MetadataTestCase
 
     public function test_groups_are_registered_once_per_request_with_their_icons(): void
     {
-        $this->get(self::APP.'/pos-held-sales')->assertOk();
+        $this->withoutVite()->get(self::APP.'/next')->assertOk();
 
         $groups = collect(Filament::getPanel('app')->getNavigationGroups());
         $this->assertTrue($groups->every(fn ($group) => $group instanceof NavigationGroup && filled($group->getIcon())));
     }
 
     /** @return list<string> the sidebar's module labels, top to bottom */
-    private function sidebarModules(string $html): array
+    private function sidebarModules(): array
     {
-        preg_match_all('/data-group-label="([^"]+)"/', $html, $m);
-
-        return array_map('html_entity_decode', $m[1]);
+        return array_values(array_filter(array_column($this->sidebar(), 'label')));
     }
 
-    private function assertSeeInOrder(string $html, array $texts): void
+    /** @return list<array<string, mixed>> the React shell's sidebar */
+    private function sidebar(): array
     {
-        $at = 0;
+        $sidebar = [];
+        $this->withoutVite()->get(self::APP.'/next')->assertOk()->assertInertia(function (Assert $page) use (&$sidebar) {
+            $sidebar = $page->toArray()['props']['sidebar'];
+        });
+
+        return $sidebar;
+    }
+
+    /** @param  list<string>  $labels */
+    private function assertSeeInOrder(array $labels, array $texts): void
+    {
+        $at = -1;
         foreach ($texts as $text) {
-            $found = strpos($html, '>'.$text.'<', $at) ?: strpos($html, $text, $at);
-            $this->assertNotFalse($found, "{$text} after position {$at}");
-            $at = $found + 1;
+            $found = array_search($text, $labels, true);
+            $this->assertNotFalse($found, "Missing: {$text}");
+            $this->assertGreaterThan($at, $found, "Out of order: {$text}");
+            $at = $found;
         }
     }
 }
