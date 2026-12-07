@@ -36,7 +36,7 @@ class PlansTest extends MetadataTestCase
         $this->assertFalse($menu->contains('POS Shift'));
         $this->assertFalse(CrmPipelinePage::canAccess());
         $this->assertFalse(ReportRegistry::canOpen($this->admin, ReportRegistry::all()['crm-leads']));
-        $this->get('http://acme.zanix.test/crm/pipeline')->assertForbidden();
+        $this->get('http://acme.zanix.test/next/crm/pipeline')->assertForbidden();
     }
 
     public function test_users_and_companies_beyond_the_plan_are_refused(): void

@@ -25,7 +25,7 @@ class FollowUpsDue extends Notification
     {
         return Notice::info(trans_choice('{1} A lead to follow up today|[2,*] :count leads to follow up today', count($this->lines), ['count' => count($this->lines)]))
             ->body(implode("\n", $this->lines))
-            ->link(__('Open the pipeline'), tenant()->url('crm/pipeline'))
+            ->link(__('Open the pipeline'), tenant()->url('next/crm/pipeline'))
             ->toDatabase();
     }
 }
