@@ -21,7 +21,6 @@ type Props = SharedProps & {
     values: Record<string, FieldValue>;
     result: Table | null;
     error: string | null;
-    classicUrl: string;
 };
 
 /** Address values: empty filters stay in the address as empty, so they are not filled with defaults again. */
@@ -32,7 +31,7 @@ function query(values: Record<string, FieldValue>): Record<string, string> {
 /** A fixed report: filters, the table, CSV and PDF (App\Http\Controllers\Next\ReportScreenController). */
 export default function ReportShow() {
     const t = useT();
-    const { report, fields, values, result, error, classicUrl, locale } = usePage<Props>().props;
+    const { report, fields, values, result, error, locale } = usePage<Props>().props;
     const [busy, setBusy] = useState(false);
     const base = `/next/reports/${report.key}`;
 
@@ -60,9 +59,6 @@ export default function ReportShow() {
                     {t('Export CSV')}
                 </a>
                 <PdfButton languages={locale.languages} current={locale.code} url={(language) => exportUrl('pdf', language)} />
-                <a href={classicUrl} className="px-1 py-2 text-sm text-zanix-graphite underline hover:text-zanix-red">
-                    {t('Open in the current interface')}
-                </a>
             </div>
 
             <section aria-label={t('Filters')} className="mb-4 grid gap-4 rounded-2xl border border-zanix-orbit/60 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">

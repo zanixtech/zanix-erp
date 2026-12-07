@@ -2,7 +2,8 @@
 
 namespace App\Filament\App\Pages\Documents;
 
-use App\Http\Controllers\Next\OldDocumentAddress;
+use App\Filament\MovedToReact;
+use App\Http\Controllers\Next\OldAddress;
 use App\Models\DocType;
 use App\Models\User;
 use App\Permissions\PermissionDenied;
@@ -80,8 +81,8 @@ trait InteractsWithDocType
      */
     public static function routes(Panel $panel, ?PageConfiguration $configuration = null): void
     {
-        $moved = in_array(OpensOnReactScreens::class, class_uses(static::class), true);
-        Route::get(static::getRoutePath($panel), $moved ? OldDocumentAddress::class : static::class)
+        $moved = in_array(MovedToReact::class, class_uses(static::class), true);
+        Route::get(static::getRoutePath($panel), $moved ? OldAddress::class : static::class)
             ->middleware(static::getRouteMiddleware($panel))
             ->withoutMiddleware(static::getWithoutRouteMiddleware($panel))
             ->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])

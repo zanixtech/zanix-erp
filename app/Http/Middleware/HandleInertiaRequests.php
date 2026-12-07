@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Frontend\ShellNotices;
 use App\Frontend\Sidebar;
 use App\Frontend\UiStrings;
 use App\LearningHub\LearningHub;
@@ -31,7 +32,6 @@ class HandleInertiaRequests extends Middleware
                 'name' => 'Zanix ERP',
                 'company' => tenancy()->initialized ? (string) tenant('name') : null,
                 'version' => tenancy()->initialized ? tenant('app_version') : null,
-                'classicUrl' => '/',
                 // The help button (spec §9.2): this screen's Learning Hub page.
                 'helpUrl' => tenancy()->initialized ? app(LearningHub::class)->helpUrl($request->path()) : null,
             ],
@@ -45,6 +45,9 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebar' => fn () => $user instanceof User ? Sidebar::for($user, $request->url()) : [],
             'strings' => fn () => UiStrings::all(),
+            // Banners above every screen and the update prompt, as on the Filament pages.
+            'banners' => fn () => tenancy()->initialized && $user instanceof User ? ShellNotices::banners($user) : [],
+            'update' => fn () => tenancy()->initialized && $user instanceof User ? ShellNotices::update($user) : null,
             // Notices sent while handling this or the previous request (App\Notices\Notice::send), shown once.
             'notices' => fn () => $request->hasSession() ? $request->session()->pull(NoticeDisplay::SESSION_KEY, []) : [],
         ];

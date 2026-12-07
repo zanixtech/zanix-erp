@@ -4,6 +4,7 @@ namespace App\Filament\App\Pages\Documents;
 
 use App\Filament\App\Documents\DocumentTable;
 use App\Filament\App\Pages\CustomizeForm;
+use App\Filament\MovedToReact;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Navigation\SidebarLayout;
@@ -23,9 +24,10 @@ use Illuminate\Contracts\Support\Htmlable;
 /** The list of any doc type, e.g. /d/company (spec §4.2: one generic page). */
 class ListDocuments extends Page implements HasTable
 {
-    use InteractsWithDocType;
+    use InteractsWithDocType, MovedToReact {
+        InteractsWithDocType::routes insteadof MovedToReact;
+    }
     use InteractsWithTable;
-    use OpensOnReactScreens;
 
     protected static ?string $slug = 'd/{doctype}';
 

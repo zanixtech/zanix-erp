@@ -10,6 +10,7 @@ export function Dialog({
     busy,
     onYes,
     onNo,
+    extra,
     children,
 }: {
     title: string;
@@ -19,6 +20,8 @@ export function Dialog({
     busy?: boolean;
     onYes: () => void;
     onNo: () => void;
+    /** Another way out, shown at the start of the footer (e.g. "Back to the standard layout"). */
+    extra?: ReactNode;
     children?: ReactNode;
 }) {
     const t = useT();
@@ -31,6 +34,7 @@ export function Dialog({
                 {detail && <p className="mt-2 text-sm text-zanix-graphite">{detail}</p>}
                 {children && <div className="mt-4">{children}</div>}
                 <div className="mt-5 flex justify-end gap-2">
+                    {extra && <div className="me-auto">{extra}</div>}
                     <Button onClick={onNo} autoFocus>
                         {t('Go back')}
                     </Button>

@@ -2,7 +2,9 @@
 
 namespace App\Filament\App\Widgets;
 
+use App\Dashboard\DashboardWidgets;
 use App\Dashboard\HomeFigures;
+use App\Models\User;
 use Filament\Widgets\ChartWidget;
 
 /** Sales per month for the last 12 months, for roles that may read sales invoices (spec §4.13). */
@@ -21,9 +23,9 @@ class SalesChartWidget extends ChartWidget
 
     public static function canView(): bool
     {
-        $figures = HomeFigures::forCurrentUser();
+        $user = auth()->user();
 
-        return $figures !== null && $figures->company() !== null && $figures->can('sales_invoice');
+        return $user instanceof User && (new DashboardWidgets($user))->salesChart() !== null;
     }
 
     public function getHeading(): string

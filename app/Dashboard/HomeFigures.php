@@ -3,9 +3,8 @@
 namespace App\Dashboard;
 
 use App\Crm\CrmDocTypes;
+use App\Documents\DocumentUrls;
 use App\Filament\App\Pages\CrmPipelinePage;
-use App\Filament\App\Pages\Documents\ListDocuments;
-use App\Filament\App\Pages\ReportPage;
 use App\Models\Company;
 use App\Models\DocType;
 use App\Models\Document;
@@ -14,6 +13,7 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Printing\Money;
 use App\Reports\ReportRegistry;
+use App\Reports\ReportUrls;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -127,20 +127,20 @@ class HomeFigures
 
         if ($this->can('sales_invoice') && ($n = $this->rows('sales_invoice')->where('docstatus', 1)->where('outstanding_amount', '>', 0)->where('due_date', '<', $today)->count())) {
             $todos[] = ['key' => 'overdue_invoices', 'label' => trans_choice(':count customer invoice is overdue.|:count customer invoices are overdue.', $n),
-                'url' => $this->canReport('accounts-receivable') ? ReportPage::getUrl(['report' => 'accounts-receivable']) : ListDocuments::getUrl(['doctype' => 'sales_invoice'])];
+                'url' => $this->canReport('accounts-receivable') ? ReportUrls::show('accounts-receivable') : DocumentUrls::list('sales_invoice')];
         }
         if ($this->can('purchase_invoice') && ($n = $this->rows('purchase_invoice')->where('docstatus', 1)->where('outstanding_amount', '>', 0)
             ->where('due_date', '<=', now()->addDays(self::BILLS_DAYS)->toDateString())->count())) {
             $todos[] = ['key' => 'bills_due', 'label' => trans_choice(':count supplier bill is due within :days days or overdue.|:count supplier bills are due within :days days or overdue.', $n, ['days' => self::BILLS_DAYS]),
-                'url' => $this->canReport('accounts-payable') ? ReportPage::getUrl(['report' => 'accounts-payable']) : ListDocuments::getUrl(['doctype' => 'purchase_invoice'])];
+                'url' => $this->canReport('accounts-payable') ? ReportUrls::show('accounts-payable') : DocumentUrls::list('purchase_invoice')];
         }
         if ($this->can('cheque') && ($n = $this->rows('cheque')->where('status', 'In Hand')->where('cheque_date', '<=', now()->addDays(self::CHEQUE_DAYS)->toDateString())->count())) {
             $todos[] = ['key' => 'cheques_due', 'label' => trans_choice(':count cheque in hand is due within :days days.|:count cheques in hand are due within :days days.', $n, ['days' => self::CHEQUE_DAYS]),
-                'url' => ListDocuments::getUrl(['doctype' => 'cheque'])];
+                'url' => DocumentUrls::list('cheque')];
         }
         if ($this->can('lead') && ($n = $this->rows('lead')->where('owner_id', $this->user->id)->whereIn('stage', CrmDocTypes::OPEN)->where('next_follow_up', '<=', $today)->count())) {
             $todos[] = ['key' => 'follow_ups', 'label' => trans_choice('You have :count lead to follow up today.|You have :count leads to follow up today.', $n),
-                'url' => CrmPipelinePage::canAccess() ? CrmPipelinePage::getUrl() : ListDocuments::getUrl(['doctype' => 'lead'])];
+                'url' => CrmPipelinePage::canAccess() ? CrmPipelinePage::getUrl() : DocumentUrls::list('lead')];
         }
         $drafts = [
             'sales_invoice' => ':count draft sales invoice is waiting to be submitted.|:count draft sales invoices are waiting to be submitted.',
@@ -149,7 +149,7 @@ class HomeFigures
         foreach ($drafts as $doctype => $label) {
             if ($this->can($doctype, PermissionType::Submit) && ($n = $this->rows($doctype)->where('docstatus', 0)->count())) {
                 $todos[] = ['key' => 'drafts_'.$doctype, 'label' => trans_choice($label, $n),
-                    'url' => ListDocuments::getUrl(['doctype' => $doctype])];
+                    'url' => DocumentUrls::list($doctype)];
             }
         }
 

@@ -34,7 +34,7 @@ class ReportScreenTest extends AccountingTestCase
             ->where('fields.0.live', true)
             ->where('fields.1.options.0', ['value' => (string) $year->id, 'label' => $year->year_name])
             ->where('error', null)
-            ->where('classicUrl', '/reports/trial-balance')
+            ->missing('classicUrl')
         );
 
         $rows = collect($this->props()['result']['rows'])->keyBy(fn ($row) => trim($row['cells'][0]));

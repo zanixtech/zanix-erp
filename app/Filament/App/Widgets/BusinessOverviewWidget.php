@@ -2,9 +2,9 @@
 
 namespace App\Filament\App\Widgets;
 
+use App\Dashboard\DashboardWidgets;
 use App\Dashboard\HomeFigures;
-use App\Filament\App\Pages\Documents\ListDocuments;
-use App\Filament\App\Pages\ReportPage;
+use App\Models\User;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -27,39 +27,16 @@ class BusinessOverviewWidget extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $figures = HomeFigures::forCurrentUser();
-        if ($figures?->company() === null) {
-            return [];
-        }
-        $stats = [];
+        $user = auth()->user();
+        $data = $user instanceof User ? (new DashboardWidgets($user))->businessOverview() : null;
 
-        if ($figures->can('sales_invoice')) {
-            $now = $figures->sales(now()->startOfMonth()->toDateString(), now()->toDateString());
-            $last = $figures->sales(now()->subMonthNoOverflow()->startOfMonth()->toDateString(), now()->subMonthNoOverflow()->toDateString());
-            $change = bccomp($last, '0', 3) > 0 ? (int) round((float) bcdiv(bcmul(bcsub($now, $last, 3), '100', 3), $last, 3)) : null;
-            $stats[] = Stat::make(__('Sales this month'), $figures->money($now))
-                ->description($change === null ? __('Nothing sold by this day last month') : ($change >= 0 ? __(':percent% more than by this day last month', ['percent' => $change]) : __(':percent% less than by this day last month', ['percent' => -$change])))
-                ->descriptionIcon($change === null ? null : ($change >= 0 ? 'heroicon-m-arrow-trending-up' : 'heroicon-m-arrow-trending-down'))
-                ->color($change === null ? 'gray' : ($change >= 0 ? 'success' : 'danger'))
-                ->url(ListDocuments::getUrl(['doctype' => 'sales_invoice']));
-        }
-        if ($figures->can('sales_invoice')) {
-            $stats[] = Stat::make(__('Customers owe you'), $figures->money($figures->outstanding('sales')))
-                ->description(__('Unpaid sales invoices'))
-                ->url($figures->canReport('accounts-receivable') ? ReportPage::getUrl(['report' => 'accounts-receivable']) : null);
-        }
-        if ($figures->can('purchase_invoice')) {
-            $stats[] = Stat::make(__('You owe suppliers'), $figures->money($figures->outstanding('purchase')))
-                ->description(__('Unpaid purchase invoices'))
-                ->url($figures->canReport('accounts-payable') ? ReportPage::getUrl(['report' => 'accounts-payable']) : null);
-        }
-        if ($figures->canReport('balance-sheet')) {
-            $stats[] = Stat::make(__('Cash and bank'), $figures->money($figures->cashAndBank()))
-                ->description(__('In cash and bank accounts today'))
-                ->url(ReportPage::getUrl(['report' => 'balance-sheet']));
-        }
-
-        return $stats;
+        return array_map(fn (array $stat) => Stat::make($stat['label'], $stat['value'])
+            ->description($stat['description'])
+            ->descriptionIcon(match ($stat['trend']) {
+                'up' => 'heroicon-m-arrow-trending-up', 'down' => 'heroicon-m-arrow-trending-down', default => null
+            })
+            ->color($stat['color'])
+            ->url($stat['url']), $data['stats'] ?? []);
     }
 
     protected function getHeading(): ?string

@@ -8,16 +8,7 @@
             </div>
             <ul>
                 @foreach ($batches as $b)
-                    @php($qty = rtrim(rtrim(bcadd((string) $b->qty, '0', 6), '0'), '.'))
-                    <li>
-                        <span>
-                            @if ($b->expiry_date < now()->toDateString())
-                                {{ __(':item, batch :batch: :qty in :warehouse expired on :date.', ['item' => $b->code.' · '.$b->item_name, 'batch' => $b->batch_no, 'qty' => $qty, 'warehouse' => $b->warehouse_name, 'date' => $b->expiry_date]) }}
-                            @else
-                                {{ __(':item, batch :batch: :qty in :warehouse expires on :date.', ['item' => $b->code.' · '.$b->item_name, 'batch' => $b->batch_no, 'qty' => $qty, 'warehouse' => $b->warehouse_name, 'date' => $b->expiry_date]) }}
-                            @endif
-                        </span>
-                    </li>
+                    <li><span>{{ $b['text'] }}</span></li>
                 @endforeach
             </ul>
             <a href="{{ $this->reportUrl() }}" wire:navigate class="zx-coa-link">{{ __('Open Batch Balance') }}</a>

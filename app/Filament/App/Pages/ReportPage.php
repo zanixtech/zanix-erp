@@ -3,6 +3,7 @@
 namespace App\Filament\App\Pages;
 
 use App\Filament\Forms\FilamentInputs;
+use App\Filament\MovedToReact;
 use App\Models\Language;
 use App\Models\User;
 use App\Reports\Report;
@@ -23,6 +24,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** One page for every fixed report: filters, the table, CSV and PDF. */
 class ReportPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.report';
 
     protected static ?string $slug = 'reports/{report}';
