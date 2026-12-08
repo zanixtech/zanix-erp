@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Accounting;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\DocType;
@@ -10,7 +9,6 @@ use App\Models\Document;
 use App\Reports\Accounting\PettyCashReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 
 class PettyCashTest extends AccountingTestCase
 {
@@ -33,9 +31,14 @@ class PettyCashTest extends AccountingTestCase
 
     public function test_a_box_is_topped_up_spent_and_shown_with_what_tops_it_up(): void
     {
-        Livewire::test(EditDocument::class, ['doctype' => 'petty_cash_box', 'id' => $this->box->id])
-            ->callAction('topUp', ['source_account_id' => $this->account('1110')->id, 'amount' => '200000'])->assertHasNoActionErrors();
+        $this->withoutVite();
+        $url = 'http://acme.zanix.test/next/d/petty_cash_box/'.$this->box->id;
+        $topUpAction = collect($this->get($url)->inertiaProps('actions'))->firstWhere('name', 'topUp');
+        $this->assertSame('200000.000', collect($topUpAction['fields'])->firstWhere('name', 'amount')['value'], 'Filled with what brings the box back to its float');
+
+        $response = $this->post($url.'/actions/topUp', ['data' => ['source_account_id' => $this->account('1110')->id, 'amount' => '200000']]);
         $topUp = Document::for(DocType::named('journal_entry'))->newQuery()->latest('id')->firstOrFail();
+        $response->assertRedirect('/next/d/journal_entry/'.$topUp->id)->assertSessionHasNoErrors();
         $this->documents->submit($topUp, $this->admin);
         $this->assertSame('200000.000', $this->balance($this->boxAccount->id));
 

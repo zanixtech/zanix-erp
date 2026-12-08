@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Selling;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\DocType;
@@ -13,7 +12,6 @@ use App\Selling\Controllers\ChequeController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class ChequesTest extends MetadataTestCase
@@ -62,7 +60,8 @@ class ChequesTest extends MetadataTestCase
         $cheque = $this->cheque($payment);
         app(ChequeController::class)->clear($cheque, $this->admin, now()->toDateString());
 
-        Livewire::test(EditDocument::class, ['doctype' => 'cheque', 'id' => $cheque->id])->callAction('bounceCheque');
+        $this->withoutVite();
+        $this->post('http://acme.zanix.test/next/d/cheque/'.$cheque->id.'/actions/bounceCheque')->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame(['Bounced', 2], [$cheque->refresh()->status, $payment->refresh()->docstatus->value]);
         $this->assertSame(['500000.000', 'Unpaid'], [(string) $this->invoice->refresh()->outstanding_amount, $this->invoice->status]);

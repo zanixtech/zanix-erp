@@ -2,9 +2,6 @@
 
 namespace Tests\Feature\Security;
 
-use App\Filament\App\Pages\Security\DeviceLimit;
-use App\Filament\App\Pages\Security\MySessions;
-use App\Filament\App\Pages\Security\SecuritySettingsPage;
 use App\Models\OwnerUser;
 use App\Models\SecurityEvent;
 use App\Models\User;
@@ -19,7 +16,7 @@ use App\Security\TwoFactorPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
@@ -117,10 +114,9 @@ class SecurityTest extends MetadataTestCase
             ->assertRedirect('http://acme.zanix.test/next/device-limit');
         $this->assertSame(UserSession::PENDING, UserSession::query()->latest('id')->first()->status);
 
-        Livewire::test(DeviceLimit::class)
-            ->assertSee('Chrome on Windows')
-            ->assertSee('Safari on iPhone')
-            ->call('signOutDevice', $phone->id);
+        $sessions = $this->props('http://acme.zanix.test/next/device-limit')['sessions'];
+        $this->assertSame(['Chrome on Windows', 'Safari on iPhone'], array_column($sessions, 'device'));
+        $this->delete('http://acme.zanix.test'.collect($sessions)->firstWhere('id', $phone->id)['signOutUrl'])->assertRedirect('/next');
 
         $this->assertNotNull($phone->fresh()->revoked_at);
         $this->assertSame(UserSession::ACTIVE, UserSession::query()->latest('id')->first()->status);
@@ -187,10 +183,10 @@ class SecurityTest extends MetadataTestCase
         $this->actingAs($this->clerk)->get('http://acme.zanix.test/next')->assertOk();
         $other = $this->liveSession($this->clerk, 'Firefox on Linux');
 
-        Livewire::test(MySessions::class)
-            ->assertSee('Firefox on Linux')
-            ->assertSee('This device')
-            ->callAction('signOutOthers');
+        $sessions = collect($this->props('http://acme.zanix.test/next/my-sessions')['sessions']);
+        $this->assertSame(['device' => 'Firefox on Linux', 'current' => false], collect($sessions->firstWhere('id', $other->id))->only(['device', 'current'])->all());
+        $this->assertTrue($sessions->where('id', '!=', $other->id)->sole()['current'], 'This device');
+        $this->delete('http://acme.zanix.test/next/my-sessions')->assertRedirect();
 
         $this->assertSame('removed', $other->fresh()->revoked_reason);
         $this->get('http://acme.zanix.test/next/my-sessions')->assertOk();
@@ -200,10 +196,8 @@ class SecurityTest extends MetadataTestCase
     {
         $this->admin->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
 
-        Livewire::test(SecuritySettingsPage::class)
-            ->fillForm(['two_factor_for_everyone' => true, 'idle_timeout_minutes' => 45])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        $this->put(self::APP.'/next/settings/security', ['two_factor_for_admins' => true, 'two_factor_for_everyone' => true, 'two_factor_roles' => [], 'idle_timeout_minutes' => 45])
+            ->assertSessionHasNoErrors();
 
         $settings = SecuritySettings::current();
         $this->assertTrue($settings->twoFactorForEveryone);
@@ -235,6 +229,17 @@ class SecurityTest extends MetadataTestCase
             'token' => (string) Str::uuid(), 'user_id' => $user->id, 'device_id' => Str::random(40),
             'device_label' => $label, 'ip_address' => '10.0.0.1', 'status' => UserSession::ACTIVE, 'last_active_at' => now(),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function props(string $url): array
+    {
+        $props = [];
+        $this->get($url)->assertOk()->assertInertia(function (Assert $page) use (&$props) {
+            $props = $page->toArray()['props'];
+        });
+
+        return $props;
     }
 
     private function requestWithDevice(string $deviceId, string $userAgent): Request

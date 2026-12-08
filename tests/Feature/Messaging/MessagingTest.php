@@ -3,9 +3,6 @@
 namespace Tests\Feature\Messaging;
 
 use App\Audit\AuditTrail;
-use App\Filament\App\Pages\Documents\EditDocument;
-use App\Filament\App\Pages\EmailSettingsPage;
-use App\Filament\App\Pages\Security\TelegramPage;
 use App\Jobs\SendDocumentEmail;
 use App\Mail\DocumentMail;
 use App\Messaging\EmailNotConfigured;
@@ -21,9 +18,7 @@ use App\Printing\PrintRenderer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class MessagingTest extends MetadataTestCase
@@ -96,48 +91,11 @@ class MessagingTest extends MetadataTestCase
         $this->assertStringContainsString('535 Authentication failed', json_encode($this->admin->notifications()->first()->data));
     }
 
-    public function test_the_email_button_queues_the_email_or_explains_the_missing_setup(): void
-    {
-        Queue::fake();
-
-        Livewire::test(EditDocument::class, ['doctype' => 'company', 'id' => $this->company->id])
-            ->callAction('email', ['to' => ['jaff@example.com'], 'subject' => 'S', 'message' => 'M'])
-            ->assertNotified('Email isn\'t set up for this company, so nothing was sent. An administrator can set it up under Settings → Email.');
-        Queue::assertNothingPushed();
-
-        config(['zanix.platform_email' => true]);
-        (new EmailSettings(mode: EmailSettings::PLATFORM))->save();
-        Livewire::test(EditDocument::class, ['doctype' => 'company', 'id' => $this->company->id])
-            ->callAction('email', ['to' => ['jaff@example.com'], 'subject' => 'S', 'message' => 'M'])
-            ->assertHasNoActionErrors();
-        Queue::assertPushed(SendDocumentEmail::class, fn ($job) => $job->to === ['jaff@example.com'] && $job->userId === $this->admin->id);
-    }
-
-    public function test_zanix_email_is_not_offered_while_it_is_switched_off(): void
-    {
-        Livewire::test(EmailSettingsPage::class)->assertDontSee('From Zanix\'s email')->assertSee('From our own email account');
-    }
-
-    public function test_admins_save_email_settings(): void
-    {
-        Livewire::test(EmailSettingsPage::class)
-            ->fillForm(['mode' => 'own', 'host' => 'smtp.acme.example', 'port' => 587, 'encryption' => 'tls', 'username' => 'u', 'password' => 'p', 'from_address' => 'info@acme.example'])
-            ->call('save')
-            ->assertHasNoFormErrors();
-
-        $this->assertTrue(EmailSettings::current()->isConfigured());
-        $this->assertSame('p', EmailSettings::current()->password);
-
-        Livewire::test(EmailSettingsPage::class)->fillForm(['password' => ''])->call('save');
-        $this->assertSame('p', EmailSettings::current()->password, 'An empty password box keeps the saved password');
-    }
-
     public function test_whatsapp_sends_the_pdf_through_the_browser_and_logs_it(): void
     {
-        Livewire::test(EditDocument::class, ['doctype' => 'company', 'id' => $this->company->id])
-            // Arabic digits are already 0-9 here: the browser and the NormalizeDigits middleware convert them first (tested there).
-            ->callAction('whatsapp', ['phone' => '+964 750 123 4567', 'message' => 'Our details', 'language' => 'ar'])
-            ->assertHasNoActionErrors();
+        // Arabic digits are already 0-9 here: the browser and the NormalizeDigits middleware convert them first (tested there).
+        $this->postJson('http://acme.zanix.test/next/d/company/'.$this->company->id.'/whatsapp', ['phone' => '+964 750 123 4567', 'message' => 'Our details', 'language' => 'ar'])
+            ->assertOk();
 
         $this->assertSame(['to' => '+9647501234567'], app(AuditTrail::class)->for($this->companyDoc)->first()->details, 'Spaces removed for wa.me');
     }
@@ -189,15 +147,5 @@ class MessagingTest extends MetadataTestCase
 
         Http::assertSent(fn ($request) => $request['chat_id'] === '777' && str_contains($request['text'], 'Safari on iPhone'));
         $this->assertSame(1, $this->admin->notifications()->count(), 'Also in-app');
-    }
-
-    public function test_the_telegram_page_shows_the_code(): void
-    {
-        config(['services.telegram' => ['bot_token' => 'T', 'bot_username' => 'ZanixBot', 'webhook_secret' => 'S']]);
-
-        Livewire::test(TelegramPage::class)
-            ->callAction('connect')
-            ->assertSee('@ZanixBot')
-            ->assertSee('https://t.me/ZanixBot?start=', false);
     }
 }

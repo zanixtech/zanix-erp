@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Selling;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\DocType;
@@ -11,7 +10,6 @@ use App\Models\GlEntry;
 use App\Selling\SellingChain;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class BuyingChainTest extends MetadataTestCase
@@ -115,11 +113,16 @@ class BuyingChainTest extends MetadataTestCase
         $request = $this->documents->submit($this->documents->create(DocType::named('purchase_request'), ['posting_date' => now()->toDateString(),
             'items' => [['item_id' => $this->fan, 'qty' => '2', 'warehouse_id' => $this->main]]], $this->admin), $this->admin);
 
-        Livewire::test(EditDocument::class, ['doctype' => 'purchase_request', 'id' => $request->id])
-            ->callAction('makePurchaseOrder', ['supplier_id' => $this->supplier])
-            ->assertRedirect();
+        $this->withoutVite();
+        $url = 'http://acme.zanix.test/next/d/purchase_request/'.$request->id.'/actions/makePurchaseOrder';
+        $this->post($url, ['data' => []])->assertSessionHasErrors('data.supplier_id');
+        $this->assertSame(0, DB::table('purchase_orders')->count());
 
-        $this->assertSame($this->supplier, (int) DB::table('purchase_orders')->value('supplier_id'));
+        $response = $this->post($url, ['data' => ['supplier_id' => $this->supplier]]);
+
+        $order = DB::table('purchase_orders')->sole();
+        $response->assertRedirect('/next/d/purchase_order/'.$order->id);
+        $this->assertSame($this->supplier, (int) $order->supplier_id);
     }
 
     private function order(string $qty): Document

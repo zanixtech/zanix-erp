@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Inventory;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Inventory\Controllers\StockEntryController;
 use App\Inventory\InventoryDocTypes as T;
 use App\Metadata\DocumentService;
@@ -11,7 +10,6 @@ use App\Models\Document;
 use App\Reports\Stock\GoodsInTransitReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class StockTransitTest extends MetadataTestCase
@@ -124,12 +122,14 @@ class StockTransitTest extends MetadataTestCase
     {
         $sent = $this->send('10');
 
-        Livewire::test(EditDocument::class, ['doctype' => 'stock_entry', 'id' => $sent->id])
-            ->assertActionVisible('receive')
-            ->callAction('receive')
-            ->assertRedirect();
+        $this->withoutVite();
+        $url = 'http://acme.zanix.test/next/d/stock_entry/'.$sent->id;
+        $this->assertContains('receive', array_column($this->get($url)->inertiaProps('actions'), 'name'));
 
-        $this->assertSame(1, DB::table('stock_entries')->where('outgoing_stock_entry_id', $sent->id)->count());
+        $response = $this->post($url.'/actions/receive');
+
+        $receipt = DB::table('stock_entries')->where('outgoing_stock_entry_id', $sent->id)->sole();
+        $response->assertRedirect('/next/d/stock_entry/'.$receipt->id);
     }
 
     private function send(string $qty): Document

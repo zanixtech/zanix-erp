@@ -30,7 +30,7 @@ export type SharedProps = {
 };
 
 /** A field described by the server (App\Forms\Input::toArray), with its current value. */
-export type FieldValue = string | number | boolean | null;
+export type FieldValue = string | number | boolean | File | null;
 export type Option = { value: string; label: string };
 export type Field = {
     type: 'text' | 'textarea' | 'email' | 'number' | 'date' | 'select' | 'toggle' | 'file';

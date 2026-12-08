@@ -2,25 +2,25 @@
 
 namespace Tests\Feature\Selling;
 
-use App\Filament\App\Pages\Security\ApprovalPinPage;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\SecurityEvent;
 use App\Models\User;
+use App\Notices\NoticeDisplay;
 use App\Permissions\RoleManager;
 use App\Permissions\SecurityLog;
 use App\Permissions\UserManager;
 use App\Selling\Controllers\SalesInvoiceController;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class SellingControlsTest extends MetadataTestCase
 {
+    private const APP = 'http://acme.zanix.test';
+
     private DocumentService $documents;
 
     private User $cashier;
@@ -128,13 +128,14 @@ class SellingControlsTest extends MetadataTestCase
 
     public function test_managers_set_their_pin_and_others_cannot(): void
     {
-        $this->assertFalse(ApprovalPinPage::canAccess(), 'A cashier has no approval PIN page');
+        $this->get(self::APP.'/next/approval-pin')->assertForbidden(); // a cashier has no approval PIN page
+        $this->post(self::APP.'/next/approval-pin', ['password' => 'secret-secret-1', 'pin' => '1234', 'pin_confirmation' => '1234'])->assertForbidden();
 
+        $this->flushSession();
         $this->actingAs($this->manager);
-        Livewire::test(ApprovalPinPage::class)
-            ->fillForm(['password' => 'wrong-password', 'pin' => '1234', 'pin_confirmation' => '1234'])->call('save')->assertHasErrors(['data.password']);
-        Livewire::test(ApprovalPinPage::class)
-            ->fillForm(['password' => 'secret-secret-1', 'pin' => '2468', 'pin_confirmation' => '2468'])->call('save')->assertHasNoErrors();
+        $this->withoutVite()->get(self::APP.'/next/approval-pin')->assertOk();
+        $this->post(self::APP.'/next/approval-pin', ['password' => 'wrong-password', 'pin' => '1234', 'pin_confirmation' => '1234'])->assertSessionHasErrors('password');
+        $this->post(self::APP.'/next/approval-pin', ['password' => 'secret-secret-1', 'pin' => '2468', 'pin_confirmation' => '2468'])->assertSessionHasNoErrors();
 
         $this->assertTrue(Hash::check('2468', $this->manager->refresh()->approval_pin));
     }
@@ -148,9 +149,11 @@ class SellingControlsTest extends MetadataTestCase
         $this->documents->submit($this->documents->create(DocType::named('stock_entry'), ['stock_entry_type' => 'Material Receipt', 'posting_date' => now()->toDateString(),
             'items' => [['item_id' => $fan, 'qty' => '1', 'basic_rate' => '40000', 't_warehouse_id' => $main]]], $this->admin), $this->admin);
 
-        $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer, 'set_warehouse_id' => $main, 'items' => [['item_id' => $fan, 'qty' => '1', 'rate' => '35000']]], $this->admin);
+        $this->flushSession();
+        $this->post(self::APP.'/next/d/sales_invoice', ['values' => ['customer_id' => $this->customer, 'set_warehouse_id' => $main, 'items' => [['item_id' => $fan, 'qty' => '1', 'rate' => '35000']]]])
+            ->assertSessionHasNoErrors()->assertRedirect();
 
-        Notification::assertNotified(__('Selling below cost'));
+        $this->assertContains('Selling below cost', array_column(session(NoticeDisplay::SESSION_KEY, []), 'title'));
     }
 
     private function draft(array $items): Document

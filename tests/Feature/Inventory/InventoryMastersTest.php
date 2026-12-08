@@ -2,8 +2,6 @@
 
 namespace Tests\Feature\Inventory;
 
-use App\Filament\App\Pages\Documents\CreateDocument;
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DataTranslations;
 use App\Metadata\DocumentService;
 use App\Metadata\LinkOptions;
@@ -13,7 +11,7 @@ use App\Models\NamingSeries;
 use App\Printing\PrintContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class InventoryMastersTest extends MetadataTestCase
@@ -114,17 +112,15 @@ class InventoryMastersTest extends MetadataTestCase
 
     public function test_translations_are_entered_from_the_form(): void
     {
-        Livewire::test(CreateDocument::class, ['doctype' => 'item'])
-            ->fillForm(['name' => 'FAN', 'item_name' => 'Fan', 'item_group_id' => $this->group(), 'stock_uom_id' => $this->piece()])
-            ->callFormComponentAction('item_name', 'translate_item_name', ['ar' => 'مروحة'])
-            ->call('create')
-            ->assertHasNoFormErrors();
+        $this->withoutVite();
+        $this->post('http://acme.zanix.test/next/d/item', ['values' => ['name' => 'FAN', 'item_name' => 'Fan', 'item_group_id' => $this->group(), 'stock_uom_id' => $this->piece(),
+            '_translations' => ['item_name' => ['ar' => 'مروحة']]]])->assertSessionHasNoErrors();
 
         $item = DocType::named('item')->newDocumentQuery()->where('name', 'FAN')->sole();
         $this->assertSame('مروحة', app(DataTranslations::class)->for(DocType::named('item'), $item->id)['item_name']['ar']);
 
-        Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $item->id])
-            ->assertFormSet(['_translations' => ['item_name' => ['ar' => 'مروحة']]]);
+        $this->get('http://acme.zanix.test/next/d/item/'.$item->id)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('values._translations.item_name.ar', 'مروحة')->etc());
     }
 
     public function test_warehouse_and_item_group_trees_stay_sound(): void

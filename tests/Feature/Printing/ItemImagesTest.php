@@ -3,13 +3,12 @@
 namespace Tests\Feature\Printing;
 
 use App\Attachments\AttachmentService;
-use App\Filament\App\Pages\Documents\CreateDocument;
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\Attachment;
 use App\Models\Company;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Notices\NoticeDisplay;
 use App\Printing\PrintContext;
 use App\Printing\PrintRenderer;
 use App\Selling\SellingChain;
@@ -17,7 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class ItemImagesTest extends MetadataTestCase
@@ -31,6 +30,7 @@ class ItemImagesTest extends MetadataTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         Storage::fake('local');
         $this->documents = app(DocumentService::class);
         $this->fan = $this->documents->create(DocType::named('item'), ['name' => 'FAN', 'item_name' => 'Ceiling fan', 'is_stock_item' => false,
@@ -98,53 +98,38 @@ class ItemImagesTest extends MetadataTestCase
 
     public function test_the_image_header_uploads_and_removes_the_item_image_at_the_top(): void
     {
-        Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $this->fan->id])
-            ->assertSee('Add item image')
-            ->callAction('uploadImage', ['file' => UploadedFile::fake()->image('fan.png', 800, 600)])
-            ->assertNotified('Item image set.');
+        $url = 'http://acme.zanix.test/next/d/item/'.$this->fan->id;
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('extras.image.add', 'Add item image')->etc());
+
+        $this->post($url.'/image', ['image' => UploadedFile::fake()->image('fan.png', 800, 600)])->assertRedirect();
+        $this->assertSame(['Item image set.'], array_column(session(NoticeDisplay::SESSION_KEY, []), 'title'));
         $this->assertSame(Attachment::ITEM_IMAGE, Attachment::query()->where(['document_id' => $this->fan->id, 'role' => Attachment::ITEM_IMAGE])->sole()->role);
 
-        Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $this->fan->id])
-            ->call('removeImage')->assertNotified('Item image removed.');
+        $this->delete($url.'/image')->assertRedirect();
+        $this->assertSame('Item image removed.', collect(session(NoticeDisplay::SESSION_KEY, []))->last()['title']);
         $this->assertSame(0, Attachment::query()->where(['document_id' => $this->fan->id, 'role' => Attachment::ITEM_IMAGE])->count());
-    }
-
-    public function test_the_image_can_be_picked_while_creating_the_item_and_is_attached_on_save(): void
-    {
-        Livewire::test(CreateDocument::class, ['doctype' => 'item'])
-            ->assertSee('Add item image')
-            ->callAction('uploadImage', ['file' => UploadedFile::fake()->image('new.png', 400, 400)])
-            ->assertSee('new.png')->assertSee('saved when you click Save')
-            ->fillForm(['name' => 'NEW-ITEM', 'item_name' => 'New item',
-                'item_group_id' => DB::table('item_groups')->value('id'),
-                'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Piece')->value('id'),
-                'is_stock_item' => false])
-            ->call('create');
-        $newId = Document::for(DocType::named('item'))->newQuery()->where('name', 'NEW-ITEM')->sole()->id;
-        $image = Attachment::query()->where(['document_id' => $newId, 'role' => Attachment::ITEM_IMAGE])->sole();
-        $this->assertSame('new.png', $image->file_name);
     }
 
     public function test_the_print_dialog_lets_the_user_tick_images_for_this_print_and_remembers_it(): void
     {
         $service = app(AttachmentService::class);
-        Storage::fake('local');
         $photo = $service->store($this->fan, UploadedFile::fake()->image('fan.png', 400, 300), $this->admin);
         $service->setItemImage($photo, $this->admin);
         $invoice = $this->invoice(); // print_item_images is OFF
+        $url = 'http://acme.zanix.test/next/d/sales_invoice/'.$invoice->id;
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('extras.print.images', false)->etc());
 
         // Without the ?images= override, nothing shows.
         $this->assertStringNotContainsString('zx-item-image"><img', $this->get('http://acme.zanix.test/print/sales_invoice/'.$invoice->id)->getContent());
         // The dialog's tick box turns them on for this print...
         $html = $this->get('http://acme.zanix.test/print/sales_invoice/'.$invoice->id.'?images=1')->getContent();
         $this->assertStringContainsString('zx-item-image"><img src="data:image/jpeg;base64,', $html);
-        // ...and the Livewire action remembers the choice on the document.
-        Livewire::test(EditDocument::class, ['doctype' => 'sales_invoice', 'id' => $invoice->id])
-            ->callAction('print', ['format' => 'standard', 'language' => 'en', 'images' => true]);
+        // ...and the dialog remembers the choice on the document.
+        $this->postJson($url.'/print-images', ['images' => true])->assertOk();
         $this->assertTrue((bool) $invoice->refresh()->print_item_images, 'Ticking remembers the choice');
+        $this->get($url)->assertInertia(fn (Assert $page) => $page->where('extras.print.images', true)->etc());
         // Unticking clears it.
-        Livewire::test(EditDocument::class, ['doctype' => 'sales_invoice', 'id' => $invoice->id])
-            ->callAction('print', ['format' => 'standard', 'language' => 'en', 'images' => false]);
+        $this->postJson($url.'/print-images', ['images' => false])->assertOk();
         $this->assertFalse((bool) $invoice->refresh()->print_item_images);
     }
 

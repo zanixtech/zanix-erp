@@ -5,7 +5,6 @@ namespace Tests\Feature\Accounting;
 use App\Accounting\ChartOfAccounts;
 use App\Accounting\ChartTree;
 use App\Accounting\Controllers\AccountController;
-use App\Filament\App\Pages\Documents\ListDocuments;
 use App\Metadata\DataTranslations;
 use App\Metadata\DocumentService;
 use App\Metadata\LinkOptions;
@@ -16,7 +15,6 @@ use App\Models\DocType;
 use App\Models\FiscalYear;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 
 class AccountingSetupTest extends AccountingTestCase
 {
@@ -76,8 +74,11 @@ class AccountingSetupTest extends AccountingTestCase
         DataTranslations::flush();
         $tree = collect(app(ChartTree::class)->nodes($company))->keyBy('number');
         $this->assertSame('Cash at banks – local currency', $tree['13421']['name']);
-        Livewire::test(ListDocuments::class, ['doctype' => 'account'])->searchTable('Cash in safes')
-            ->assertSee('Cash in safes')->assertDontSee('نقدية لدى الخزائن')->assertDontSee('Cash at banks – local currency');
+        $this->withoutVite();
+        $found = json_encode($this->get('http://acme.zanix.test/next/d/account?q='.urlencode('Cash in safes'))->inertiaProps('list.rows'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Cash in safes', $found);
+        $this->assertStringNotContainsString('نقدية لدى الخزائن', $found);
+        $this->assertStringNotContainsString('Cash at banks – local currency', $found);
         $this->assertContains('Cash at banks – local currency · 13421', app(LinkOptions::class)->search('account', 'Cash at banks', ['company_id' => $company->id]));
 
         // A translation someone typed is theirs; a renamed account keeps its own name; Zanix's corrections reach the rest.

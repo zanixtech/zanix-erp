@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Api;
 
-use App\Filament\App\Resources\Webhooks\Pages\CreateWebhook;
 use App\Jobs\DeliverWebhook;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
@@ -13,7 +12,6 @@ use App\Webhooks\UrlGuard;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class WebhookTest extends MetadataTestCase
@@ -135,15 +133,11 @@ class WebhookTest extends MetadataTestCase
 
     public function test_admins_create_webhooks_with_the_address_checked(): void
     {
-        Livewire::test(CreateWebhook::class)
-            ->fillForm(['name' => 'Bad', 'url' => 'http://127.0.0.1/x', 'events' => ['created']])
-            ->call('create')
-            ->assertHasFormErrors(['url']);
+        $this->post('http://acme.zanix.test/next/settings/webhooks', ['name' => 'Bad', 'url' => 'http://127.0.0.1/x', 'events' => ['created']])
+            ->assertSessionHasErrors('url');
 
-        Livewire::test(CreateWebhook::class)
-            ->fillForm(['name' => 'Shop', 'url' => 'https://hooks.example.com/zanix', 'events' => ['created', 'submitted']])
-            ->call('create')
-            ->assertHasNoFormErrors();
+        $this->post('http://acme.zanix.test/next/settings/webhooks', ['name' => 'Shop', 'url' => 'https://hooks.example.com/zanix', 'events' => ['created', 'submitted'], 'is_active' => true])
+            ->assertSessionHasNoErrors();
 
         $webhook = Webhook::query()->sole();
         $this->assertSame(48, strlen($webhook->secret), 'A secret is generated');

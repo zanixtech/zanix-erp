@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Inventory;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Inventory\Controllers\ItemController;
 use App\Inventory\InventoryDocTypes as T;
 use App\Metadata\DocumentService;
@@ -11,7 +10,6 @@ use App\Models\Document;
 use App\Reports\Stock\StockBalanceReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class VariantsBundlesTest extends MetadataTestCase
@@ -84,7 +82,9 @@ class VariantsBundlesTest extends MetadataTestCase
     {
         $shirt = $this->template('SHIRT', 'Shirt', [[$this->size, null]]);
 
-        Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $shirt->id])->callAction('createVariants');
+        $this->withoutVite();
+        $this->post('http://acme.zanix.test/next/d/item/'.$shirt->id.'/actions/createVariants')
+            ->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame(2, DB::table('items')->where('variant_of_id', $shirt->id)->count());
     }

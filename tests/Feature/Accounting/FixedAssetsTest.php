@@ -3,14 +3,12 @@
 namespace Tests\Feature\Accounting;
 
 use App\Accounting\Assets\Depreciation;
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Reports\Accounting\AssetRegisterReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 
 class FixedAssetsTest extends AccountingTestCase
 {
@@ -64,7 +62,8 @@ class FixedAssetsTest extends AccountingTestCase
     public function test_cancelling_a_depreciation_entry_makes_it_due_again_and_blocks_cancelling_the_asset(): void
     {
         $car = $this->asset(['gross_amount' => '60000000']);
-        Livewire::test(EditDocument::class, ['doctype' => 'asset', 'id' => $car->id])->callAction('postDepreciation')->assertHasNoActionErrors();
+        $this->withoutVite();
+        $this->post('http://acme.zanix.test/next/d/asset/'.$car->id.'/actions/postDepreciation')->assertRedirect()->assertSessionHasNoErrors();
 
         try {
             $this->documents->cancel($car->refresh(), $this->admin);

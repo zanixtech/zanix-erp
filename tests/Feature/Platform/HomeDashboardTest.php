@@ -2,27 +2,26 @@
 
 namespace Tests\Feature\Platform;
 
+use App\Dashboard\DashboardWidgets;
 use App\Dashboard\HomeFigures;
-use App\Filament\App\Pages\Dashboard;
-use App\Filament\App\Widgets\BusinessOverviewWidget;
-use App\Filament\App\Widgets\MissingRatesWidget;
-use App\Filament\App\Widgets\SalesChartWidget;
-use App\Filament\App\Widgets\ToDoWidget;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Permissions\UserManager;
 use Illuminate\Support\Facades\DB;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Accounting\AccountingTestCase;
 
 class HomeDashboardTest extends AccountingTestCase
 {
+    private const APP = 'http://acme.zanix.test';
+
     private DocumentService $documents;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->documents = app(DocumentService::class);
+        $this->withoutVite();
     }
 
     public function test_the_dashboard_shows_sales_what_is_owed_cash_and_to_dos(): void
@@ -52,33 +51,48 @@ class HomeDashboardTest extends AccountingTestCase
         $this->assertSame(['100000.000', '0', '250000.000'], array_slice(array_values($monthly), -3));
         $this->assertSame(['overdue_invoices', 'drafts_purchase_invoice'], array_column($figures->todos(), 'key'), 'The old invoice is overdue; the bill is a draft');
 
-        Livewire::test(BusinessOverviewWidget::class)->assertSee('Sales this month')->assertSee('IQD 250,000')->assertSee('IQD 350,000')->assertSee('IQD 75,000');
-        Livewire::test(ToDoWidget::class)->assertSee('1 customer invoice is overdue.')->assertSee('1 draft purchase invoice is waiting to be submitted.');
-        $this->assertTrue(SalesChartWidget::canView());
+        $widgets = collect($this->home()['widgets'])->keyBy('key');
+        $stats = collect($widgets['business_overview']['data']['stats'])->pluck('value', 'label')->all();
+        $this->assertSame(['Sales this month' => 'IQD 250,000', 'Customers owe you' => 'IQD 350,000', 'You owe suppliers' => 'IQD 0', 'Cash and bank' => 'IQD 75,000'], $stats);
+        $this->assertSame(['1 customer invoice is overdue.', '1 draft purchase invoice is waiting to be submitted.'], array_column($widgets['to_do']['data']['items'], 'label'));
+        $this->assertEquals([100000, 0, 250000], array_slice(array_column($widgets['sales_chart']['data']['months'], 'total'), -3));
     }
 
     public function test_people_only_see_what_their_roles_allow(): void
     {
         $this->actingAs(app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']));
 
-        $this->assertFalse(BusinessOverviewWidget::canView());
-        $this->assertFalse(SalesChartWidget::canView());
-        Livewire::test(ToDoWidget::class)->assertSee('Nothing waiting for you.');
+        $widgets = collect($this->home()['widgets'])->keyBy('key');
+        $this->assertSame(['to_do'], $widgets->keys()->all(), 'No figures and no sales chart');
+        $this->assertSame([], $widgets['to_do']['data']['items'], 'Nothing waiting for you');
     }
 
     public function test_each_person_arranges_their_own_dashboard(): void
     {
-        $standard = (new Dashboard)->getWidgets();
-        $this->assertContains(ToDoWidget::class, $standard);
-        $this->assertLessThan(array_search(ToDoWidget::class, $standard), array_search(BusinessOverviewWidget::class, $standard), 'The figures come before the to-dos');
+        $standard = (new DashboardWidgets($this->admin))->arranged();
+        $this->assertContains('to_do', $standard);
+        $this->assertLessThan(array_search('to_do', $standard), array_search('business_overview', $standard), 'The figures come before the to-dos');
 
         $this->admin->forceFill(['dashboard' => ['order' => ['to_do', 'missing_rates'], 'hidden' => ['sales_chart']]])->save();
-        $mine = (new Dashboard)->getWidgets();
-        $this->assertSame([ToDoWidget::class, MissingRatesWidget::class], array_slice($mine, 0, 2));
-        $this->assertNotContains(SalesChartWidget::class, $mine);
-        $this->assertContains(BusinessOverviewWidget::class, $mine, 'Widgets not placed yet still show, after the placed ones');
+        $mine = (new DashboardWidgets($this->admin))->arranged();
+        $this->assertSame(['to_do', 'missing_rates'], array_slice($mine, 0, 2));
+        $shown = array_column($this->home()['widgets'], 'key');
+        $this->assertNotContains('sales_chart', $shown);
+        $this->assertContains('business_overview', $shown, 'Widgets not placed yet still show, after the placed ones');
 
-        Livewire::test(Dashboard::class)->callAction('arrange', ['widgets' => [['key' => 'sales_chart', 'show' => true], ['key' => 'to_do', 'show' => false], ['key' => 'made_up', 'show' => true]]])->assertHasNoActionErrors();
+        $this->post(self::APP.'/next/dashboard', ['widgets' => [['key' => 'sales_chart', 'show' => true], ['key' => 'to_do', 'show' => false], ['key' => 'made_up', 'show' => true]]])
+            ->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame(['order' => ['sales_chart', 'to_do'], 'hidden' => ['to_do']], $this->admin->refresh()->dashboard);
+    }
+
+    /** @return array<string, mixed> the React home page's props */
+    private function home(): array
+    {
+        $props = [];
+        $this->get(self::APP.'/next')->assertOk()->assertInertia(function (Assert $page) use (&$props) {
+            $props = $page->toArray()['props'];
+        });
+
+        return $props;
     }
 }

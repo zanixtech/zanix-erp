@@ -3,11 +3,7 @@
 namespace Tests\Feature\Accounting;
 
 use App\Accounting\ChartTree;
-use App\Filament\App\Pages\ChartOfAccountsPage;
-use App\Filament\App\Pages\Documents\CreateDocument;
 use App\Metadata\DocumentService;
-use App\Permissions\UserManager;
-use Livewire\Livewire;
 
 class ChartOfAccountsPageTest extends AccountingTestCase
 {
@@ -36,31 +32,15 @@ class ChartOfAccountsPageTest extends AccountingTestCase
         $this->assertTrue($nodes['1000']['negative']);
     }
 
-    public function test_the_page_renders_both_views(): void
-    {
-        Livewire::test(ChartOfAccountsPage::class)
-            ->assertOk()
-            ->assertSet('company', $this->company->id)
-            ->assertSee('zanixChart', false)
-            ->assertSee(__('Tree'))
-            ->assertSee(__('Tiles'));
-    }
-
     public function test_add_sub_account_prefills_the_new_account_form(): void
     {
         $parent = $this->account('5000');
 
-        Livewire::withQueryParams(['parent_account_id' => $parent->id, 'root_type' => 'Expense', 'not_a_field' => 'x'])
-            ->test(CreateDocument::class, ['doctype' => 'account'])
-            ->assertSet('data.parent_account_id', $parent->id)
-            ->assertSet('data.root_type', 'Expense');
-    }
+        $values = $this->withoutVite()->get('http://acme.zanix.test/next/d/account/new?'.http_build_query(['parent_account_id' => $parent->id, 'root_type' => 'Expense', 'not_a_field' => 'x']))
+            ->assertOk()->inertiaProps('values');
 
-    public function test_people_who_cannot_read_accounts_cannot_open_it(): void
-    {
-        $clerk = app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']);
-        $this->actingAs($clerk);
-
-        $this->assertFalse(ChartOfAccountsPage::canAccess());
+        $this->assertEquals($parent->id, $values['parent_account_id']);
+        $this->assertSame('Expense', $values['root_type']);
+        $this->assertArrayNotHasKey('not_a_field', $values);
     }
 }

@@ -3,12 +3,11 @@
 namespace Tests\Feature\Accounting;
 
 use App\Accounting\ExchangeRates;
-use App\Filament\App\Widgets\MissingRatesWidget;
 use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\DocType;
 use App\Permissions\UserManager;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 
 class MissingRatesTest extends AccountingTestCase
 {
@@ -23,14 +22,14 @@ class MissingRatesTest extends AccountingTestCase
         $this->rate(now()->subDay()->toDateString(), '1470');
         $this->assertSame([['currency_id' => $this->currencyId('USD'), 'rate' => '1470', 'date' => now()->subDay()->toDateString()]], app(ExchangeRates::class)->missingToday($this->company));
 
-        Livewire::test(MissingRatesWidget::class)
-            ->assertSee('Acme Trading: no USD → IQD rate for today, so 1470 from '.now()->subDay()->toDateString().' is being used.')
-            ->assertSee('rate_date='.now()->toDateString(), false)
-            ->assertSee('from_currency_id='.$this->currencyId('USD'), false);
+        [$reminder] = $this->homeWidgets()['missing_rates']['data']['reminders'];
+        $this->assertSame('Acme Trading: no USD → IQD rate for today, so 1470 from '.now()->subDay()->toDateString().' is being used.', $reminder['text']);
+        $this->assertStringContainsString('rate_date='.now()->toDateString(), $reminder['url']);
+        $this->assertStringContainsString('from_currency_id='.$this->currencyId('USD'), $reminder['url']);
 
         $this->rate(now()->toDateString(), '1475');
         $this->assertSame([], app(ExchangeRates::class)->missingToday($this->company));
-        $this->assertFalse(MissingRatesWidget::canView(), 'Nothing missing: no empty box on the dashboard');
+        $this->assertArrayNotHasKey('missing_rates', $this->homeWidgets(), 'Nothing missing: no empty box on the dashboard');
     }
 
     public function test_a_rate_typed_the_other_way_round_counts(): void
@@ -46,11 +45,23 @@ class MissingRatesTest extends AccountingTestCase
         $this->rate(now()->subDay()->toDateString(), '1470');
         $this->actingAs(app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']));
 
-        $this->assertFalse(MissingRatesWidget::canView());
+        $this->assertArrayNotHasKey('missing_rates', $this->homeWidgets());
     }
 
     private function rate(string $date, string $rate): void
     {
         app(DocumentService::class)->create(DocType::named('currency_exchange'), ['rate_date' => $date, 'from_currency_id' => $this->currencyId('USD'), 'to_currency_id' => $this->currencyId('IQD'), 'exchange_rate' => $rate], $this->admin);
+    }
+
+    /** @return array<string, array<string, mixed>> the React home page's widgets, by key */
+    private function homeWidgets(): array
+    {
+        $this->withoutVite();
+        $widgets = [];
+        $this->get('http://acme.zanix.test/next')->assertOk()->assertInertia(function (Assert $page) use (&$widgets) {
+            $widgets = array_column($page->toArray()['props']['widgets'], null, 'key');
+        });
+
+        return $widgets;
     }
 }

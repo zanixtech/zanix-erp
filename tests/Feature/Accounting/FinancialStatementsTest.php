@@ -3,7 +3,6 @@
 namespace Tests\Feature\Accounting;
 
 use App\Accounting\AccountingSetup;
-use App\Filament\App\Pages\ReportPage;
 use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\Company;
@@ -12,7 +11,7 @@ use App\Models\FiscalYear;
 use App\Reports\Accounting\BalanceSheetReport;
 use App\Reports\Accounting\IncomeStatementReport;
 use App\Reports\ReportResult;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 
 class FinancialStatementsTest extends AccountingTestCase
 {
@@ -111,12 +110,15 @@ class FinancialStatementsTest extends AccountingTestCase
 
     public function test_the_statements_open_on_screen_and_print_in_another_language(): void
     {
-        Livewire::test(ReportPage::class, ['report' => 'balance-sheet'])->assertOk()->assertSee('Total assets')->assertSee('12,500,000');
-        Livewire::test(ReportPage::class, ['report' => 'income-statement'])->assertOk()->assertSee('Net profit (loss)')->assertSee('2,500,000');
+        $balanceSheet = $this->screenCells('balance-sheet');
+        $this->assertContains('Total assets', $balanceSheet);
+        $this->assertContains('12,500,000', $balanceSheet);
+        $incomeStatement = $this->screenCells('income-statement');
+        $this->assertContains('Net profit (loss)', $incomeStatement);
+        $this->assertContains('2,500,000', $incomeStatement);
 
-        Livewire::test(ReportPage::class, ['report' => 'income-statement'])
-            ->callAction('pdf', ['locale' => 'ar'])
-            ->assertFileDownloaded();
+        $pdf = $this->get('http://acme.zanix.test/next/reports/income-statement/export/pdf?locale=ar')->assertOk()->assertDownload()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->streamedContent());
         $this->assertSame('en', app()->getLocale(), 'The screen language comes back after printing');
     }
 
@@ -137,5 +139,18 @@ class FinancialStatementsTest extends AccountingTestCase
         $report = app(IncomeStatementReport::class);
 
         return $report->run($filters + $report->defaults($this->admin), $this->admin);
+    }
+
+    /** @return list<string> every cell the React report screen shows, totals included */
+    private function screenCells(string $report): array
+    {
+        $this->withoutVite();
+        $result = null;
+        $this->get('http://acme.zanix.test/next/reports/'.$report)->assertOk()->assertInertia(function (Assert $page) use (&$result) {
+            $result = $page->toArray()['props']['result'];
+        });
+        $this->assertNotNull($result, 'The report runs with its default filters');
+
+        return array_map(fn ($cell) => trim((string) $cell), array_merge(...array_column($result['rows'], 'cells'), ...[$result['totals'] ?? []]));
     }
 }

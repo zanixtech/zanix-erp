@@ -3,10 +3,8 @@
 namespace Tests\Feature\Platform;
 
 use App\Desktop\DesktopLinks;
-use App\Filament\App\Pages\DesktopPage;
 use App\Permissions\UserManager;
 use Inertia\Testing\AssertableInertia as Assert;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class DesktopTest extends MetadataTestCase
@@ -27,13 +25,13 @@ class DesktopTest extends MetadataTestCase
 
     public function test_each_user_picks_and_orders_their_own_actions_and_shortcuts(): void
     {
-        Livewire::test(DesktopPage::class)->callAction('customize', ['actions' => [['key' => 'new:made_up']], 'shortcuts' => [['key' => '/not/a/page']]]);
-        $this->assertNull($this->admin->refresh()->desktop, 'Only actions and shortcuts from the lists');
+        $this->post(self::APP.'/next/desktop', ['actions' => ['new:made_up'], 'shortcuts' => ['/not/a/page']])->assertRedirect();
+        $this->assertSame(['actions' => [], 'shortcuts' => []], $this->admin->refresh()->desktop, 'Only actions and shortcuts from the lists');
 
-        Livewire::test(DesktopPage::class)->callAction('customize', [
-            'actions' => [['key' => 'new:item'], ['key' => 'new:sales_invoice']],
-            'shortcuts' => [['key' => '/reports/stock-balance'], ['key' => '/d/customer']],
-        ]);
+        $this->post(self::APP.'/next/desktop', [
+            'actions' => ['new:item', 'new:sales_invoice', 'new:item'],
+            'shortcuts' => ['/reports/stock-balance', '/d/customer'],
+        ])->assertRedirect();
 
         $this->assertSame(['actions' => ['new:item', 'new:sales_invoice'], 'shortcuts' => ['/reports/stock-balance', '/d/customer']], $this->admin->refresh()->desktop);
         $links = new DesktopLinks($this->admin);

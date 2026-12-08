@@ -3,17 +3,24 @@
 namespace Tests\Feature\Selling;
 
 use App\Documents\DocumentSummary;
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Selling\Controllers\SalesInvoiceController;
 use Illuminate\Support\Facades\DB;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class DocumentSummaryTest extends MetadataTestCase
 {
+    private const BASE = 'http://acme.zanix.test/next/d';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
     public function test_an_invoice_shows_its_status_amounts_with_discounts_details_and_timestamps_beside_the_form(): void
     {
         $documents = app(DocumentService::class);
@@ -43,8 +50,12 @@ class DocumentSummaryTest extends MetadataTestCase
         $this->assertSame([$payment->name, 'IQD 100,000 · '.now()->toDateString()], [$details->firstWhere('label', 'Payment')['value'], $details->firstWhere('label', 'Payment')['sub']]);
         $this->assertSame([['Created', 'Acme Admin'], ['Submitted', 'Acme Admin'], ['Last changed', null]], array_map(fn ($t) => [$t['label'], $t['who']], $summary['timeline']));
 
-        Livewire::test(EditDocument::class, ['doctype' => 'sales_invoice', 'id' => $invoice->id])
-            ->assertSee('Amounts')->assertSee('Line discounts')->assertSee('Overdue by 10 days')->assertSee('Timestamps');
+        // The same panel beside the invoice's form.
+        $this->get(self::BASE.'/sales_invoice/'.$invoice->id)->assertInertia(fn (Assert $page) => $page
+            ->where('extras.summary.status.2.label', 'Overdue by 10 days')
+            ->where('extras.summary.amounts.1.label', 'Line discounts')
+            ->where('extras.summary.timeline.0.label', 'Created')
+            ->etc());
     }
 
     public function test_paid_is_only_money_and_a_line_above_its_list_price_does_not_hide_another_lines_discount(): void
@@ -96,6 +107,6 @@ class DocumentSummaryTest extends MetadataTestCase
             'stock_uom_id' => DB::table('uoms')->value('id')]);
 
         $this->assertFalse(DocumentSummary::applies(Document::for(DocType::named('item'))->newQuery()->findOrFail($item->id)));
-        Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $item->id])->assertDontSee('Timestamps');
+        $this->get(self::BASE.'/item/'.$item->id)->assertInertia(fn (Assert $page) => $page->where('extras.summary', null)->etc());
     }
 }

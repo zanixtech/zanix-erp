@@ -4,9 +4,6 @@ namespace Tests\Feature\Owner;
 
 use App\Billing\PlanChanges;
 use App\Billing\PlanLimits;
-use App\Filament\App\Pages\ChooseUsersPage;
-use App\Filament\App\Pages\CrmPipelinePage;
-use App\Filament\App\Pages\Documents\ListDocuments;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\OwnerUser;
@@ -15,10 +12,8 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Permissions\UserManager;
 use App\Reports\ReportRegistry;
-use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
-use Livewire\Livewire;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
@@ -30,10 +25,13 @@ class PlansTest extends MetadataTestCase
 
         $this->assertFalse(app(Permissions::class)->can($this->admin, DocType::named('lead'), PermissionType::Read), 'Not even for an administrator');
         $this->assertTrue(app(Permissions::class)->can($this->admin, DocType::named('sales_invoice'), PermissionType::Read));
-        $menu = collect(ListDocuments::getNavigationItems())->map->getLabel();
-        $this->assertFalse($menu->contains('Lead'));
-        $this->assertFalse($menu->contains('POS Shift'));
-        $this->assertFalse(CrmPipelinePage::canAccess());
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/next')->assertOk()->assertInertia(function (Assert $page) {
+            $menu = collect($page->toArray()['props']['sidebar'])->pluck('items')->flatten(1)->pluck('label');
+            $this->assertTrue($menu->contains('Sales Invoice'));
+            $this->assertFalse($menu->contains('Lead'));
+            $this->assertFalse($menu->contains('POS Shift'));
+        });
         $this->assertFalse(ReportRegistry::canOpen($this->admin, ReportRegistry::all()['crm-leads']));
         $this->get('http://acme.zanix.test/next/crm/pipeline')->assertForbidden();
     }
@@ -58,10 +56,11 @@ class PlansTest extends MetadataTestCase
 
         $this->assertSame('pending', app(PlanChanges::class)->change($this->tenant, $small, 'yearly'));
         $this->assertSame([null, $small->id], [$this->tenant->refresh()->plan_id, (int) $this->tenant->pending_plan_id]);
-        $this->assertTrue(ChooseUsersPage::canAccess());
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/next/settings/plan-users')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Settings/ChooseUsers')->where('max', 2)->etc());
 
         $this->assertRefused(fn () => app(PlanChanges::class)->keepUsers($this->tenant, [$kept->id, $dropped->id], $this->admin), 'Keep at least one administrator');
-        Livewire::test(ChooseUsersPage::class)->set('keep', [$this->admin->id, $kept->id])->call('save')->assertRedirect();
+        $this->post('http://acme.zanix.test/next/settings/plan-users', ['keep' => [$this->admin->id, $kept->id]])->assertSessionHasNoErrors()->assertRedirect('/next');
 
         $this->tenant->refresh();
         $this->assertSame([$small->id, null, 512, 'yearly'], [(int) $this->tenant->plan_id, $this->tenant->pending_plan_id, (int) $this->tenant->storage_limit_mb, $this->tenant->billing_cycle]);
@@ -71,7 +70,6 @@ class PlansTest extends MetadataTestCase
     public function test_the_owner_creates_and_prices_plans(): void
     {
         tenancy()->end();
-        Filament::setCurrentPanel('owner');
         $owner = OwnerUser::factory()->create();
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
         $this->actingAs($owner, 'owner');

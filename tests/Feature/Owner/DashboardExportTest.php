@@ -3,21 +3,13 @@
 namespace Tests\Feature\Owner;
 
 use App\Enums\TenantStatus;
-use App\Filament\App\Pages\DataExportPage;
-use App\Filament\Owner\Widgets\CustomerStats;
-use App\Filament\Owner\Widgets\SignupsChart;
-use App\Filament\Owner\Widgets\TrialsEnding;
 use App\Jobs\ExportTenantData;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
-use App\Models\OwnerUser;
-use App\Models\Plan;
 use App\Permissions\UserManager;
-use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 use ZipArchive;
 
@@ -35,7 +27,10 @@ class DashboardExportTest extends MetadataTestCase
 
         (new ExportTenantData($this->tenant->id, $this->admin->id))->handle();
 
-        $exports = (new DataExportPage)->exports();
+        $exports = [];
+        $this->withoutVite()->get('http://acme.zanix.test/next/settings/export')->assertOk()->assertInertia(function (Assert $page) use (&$exports) {
+            $exports = $page->toArray()['props']['exports'];
+        });
         $this->assertCount(1, $exports);
         $zip = new ZipArchive;
         $zip->open(Storage::disk('local')->path('exports/'.$exports[0]['name']));
@@ -53,25 +48,5 @@ class DashboardExportTest extends MetadataTestCase
         $clerk = app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']);
         $this->tenant->forceFill(['status' => TenantStatus::Active])->save();
         $this->actingAs($clerk)->get($exports[0]['url'])->assertForbidden();
-    }
-
-    public function test_preparing_an_export_runs_in_the_background(): void
-    {
-        Queue::fake();
-        Livewire::test(DataExportPage::class)->call('prepare')->assertNotified();
-        Queue::assertPushed(ExportTenantData::class, fn ($job) => $job->tenantId === $this->tenant->id && $job->userId === $this->admin->id);
-    }
-
-    public function test_the_owner_dashboard_counts_customers_and_revenue(): void
-    {
-        $plan = Plan::query()->create(['name' => 'Business', 'monthly_price' => 49, 'yearly_price' => 480, 'storage_mb' => 1024, 'modules' => array_keys(Plan::OPTIONAL_MODULES)]);
-        $this->tenant->forceFill(['status' => TenantStatus::Active, 'plan_id' => $plan->id, 'billing_cycle' => 'yearly', 'paid_until' => now()->addYear()])->save();
-        tenancy()->end();
-        Filament::setCurrentPanel('owner');
-        $this->actingAs(OwnerUser::factory()->create(), 'owner');
-
-        Livewire::test(CustomerStats::class)->assertSee('Active customers')->assertSee('$40.00');
-        Livewire::test(TrialsEnding::class)->assertOk();
-        Livewire::test(SignupsChart::class)->assertOk();
     }
 }

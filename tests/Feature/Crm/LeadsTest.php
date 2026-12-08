@@ -3,18 +3,15 @@
 namespace Tests\Feature\Crm;
 
 use App\Crm\Controllers\LeadController;
-use App\Filament\App\Pages\CrmPipelinePage;
-use App\Filament\App\Pages\Documents\ListDocuments;
-use App\Filament\App\Pages\PosPage;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Notices\NoticeDisplay;
 use App\Notifications\FollowUpsDue;
 use App\Reports\Crm\CrmReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class LeadsTest extends MetadataTestCase
@@ -80,14 +77,17 @@ class LeadsTest extends MetadataTestCase
     {
         $lead = $this->lead(['source' => 'Instagram', 'expected_value' => '500000']);
         $this->lead(['lead_name' => 'Other', 'phone' => '07707777777', 'source' => 'Instagram', 'next_follow_up' => now()->subDay()->toDateString()]);
-        $this->withoutVite()->get('http://acme.zanix.test/next/crm/pipeline')->assertOk()
+        $pipeline = 'http://acme.zanix.test/next/crm/pipeline';
+        $this->withoutVite()->get($pipeline)->assertOk()
             ->assertInertia(fn ($page) => $page->component('Crm/Pipeline')->where('stages.0.leads.0.name', 'Other')->where('stages.0.leads.0.due', 'late')->etc());
 
-        Livewire::test(CrmPipelinePage::class)->call('move', $lead->id, 'Lost')->assertNotified();
+        $this->from($pipeline)->post($pipeline.'/'.$lead->id.'/move', ['stage' => 'Lost'])->assertRedirect($pipeline);
         $this->assertSame('New', $lead->refresh()->stage, 'Lost needs a reason');
-        Livewire::test(CrmPipelinePage::class)->call('move', $lead->id, 'Interested');
+        $this->assertSame('danger', session(NoticeDisplay::SESSION_KEY)[0]['level']);
+        $this->from($pipeline)->post($pipeline.'/'.$lead->id.'/move', ['stage' => 'Interested'])->assertRedirect($pipeline);
         $this->assertSame('Interested', $lead->refresh()->stage);
-        $this->assertCount(1, (new CrmPipelinePage)->columns()['Interested']);
+        $interested = collect($this->get($pipeline)->inertiaProps('stages'))->firstWhere('stage', 'Interested');
+        $this->assertSame([1, ['Sara Ahmed']], [$interested['count'], array_column($interested['leads'], 'name')]);
 
         $row = app(CrmReport::class)->run(['company_id' => $this->company->id, 'from_date' => now()->startOfYear()->toDateString(), 'to_date' => now()->endOfYear()->toDateString(), 'by' => 'source'], $this->admin)->rows[0];
         $this->assertSame(['Instagram', '2', '2', '500000'], [$row['group'], $row['leads'], $row['open'], $row['value']]);
@@ -95,11 +95,11 @@ class LeadsTest extends MetadataTestCase
 
     public function test_each_module_has_one_sidebar_group_for_its_pages_and_documents(): void
     {
-        $groups = collect(ListDocuments::getNavigationItems())->mapWithKeys(fn ($item) => [$item->getLabel() => $item->getGroup()]);
+        $sidebar = $this->withoutVite()->get('http://acme.zanix.test/next')->inertiaProps('sidebar');
+        $groupOf = fn (string $url) => collect($sidebar)->first(fn (array $group) => in_array($url, array_column($group['items'], 'url'), true))['label'] ?? null;
 
-        $this->assertSame(CrmPipelinePage::getNavigationGroup(), $groups['Lead']);
-        $this->assertSame(PosPage::getNavigationGroup(), $groups['POS Profile']);
-        $this->assertSame(['CRM', 'POS'], [$groups['Lead'], $groups['POS Shift']], 'Not "Crm" or "Pos"');
+        $this->assertSame(['CRM', 'CRM'], [$groupOf('http://acme.zanix.test/next/crm/pipeline'), $groupOf('http://acme.zanix.test/next/d/lead')]);
+        $this->assertSame(['POS', 'POS', 'POS'], [$groupOf('http://acme.zanix.test/next/pos'), $groupOf('http://acme.zanix.test/next/d/pos_profile'), $groupOf('http://acme.zanix.test/next/d/pos_shift')], 'Not "Crm" or "Pos"');
     }
 
     private function lead(array $values = []): Document

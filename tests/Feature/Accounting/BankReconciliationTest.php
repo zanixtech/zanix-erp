@@ -3,7 +3,6 @@
 namespace Tests\Feature\Accounting;
 
 use App\Accounting\Controllers\BankStatementController;
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -13,7 +12,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 
 class BankReconciliationTest extends AccountingTestCase
 {
@@ -115,10 +113,19 @@ class BankReconciliationTest extends AccountingTestCase
     {
         Storage::fake('local');
         $statement = $this->statement([], closing: '0');
-        $file = UploadedFile::fake()->createWithContent('statement.csv', "Date,Description,Deposit,Withdrawal\n2026-10-20,Transfer,50000,\n");
+        $page = 'http://acme.zanix.test/next/d/bank_statement/'.$statement->id;
 
-        Livewire::test(EditDocument::class, ['doctype' => 'bank_statement', 'id' => $statement->id])
-            ->callAction('importCsv', ['file' => $file])->assertHasNoActionErrors();
+        $this->withoutVite();
+        $import = collect($this->get($page)->inertiaProps('actions'))->firstWhere('name', 'importCsv');
+        $this->assertSame([['file', 'file']], array_map(fn ($f) => [$f['name'], $f['type']], $import['fields']));
+
+        // Another kind of file is refused at the field, and nothing is kept.
+        $this->from($page)->post($page.'/actions/importCsv', ['data' => ['file' => UploadedFile::fake()->image('statement.png')]])
+            ->assertRedirect($page)->assertSessionHasErrors('data.file');
+        $this->assertSame([], Storage::disk('local')->allFiles());
+
+        $csv = UploadedFile::fake()->createWithContent('statement.csv', "Date,Description,Deposit,Withdrawal\n2026-10-20,Transfer,50000,\n");
+        $this->from($page)->post($page.'/actions/importCsv', ['data' => ['file' => $csv]])->assertRedirect($page)->assertSessionHasNoErrors();
 
         $this->assertSame(['50000.000'], $this->documents->rows($statement, 'lines')->pluck('deposit')->all());
         $this->assertSame([], Storage::disk('local')->files('imports'), 'The uploaded file is removed');

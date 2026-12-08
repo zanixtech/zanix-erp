@@ -3,8 +3,6 @@
 namespace Tests\Feature\Printing;
 
 use App\Audit\AuditTrail;
-use App\Filament\App\Pages\Documents\EditDocument;
-use App\Filament\App\Resources\PrintFormats\Pages\CreatePrintFormat;
 use App\I18n\TranslationEditor;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
@@ -16,7 +14,7 @@ use App\Permissions\UserManager;
 use App\Printing\Exceptions\TemplateError;
 use App\Printing\Money;
 use App\Printing\PrintRenderer;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class PrintingTest extends MetadataTestCase
@@ -28,6 +26,7 @@ class PrintingTest extends MetadataTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
 
         $this->orders = $this->createTestOrderDocType();
         NamingSeries::query()->create(['doc_type_id' => $this->orders->id, 'pattern' => 'ORD-.####']);
@@ -166,30 +165,39 @@ class PrintingTest extends MetadataTestCase
 
     public function test_the_print_button_offers_formats_and_languages(): void
     {
-        PrintFormat::query()->create(['doc_type_id' => $this->orders->id, 'name' => 'House style', 'is_default' => true, 'template' => '<p>{{ doc.name }}</p>']);
+        $house = PrintFormat::query()->create(['doc_type_id' => $this->orders->id, 'name' => 'House style', 'is_default' => true, 'template' => '<p>{{ doc.name }}</p>']);
 
-        Livewire::test(EditDocument::class, ['doctype' => 'test_order', 'id' => $this->order->id])
-            ->mountAction('print')
-            ->assertSchemaStateSet(['format' => PrintFormat::query()->value('id'), 'language' => 'en'])
-            ->setActionData(['language' => 'ar'])
-            ->callMountedAction()
-            ->assertHasNoErrors();
+        $props = $this->props("http://acme.zanix.test/next/d/test_order/{$this->order->id}");
+        $this->assertSame((string) $house->id, $props['extras']['print']['format'], 'The default format is chosen');
+        $this->assertSame(['standard', (string) $house->id], array_column($props['extras']['print']['formats'], 'value'));
+        $this->assertSame(['en', 'ckb', 'ar'], array_column($props['locale']['languages'], 'code'));
+
+        $this->get($props['extras']['print']['url'].'?format='.$house->id.'&lang=ar')->assertOk()->assertSee('dir="rtl"', false);
     }
 
     public function test_admins_create_formats_with_template_checks(): void
     {
-        Livewire::test(CreatePrintFormat::class)
-            ->fillForm(['doc_type_id' => $this->orders->id, 'name' => 'Bad', 'template' => '{% include "x" %}'])
-            ->call('create')
-            ->assertHasFormErrors(['template']);
+        $form = ['doc_type_id' => $this->orders->id, 'paper' => 'A4', 'orientation' => 'P'];
+        $this->post('http://acme.zanix.test/next/settings/print-formats', $form + ['name' => 'Bad', 'template' => '{% include "x" %}'])
+            ->assertSessionHasErrors(['template']);
 
-        Livewire::test(CreatePrintFormat::class)
-            ->assertSchemaStateSet(fn (array $state) => $this->assertStringContainsString('company.name', $state['template']) ?? [])
-            ->fillForm(['doc_type_id' => $this->orders->id, 'name' => 'Starter', 'is_default' => true])
-            ->call('create')
-            ->assertHasNoFormErrors();
+        $starter = $this->props('http://acme.zanix.test/next/settings/print-formats/create')['starter'];
+        $this->assertStringContainsString('company.name', $starter);
+        $this->post('http://acme.zanix.test/next/settings/print-formats', $form + ['name' => 'Starter', 'is_default' => true, 'template' => $starter])
+            ->assertSessionHasNoErrors();
 
         $html = app(PrintRenderer::class)->html($this->order->fresh(), PrintFormat::query()->where('name', 'Starter')->sole(), 'en');
         $this->assertStringContainsString('Jaff Home', $html);
+    }
+
+    /** @return array<string, mixed> */
+    private function props(string $url): array
+    {
+        $props = [];
+        $this->get($url)->assertOk()->assertInertia(function (Assert $page) use (&$props) {
+            $props = $page->toArray()['props'];
+        });
+
+        return $props;
     }
 }

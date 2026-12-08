@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Selling;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -12,7 +11,6 @@ use App\Selling\Controllers\PurchaseInvoiceController;
 use App\Selling\Controllers\SalesInvoiceController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class ReturnsTest extends MetadataTestCase
@@ -117,9 +115,10 @@ class ReturnsTest extends MetadataTestCase
     {
         $invoice = $this->sell('1', '60000');
 
-        Livewire::test(EditDocument::class, ['doctype' => 'sales_invoice', 'id' => $invoice->id])->callAction('makeReturn')->assertRedirect();
+        $this->withoutVite();
+        $response = $this->post('http://acme.zanix.test/next/d/sales_invoice/'.$invoice->id.'/actions/makeReturn');
 
-        $this->assertSame(1, DB::table('sales_returns')->count());
+        $response->assertRedirect('/next/d/sales_return/'.DB::table('sales_returns')->sole()->id); // opens the draft return
     }
 
     private function sell(string $qty, string $rate): Document

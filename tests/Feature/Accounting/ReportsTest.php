@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Accounting;
 
-use App\Filament\App\Pages\ReportPage;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\FiscalYear;
@@ -11,7 +10,7 @@ use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\Accounting\TrialBalanceReport;
 use App\Reports\ReportExporter;
 use App\Reports\ReportResult;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 
 class ReportsTest extends AccountingTestCase
 {
@@ -127,12 +126,12 @@ class ReportsTest extends AccountingTestCase
     {
         $this->postEntry('01-10', [['1110', '1234567.891', '0'], ['4100', '0', '1234567.891']]);
 
-        Livewire::test(ReportPage::class, ['report' => 'trial-balance'])
-            ->assertOk()
-            ->assertSee('Trial Balance')
-            ->assertSee('1,234,567.891') // never rounded on the page, though IQD has no decimals
-            ->assertDontSee('1,234,568')
-            ->assertSee('1110 · Cash');
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/next/reports/trial-balance')->assertOk()->assertInertia(fn (Assert $page) => $page->where('report.label', 'Trial Balance')->etc());
+        $cells = $this->screenCells('trial-balance');
+        $this->assertContains('1,234,567.891', $cells, 'Never rounded on the page, though IQD has no decimals');
+        $this->assertNotContains('1,234,568', $cells);
+        $this->assertContains('1110 · Cash', $cells);
 
         $result = app(TrialBalanceReport::class)->export(app(TrialBalanceReport::class)->defaults($this->admin), $this->admin);
         $csv = app(ReportExporter::class)->csv($result);
@@ -148,8 +147,12 @@ class ReportsTest extends AccountingTestCase
         $clerk = app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']);
         $this->actingAs($clerk);
 
-        $this->assertSame([], ReportPage::getNavigationItems());
-        $this->get(ReportPage::getUrl(['report' => 'general-ledger']))->assertNotFound();
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/next')->assertOk()->assertInertia(function (Assert $page) {
+            $urls = collect($page->toArray()['props']['sidebar'])->pluck('items')->flatten(1)->pluck('url');
+            $this->assertFalse($urls->contains(fn ($url) => str_contains((string) $url, '/reports/')), 'No reports in the sidebar');
+        });
+        $this->get('http://acme.zanix.test/next/reports/general-ledger')->assertNotFound();
     }
 
     private function postEntry(string $monthDay, array $lines)
@@ -169,5 +172,18 @@ class ReportsTest extends AccountingTestCase
         $report = app(TrialBalanceReport::class);
 
         return $report->run($filters + $report->defaults($this->admin), $this->admin);
+    }
+
+    /** @return list<string> every cell the React report screen shows, totals included */
+    private function screenCells(string $report): array
+    {
+        $this->withoutVite();
+        $result = null;
+        $this->get('http://acme.zanix.test/next/reports/'.$report)->assertOk()->assertInertia(function (Assert $page) use (&$result) {
+            $result = $page->toArray()['props']['result'];
+        });
+        $this->assertNotNull($result, 'The report runs with its default filters');
+
+        return array_map(fn ($cell) => trim((string) $cell), array_merge(...array_column($result['rows'], 'cells'), ...[$result['totals'] ?? []]));
     }
 }
