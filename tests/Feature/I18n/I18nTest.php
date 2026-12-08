@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\I18n;
 
-use App\Filament\Owner\Pages\Translations;
 use App\I18n\TranslationEditor;
 use App\I18n\TranslationScanner;
 use App\Models\DocType;
@@ -10,9 +9,9 @@ use App\Models\Language;
 use App\Models\OwnerUser;
 use App\Models\Translation;
 use App\Models\TranslationKey;
-use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class I18nTest extends MetadataTestCase
@@ -170,15 +169,16 @@ class I18nTest extends MetadataTestCase
     public function test_the_zanix_team_translates_in_the_owner_portal(): void
     {
         tenancy()->end();
-        Filament::setCurrentPanel('owner');
+        $this->withoutVite();
         $owner = OwnerUser::factory()->create();
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
         $this->actingAs($owner, 'owner');
         $key = $this->key('', '*', 'Changes saved.', 'Changes saved.');
 
-        Livewire::test(Translations::class, ['locale' => 'ckb'])
-            ->assertOk()
-            ->assertSee('Changes saved.')
-            ->call('updateTableColumnState', 'translated_value', (string) $key->id, 'گۆڕانکارییەکان پاشەکەوت کران.');
+        $this->get('http://zanix.test/next/owner/translations?locale=ckb')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Owner/Translations')->where('strings.rows.0.source', 'Changes saved.'));
+        $this->putJson("http://zanix.test/next/owner/translations/{$key->id}", ['locale' => 'ckb', 'value' => 'گۆڕانکارییەکان پاشەکەوت کران.'])
+            ->assertOk()->assertJson(['status' => 'done']);
 
         $saved = Translation::query()->where(['translation_key_id' => $key->id, 'locale' => 'ckb'])->sole();
         $this->assertSame('گۆڕانکارییەکان پاشەکەوت کران.', $saved->value);

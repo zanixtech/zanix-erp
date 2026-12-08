@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Platform;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\OwnerUser;
 use Filament\Facades\Filament;
 use Filament\Support\Colors\Color;
@@ -31,26 +32,26 @@ class BrandingTest extends TestCase
         $this->assertStringContainsString('fi-loading-indicator', $html);
     }
 
-    public function test_panel_pages_carry_favicons_theme_colour_and_the_page_loader(): void
+    public function test_screens_carry_favicons_theme_colour_and_the_page_loader(): void
     {
         $owner = OwnerUser::factory()->create();
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/number-words')
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/next/owner')
             ->assertOk()
             ->assertSee('<meta name="theme-color" content="#C8102E">', false)
-            ->assertSee('id="zx-page"', false)
-            ->assertSee('zanix-loader', false)
-            ->assertSee('zanix-erp', false);
+            ->assertSee('favicon.ico', false)
+            ->assertSee('id="zx-page"', false);
     }
 
-    public function test_spa_navigations_do_not_ship_the_first_paint_loader(): void
+    public function test_navigations_inside_the_app_do_not_ship_the_first_paint_loader(): void
     {
-        // The kit hides the first-paint loader on window "load", which never fires
-        // on a Livewire SPA navigation, so that markup would stay on screen.
+        // The first-paint loader belongs to the first page load only; moving
+        // between screens gets JSON, so no loader markup is left on screen.
         $owner = OwnerUser::factory()->create();
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/number-words', ['X-Livewire-Navigate' => '1'])
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/next/owner', ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())])
             ->assertOk()
-            ->assertDontSee('id="zx-page"', false);
+            ->assertHeader('X-Inertia', 'true')
+            ->assertDontSee('zx-page', false);
     }
 }

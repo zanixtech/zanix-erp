@@ -225,7 +225,7 @@ class SecurityTest extends MetadataTestCase
         $this->get('http://zanix.test/next/owner/profile')->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
 
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/number-words')->assertOk();
+        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/number-words')->assertRedirect('http://zanix.test/next/owner/number-words');
         $this->get('http://zanix.test/next/owner/profile')->assertOk();
     }
 

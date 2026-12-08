@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\I18n;
 
-use App\Filament\Owner\Pages\NumberWordsEditor;
 use App\I18n\NumberWords;
 use App\Metadata\DocTypeRegistry;
 use App\Metadata\DocumentService;
@@ -14,8 +13,7 @@ use App\Models\NumberWordRules;
 use App\Models\OwnerUser;
 use App\Models\PrintFormat;
 use App\Printing\PrintRenderer;
-use Filament\Facades\Filament;
-use Livewire\Livewire;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class NumberWordsTest extends MetadataTestCase
@@ -102,18 +100,22 @@ class NumberWordsTest extends MetadataTestCase
     public function test_the_zanix_team_writes_the_rules_with_a_live_preview(): void
     {
         tenancy()->end();
-        Filament::setCurrentPanel('owner');
+        $this->withoutVite();
         $owner = OwnerUser::factory()->create();
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
         $this->actingAs($owner, 'owner');
-
-        $page = Livewire::test(NumberWordsEditor::class, ['locale' => 'ar'])->assertOk();
-        $page->fillForm([
+        $data = [
             'ones' => array_map(fn ($n) => "w{$n}", range(0, 19)),
             'tens' => array_map(fn ($n) => 'w'.($n * 10), range(2, 9)),
             'hundreds' => array_map(fn ($n) => 'w'.($n * 100), range(1, 9)),
             'tens_first' => false, 'tens_joiner' => ' and ',
             'amount_template' => ':amount', 'minor_template' => ':major :minor',
-        ])->assertSee('21 → w1 and w20')->call('save')->assertHasNoFormErrors();
+        ];
+        $inertia = ['Accept' => 'text/html, application/xhtml+xml', 'X-Inertia' => 'true'];
+
+        $this->json('POST', 'http://zanix.test/next/owner/number-words/preview', $data, $inertia)
+            ->assertOk()->assertJsonPath('preview.3', ['number' => '21', 'words' => 'w1 and w20']);
+        $this->json('PUT', 'http://zanix.test/next/owner/number-words/ar', $data, $inertia)->assertSessionHasNoErrors()->assertRedirect();
 
         $saved = NumberWordRules::query()->find('ar');
         $this->assertSame('w1 and w20', app(NumberWords::class)->number(21, $saved->rules));

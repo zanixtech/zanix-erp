@@ -92,13 +92,13 @@ class OwnerSignInTest extends TenantTestCase
         $this->get('http://acme.zanix.test/next/owner/login')->assertNotFound();
     }
 
-    public function test_remaining_filament_screens_also_require_two_factor(): void
+    public function test_old_filament_addresses_also_require_two_factor(): void
     {
         $owner = OwnerUser::factory()->create();
         $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/number-words')->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
 
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/number-words')->assertOk();
+        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/number-words')->assertRedirect('http://zanix.test/next/owner/number-words');
         $this->get('http://zanix.test/owner')->assertRedirect('http://zanix.test/next/owner');
     }
 }
