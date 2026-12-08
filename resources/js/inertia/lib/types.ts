@@ -13,6 +13,8 @@ export type SidebarGroup = { key: string; label: string; icon: string | null; it
 
 export type SharedProps = {
     app: { name: string; company: string | null; version: string | null; helpUrl: string | null };
+    /** Which part of Zanix: the ERP, the owner portal or the customer portal, with its home, profile and sign-out. */
+    area: { name: 'app' | 'owner' | 'portal'; home: string; profile: string; logout: string };
     locale: { code: string; dir: 'ltr' | 'rtl'; languages: { code: string; name: string }[] };
     auth: {
         user: { name: string; email: string; isAdmin: boolean; menu: { key: string; label: string; url: string }[] } | null;

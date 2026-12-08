@@ -2,7 +2,7 @@
 
 namespace App\Filament\Owner\Widgets;
 
-use App\Models\Tenant;
+use App\Owner\OwnerDashboard;
 use Filament\Widgets\ChartWidget;
 
 /** New customers per month, the last 12 months (spec §8.2: signups). One series: the title names it. */
@@ -26,19 +26,17 @@ class SignupsChart extends ChartWidget
 
     protected function getData(): array
     {
-        $months = collect(range(11, 0))->map(fn ($i) => now()->startOfMonth()->subMonths($i));
-        $counts = Tenant::query()->where('created_at', '>=', $months->first())->get(['created_at'])
-            ->countBy(fn (Tenant $t) => $t->created_at->format('Y-m'));
+        $months = collect(app(OwnerDashboard::class)->signups());
 
         return [
             'datasets' => [[
                 'label' => __('New customers'),
-                'data' => $months->map(fn ($m) => $counts[$m->format('Y-m')] ?? 0)->all(),
+                'data' => $months->pluck('count')->all(),
                 'backgroundColor' => '#3B6FB6', // a neutral blue: red would read as "bad"
                 'borderRadius' => 4,
                 'maxBarThickness' => 28,
             ]],
-            'labels' => $months->map(fn ($m) => $m->format('M Y'))->all(),
+            'labels' => $months->map(fn (array $m) => $m['month']->format('M Y'))->all(),
         ];
     }
 

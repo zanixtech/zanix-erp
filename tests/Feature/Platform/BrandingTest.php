@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Platform;
 
+use App\Models\OwnerUser;
 use Filament\Facades\Filament;
 use Filament\Support\Colors\Color;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class BrandingTest extends TestCase
@@ -31,7 +33,9 @@ class BrandingTest extends TestCase
 
     public function test_panel_pages_carry_favicons_theme_colour_and_the_page_loader(): void
     {
-        $this->get('http://zanix.test/owner/login')
+        $owner = OwnerUser::factory()->create();
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/payments')
             ->assertOk()
             ->assertSee('<meta name="theme-color" content="#C8102E">', false)
             ->assertSee('id="zx-page"', false)
@@ -43,7 +47,9 @@ class BrandingTest extends TestCase
     {
         // The kit hides the first-paint loader on window "load", which never fires
         // on a Livewire SPA navigation, so that markup would stay on screen.
-        $this->get('http://zanix.test/owner/login', ['X-Livewire-Navigate' => '1'])
+        $owner = OwnerUser::factory()->create();
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/payments', ['X-Livewire-Navigate' => '1'])
             ->assertOk()
             ->assertDontSee('id="zx-page"', false);
     }

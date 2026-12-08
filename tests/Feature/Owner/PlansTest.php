@@ -7,9 +7,6 @@ use App\Billing\PlanLimits;
 use App\Filament\App\Pages\ChooseUsersPage;
 use App\Filament\App\Pages\CrmPipelinePage;
 use App\Filament\App\Pages\Documents\ListDocuments;
-use App\Filament\Owner\Resources\Customers\Pages\ListCustomers;
-use App\Filament\Owner\Resources\Plans\Pages\CreatePlan;
-use App\Filament\Owner\Resources\Plans\Pages\ListPlans;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\OwnerUser;
@@ -20,7 +17,9 @@ use App\Permissions\UserManager;
 use App\Reports\ReportRegistry;
 use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class PlansTest extends MetadataTestCase
@@ -73,15 +72,20 @@ class PlansTest extends MetadataTestCase
     {
         tenancy()->end();
         Filament::setCurrentPanel('owner');
-        $this->actingAs(OwnerUser::factory()->create(), 'owner');
+        $owner = OwnerUser::factory()->create();
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
+        $this->actingAs($owner, 'owner');
+        $this->withoutVite();
 
-        Livewire::test(CreatePlan::class)->fillForm(['name' => 'Business', 'monthly_price' => '49', 'yearly_price' => '490', 'max_users' => '10', 'storage_mb' => '5120',
-            'modules' => ['stock', 'selling', 'buying', 'pos']])->call('create')->assertHasNoFormErrors();
+        $this->post('http://zanix.test/next/owner/plans', ['name' => 'Business', 'monthly_price' => '49', 'yearly_price' => '490', 'max_users' => '10', 'storage_mb' => '5120',
+            'modules' => ['stock', 'selling', 'buying', 'pos'], 'is_public' => true, 'is_active' => true])->assertSessionHasNoErrors()->assertRedirect('/next/owner/plans');
 
         $plan = Plan::query()->where('name', 'Business')->sole();
         $this->assertSame(['49.00', 10, ['stock', 'selling', 'buying', 'pos']], [$plan->monthly_price, $plan->max_users, $plan->modules]);
-        Livewire::test(ListPlans::class)->assertOk()->assertSee('Business')->assertSee('$49.00');
-        Livewire::test(ListCustomers::class)->assertOk()->assertSee('Acme');
+        $this->get('http://zanix.test/next/owner/plans')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Owner/Plans')
+            ->where('plans.0.name', 'Business')->where('plans.0.monthly', '$49.00'));
+        $this->get('http://zanix.test/next/owner/customers')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Owner/Customers')
+            ->where('customers.rows.0.name', 'Acme Trading'));
     }
 
     private function onPlan(array $values): Plan

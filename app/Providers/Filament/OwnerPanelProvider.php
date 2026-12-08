@@ -2,14 +2,12 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Auth\Login;
+use App\Filament\Owner\Pages\Home;
 use App\Filament\ZanixPanel;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
+use App\Http\Middleware\RequireOwnerTwoFactor;
 use Filament\Http\Middleware\Authenticate;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Widgets\AccountWidget;
 
 /** Zanix staff portal on the main domain (spec §8). */
 class OwnerPanelProvider extends PanelProvider
@@ -22,23 +20,19 @@ class OwnerPanelProvider extends PanelProvider
             ->domain(config('zanix.domain'))
             ->authGuard('owner')
             ->authPasswordBroker('owner_users')
-            ->login(Login::class)
-            // All Zanix staff must use 2FA (spec §4.9: support staff must use 2FA).
-            ->multiFactorAuthentication([AppAuthentication::make()->recoverable()->brandName('Zanix Owner Portal')], isRequired: true)
-            ->profile(isSimple: false)
+            // Sign-in, profile and two-factor are React screens (/next/owner/login, spec §3); all Zanix
+            // staff must use two-factor (spec §4.9), checked by RequireOwnerTwoFactor here too.
             ->spa()
             ->databaseNotifications()
             ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\Filament\Owner\Resources')
             ->discoverPages(in: app_path('Filament/Owner/Pages'), for: 'App\Filament\Owner\Pages')
             ->pages([
-                Dashboard::class,
+                Home::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Owner/Widgets'), for: 'App\Filament\Owner\Widgets')
-            ->widgets([
-                AccountWidget::class,
-            ])
             ->authMiddleware([
                 Authenticate::class,
+                RequireOwnerTwoFactor::class,
             ]);
     }
 }

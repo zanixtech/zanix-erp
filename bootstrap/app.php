@@ -1,5 +1,6 @@
 <?php
 
+use App\Frontend\Area;
 use App\Http\Middleware\NormalizeDigits;
 use App\Http\Middleware\RedirectWww;
 use App\Support\ErrorReference;
@@ -32,8 +33,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // subdomains (stancl/tenancy UniversalRoutes feature).
         $middleware->group('universal', []);
 
-        // Signed-out portal users go to the portal's sign-in, staff to the ERP's.
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('portal', 'portal/*', 'next/portal', 'next/portal/*') ? '/next/portal/login' : '/next/login');
+        // Signed-out people go to their own sign-in: customer portal, owner portal (main domain) or the ERP.
+        $middleware->redirectGuestsTo(fn (Request $request) => match (Area::of($request)) {
+            Area::Portal => '/next/portal/login',
+            Area::Owner => '/next/'.config('zanix.owner_path').'/login',
+            default => $request->getHost() === config('zanix.domain') ? '/next/'.config('zanix.owner_path').'/login' : '/next/login',
+        });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

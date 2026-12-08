@@ -13,8 +13,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Signing in with account lockout (spec §4.9), the same for every kind of
  * user: 5 wrong passwords for one account lock it for 15 minutes. Staff
- * attempts are written to the company's security log. The Filament sign-in
- * (App\Filament\Auth\Login) uses the same rules until phase 6.
+ * attempts are written to the company's security log. Used by the ERP, the
+ * owner portal and the customer portal sign-ins.
  */
 final class SignIn
 {

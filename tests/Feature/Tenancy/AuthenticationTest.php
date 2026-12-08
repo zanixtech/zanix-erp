@@ -4,9 +4,7 @@ namespace Tests\Feature\Tenancy;
 
 use App\Models\OwnerUser;
 use App\Models\User;
-use Filament\Auth\Pages\Login;
 use Filament\Facades\Filament;
-use Livewire\Livewire;
 use Tests\TenantTestCase;
 
 class AuthenticationTest extends TenantTestCase
@@ -36,12 +34,9 @@ class AuthenticationTest extends TenantTestCase
     public function test_owner_staff_sign_in_to_the_owner_portal(): void
     {
         $owner = OwnerUser::factory()->create(['email' => 'aga@zanix.test']);
-        Filament::setCurrentPanel('owner');
 
-        Livewire::test(Login::class)
-            ->fillForm(['email' => 'aga@zanix.test', 'password' => 'password'])
-            ->call('authenticate')
-            ->assertHasNoFormErrors();
+        $this->post('http://zanix.test/next/owner/login', ['email' => 'aga@zanix.test', 'password' => 'password'])
+            ->assertSessionHasNoErrors()->assertRedirect('/next/owner');
 
         $this->assertAuthenticatedAs($owner, 'owner');
     }

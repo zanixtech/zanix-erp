@@ -2,8 +2,8 @@
 
 namespace App\Filament\Owner\Widgets;
 
-use App\Enums\TenantStatus;
 use App\Models\Tenant;
+use App\Owner\OwnerDashboard;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -19,7 +19,7 @@ class TrialsEnding extends TableWidget
     {
         return $table
             ->heading(__('Trials ending in the next 14 days'))
-            ->query(fn () => Tenant::query()->with('domains')->where('status', TenantStatus::Trial)->where('trial_ends_at', '<=', now()->addDays(14))->orderBy('trial_ends_at'))
+            ->query(fn () => app(OwnerDashboard::class)->trialsEndingQuery())
             ->paginated(false)
             ->emptyStateHeading(__('No trial ends in the next 14 days'))
             ->columns([

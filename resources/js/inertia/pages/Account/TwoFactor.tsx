@@ -14,7 +14,7 @@ type Props = SharedProps & {
     setup: { secret: string; qr: string } | null;
     recoveryCodes: string[] | null;
     continueUrl: string | null;
-    profileUrl: string;
+    urls: { profile: string; twoFactor: string; recoveryCodes: string };
 };
 
 function CodeInput({ id, invalid, value, onChange }: { id: string; invalid: boolean; value: string; onChange: (v: string) => void }) {
@@ -76,12 +76,12 @@ function RecoveryCodes({ codes, continueUrl }: { codes: string[]; continueUrl: s
     );
 }
 
-function SetUp({ setup, required }: { setup: { secret: string; qr: string }; required: boolean }) {
+function SetUp({ setup, required, url }: { setup: { secret: string; qr: string }; required: boolean; url: string }) {
     const t = useT();
     const form = useForm({ code: '' });
     const submit = (ev: FormEvent) => {
         ev.preventDefault();
-        form.post('/next/profile/two-factor', { preserveScroll: true, onFinish: () => form.reset() });
+        form.post(url, { preserveScroll: true, onFinish: () => form.reset() });
     };
 
     return (
@@ -123,7 +123,7 @@ function SetUp({ setup, required }: { setup: { secret: string; qr: string }; req
     );
 }
 
-function Manage({ codesLeft }: { codesLeft: number }) {
+function Manage({ codesLeft, urls }: { codesLeft: number; urls: Props['urls'] }) {
     const t = useT();
     const [asking, setAsking] = useState<'codes' | 'off' | null>(null);
     const [useRecovery, setUseRecovery] = useState(false);
@@ -137,8 +137,8 @@ function Manage({ codesLeft }: { codesLeft: number }) {
     };
     const go = () => {
         const options = { preserveScroll: true, onSuccess: close };
-        if (asking === 'codes') form.post('/next/profile/two-factor/recovery-codes', options);
-        else form.delete('/next/profile/two-factor', options);
+        if (asking === 'codes') form.post(urls.recoveryCodes, options);
+        else form.delete(urls.twoFactor, options);
     };
 
     return (
@@ -199,7 +199,7 @@ function Manage({ codesLeft }: { codesLeft: number }) {
 /** Two-factor sign-in with an authenticator app (spec §4.9). */
 export default function TwoFactor() {
     const t = useT();
-    const { enabled, required, recoveryCodesLeft, setup, recoveryCodes, continueUrl, profileUrl } = usePage<Props>().props;
+    const { enabled, required, recoveryCodesLeft, setup, recoveryCodes, continueUrl, urls } = usePage<Props>().props;
 
     return (
         <Shell title={t('Two-factor sign-in')}>
@@ -207,12 +207,12 @@ export default function TwoFactor() {
             <div className="grid max-w-2xl gap-6">
                 <p className="text-sm text-zanix-graphite">
                     {t('After your password, signing in also asks for a code from an authenticator app on your phone, so a stolen password alone is not enough.')}{' '}
-                    <Link href={profileUrl} className="text-zanix-red hover:underline">
+                    <Link href={urls.profile} className="text-zanix-red hover:underline">
                         {t('Back to your profile')}
                     </Link>
                 </p>
                 {recoveryCodes && <RecoveryCodes codes={recoveryCodes} continueUrl={continueUrl} />}
-                {enabled ? <Manage codesLeft={recoveryCodesLeft} /> : setup && <SetUp setup={setup} required={required} />}
+                {enabled ? <Manage codesLeft={recoveryCodesLeft} urls={urls} /> : setup && <SetUp setup={setup} required={required} url={urls.twoFactor} />}
             </div>
         </Shell>
     );

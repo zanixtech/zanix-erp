@@ -17,13 +17,19 @@ use Illuminate\Support\Facades\Route;
  */
 trait ResourceMovedToReact
 {
+    /** The resource's place under /next; its slug unless a resource says otherwise (the owner portal's start with its path). */
+    protected static function reactPath(): string
+    {
+        return (string) static::$slug;
+    }
+
     public static function getUrl(?string $name = null, array $parameters = [], bool $isAbsolute = true, ?string $panel = null, ?Model $tenant = null, bool $shouldGuessMissingParameters = false, ?string $configuration = null): string
     {
         $record = $parameters['record'] ?? null;
         unset($parameters['record']);
         $record = $record instanceof Model ? $record->getKey() : $record;
 
-        $path = static::$slug.match ($name ?? 'index') {
+        $path = static::reactPath().match ($name ?? 'index') {
             'create' => '/create',
             'edit', 'view' => "/{$record}/edit",
             default => '',

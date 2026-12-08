@@ -7,19 +7,19 @@ import { Button } from '../../components/ui';
 import { useT } from '../../lib/i18n';
 import type { SharedProps } from '../../lib/types';
 
-type Props = SharedProps & { profile: { name: string; email: string }; twoFactor: boolean; twoFactorUrl: string };
+type Props = SharedProps & { profile: { name: string; email: string }; twoFactor: boolean; saveUrl: string; twoFactorUrl: string };
 
 /** Your profile (spec §4.9): name, email and password, and a way to two-factor sign-in. */
 export default function Profile() {
     const t = useT();
-    const { profile, twoFactor, twoFactorUrl } = usePage<Props>().props;
+    const { profile, twoFactor, saveUrl, twoFactorUrl } = usePage<Props>().props;
     const form = useForm({ name: profile.name, email: profile.email, password: '', password_confirmation: '', current_password: '' });
     const e = form.errors as Record<string, string | undefined>;
     const needsCurrent = form.data.password !== '' || form.data.email.trim().toLowerCase() !== profile.email;
 
     const save = (ev: FormEvent) => {
         ev.preventDefault();
-        form.put('/next/profile', { preserveScroll: true, onSuccess: () => form.reset('password', 'password_confirmation', 'current_password') });
+        form.put(saveUrl, { preserveScroll: true, onSuccess: () => form.reset('password', 'password_confirmation', 'current_password') });
     };
 
     return (

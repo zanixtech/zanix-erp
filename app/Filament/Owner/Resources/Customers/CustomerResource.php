@@ -2,16 +2,15 @@
 
 namespace App\Filament\Owner\Resources\Customers;
 
-use App\Billing\Lifecycle;
 use App\Billing\Payments;
-use App\Billing\PlanChanges;
 use App\Enums\OwnerRole;
 use App\Enums\TenantStatus;
 use App\Filament\Owner\Resources\Customers\Pages\ListCustomers;
+use App\Filament\ResourceMovedToReact;
 use App\Models\Plan;
 use App\Models\Tenant;
+use App\Owner\Customers;
 use App\Updates\Releases;
-use App\Updates\UpdateLauncher;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
@@ -29,6 +28,8 @@ use Illuminate\Database\Eloquent\Builder;
 /** Zanix customers (spec §8.2); part 1: their plan. Suspend, delete and the dashboard follow. */
 class CustomerResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = Tenant::class;
 
     protected static ?string $slug = 'customers';
@@ -36,6 +37,11 @@ class CustomerResource extends Resource
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
 
     protected static ?int $navigationSort = 1;
+
+    protected static function reactPath(): string
+    {
+        return config('zanix.owner_path').'/customers';
+    }
 
     public static function getModelLabel(): string
     {
@@ -82,87 +88,95 @@ class CustomerResource extends Resource
             ->deferFilters(false)
             ->recordActions([ActionGroup::make([
                 Action::make('changePlan')->label(__('Change plan'))->icon('heroicon-o-arrows-right-left')
-                    ->visible(fn () => OwnerRole::current()?->managesCustomers())
+                    ->visible(fn (Tenant $r) => self::may($r, 'plan'))
                     ->fillForm(fn (Tenant $r) => ['plan_id' => $r->plan_id, 'billing_cycle' => $r->billing_cycle])
                     ->schema([
                         Select::make('plan_id')->label(__('Plan'))->required()->options(fn () => Plan::query()->where('is_active', true)->orderBy('sort')->pluck('name', 'id')->all()),
                         Radio::make('billing_cycle')->label(__('Billed'))->required()->inline()->options(['monthly' => __('Monthly'), 'yearly' => __('Yearly')]),
                     ])
-                    ->action(function (Tenant $record, array $data) {
-                        $plan = Plan::query()->findOrFail($data['plan_id']);
-                        app(PlanChanges::class)->change($record, $plan, $data['billing_cycle']) === 'applied'
-                            ? Notification::make()->success()->title(__(':customer is now on :plan.', ['customer' => $record->name, 'plan' => $plan->name]))->send()
-                            : Notification::make()->warning()->title(__(':customer has more users than :plan allows. Their administrator is asked to choose who keeps access; the plan changes then.', ['customer' => $record->name, 'plan' => $plan->name]))->send();
-                    }),
+                    ->action(fn (Tenant $record, array $data) => self::customers()->changePlan($record, Plan::query()->findOrFail($data['plan_id']), $data['billing_cycle'])->send()),
                 ...self::lifecycleActions(),
             ])]);
     }
 
-    /** Trial, paid until, suspend, cancel and delete (spec §8.1–8.3). */
+    /** Trial, paid until, suspend, cancel and delete (spec §8.1–8.3); the rules and steps are in App\Owner\Customers. */
     private static function lifecycleActions(): array
     {
-        $done = fn (string $text) => Notification::make()->success()->title($text)->send();
-        $lifecycle = fn () => app(Lifecycle::class);
+        $customers = fn () => self::customers();
+        $by = fn () => auth('owner')->user()?->name;
 
         return [
             Action::make('extendTrial')->label(__('Extend trial'))->icon('heroicon-o-clock')
-                ->visible(fn (Tenant $r) => OwnerRole::current()?->managesCustomers() && $r->status === TenantStatus::Trial || ($r->status === TenantStatus::ReadOnly && ! $r->paid_until))
+                ->visible(fn (Tenant $r) => self::may($r, 'extendTrial'))
                 ->schema([TextInput::make('days')->label(__('Days'))->required()->integer()->minValue(1)->maxValue(90)->default(7)])
-                ->action(fn (Tenant $r, array $data) => $lifecycle()->extendTrial($r, (int) $data['days']) ?? $done(__('Trial extended to :date.', ['date' => $r->refresh()->trial_ends_at->toDateString()]))),
+                ->action(fn (Tenant $r, array $data) => $customers()->extendTrial($r, (int) $data['days'])->send()),
             Action::make('recordPayment')->label(__('Record payment'))->icon('heroicon-o-banknotes')
-                ->visible(fn (Tenant $r) => OwnerRole::current()?->seesMoney() && $r->status !== TenantStatus::Cancelled)
-                ->fillForm(fn (Tenant $r) => ['amount' => $r->plan ? ($r->billing_cycle === 'yearly' ? $r->plan->yearly_price : $r->plan->monthly_price) : null,
-                    'months' => $r->billing_cycle === 'yearly' ? 12 : 1, 'gateway' => 'cash', 'received_on' => now()->toDateString()])
+                ->visible(fn (Tenant $r) => self::may($r, 'payment'))
+                ->fillForm(fn (Tenant $r) => self::paymentDefaults($r))
                 ->schema([
                     TextInput::make('amount')->label(__('Amount (USD)'))->required()->numeric()->minValue(0.01)->prefix('$'),
                     TextInput::make('months')->label(__('Months it pays for'))->required()->integer()->minValue(1)->maxValue(36),
-                    Select::make('gateway')->label(__('Paid by'))->required()->options(fn () => collect(app(Payments::class)->gateways())->filter->recordedByHand()->map->label()->all()),
+                    Select::make('gateway')->label(__('Paid by'))->required()->options(fn () => self::handGateways()),
                     DatePicker::make('received_on')->label(__('Received on'))->required(),
                     TextInput::make('reference')->label(__('Receipt number'))->maxLength(140),
                     Textarea::make('note')->label(__('Note'))->rows(2)->maxLength(500),
                 ])
-                ->action(function (Tenant $r, array $data) use ($done) {
-                    $payment = app(Payments::class)->record($r, (string) $data['amount'], (int) $data['months'], $data['gateway'], $data['received_on'], $data['reference'] ?? null, $data['note'] ?? null, auth('owner')->user()?->name);
-                    $done(__('Payment recorded: :customer is paid until :date.', ['customer' => $r->name, 'date' => $payment->covers_until->toDateString()]));
-                }),
+                ->action(fn (Tenant $r, array $data) => $customers()->recordPayment($r, (string) $data['amount'], (int) $data['months'], $data['gateway'], $data['received_on'],
+                    $data['reference'] ?? null, $data['note'] ?? null, $by())->send()),
             Action::make('update')->label(__('Update now'))->icon('heroicon-o-arrow-path')
-                ->visible(fn (Tenant $r) => OwnerRole::current()?->managesCustomers() && ! $r->updating_since && app(Releases::class)->pendingFor($r))
+                ->visible(fn (Tenant $r) => self::may($r, 'update'))
                 ->requiresConfirmation()
                 ->modalDescription(fn (Tenant $r) => __(':customer moves to :version now: a backup first, a minute or two paused, and back as it was if anything fails.', ['customer' => $r->name, 'version' => app(Releases::class)->pendingFor($r)['release']->version ?? '']))
-                ->action(function (Tenant $r) use ($done) {
-                    $release = app(Releases::class)->pendingFor($r)['release'];
+                ->action(function (Tenant $r) use ($customers, $by) {
                     try {
-                        app(UpdateLauncher::class)->start($r, $release, auth('owner')->user()?->name);
+                        $customers()->updateNow($r, $by())->send();
                     } catch (\RuntimeException $e) {
                         Notification::make()->danger()->title($e->getMessage())->send();
-
-                        return;
                     }
-                    $done(__(':customer is being updated to :version.', ['customer' => $r->name, 'version' => $release->version]));
                 }),
             Action::make('suspend')->label(__('Suspend'))->icon('heroicon-o-pause-circle')->color('warning')
-                ->visible(fn (Tenant $r) => OwnerRole::current()?->managesCustomers() && ! in_array($r->status, [TenantStatus::Suspended, TenantStatus::Cancelled], true))
+                ->visible(fn (Tenant $r) => self::may($r, 'suspend'))
                 ->schema([Textarea::make('reason')->label(__('Why (shown to the customer)'))->required()->maxLength(255)])
-                ->action(fn (Tenant $r, array $data) => $lifecycle()->suspend($r, $data['reason']) ?? $done(__(':customer is suspended; it can be resumed.', ['customer' => $r->name]))),
+                ->action(fn (Tenant $r, array $data) => $customers()->suspend($r, $data['reason'])->send()),
             Action::make('resume')->label(__('Resume'))->icon('heroicon-o-play-circle')
-                ->visible(fn (Tenant $r) => OwnerRole::current()?->managesCustomers() && $r->status === TenantStatus::Suspended)->requiresConfirmation()
-                ->action(fn (Tenant $r) => $lifecycle()->resume($r) ?? $done(__(':customer is back.', ['customer' => $r->name]))),
+                ->visible(fn (Tenant $r) => self::may($r, 'resume'))->requiresConfirmation()
+                ->action(fn (Tenant $r) => $customers()->resume($r)->send()),
             Action::make('cancel')->label(__('Cancel subscription'))->icon('heroicon-o-x-circle')->color('danger')
-                ->visible(fn (Tenant $r) => OwnerRole::current()?->managesCustomers() && $r->status !== TenantStatus::Cancelled)->requiresConfirmation()
+                ->visible(fn (Tenant $r) => self::may($r, 'cancel'))->requiresConfirmation()
                 ->modalDescription(__('The customer can still sign in, see and export everything for 30 days; then the data is deleted (a final backup is kept 90 days).'))
-                ->action(fn (Tenant $r) => $lifecycle()->cancel($r) ?? $done(__(':customer is cancelled; the data is deleted on :date.', ['customer' => $r->name, 'date' => $r->refresh()->delete_after->toDateString()]))),
+                ->action(fn (Tenant $r) => $customers()->cancel($r)->send()),
             Action::make('undoCancel')->label(__('Undo cancel'))->icon('heroicon-o-arrow-uturn-left')
-                ->visible(fn (Tenant $r) => OwnerRole::current()?->managesCustomers() && $r->status === TenantStatus::Cancelled)->requiresConfirmation()
-                ->action(fn (Tenant $r) => $lifecycle()->undoCancel($r) ?? $done(__(':customer is no longer cancelled.', ['customer' => $r->name]))),
+                ->visible(fn (Tenant $r) => self::may($r, 'undoCancel'))->requiresConfirmation()
+                ->action(fn (Tenant $r) => $customers()->undoCancel($r)->send()),
             Action::make('delete')->label(__('Delete now'))->icon('heroicon-o-trash')->color('danger')
-                ->visible(fn () => OwnerRole::current()?->isOwner())
+                ->visible(fn (Tenant $r) => self::may($r, 'delete'))
                 ->modalDescription(fn (Tenant $r) => __('Everything of :customer is deleted now. A final backup is kept 90 days. Type the customer\'s name to confirm.', ['customer' => $r->name]))
                 ->schema(fn (Tenant $r) => [TextInput::make('confirm')->label(__('Customer name'))->required()->in([$r->name])->validationMessages(['in' => __('Type the name exactly: :name', ['name' => $r->name])])])
-                ->action(function (Tenant $r) use ($done) {
-                    $backup = app(Lifecycle::class)->delete($r, auth('owner')->user()?->name);
-                    $done(__(':customer was deleted. Final backup: :file.', ['customer' => $backup->tenant_name, 'file' => basename($backup->path)]));
-                }),
+                ->action(fn (Tenant $r, array $data) => $customers()->delete($r, $data['confirm'] ?? null, $by())->send()),
         ];
+    }
+
+    /** What the Record payment form starts with: the plan's price for the billing cycle, paid in cash today. */
+    public static function paymentDefaults(Tenant $r): array
+    {
+        return ['amount' => $r->plan ? ($r->billing_cycle === 'yearly' ? $r->plan->yearly_price : $r->plan->monthly_price) : null,
+            'months' => $r->billing_cycle === 'yearly' ? 12 : 1, 'gateway' => 'cash', 'received_on' => now()->toDateString()];
+    }
+
+    /** @return array<string, string> the ways of paying the team records by hand, key => label */
+    public static function handGateways(): array
+    {
+        return collect(app(Payments::class)->gateways())->filter->recordedByHand()->map->label()->all();
+    }
+
+    private static function may(Tenant $r, string $action): bool
+    {
+        return self::customers()->allows($r, $action, OwnerRole::current());
+    }
+
+    private static function customers(): Customers
+    {
+        return app(Customers::class);
     }
 
     public static function getPages(): array
