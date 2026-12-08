@@ -15,7 +15,7 @@ class ScanTranslations extends Command
     {
         $result = $scanner->scan();
 
-        $this->components->info("{$result['keys']} strings ({$result['new']} new); {$result['imported']} translations shipped with Laravel/Filament imported.");
+        $this->components->info("{$result['keys']} strings ({$result['new']} new); {$result['imported']} translations shipped with Laravel imported.");
 
         return self::SUCCESS;
     }

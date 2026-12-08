@@ -8,8 +8,7 @@ use Closure;
 /**
  * One field of a small form that isn't a document: a report's filters, or the
  * questions a document's button asks first (spec §3, §4.2). Declared once in
- * the business code, with no UI framework in it; the screen shows it, today
- * as a Filament field (App\Filament\Forms\FilamentInputs) and on React screens
+ * the business code, with no UI framework in it; the React screens show it
  * from toArray().
  *
  * Closures that depend on the other fields get all the form's values, keyed

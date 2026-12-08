@@ -10,8 +10,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The owner portal's own users and their roles (spec §8.7), saved from the
- * React screen and the Filament pages until Filament is removed. The portal
+ * The owner portal's own users and their roles (spec §8.7), saved from its
+ * React screen. The portal
  * always keeps one active owner, so someone can still manage it.
  */
 final class Staff

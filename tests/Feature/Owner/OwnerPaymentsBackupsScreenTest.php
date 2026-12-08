@@ -6,8 +6,6 @@ use App\Billing\Backups;
 use App\Billing\Payments;
 use App\Enums\OwnerRole;
 use App\Enums\TenantStatus;
-use App\Filament\Owner\Resources\Backups\BackupResource;
-use App\Filament\Owner\Resources\Payments\PaymentResource;
 use App\Models\OwnerUser;
 use App\Models\SubscriptionPayment;
 use App\Models\TenantBackup;
@@ -167,8 +165,6 @@ class OwnerPaymentsBackupsScreenTest extends MetadataTestCase
 
         $this->get('http://zanix.test/owner/payments')->assertRedirect('/next/owner/payments');
         $this->get('http://zanix.test/owner/backups')->assertRedirect('/next/owner/backups');
-        $this->assertSame('http://zanix.test/next/owner/payments', PaymentResource::getUrl());
-        $this->assertSame('http://zanix.test/next/owner/backups', BackupResource::getUrl());
     }
 
     private function backup(string $customer, string $subdomain, string $reason, int $size, mixed $made, ?string $by = null): TenantBackup

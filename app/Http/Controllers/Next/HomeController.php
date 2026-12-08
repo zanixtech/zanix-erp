@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Next;
 
 use App\Dashboard\DashboardWidgets;
 use App\Desktop\DesktopLinks;
-use App\Filament\App\Pages\SetupPage;
+use App\Frontend\ReactUrl;
 use App\Frontend\Sidebar;
 use App\Models\User;
 use App\Navigation\SidebarLayout;
@@ -26,7 +26,7 @@ final class HomeController
         $user = $this->user($request);
         // A new customer's administrator is sent to the setup wizard first (spec §5.1).
         if ($user->is_admin && SetupWizard::pending()) {
-            return redirect()->to(SetupPage::getUrl());
+            return redirect()->to(ReactUrl::to('setup'));
         }
         $widgets = new DashboardWidgets($user);
 

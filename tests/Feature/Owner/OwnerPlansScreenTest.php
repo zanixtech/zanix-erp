@@ -3,7 +3,6 @@
 namespace Tests\Feature\Owner;
 
 use App\Enums\OwnerRole;
-use App\Filament\Owner\Resources\Plans\PlanResource;
 use App\Models\OwnerUser;
 use App\Models\Plan;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -118,7 +117,7 @@ class OwnerPlansScreenTest extends MetadataTestCase
 
         $this->get('http://zanix.test/owner/plans')->assertRedirect('/next/owner/plans');
         $this->get("http://zanix.test/owner/plans/{$this->business->id}/edit")->assertRedirect("/next/owner/plans/{$this->business->id}/edit");
-        $this->assertSame('http://zanix.test/next/owner/plans/create', PlanResource::getUrl('create'));
+        $this->get('http://zanix.test/owner/plans/create')->assertRedirect('/next/owner/plans/create');
     }
 
     private function signIn(OwnerRole $role): OwnerUser

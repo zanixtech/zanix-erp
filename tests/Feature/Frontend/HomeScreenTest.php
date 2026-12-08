@@ -3,10 +3,6 @@
 namespace Tests\Feature\Frontend;
 
 use App\Dashboard\DashboardWidgets;
-use App\Filament\App\Pages\Dashboard;
-use App\Filament\App\Pages\DesktopPage;
-use App\Filament\App\Pages\ReportPage;
-use App\Filament\App\Pages\SetupPage;
 use App\Models\Release;
 use App\Models\Setting;
 use App\Permissions\UserManager;
@@ -14,7 +10,7 @@ use App\Setup\SetupWizard;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
-/** The home page (dashboard) and the Desktop on the React screens (spec §4.13); the Filament ones are switched off. */
+/** The home page (dashboard) and the Desktop on the React screens (spec §4.13). */
 class HomeScreenTest extends MetadataTestCase
 {
     private const APP = 'http://acme.zanix.test';
@@ -67,7 +63,7 @@ class HomeScreenTest extends MetadataTestCase
     {
         Setting::put(SetupWizard::PENDING, true);
 
-        $this->get(self::APP.'/next')->assertRedirect(SetupPage::getUrl());
+        $this->get(self::APP.'/next')->assertRedirect(self::APP.'/next/setup');
     }
 
     public function test_the_desktop_shows_actions_shortcuts_and_modules_and_is_customized_per_person(): void
@@ -95,9 +91,6 @@ class HomeScreenTest extends MetadataTestCase
         $this->get(self::APP.'/desktop')->assertRedirect('/next/desktop');
         $this->get(self::APP.'/reports/trial-balance?company_id=1')->assertRedirect('/next/reports/trial-balance?company_id=1');
 
-        $this->assertSame(self::APP.'/next', Dashboard::getUrl());
-        $this->assertSame(self::APP.'/next/desktop', DesktopPage::getUrl());
-        $this->assertSame(self::APP.'/next/reports/trial-balance', ReportPage::getUrl(['report' => 'trial-balance']));
         $this->assertSame(DashboardWidgets::STANDARD, (new DashboardWidgets($this->admin))->arranged());
     }
 
@@ -108,7 +101,7 @@ class HomeScreenTest extends MetadataTestCase
 
         $props = $this->props(self::APP.'/next/d/customer');
         $this->assertSame(['setup'], array_column($props['banners'], 'key'));
-        $this->assertSame(['label' => 'Finish setup', 'url' => SetupPage::getUrl()], $props['banners'][0]['link']);
+        $this->assertSame(['label' => 'Finish setup', 'url' => self::APP.'/next/setup'], $props['banners'][0]['link']);
         $this->assertSame('1.1.0', $props['update']['version']);
         $this->assertSame('This update is required.', $props['update']['required']);
         $this->assertStringContainsString('<strong>Faster</strong>', $props['update']['notesHtml']);

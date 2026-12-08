@@ -11,8 +11,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * The owner dashboard's figures (spec §8.2), shared by the React page and the
- * Filament widgets: headline numbers, new customers per month, trials ending.
+ * The owner dashboard's figures (spec §8.2) for its React page: headline
+ * numbers, new customers per month, trials ending.
  */
 class OwnerDashboard
 {

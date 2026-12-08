@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Pos;
 
-use App\Filament\App\Pages\PosPage;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\User;
@@ -50,7 +49,7 @@ class PosScreenTest extends MetadataTestCase
             ->where('till.urls.shift', self::HOST.'/next/d/pos_shift/'.$shift->id)
             ->where('till.urls.sw', self::HOST.'/pos-sw.js')
             ->etc());
-        $this->assertSame(self::HOST.'/next/pos', PosPage::getUrl());
+        $this->get(self::HOST.'/pos')->assertRedirect('/next/pos');
     }
 
     public function test_the_service_worker_keeps_the_react_till_for_offline_use(): void

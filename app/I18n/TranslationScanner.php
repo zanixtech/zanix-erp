@@ -10,7 +10,6 @@ use App\Models\Translation;
 use App\Models\TranslationKey;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Symfony\Component\Finder\Finder;
 
 /**
@@ -21,19 +20,13 @@ use Symfony\Component\Finder\Finder;
  *    @lang('...') in app/ and resources/views;
  *  - the labels of every doc type in code: its name, field labels and
  *    descriptions, select options and module names (shown through __());
- *  - the groups shipped by Laravel (validation ...) and Filament.
- * Translations that Laravel/Filament ship for enabled languages are imported
+ *  - the groups shipped by Laravel (validation ...).
+ * Translations that Laravel ships for enabled languages are imported
  * as "file", then Zanix's own (resources/translations/{locale}.json), so
  * coverage is complete; people's edits ("manual") are never overwritten.
  */
 class TranslationScanner
 {
-    /** Vendor namespaces whose strings users see. */
-    public const VENDOR_NAMESPACES = [
-        'filament', 'filament-panels', 'filament-forms', 'filament-tables', 'filament-actions',
-        'filament-notifications', 'filament-schemas', 'filament-infolists', 'filament-widgets', 'filament-query-builder',
-    ];
-
     /** Laravel's own groups (no namespace). */
     public const LARAVEL_GROUPS = ['validation', 'auth', 'passwords', 'pagination'];
 
@@ -93,7 +86,7 @@ class TranslationScanner
                     $text = str_replace("\\'", "'", substr($literal, 1, -1));
                     $text = str_replace('\\\\', '\\', $text);
                 }
-                // Group keys ("filament-panels::...", "validation.required") are handled as groups.
+                // Group keys ("namespace::...", "validation.required") are handled as groups.
                 if ($text !== '' && ! str_contains($text, '::') && ! preg_match('/^[a-z_-]+(\.[a-z0-9_-]+)+$/', $text)) {
                     $strings[$text] = true;
                 }
@@ -127,20 +120,6 @@ class TranslationScanner
     /** @return iterable<array{0: string, 1: string, 2: array}> namespace, group, lines */
     private function groupFiles(string $locale): iterable
     {
-        // Through the translator: packages register their folders when it is first resolved.
-        $hints = app('translator')->getLoader()->namespaces();
-
-        foreach (self::VENDOR_NAMESPACES as $namespace) {
-            $dir = isset($hints[$namespace]) ? $hints[$namespace].'/'.$locale : null;
-            if (! $dir || ! is_dir($dir)) {
-                continue;
-            }
-            foreach (File::allFiles($dir) as $file) {
-                $group = str_replace('\\', '/', substr($file->getRelativePathname(), 0, -4));
-                yield [$namespace, $group, (array) require $file->getPathname()];
-            }
-        }
-
         foreach (self::LARAVEL_GROUPS as $group) {
             $path = base_path("vendor/laravel/framework/src/Illuminate/Translation/lang/{$locale}/{$group}.php");
             if (is_file($path)) {
@@ -150,7 +129,7 @@ class TranslationScanner
     }
 
     /**
-     * Imports Zanix's own translations for this language, after Laravel's and Filament's so
+     * Imports Zanix's own translations for this language, after Laravel's so
      * they can correct them. The file groups strings like the catalogue: "*" for Zanix's
      * sentences (keyed by the English), "namespace::group" or "group" for the others.
      * Only strings still in the catalogue are imported; people's edits are never touched.

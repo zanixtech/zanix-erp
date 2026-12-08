@@ -30,7 +30,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The tools around a document on the React screens, as on the Filament page:
+ * The tools around a document:
  * attachments and the item image or company logo (AttachmentService checks
  * type, size and the storage limit), print preferences, email and WhatsApp
  * (spec §4.7), and "My form" (spec §4.2).

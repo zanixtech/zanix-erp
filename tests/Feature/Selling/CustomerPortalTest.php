@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Selling;
 
-use App\Filament\Portal\Pages\MyInvoices;
 use App\Mail\NoticeMail;
 use App\Messaging\EmailSettings;
 use App\Metadata\DocumentService;
@@ -158,10 +157,9 @@ class CustomerPortalTest extends MetadataTestCase
 
     public function test_the_old_portal_addresses_open_the_react_screens(): void
     {
-        $this->get(self::HOST.'/portal')->assertRedirect();
+        $this->get(self::HOST.'/portal')->assertRedirect(self::HOST.'/next/portal');
         $this->get(self::HOST.'/portal/my-invoices')->assertRedirect('/next/portal');
         $this->get(self::HOST.'/portal/login')->assertRedirect('/next/portal/login');
-        $this->assertSame(self::HOST.'/next/portal', MyInvoices::getUrl());
     }
 
     public function test_the_invitation_is_emailed_when_email_is_set_up(): void

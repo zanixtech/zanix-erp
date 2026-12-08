@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Next;
 
 use App\Documents\DocumentList;
-use App\Filament\App\Pages\CustomizeForm;
 use App\Forms\Input;
+use App\Frontend\ReactUrl;
 use App\Metadata\LinkOptions;
 use App\Models\DocType;
 use App\Models\User;
@@ -17,9 +17,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The list of any doc type on the React screens (spec §3, §4.2): the same
- * columns, search, sorting, filters and permissions as the Filament list,
- * from App\Documents\DocumentList. Everything is in the address, so a
+ * The list of any doc type (spec §3, §4.2): columns, search, sorting,
+ * filters and permissions from App\Documents\DocumentList. Everything is in the address, so a
  * filtered list can be bookmarked and shared.
  */
 final class DocumentListController
@@ -49,8 +48,8 @@ final class DocumentListController
             'sort' => ['key' => $this->given($request->query('sort')), 'dir' => $request->query('dir') === 'desc' ? 'desc' : 'asc'],
             'pageSizes' => DocumentList::PAGE_SIZES,
             'createUrl' => app(Permissions::class)->can($user, $docType, PermissionType::Create) ? "/next/d/{$docType->name}/new" : null,
-            // Still a Filament page until phase 4; administrators only.
-            'customizeUrl' => $user->is_admin ? CustomizeForm::getUrl(['doctype' => $docType->name], isAbsolute: false) : null,
+            // Administrators only.
+            'customizeUrl' => $user->is_admin ? ReactUrl::to('customize-form/'.$docType->name, absolute: false) : null,
         ]);
     }
 

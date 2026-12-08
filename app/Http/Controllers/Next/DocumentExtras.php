@@ -26,8 +26,7 @@ use App\Printing\PrintContext;
 use Illuminate\Support\Carbon;
 
 /**
- * What surrounds a document's form on the React screens, as on the Filament
- * page: its picture (items, companies), attachments, activity, the summary
+ * What surrounds a document's form: its picture (items, companies), attachments, activity, the summary
  * beside trade documents, print, email and WhatsApp, Repeat, "My form" and
  * the languages for per-language values. Read only; the changes go through
  * DocumentToolsController.
@@ -138,7 +137,7 @@ final class DocumentExtras
         ];
     }
 
-    /** Email and WhatsApp, filled in as on the Filament page (spec §4.7). */
+    /** Email and WhatsApp, filled in (spec §4.7). */
     private function send(DocType $docType, User $user, Document $document): array
     {
         $what = ['doctype' => $docType->displayLabel(), 'name' => $document->title(), 'company' => $user->currentCompany()?->name];

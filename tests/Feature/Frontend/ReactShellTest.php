@@ -33,7 +33,7 @@ class ReactShellTest extends MetadataTestCase
         $this->assertSame(['general', ''], [$this->sidebar()[0]['key'], $this->sidebar()[0]['label']], 'The dashboard first, in no module');
 
         $selling = collect($this->sidebar())->firstWhere('key', 'selling');
-        $this->assertContains('http://acme.zanix.test/next/d/sales_invoice', array_column($selling['items'], 'url'), 'The same screens as the Filament sidebar, lists open on React');
+        $this->assertContains('http://acme.zanix.test/next/d/sales_invoice', array_column($selling['items'], 'url'), 'Document lists open on React');
         $this->assertSame('Sales Invoice', collect($selling['items'])->firstWhere('url', 'http://acme.zanix.test/next/d/sales_invoice')['label']);
     }
 

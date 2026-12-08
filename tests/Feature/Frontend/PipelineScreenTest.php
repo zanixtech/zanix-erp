@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Frontend;
 
-use App\Filament\App\Pages\CrmPipelinePage;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -10,7 +9,7 @@ use App\Permissions\UserManager;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
-/** The leads pipeline on the React screens (spec §4.12); the Filament page is switched off. */
+/** The leads pipeline on the React screens (spec §4.12). */
 class PipelineScreenTest extends MetadataTestCase
 {
     private const APP = 'http://acme.zanix.test';
@@ -75,7 +74,6 @@ class PipelineScreenTest extends MetadataTestCase
     public function test_the_old_address_leads_to_the_react_screen(): void
     {
         $this->get(self::APP.'/crm/pipeline?mine=1')->assertRedirect('/next/crm/pipeline?mine=1');
-        $this->assertSame(self::APP.'/next/crm/pipeline', CrmPipelinePage::getUrl());
     }
 
     private function lead(array $values = []): Document

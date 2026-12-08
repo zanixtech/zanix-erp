@@ -6,11 +6,8 @@ namespace App\Providers;
 
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
-use Livewire\Features\SupportFileUploads\FilePreviewController;
-use Livewire\Livewire;
 use Stancl\JobPipeline\JobPipeline;
 use Stancl\Tenancy\Events;
 use Stancl\Tenancy\Jobs;
@@ -104,7 +101,6 @@ class TenancyServiceProvider extends ServiceProvider
     public function boot()
     {
         $this->bootEvents();
-        $this->mapRoutes();
         $this->shareSubdomainWithUrls();
 
         $this->makeTenancyMiddlewareHighestPriority();
@@ -121,32 +117,6 @@ class TenancyServiceProvider extends ServiceProvider
                 Event::listen($event, $listener);
             }
         }
-    }
-
-    /**
-     * Tenant pages are the "app" Filament panel (see AppPanelProvider). Here
-     * we only make Livewire's shared update endpoint tenant-aware: on a
-     * tenant subdomain it initialises tenancy, on the main domain (owner
-     * portal) it stays central ("universal" route).
-     */
-    protected function mapRoutes()
-    {
-        Livewire::setUpdateRoute(function ($handle, $path) {
-            return Route::post($path, $handle)->middleware([
-                'web',
-                'universal',
-                Middleware\InitializeTenancyBySubdomain::class,
-            ]);
-        });
-
-        // File uploads and their previews too: without tenancy their auth/throttle middleware
-        // looked the signed-in user up in the central database and every upload failed.
-        config(['livewire.temporary_file_upload.middleware' => [
-            'universal',
-            Middleware\InitializeTenancyBySubdomain::class,
-            'throttle:60,1',
-        ]]);
-        FilePreviewController::$middleware = ['web', 'universal', Middleware\InitializeTenancyBySubdomain::class];
     }
 
     /**

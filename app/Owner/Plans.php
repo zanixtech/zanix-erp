@@ -10,8 +10,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Plans and their prices and limits (spec §8.1), saved from the owner portal
- * (the React screen and the Filament pages until Filament is removed).
+ * Plans and their prices and limits (spec §8.1), saved from the owner
+ * portal's React screen.
  */
 final class Plans
 {

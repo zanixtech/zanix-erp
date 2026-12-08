@@ -3,9 +3,8 @@
 namespace App\Notices;
 
 /**
- * How the screens show a Notice. While Filament and React run side by side
- * (spec §3), the Filament implementation keeps the bell's stored format and
- * passes on-screen notices to whichever interface the request came from.
+ * How the screens show a Notice: on screen now, or kept for the bell
+ * (App\Notices\SessionNoticeDisplay).
  */
 interface NoticeDisplay
 {

@@ -21,7 +21,8 @@ class TenantRoutingTest extends TenantTestCase
     {
         $this->provisionTenant('acme');
 
-        $this->get('http://acme.zanix.test/')->assertRedirect('http://acme.zanix.test/next/login');
+        $this->get('http://acme.zanix.test/')->assertRedirect('http://acme.zanix.test/next');
+        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/next/login');
     }
 
     public function test_an_unknown_subdomain_gets_a_clear_not_found_page(): void

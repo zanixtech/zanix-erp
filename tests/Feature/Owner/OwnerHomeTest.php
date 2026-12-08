@@ -8,7 +8,6 @@ use App\Enums\TenantStatus;
 use App\Models\OwnerUser;
 use App\Models\Plan;
 use App\Models\Tenant;
-use Filament\Facades\Filament;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use PragmaRX\Google2FA\Google2FA;
@@ -31,7 +30,6 @@ class OwnerHomeTest extends MetadataTestCase
         $this->customer('Beta Stores', 'beta', TenantStatus::Trial, now()->addDays(3)->addHour(), now()->subMonthsNoOverflow(2));
         $this->customer('Gamma Foods', 'gamma', TenantStatus::Trial, now()->addDays(30), now());
         $this->customer('Delta Steel', 'delta', TenantStatus::ReadOnly, now()->subMonth(), now()->subMonthsNoOverflow(13));
-        Filament::setCurrentPanel('owner');
         $this->withoutVite();
     }
 

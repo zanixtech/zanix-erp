@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\OwnerRole;
-use App\Filament\App\Pages\HelpPage;
 use App\LearningHub\LearningHub;
 use App\Models\OwnerUser;
 use Illuminate\Support\Facades\DB;
@@ -43,8 +42,8 @@ class LearningHubTest extends MetadataTestCase
 
         $this->assertSame('invoices', $hub->forScreen('next/d/sales_invoice/12'), 'The React screens have the same pages');
         $this->get('http://acme.zanix.test/next/d/sales_invoice')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('app.helpUrl', HelpPage::urlFor('invoices'))->etc());
-        $this->assertSame('http://acme.zanix.test/next/help/invoices', HelpPage::urlFor('invoices'), 'The help button opens the React page');
+            ->where('app.helpUrl', 'http://acme.zanix.test/next/help/invoices')->etc());
+        $this->assertSame('http://acme.zanix.test/next/help/invoices', LearningHub::pageUrl('invoices'), 'The help button opens the React page');
         $this->get('http://acme.zanix.test/help/invoices')->assertRedirect('/next/help/invoices');
         $this->get('http://acme.zanix.test/next/help/invoices')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('Help')

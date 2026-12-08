@@ -4,7 +4,6 @@ namespace App\Navigation;
 
 use App\Models\DocType;
 use App\Models\User;
-use Filament\Navigation\NavigationGroup;
 
 /**
  * The sidebar (spec §4.13): modules in a standard order, most used first, each
@@ -73,14 +72,6 @@ final class SidebarLayout
         $mine = array_values(array_intersect($user?->sidebar['order'] ?? [], array_keys(self::MODULES)));
 
         return [...$mine, ...array_values(array_diff(array_keys(self::MODULES), $mine))];
-    }
-
-    /** @return array<string, NavigationGroup> the panel's groups, in the user's order, with their icons */
-    public static function groups(?User $user): array
-    {
-        return collect(self::order($user))
-            ->mapWithKeys(fn (string $module) => [$module => NavigationGroup::make(self::label($module))->icon(self::icon($module))])
-            ->all();
     }
 
     /** Position of a doc type or page inside its module. */

@@ -2,21 +2,16 @@
 
 namespace App\I18n;
 
-use App\Models\Language;
 use Illuminate\Contracts\Translation\Loader;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Translations as data (spec §4.3): the strings shipped with Laravel and
- * Filament, with the database (written by people in the translation editor)
+ * Translations as data (spec §4.3): the strings shipped with Laravel, with
+ * the database (written by people in the translation editor)
  * on top. Cached per language and group; any edit bumps the language's
  * version, so every server and tenant picks it up.
- *
- * Also makes the page direction data: Filament reads
- * filament-panels::layout.direction, which here comes from the language's
- * row, so a new right-to-left language needs no code.
  */
 class DatabaseTranslationLoader implements Loader
 {
@@ -38,10 +33,6 @@ class DatabaseTranslationLoader implements Loader
         }
 
         $lines = $group === '*' ? array_merge($lines, $db) : array_replace_recursive($lines, $this->undot($db));
-
-        if ($ns === 'filament-panels' && $group === 'layout') {
-            $lines['direction'] = Language::directionOf($locale);
-        }
 
         return $lines;
     }

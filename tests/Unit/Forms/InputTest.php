@@ -2,14 +2,7 @@
 
 namespace Tests\Unit\Forms;
 
-use App\Filament\Forms\FilamentInputs;
 use App\Forms\Input;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Tests\TestCase;
 
 class InputTest extends TestCase
@@ -45,31 +38,5 @@ class InputTest extends TestCase
         $this->assertSame(['company' => 2, 'year' => null], Input::changed($inputs, 'company', ['company' => 2, 'year' => 7]));
         $this->assertSame(['company' => 1, 'year' => 7], Input::changed($inputs, 'year', ['company' => 1, 'year' => 7]));
         $this->assertTrue($inputs[0]->toArray([])['live']);
-    }
-
-    public function test_filament_screens_get_the_matching_components(): void
-    {
-        $components = FilamentInputs::components([
-            Input::text('name', 'Name')->required()->maxLength(140),
-            Input::email('email', 'Email'),
-            Input::number('count', 'Count')->integer()->min(1)->max(50),
-            Input::date('from', 'From'),
-            Input::select('size', 'Size', ['a' => 'A'])->noEmptyOption(),
-            Input::link('supplier_id', 'Supplier', 'supplier'),
-            Input::textarea('note', 'Note', rows: 2),
-            Input::toggle('ok', 'OK'),
-            Input::file('file', 'File', 'local', 'imports', ['text/csv']),
-        ]);
-
-        $this->assertSame(
-            [TextInput::class, TextInput::class, TextInput::class, DatePicker::class, Select::class, Select::class, Textarea::class, Toggle::class, FileUpload::class],
-            array_map(fn ($c) => $c::class, $components),
-        );
-        $this->assertSame(['name', 'email', 'count', 'from', 'size', 'supplier_id', 'note', 'ok', 'file'], array_map(fn ($c) => $c->getName(), $components));
-        $this->assertSame('Name', $components[0]->getLabel());
-        $this->assertTrue($components[0]->isRequired());
-        $this->assertSame(140, $components[0]->getMaxLength());
-        $this->assertTrue($components[2]->isInteger());
-        $this->assertSame(2, $components[6]->getRows());
     }
 }

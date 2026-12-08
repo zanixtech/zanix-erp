@@ -2,10 +2,6 @@
 
 namespace Tests\Feature\Frontend;
 
-use App\Filament\App\Pages\PortalUsersPage;
-use App\Filament\App\Resources\NamingSeries\NamingSeriesResource;
-use App\Filament\App\Resources\PrintFormats\PrintFormatResource;
-use App\Filament\App\Resources\Webhooks\WebhookResource;
 use App\Jobs\DeliverWebhook;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
@@ -145,12 +141,8 @@ class SettingsScreensTest extends MetadataTestCase
     {
         $this->get(self::APP.'/settings/naming-series')->assertRedirect('/next/settings/naming-series');
         $this->get(self::APP.'/settings/print-formats/create')->assertRedirect('/next/settings/print-formats/create');
+        $this->get(self::APP.'/settings/webhooks/7/edit')->assertRedirect('/next/settings/webhooks/7/edit');
         $this->get(self::APP.'/portal-users')->assertRedirect('/next/portal-users');
-
-        $this->assertSame(self::APP.'/next/settings/naming-series', NamingSeriesResource::getUrl());
-        $this->assertSame(self::APP.'/next/settings/print-formats/create', PrintFormatResource::getUrl('create'));
-        $this->assertSame(self::APP.'/next/settings/webhooks/7/edit', WebhookResource::getUrl('edit', ['record' => 7]));
-        $this->assertSame(self::APP.'/next/portal-users', PortalUsersPage::getUrl());
     }
 
     /** @return array<string, mixed> */

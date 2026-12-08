@@ -38,8 +38,8 @@ use Inertia\Response;
  * and read-only, built from metadata (App\Documents\FormLayout), and the
  * lifecycle steps (save, submit, cancel, amend, delete, the doc type's own
  * buttons). Every write goes through DocumentService, so validation,
- * numbering, calculations and messages are those of the Filament form, the
- * imports and the API. Errors come back at the field ("items.2.qty").
+ * numbering, calculations and messages are those of the imports and the
+ * API. Errors come back at the field ("items.2.qty").
  */
 final class DocumentFormController
 {
@@ -110,7 +110,7 @@ final class DocumentFormController
         return $saved instanceof Document ? back() : $saved;
     }
 
-    /** Submit (saving the draft first, as the Filament form does), cancel or amend. */
+    /** Submit (saving the draft first), cancel or amend. */
     public function lifecycle(Request $request, string $subdomain, string $doctype, int $id, string $step): RedirectResponse
     {
         [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);

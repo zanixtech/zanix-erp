@@ -3,14 +3,6 @@
 namespace Tests\Feature\Frontend;
 
 use App\Attachments\AttachmentService;
-use App\Filament\App\Pages\DataExportPage;
-use App\Filament\App\Pages\EmailSettingsPage;
-use App\Filament\App\Pages\Security\ApiTokensPage;
-use App\Filament\App\Pages\Security\DeviceLimit;
-use App\Filament\App\Pages\Security\MySessions;
-use App\Filament\App\Pages\SetupPage;
-use App\Filament\App\Pages\StoragePage;
-use App\Filament\App\Pages\VersionPage;
 use App\Jobs\ExportTenantData;
 use App\Messaging\EmailSettings;
 use App\Models\Attachment;
@@ -227,14 +219,11 @@ class AccountScreensTest extends MetadataTestCase
     {
         $this->get(self::APP.'/settings/email')->assertRedirect('/next/settings/email');
         $this->get(self::APP.'/zanix-version')->assertRedirect('/next/zanix-version');
-        $this->assertSame(self::APP.'/next/settings/email', EmailSettingsPage::getUrl());
-        $this->assertSame(self::APP.'/next/settings/storage', StoragePage::getUrl());
-        $this->assertSame(self::APP.'/next/settings/export', DataExportPage::getUrl());
-        $this->assertSame(self::APP.'/next/api-tokens', ApiTokensPage::getUrl());
-        $this->assertSame(self::APP.'/next/my-sessions', MySessions::getUrl());
-        $this->assertSame(self::APP.'/next/device-limit', DeviceLimit::getUrl());
-        $this->assertSame(self::APP.'/next/zanix-version', VersionPage::getUrl());
-        $this->assertSame(self::APP.'/next/setup', SetupPage::getUrl());
+        $this->get(self::APP.'/settings/storage')->assertRedirect('/next/settings/storage');
+        $this->get(self::APP.'/settings/export')->assertRedirect('/next/settings/export');
+        $this->get(self::APP.'/api-tokens')->assertRedirect('/next/api-tokens');
+        $this->get(self::APP.'/my-sessions')->assertRedirect('/next/my-sessions');
+        $this->get(self::APP.'/setup')->assertRedirect('/next/setup');
         $this->assertSame(['api', 'pin', 'sessions', 'version'], array_column($this->props(self::APP.'/next')['auth']['user']['menu'], 'key'));
     }
 

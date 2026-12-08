@@ -2,7 +2,7 @@
 
 namespace App\LearningHub;
 
-use App\Filament\App\Pages\HelpPage;
+use App\Frontend\ReactUrl;
 use App\Models\Language;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -122,7 +122,13 @@ class LearningHub
     {
         $slug = str_starts_with(trim($path, '/'), 'help/') ? null : $this->forScreen($path);
 
-        return HelpPage::urlFor($slug ?? array_key_first($this->english()));
+        return self::pageUrl($slug ?? array_key_first($this->english()));
+    }
+
+    /** A Learning Hub page inside Zanix: /next/help/{slug}, in the current company. */
+    public static function pageUrl(string $slug, bool $absolute = true): string
+    {
+        return ReactUrl::to('help/'.$slug, absolute: $absolute);
     }
 
     /**

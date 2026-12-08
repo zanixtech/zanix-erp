@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Stancl\Tenancy\Database\Concerns\CentralConnection;
 
-/** A string in one language, written by a person (or shipped with Laravel/Filament). */
+/** A string in one language, written by a person (or shipped with Laravel). */
 #[Fillable(['translation_key_id', 'locale', 'value', 'source_hash', 'origin', 'updated_by'])]
 class Translation extends Model
 {

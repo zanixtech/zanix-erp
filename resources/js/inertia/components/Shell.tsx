@@ -13,12 +13,13 @@ import {
 } from "@heroicons/react/24/outline";
 import { useState, type ReactNode } from "react";
 import Icon from "./Icon";
+import Bell from "./Bell";
 import Notices from "./Notices";
 import { Button, Dialog } from "./ui";
 import { useT } from "../lib/i18n";
 import type { SharedProps, SidebarItem } from "../lib/types";
 
-/** React screens open with Inertia; screens still on Filament open as a full page. */
+/** Screens open with Inertia; anything outside /next (a file, another site) opens as a full page. */
 function NavLink({
     item,
     className,
@@ -362,6 +363,7 @@ export default function Shell({
                             ?
                         </a>
                     )}
+                    <Bell />
                     <UserMenu />
                 </header>
                 <Banners />

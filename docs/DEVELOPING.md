@@ -34,7 +34,7 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 ## 4. Rules that are easy to break
 
 **Data model (read `CLAUDE.md` → Metadata core).**
-- Every document type is declared in code with `DocTypeDefinition`; its table comes from a normal tenant migration. Forms and lists are generated (`/d/{doctype}`): never hand-write a Filament form per doc type.
+- Every document type is declared in code with `DocTypeDefinition`; its table comes from a normal tenant migration. Forms and lists are generated (`/next/d/{doctype}`): never hand-write a form per doc type.
 - **All writes go through `App\Metadata\DocumentService`**, so the screen, imports and the API share validation and messages.
 - Business rules live in a `DocumentController` subclass. Posting happens in `onSubmit`, reversal in `onCancel`. **Never delete posted data**; cancel and amend.
 - **Migrations are additive.** Add now, remove in a later release. Tenant migrations go in `database/migrations/tenant/`.
@@ -82,8 +82,8 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 | Printing | `app/Printing/`, `resources/views/print/` |
 | Translations | `app/I18n/`, `resources/translations/` |
 | ERPNext importer | `app/ErpNext/` |
-| Owner portal / ERP panels | `app/Filament/Owner/`, `app/Filament/App/` |
-| React screens (Inertia, moving over from Filament) | `resources/js/inertia/` (pages, components), `app/Http/Middleware/HandleInertiaRequests.php`, `app/Frontend/` |
+| Screens (React through Inertia) | `resources/js/inertia/` (pages, components), `app/Http/Controllers/Next/`, `app/Http/Middleware/HandleInertiaRequests.php`, `app/Frontend/` |
+| Sidebar and screen list | `app/Navigation/` |
 | Guides for the owner team | `docs/owner/` |
 | Learning Hub pages | `docs/learning-hub/en/` |
 | Artisan commands | `php artisan list zanix` |
@@ -97,16 +97,14 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 ## 9. Gotchas we have hit
 
 - Inside a tenant, `storage_path()` points to that tenant's own storage, not the shared one.
-- Filament injects closure parameters by name (`$query`, `$record`, `$state`): the name matters, not the type.
-- In Alpine, `x-for` loop variables hide component properties with the same name inside handlers.
 - Seed or browser scripts must not call `auth()->login()` or leave sessions behind: each account can be signed in on only 2 devices. Delete the sessions your scripts create.
 - In a sandboxed shell, `curl` to a Herd site may need `--resolve acme.zanix.test:80:127.0.0.1`.
 - `zanix:metadata:sync` fails when a doc type's column or required index is missing: add the migration first.
 - React screens: every word the interface shows itself goes in `App\Frontend\UiStrings` (with `__()`) and is read with `t()`; a word that isn't listed stays English (the browser console warns in `npm run dev`). Labels the server already translates (sidebar, fields, messages) come in the page's props.
-- React screens run beside the ERP panel: their routes set the panel (`UseAppPanel`) and use the panel's checks (2FA policy, demo restrictions, session security). A new React route group needs the same middleware list.
+- A new route group needs the same middleware list as its neighbours in `routes/web.php` (sign-in guard, 2FA policy, demo restrictions, session security).
 - Feature tests that open a React page call `$this->withoutVite()` (CI's PHP job has no build).
-- Documents open only on the React screens (`/next/d/…`). The Filament document pages (`ListDocuments`, `CreateDocument`, `EditDocument`) are switched off: their addresses (`/d/…`) redirect to `/next/d/…`, and their `getUrl()` returns the React address (`App\Filament\MovedToReact`, which any page that moves uses). The classes stay until Filament is removed (phase 6) because older tests still drive them through Livewire; build new document features on the React side only, and keep the rules in `App\Documents\FormLayout` and `App\Filament\App\Documents\DocumentForm` the same until then. `DocumentFormTest` opens every doc type's React form.
-- Business code (controllers, reports, jobs, notifications) doesn't use Filament classes, so it works on both interfaces: fields a report or button asks for are `App\Forms\Input`, messages are `App\Notices\Notice` (`send()` for the screen, `sendToDatabase()` / `toDatabase()` for the bell), and document links come from `App\Documents\DocumentUrls`.
+- Old addresses (`/d/…`, `/owner/…`, `/portal/…`) redirect to the React screens through `App\Http\Controllers\Next\OldAddress`; links in code come from `App\Frontend\ReactUrl` and `App\Documents\DocumentUrls`. `DocumentFormTest` opens every doc type's form.
+- Business code (controllers, reports, jobs, notifications) doesn't know about the screens: fields a report or button asks for are `App\Forms\Input`, messages are `App\Notices\Notice` (`send()` for the screen, `sendToDatabase()` / `toDatabase()` for the bell, `App\Frontend\Bell`), and document links come from `App\Documents\DocumentUrls`.
 
 ## 10. For Claude Code
 

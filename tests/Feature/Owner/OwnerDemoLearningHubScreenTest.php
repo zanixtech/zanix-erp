@@ -3,8 +3,6 @@
 namespace Tests\Feature\Owner;
 
 use App\Enums\OwnerRole;
-use App\Filament\Owner\Pages\DemoPage;
-use App\Filament\Owner\Pages\LearningHubEditor;
 use App\Jobs\ResetDemo;
 use App\LearningHub\LearningHub;
 use App\Models\OwnerUser;
@@ -49,8 +47,6 @@ class OwnerDemoLearningHubScreenTest extends MetadataTestCase
     public function test_the_old_addresses_lead_to_the_react_screens(): void
     {
         $this->signIn(OwnerRole::Owner);
-        $this->assertSame('http://zanix.test/next/owner/demo', DemoPage::getUrl());
-        $this->assertSame('http://zanix.test/next/owner/learning-hub', LearningHubEditor::getUrl());
         $this->get('http://zanix.test/owner/demo')->assertRedirect('/next/owner/demo');
         $this->get('http://zanix.test/owner/learning-hub')->assertRedirect('/next/owner/learning-hub');
     }

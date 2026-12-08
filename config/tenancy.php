@@ -172,8 +172,7 @@ return [
      * understand which ones you want to enable.
      */
     'features' => [
-        // Lets the shared Livewire update route serve both the owner portal
-        // (central domain) and tenant subdomains.
+        // Routes in the "universal" group serve both the main domain and tenant subdomains.
         UniversalRoutes::class,
         // Stancl\Tenancy\Features\UserImpersonation::class,
         // Stancl\Tenancy\Features\TelescopeTags::class,

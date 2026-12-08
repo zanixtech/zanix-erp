@@ -9,7 +9,6 @@ use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
 use Closure;
-use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,8 +21,8 @@ class SetLocale
 {
     public function handle(Request $request, Closure $next): Response
     {
-        // Customer portal people sign in on their own guard; everyone else through the panel's.
-        $user = self::isPortal($request) ? Auth::guard('portal')->user() : Filament::auth()->user();
+        // Each part of Zanix has its own guard: ERP staff, Zanix staff, customer portal people.
+        $user = Auth::guard(Area::of($request)->guard())->user();
 
         $candidates = [
             $user instanceof User || $user instanceof PortalUser ? $user->locale : null,
@@ -40,10 +39,5 @@ class SetLocale
         }
 
         return $next($request);
-    }
-
-    public static function isPortal(Request $request): bool
-    {
-        return Area::of($request) === Area::Portal;
     }
 }

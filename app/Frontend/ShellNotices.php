@@ -3,8 +3,6 @@
 namespace App\Frontend;
 
 use App\Demo\Demo;
-use App\Filament\App\Pages\ChooseUsersPage;
-use App\Filament\App\Pages\SetupPage;
 use App\Http\Controllers\UpdateController;
 use App\Models\User;
 use App\Setup\SampleData;
@@ -42,12 +40,12 @@ final class ShellNotices
         $admin = $user instanceof User && $user->is_admin;
         if ($admin && ! in_array(self::CHOOSE_USERS, $except, true) && tenant()?->pending_plan_id) {
             $banners[] = ['key' => self::CHOOSE_USERS, 'text' => __('Your plan is changing and allows fewer users. Choose who keeps access.'),
-                'link' => ['label' => __('Choose now'), 'url' => ChooseUsersPage::getUrl()]];
+                'link' => ['label' => __('Choose now'), 'url' => ReactUrl::to('settings/plan-users')]];
         }
         if ($admin && ! in_array(self::SETUP, $except, true) && (SetupWizard::pending() || SampleData::exists())) {
             $pending = SetupWizard::pending();
             $banners[] = ['key' => self::SETUP, 'text' => $pending ? __('Your company setup is not finished.') : __('This company still has the sample data from setup.'),
-                'link' => ['label' => $pending ? __('Finish setup') : __('Delete it'), 'url' => SetupPage::getUrl()]];
+                'link' => ['label' => $pending ? __('Finish setup') : __('Delete it'), 'url' => ReactUrl::to('setup')]];
         }
 
         return $banners;
@@ -77,7 +75,7 @@ final class ShellNotices
             'required' => ! $pending['mandatory'] ? null : ($deadline
                 ? __('This update is required. If you don\'t update before :date, it is applied automatically then.', ['date' => $deadline->timezone(config('app.timezone'))->format('Y-m-d H:i')])
                 : __('This update is required.')),
-            // Our own release notes, Markdown with HTML escaped (the same partial as the Filament prompt).
+            // Our own release notes, Markdown with HTML escaped.
             'notesHtml' => view('zanix.release-notes', ['waiting' => $pending['waiting']])->render(),
             'updateUrl' => route('zanix.update', ['subdomain' => $tenant->subdomain()]),
             'laterUrl' => route('zanix.update.later', ['subdomain' => $tenant->subdomain()]),

@@ -7,8 +7,8 @@ use App\Models\CostCenter;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\FiscalYear;
+use App\Notices\NoticeDisplay;
 use App\Reports\Accounting\BudgetVarianceReport;
-use Filament\Notifications\Notification;
 use Illuminate\Validation\ValidationException;
 
 class BudgetTest extends AccountingTestCase
@@ -56,7 +56,7 @@ class BudgetTest extends AccountingTestCase
 
         $this->spend('5300', '150000');
 
-        Notification::assertNotified(__('Over budget'));
+        $this->assertContains(__('Over budget'), array_column(session(NoticeDisplay::SESSION_KEY, []), 'title'));
     }
 
     public function test_refunds_and_other_cost_centers_are_not_limited(): void

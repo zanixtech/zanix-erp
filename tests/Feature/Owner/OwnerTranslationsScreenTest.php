@@ -3,7 +3,6 @@
 namespace Tests\Feature\Owner;
 
 use App\Enums\OwnerRole;
-use App\Filament\Owner\Pages\Translations;
 use App\I18n\TranslationEditor;
 use App\Models\OwnerUser;
 use App\Models\Translation;
@@ -28,7 +27,7 @@ class OwnerTranslationsScreenTest extends MetadataTestCase
     {
         $this->signIn(OwnerRole::Owner);
         $save = $this->key('', '*', 'Save', 'Save');
-        $email = $this->key('filament-panels', 'auth/pages/login', 'form.email.label', 'Email address');
+        $failed = $this->key('', 'auth', 'failed', 'These credentials do not match our records.');
         $required = $this->key('', 'validation', 'required', 'The :attribute field is required.');
         $this->key('', '*', 'Gone', 'Gone')->update(['last_seen_at' => null]);
         app(TranslationEditor::class)->save($save, 'ckb', 'پاشەکەوت', null);
@@ -42,7 +41,7 @@ class OwnerTranslationsScreenTest extends MetadataTestCase
             ->where('filters', ['status' => 'missing', 'part' => 'all', 'search' => '', 'perPage' => 25])
             ->where('url', '/next/owner/translations')
             ->where('strings.total', 2)
-            ->where('strings.rows.0', ['id' => $email->id, 'source' => 'Email address', 'description' => 'filament-panels::auth/pages/login.form.email.label', 'value' => '', 'status' => 'missing'])
+            ->where('strings.rows.0', ['id' => $failed->id, 'source' => 'These credentials do not match our records.', 'description' => 'auth.failed', 'value' => '', 'status' => 'missing'])
             ->where('strings.rows.1.id', $required->id)
             ->where('strings.rows.1.description', 'validation.required'));
 
@@ -50,9 +49,8 @@ class OwnerTranslationsScreenTest extends MetadataTestCase
             ->where('strings.rows.0', ['id' => $save->id, 'source' => 'Save', 'description' => null, 'value' => 'پاشەکەوت', 'status' => 'done']));
         $this->get(self::URL.'?status=all')->assertInertia(fn (Assert $page) => $page->where('strings.total', 3)->where('strings.rows.0.id', $save->id));
         $this->get(self::URL.'?status=all&part=zanix')->assertInertia(fn (Assert $page) => $page->where('strings.total', 1)->where('strings.rows.0.id', $save->id));
-        $this->get(self::URL.'?status=all&part=laravel')->assertInertia(fn (Assert $page) => $page->where('strings.total', 1)->where('strings.rows.0.id', $required->id));
-        $this->get(self::URL.'?status=all&part=filament')->assertInertia(fn (Assert $page) => $page->where('strings.total', 1)->where('strings.rows.0.id', $email->id));
-        $this->get(self::URL.'?status=all&search=EMAIL')->assertInertia(fn (Assert $page) => $page->where('filters.search', 'EMAIL')->where('strings.total', 1));
+        $this->get(self::URL.'?status=all&part=laravel')->assertInertia(fn (Assert $page) => $page->where('strings.total', 2)->where('strings.rows.0.id', $failed->id)->where('strings.rows.1.id', $required->id));
+        $this->get(self::URL.'?status=all&search=CREDENTIALS')->assertInertia(fn (Assert $page) => $page->where('filters.search', 'CREDENTIALS')->where('strings.total', 1));
         $this->get(self::URL.'?status=nonsense&part=nonsense&per_page=7')->assertInertia(fn (Assert $page) => $page
             ->where('filters', ['status' => 'missing', 'part' => 'all', 'search' => '', 'perPage' => 25]));
     }
@@ -125,11 +123,9 @@ class OwnerTranslationsScreenTest extends MetadataTestCase
         $this->get(self::URL)->assertForbidden()->assertSee('Only the owner and support staff can edit translations');
         $this->putJson(self::URL."/{$key->id}", ['locale' => 'ckb', 'value' => 'پاشەکەوت'])->assertForbidden();
         $this->assertFalse(Translation::query()->where('translation_key_id', $key->id)->exists());
-        $this->assertFalse(Translations::canAccess());
 
         $this->signIn(OwnerRole::Owner);
-        $this->assertTrue(Translations::canAccess());
-        $this->assertSame('http://zanix.test/next/owner/translations', Translations::getUrl());
+        $this->get(self::URL)->assertOk();
         $this->get('http://zanix.test/owner/translations?locale=ar')->assertRedirect('/next/owner/translations?locale=ar');
     }
 

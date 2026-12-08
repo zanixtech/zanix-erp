@@ -20,7 +20,6 @@ use Illuminate\Database\Eloquent\Builder;
  * framework in it: which fields show, search on "in search" fields, sorting
  * on indexed columns, filters on "in filter" fields, permissions and paging.
  * Linked records' titles come from one LEFT JOIN, not one query per row.
- * Used by the React list; the Filament table shares its query.
  */
 final class DocumentList
 {
@@ -154,7 +153,7 @@ final class DocumentList
         ];
     }
 
-    /** Search the searchable columns (and translated titles), like the Filament table. */
+    /** Search the searchable columns (and translated titles), as the list does. */
     private function search(Builder $query, array $columns, string $search): void
     {
         if ($search === '') {
