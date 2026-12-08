@@ -7,7 +7,6 @@ use App\Enums\OwnerRole;
 use App\Enums\TenantStatus;
 use App\Filament\Owner\Resources\Payments\PaymentResource;
 use App\Filament\Owner\Resources\Plans\PlanResource;
-use App\Filament\Owner\Resources\Staff\Pages\EditStaff;
 use App\Filament\Owner\Resources\Staff\StaffResource;
 use App\Filament\Owner\Widgets\CustomerStats;
 use App\Models\OwnerUser;
@@ -96,11 +95,13 @@ class PaymentsRolesTest extends MetadataTestCase
     public function test_the_portal_always_keeps_one_active_owner(): void
     {
         $owner = $this->as(OwnerRole::Owner);
-        Livewire::test(EditStaff::class, ['record' => $owner->id])->fillForm(['role' => OwnerRole::Support->value])->call('save')->assertNotified();
+        $this->put('http://zanix.test/next/owner/staff/'.$owner->id, ['name' => $owner->name, 'email' => $owner->email, 'role' => OwnerRole::Support->value, 'is_active' => true])
+            ->assertSessionHasErrors(['role' => 'Owner is the only active owner. Make someone else an owner first.']);
         $this->assertSame(OwnerRole::Owner, $owner->refresh()->role);
 
         OwnerUser::factory()->create(['role' => OwnerRole::Owner]);
-        Livewire::test(EditStaff::class, ['record' => $owner->id])->fillForm(['role' => OwnerRole::Support->value])->call('save')->assertHasNoFormErrors();
+        $this->put('http://zanix.test/next/owner/staff/'.$owner->id, ['name' => $owner->name, 'email' => $owner->email, 'role' => OwnerRole::Support->value, 'is_active' => true])
+            ->assertSessionHasNoErrors();
         $this->assertSame(OwnerRole::Support, $owner->refresh()->role);
     }
 

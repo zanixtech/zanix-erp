@@ -5,6 +5,7 @@ namespace App\Filament\Owner\Resources\Backups;
 use App\Billing\Backups;
 use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Backups\Pages\ListBackups;
+use App\Filament\ResourceMovedToReact;
 use App\Models\TenantBackup;
 use Filament\Actions\Action;
 use Filament\Resources\Resource;
@@ -15,7 +16,14 @@ use Illuminate\Support\Number;
 /** Customers' backups (spec §8.2–8.3): the final backup of a deleted customer, kept 90 days. */
 class BackupResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = TenantBackup::class;
+
+    protected static function reactPath(): string
+    {
+        return config('zanix.owner_path').'/backups';
+    }
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-archive-box';
 

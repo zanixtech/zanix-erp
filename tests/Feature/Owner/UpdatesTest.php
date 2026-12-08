@@ -3,16 +3,15 @@
 namespace Tests\Feature\Owner;
 
 use App\Filament\App\Pages\VersionPage;
-use App\Filament\Owner\Resources\Releases\Pages\ListReleases;
 use App\Http\Controllers\UpdateController;
 use App\Models\OwnerUser;
 use App\Models\Release;
 use App\Models\Setting;
 use App\Models\Tenant;
+use App\Notices\NoticeDisplay;
 use App\Permissions\UserManager;
 use App\Updates\HealthCheck;
 use App\Updates\Releases;
-use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -46,10 +45,13 @@ class UpdatesTest extends MetadataTestCase
         $this->assertNull(app(Releases::class)->pendingFor($this->tenant));
         $this->assertNull($this->offer());
 
-        Filament::setCurrentPanel('owner');
-        $this->actingAs(OwnerUser::factory()->create(), 'owner');
-        Livewire::test(ListReleases::class)->callTableAction('publish', $release)->assertNotified();
-        $this->assertNotNull($release->refresh()->published_at);
+        $owner = OwnerUser::factory()->create();
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
+        $this->actingAs($owner, 'owner');
+        $this->post("http://zanix.test/next/owner/releases/{$release->id}/publish")->assertRedirect();
+        $this->assertSame('1.1.0 is published. Customers\' administrators see it at their next page.', session(NoticeDisplay::SESSION_KEY)[0]['title']);
+        $this->assertSame($owner->name, $release->refresh()->published_by);
+        $this->assertNotNull($release->published_at);
 
         $pending = app(Releases::class)->pendingFor($this->tenant);
         $this->assertSame(['1.1.0', false], [$pending['release']->version, $pending['mandatory']]);
