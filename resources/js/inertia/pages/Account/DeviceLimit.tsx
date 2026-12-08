@@ -37,7 +37,7 @@ export default function DeviceLimit() {
                 ))}
             </ul>
             {/* Signing out loads the sign-in page in full. */}
-            <form method="post" action="/logout" className="mt-6">
+            <form method="post" action="/next/logout" className="mt-6">
                 <input type="hidden" name="_token" value={csrf} />
                 <Button type="submit">{t('Cancel and sign me out')}</Button>
             </form>

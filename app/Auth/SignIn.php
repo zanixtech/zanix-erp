@@ -29,22 +29,34 @@ final class SignIn
      */
     public function attempt(string $guard, string $email, string $password, bool $remember, Closure $allowed, string $field = 'email'): Authenticatable
     {
+        $user = $this->check($guard, $email, $password, $allowed, $field);
+        Auth::guard($guard)->login($user, $remember);
+        $this->succeeded($email);
+
+        return $user;
+    }
+
+    /**
+     * Checks the email and password without signing in (a second step, such as
+     * the authenticator code, may follow), or throws a ValidationException on $field.
+     * Wrong tries are only forgiven (succeeded()) once the person is fully signed in,
+     * so a known password doesn't reset the count of wrong codes.
+     *
+     * @param  Closure(Authenticatable): bool  $allowed
+     */
+    public function check(string $guard, string $email, string $password, Closure $allowed, string $field = 'email'): Authenticatable
+    {
         $email = self::normalise($email);
         $this->ensureNotLocked($email, $field);
 
-        $auth = Auth::guard($guard);
-        if (! $auth->attempt(['email' => $email, 'password' => $password], $remember)) {
+        $provider = Auth::guard($guard)->getProvider();
+        $user = $provider->retrieveByCredentials(['email' => $email]);
+
+        if (! $user || ! $provider->validateCredentials($user, ['password' => $password]) || ! $allowed($user)) {
             $this->failed($guard, $email, $field);
         }
 
-        /** @var Authenticatable $user */
-        $user = $auth->user();
-        if (! $allowed($user)) {
-            $auth->logout();
-            $this->failed($guard, $email, $field);
-        }
-
-        $this->succeeded($email);
+        $provider->rehashPasswordIfRequired($user, ['password' => $password]);
 
         return $user;
     }

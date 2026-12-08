@@ -27,6 +27,8 @@ use Tests\Feature\Metadata\MetadataTestCase;
 
 class SecurityTest extends MetadataTestCase
 {
+    private const APP = 'http://acme.zanix.test';
+
     private User $clerk;
 
     protected function setUp(): void
@@ -54,7 +56,7 @@ class SecurityTest extends MetadataTestCase
     public function test_users_who_must_use_two_factor_are_sent_to_set_it_up(): void
     {
         $this->get('http://acme.zanix.test/next/d/company')
-            ->assertRedirect('http://acme.zanix.test/multi-factor-authentication/set-up');
+            ->assertRedirect('http://acme.zanix.test/next/profile/two-factor');
 
         $this->admin->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
         $this->get('http://acme.zanix.test/next/d/company')->assertOk();
@@ -79,14 +81,10 @@ class SecurityTest extends MetadataTestCase
         $secret = (new Google2FA)->generateSecretKey();
         $this->admin->saveAppAuthenticationSecret($secret);
 
-        $login = Livewire::test(Login::class)
-            ->fillForm(['email' => 'admin@acme.test', 'password' => 'correct-horse-battery'])
-            ->call('authenticate');
+        $this->post(self::APP.'/next/login', ['email' => 'admin@acme.test', 'password' => 'correct-horse-battery'])->assertRedirect('/next/login/code');
         $this->assertGuest('web');
 
-        $login->fillForm(['app' => ['code' => (new Google2FA)->getCurrentOtp($secret)]], 'multiFactorChallengeForm')
-            ->call('authenticate')
-            ->assertHasNoErrors();
+        $this->post(self::APP.'/next/login/code', ['code' => (new Google2FA)->getCurrentOtp($secret)])->assertSessionHasNoErrors()->assertRedirect('/next');
         $this->assertAuthenticatedAs($this->admin, 'web');
         $this->assertSame(1, UserSession::query()->where('user_id', $this->admin->id)->count());
     }
@@ -94,30 +92,38 @@ class SecurityTest extends MetadataTestCase
     public function test_five_wrong_passwords_lock_the_account_for_fifteen_minutes(): void
     {
         auth()->logout();
-        Filament::setCurrentPanel('app');
 
         for ($i = 0; $i < 5; $i++) {
-            Livewire::test(Login::class)
-                ->fillForm(['email' => 'clerk@acme.test', 'password' => 'wrong'])
-                ->call('authenticate')
-                ->assertHasErrors(['data.email' => 'Wrong email or password. Check both and try again. After 5 wrong tries the account is locked for 15 minutes.']);
+            $this->post(self::APP.'/next/login', ['email' => 'clerk@acme.test', 'password' => 'wrong'])
+                ->assertSessionHasErrors(['email' => 'Wrong email or password. Check both and try again. After 5 wrong tries the account is locked for 15 minutes.']);
         }
 
-        Livewire::test(Login::class)
-            ->fillForm(['email' => 'clerk@acme.test', 'password' => 'secret-secret-1'])
-            ->call('authenticate')
-            ->assertHasErrors(['data.email' => 'This account is locked for 15 more minutes after too many wrong passwords. Try again later, or ask an administrator to set a new password for you.']);
+        $this->post(self::APP.'/next/login', ['email' => 'clerk@acme.test', 'password' => 'secret-secret-1'])
+            ->assertSessionHasErrors(['email' => 'This account is locked for 15 more minutes after too many wrong passwords. Try again later, or ask an administrator to set a new password for you.']);
         $this->assertGuest('web');
 
         $this->assertSame(5, SecurityEvent::query()->where('event', SecurityLog::LOGIN_FAILED)->where('subject_user_id', $this->clerk->id)->count());
         $this->assertSame(1, SecurityEvent::query()->where('event', SecurityLog::LOGIN_LOCKED)->count());
 
         $this->travel(16)->minutes();
-        Livewire::test(Login::class)
-            ->fillForm(['email' => 'clerk@acme.test', 'password' => 'secret-secret-1'])
-            ->call('authenticate')
-            ->assertHasNoErrors();
+        $this->post(self::APP.'/next/login', ['email' => 'clerk@acme.test', 'password' => 'secret-secret-1'])->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($this->clerk, 'web');
+    }
+
+    public function test_the_filament_sign_in_still_locks_the_owner_portal_the_same_way(): void
+    {
+        tenancy()->end();
+        OwnerUser::factory()->create(['email' => 'aga@zanix.test']);
+        Filament::setCurrentPanel('owner');
+
+        for ($i = 0; $i < 5; $i++) {
+            Livewire::test(Login::class)->fillForm(['email' => 'aga@zanix.test', 'password' => 'wrong'])->call('authenticate')
+                ->assertHasErrors(['data.email' => 'Wrong email or password. Check both and try again. After 5 wrong tries the account is locked for 15 minutes.']);
+        }
+
+        Livewire::test(Login::class)->fillForm(['email' => 'aga@zanix.test', 'password' => 'password'])->call('authenticate')
+            ->assertHasErrors(['data.email' => 'This account is locked for 15 more minutes after too many wrong passwords. Try again later, or ask an administrator to set a new password for you.']);
+        $this->assertGuest('owner');
     }
 
     public function test_a_third_device_must_sign_out_another_first(): void
@@ -146,7 +152,7 @@ class SecurityTest extends MetadataTestCase
 
         $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/next/device-limit');
         $this->get('http://acme.zanix.test/next/device-limit')->assertOk()->assertInertia(fn ($page) => $page->component('Account/DeviceLimit')->has('sessions', 2)->etc());
-        $this->get('http://acme.zanix.test/multi-factor-authentication/set-up')->assertRedirect('http://acme.zanix.test/next/device-limit');
+        $this->get('http://acme.zanix.test/next/profile/two-factor')->assertRedirect('http://acme.zanix.test/next/device-limit');
     }
 
     public function test_a_device_signed_out_elsewhere_is_signed_out_on_its_next_request(): void
@@ -156,7 +162,7 @@ class SecurityTest extends MetadataTestCase
 
         app(SessionTracker::class)->end($session, 'removed');
 
-        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/login');
+        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/next/login');
         $this->assertGuest('web');
         $this->assertSame('This device was signed out from your account. Sign in again to continue.', session('zanix.signed_out'));
     }
@@ -173,7 +179,7 @@ class SecurityTest extends MetadataTestCase
         $this->get('http://acme.zanix.test/next')->assertOk();
 
         $this->travel(31)->minutes();
-        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/login');
+        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/next/login');
         $this->assertSame('You were signed out after 30 minutes without activity. Sign in again to continue.', session('zanix.signed_out'));
         $this->assertSame('idle', UserSession::query()->where('user_id', $this->clerk->id)->value('revoked_reason'));
     }
@@ -224,7 +230,7 @@ class SecurityTest extends MetadataTestCase
             SecurityEvent::query()->where('event', SecurityLog::SECURITY_SETTINGS_CHANGED)->sole()->details);
 
         $this->flushSession();
-        $this->actingAs($this->clerk)->get('http://acme.zanix.test/settings/security')->assertRedirect('http://acme.zanix.test/multi-factor-authentication/set-up');
+        $this->actingAs($this->clerk)->get('http://acme.zanix.test/next/settings/security')->assertRedirect('http://acme.zanix.test/next/profile/two-factor');
     }
 
     public function test_owner_portal_staff_must_use_two_factor(): void

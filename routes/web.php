@@ -8,9 +8,12 @@ use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LearnController;
 use App\Http\Controllers\Next\Account\ApiTokensController;
 use App\Http\Controllers\Next\Account\ApprovalPinController;
+use App\Http\Controllers\Next\Account\ProfileController;
 use App\Http\Controllers\Next\Account\SessionsController;
 use App\Http\Controllers\Next\Account\TelegramController;
+use App\Http\Controllers\Next\Account\TwoFactorController;
 use App\Http\Controllers\Next\Account\VersionController;
+use App\Http\Controllers\Next\Auth\SignInController;
 use App\Http\Controllers\Next\ChartOfAccountsController;
 use App\Http\Controllers\Next\CustomizeFormController;
 use App\Http\Controllers\Next\DocumentFormController;
@@ -128,6 +131,22 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         });
     });
 
+// Signing in to the ERP (spec §4.9): the password, then the authenticator code for people who use two-factor.
+Route::domain('{subdomain}.'.config('zanix.domain'))
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, UseAppPanel::class, SetLocale::class, HandleInertiaRequests::class])
+    ->group(function () {
+        Route::controller(SignInController::class)->prefix('next')->group(function () {
+            Route::get('/login', 'show')->name('zanix.next.login');
+            Route::post('/login', 'store')->middleware('throttle:10,1');
+            Route::get('/login/code', 'code')->name('zanix.next.login.code');
+            Route::post('/login/code', 'verify')->middleware('throttle:10,1');
+        });
+        // The Filament addresses of these screens, from bookmarks and old links.
+        Route::redirect('/login', '/next/login');
+        Route::redirect('/profile', '/next/profile');
+        Route::redirect('/multi-factor-authentication/set-up', '/next/profile/two-factor');
+    });
+
 // The new React screens (spec §3), moving over from Filament screen by screen; signed in
 // with the same session and held to the same checks as the ERP panel.
 Route::domain('{subdomain}.'.config('zanix.domain'))
@@ -169,6 +188,15 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::get('/device-limit', 'limit')->name('zanix.next.device-limit');
             Route::delete('/device-limit/{id}', 'freeSlot')->whereNumber('id')->name('zanix.next.device-limit.sign-out');
         });
+        Route::get('/profile', [ProfileController::class, 'show'])->name('zanix.next.profile');
+        Route::put('/profile', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('zanix.next.profile.update');
+        Route::controller(TwoFactorController::class)->group(function () {
+            Route::get('/profile/two-factor', 'show')->name('zanix.next.two-factor');
+            Route::post('/profile/two-factor', 'enable')->middleware('throttle:10,1')->name('zanix.next.two-factor.enable');
+            Route::delete('/profile/two-factor', 'disable')->middleware('throttle:10,1')->name('zanix.next.two-factor.disable');
+            Route::post('/profile/two-factor/recovery-codes', 'recoveryCodes')->middleware('throttle:10,1')->name('zanix.next.two-factor.recovery-codes');
+        });
+        Route::post('/logout', [SignInController::class, 'destroy'])->name('zanix.next.logout');
         Route::controller(ApiTokensController::class)->group(function () {
             Route::get('/api-tokens', 'index')->name('zanix.next.api-tokens');
             Route::post('/api-tokens', 'create')->name('zanix.next.api-tokens.create');

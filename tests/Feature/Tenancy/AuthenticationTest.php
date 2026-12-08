@@ -15,12 +15,9 @@ class AuthenticationTest extends TenantTestCase
     {
         $tenant = $this->provisionTenant('acme');
         tenancy()->initialize($tenant);
-        Filament::setCurrentPanel('app');
 
-        Livewire::test(Login::class)
-            ->fillForm(['email' => 'admin@acme.test', 'password' => 'correct-horse-battery'])
-            ->call('authenticate')
-            ->assertHasNoFormErrors();
+        $this->post('http://acme.zanix.test/next/login', ['email' => 'admin@acme.test', 'password' => 'correct-horse-battery'])
+            ->assertSessionHasNoErrors()->assertRedirect('/next');
 
         $this->assertAuthenticatedAs(User::sole(), 'web');
     }
@@ -29,13 +26,9 @@ class AuthenticationTest extends TenantTestCase
     {
         $this->provisionTenant('acme');
         $other = $this->provisionTenant('other', ['companyName' => 'Other Co', 'adminEmail' => 'boss@other.test']);
-        tenancy()->initialize($other);
-        Filament::setCurrentPanel('app');
 
-        Livewire::test(Login::class)
-            ->fillForm(['email' => 'admin@acme.test', 'password' => 'correct-horse-battery'])
-            ->call('authenticate')
-            ->assertHasFormErrors(['email']);
+        $this->post('http://other.zanix.test/next/login', ['email' => 'admin@acme.test', 'password' => 'correct-horse-battery'])
+            ->assertSessionHasErrors('email');
 
         $this->assertGuest('web');
     }

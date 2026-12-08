@@ -11,7 +11,6 @@ use App\Filament\App\Pages\Security\MySessions;
 use App\Filament\App\Pages\Security\TelegramPage;
 use App\Filament\App\Pages\SetupPage;
 use App\Filament\App\Pages\VersionPage;
-use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
 use App\Frontend\ShellNotices;
 use App\Http\Controllers\UpdateController;
@@ -19,14 +18,12 @@ use App\Http\Middleware\ApplySidebarLayout;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\DemoRestrictions;
 use App\Http\Middleware\EnforceSessionSecurity;
-use App\Http\Middleware\RequireTwoFactorByPolicy;
 use App\LearningHub\LearningHub;
 use App\Livewire\ArrangeSidebar;
 use App\Messaging\TelegramBot;
 use App\Models\Language;
 use App\Updates\Releases;
 use Filament\Actions\Action;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Http\Middleware\Authenticate;
@@ -48,11 +45,7 @@ class AppPanelProvider extends PanelProvider
             ->id('app')
             ->path('')
             ->domain('{subdomain}.'.config('zanix.domain'))
-            ->login(Login::class)
-            ->profile(isSimple: false)
-            // Who must use 2FA is decided per user by RequireTwoFactorByPolicy (spec §4.9).
-            ->multiFactorAuthentication([AppAuthentication::make()->recoverable()->brandName('Zanix ERP')], isRequired: true)
-            ->multiFactorAuthenticationRequiredMiddlewareName(RequireTwoFactorByPolicy::class)
+            // Sign-in, profile and two-factor are React screens (/next/login, /next/profile, spec §4.9).
             ->databaseNotifications()
             ->userMenuItems([
                 // Each user picks their own language (spec §4.3).

@@ -147,7 +147,7 @@ class PermissionPagesTest extends MetadataTestCase
         $this->get("http://acme.zanix.test/next/settings/users/{$this->clerk->id}/edit")->assertOk();
         $this->get('http://acme.zanix.test/next/settings/roles/create')->assertOk();
         $this->get('http://acme.zanix.test/next/settings/security-log')->assertOk();
-        $this->get('http://acme.zanix.test/profile')->assertOk();
+        $this->get('http://acme.zanix.test/next/profile')->assertOk();
     }
 
     /** @param array<string, list<string>> $byDocType */

@@ -10,7 +10,9 @@ class TenantRoutingTest extends TenantTestCase
     {
         $this->provisionTenant('acme');
 
-        $this->get('http://acme.zanix.test/login')
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/login')->assertRedirect('/next/login');
+        $this->get('http://acme.zanix.test/next/login')
             ->assertOk()
             ->assertSee('Zanix ERP');
     }
@@ -19,7 +21,7 @@ class TenantRoutingTest extends TenantTestCase
     {
         $this->provisionTenant('acme');
 
-        $this->get('http://acme.zanix.test/')->assertRedirect('http://acme.zanix.test/login');
+        $this->get('http://acme.zanix.test/')->assertRedirect('http://acme.zanix.test/next/login');
     }
 
     public function test_an_unknown_subdomain_gets_a_clear_not_found_page(): void

@@ -2,11 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\TwoFactor;
 use App\Filament\App\Pages\Security\DeviceLimit;
 use App\Models\User;
 use App\Security\TwoFactorPolicy;
 use Closure;
-use Filament\Auth\MultiFactor\MultiFactorChallenge;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,12 +28,12 @@ class RequireTwoFactorByPolicy
         $user = Filament::auth()->user();
 
         if (! $user instanceof User
-            || $request->routeIs(DeviceLimit::getRouteName(), 'zanix.next.device-limit*', 'filament.*.auth.logout')
+            || $request->routeIs(DeviceLimit::getRouteName(), 'zanix.next.device-limit*', 'zanix.next.two-factor*', 'zanix.next.logout', 'filament.*.auth.logout')
             || ! app(TwoFactorPolicy::class)->requiredFor($user)
-            || MultiFactorChallenge::make()->hasEnabledProviders($user)) {
+            || app(TwoFactor::class)->enabled($user)) {
             return $next($request);
         }
 
-        return redirect()->guest(Filament::getSetUpRequiredMultiFactorAuthenticationUrl());
+        return redirect()->guest('/next/profile/two-factor');
     }
 }

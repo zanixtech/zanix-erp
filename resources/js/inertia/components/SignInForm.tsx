@@ -11,7 +11,7 @@ import type { SharedProps } from '../lib/types';
  * server (App\Auth\SignIn) checks the password and locks an account after
  * too many wrong tries; its message appears at the email field.
  */
-export default function SignInForm({ title, intro, action, footer }: { title: string; intro?: string; action: string; footer?: ReactNode }) {
+export default function SignInForm({ title, intro, action, footer, message }: { title: string; intro?: string; action: string; footer?: ReactNode; message?: string | null }) {
     const t = useT();
     const { app } = usePage<SharedProps>().props;
     const form = useForm({ email: '', password: '', remember: false });
@@ -32,6 +32,11 @@ export default function SignInForm({ title, intro, action, footer }: { title: st
                     <h1 className="text-xl font-semibold">{title}</h1>
                     {intro && <p className="text-sm text-zanix-graphite">{intro}</p>}
                 </div>
+                {message && (
+                    <p className="mb-4 rounded-lg border border-zanix-red/30 bg-zanix-blush/30 px-3 py-2 text-sm" role="status">
+                        {message}
+                    </p>
+                )}
                 <div className="grid gap-4">
                     <Field label={t('Email')} required error={e.email}>
                         {(id, invalid) => (

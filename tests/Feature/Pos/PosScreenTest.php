@@ -18,7 +18,8 @@ class PosScreenTest extends MetadataTestCase
     public function test_the_login_page_still_renders_with_the_till_configured(): void
     {
         auth('web')->logout();
-        $this->get(self::HOST.'/login')->assertOk();
+        $this->withoutVite();
+        $this->get(self::HOST.'/next/login')->assertOk();
     }
 
     public function test_the_till_opens_a_shift_then_runs_on_the_react_screen(): void
