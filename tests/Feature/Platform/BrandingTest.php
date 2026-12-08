@@ -24,6 +24,7 @@ class BrandingTest extends TestCase
 
     public function test_screens_carry_favicons_theme_colour_and_the_page_loader(): void
     {
+        $this->withoutVite();
         $owner = OwnerUser::factory()->create();
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
         $this->actingAs($owner, 'owner')->get('http://zanix.test/next/owner')

@@ -56,6 +56,7 @@ class LearningHubTest extends MetadataTestCase
 
     public function test_the_team_translates_and_adds_videos_in_the_owner_portal(): void
     {
+        $this->withoutVite();
         tenancy()->end();
         $hub = 'http://zanix.test/next/owner/learning-hub';
         $this->actingAs($this->twoFactor(OwnerUser::factory()->create(['role' => OwnerRole::Finance])), 'owner');
