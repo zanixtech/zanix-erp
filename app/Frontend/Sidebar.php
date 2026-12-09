@@ -33,9 +33,9 @@ final class Sidebar
                 'icon' => isset(SidebarLayout::MODULES[$module]) ? self::icon(SidebarLayout::icon($module)) : null,
                 'items' => array_map(fn (Screen $screen) => [
                     'label' => $screen->label,
-                    'url' => $screen->url,
+                    'url' => self::link($screen->url, $currentUrl),
                     'icon' => self::icon($screen->icon),
-                    'active' => rtrim($screen->url, '/') === rtrim($currentUrl, '/'),
+                    'active' => self::isCurrent($screen->url, $currentUrl),
                 ], $screens),
             ])
             ->values()->all();
@@ -52,12 +52,34 @@ final class Sidebar
         $user = auth('owner')->user();
         $items = array_map(fn (Screen $screen) => [
             'label' => $screen->label,
-            'url' => $screen->url,
+            'url' => self::link($screen->url, $currentUrl),
             'icon' => self::icon($screen->icon),
-            'active' => rtrim((string) parse_url($screen->url, PHP_URL_PATH), '/') === rtrim((string) parse_url($currentUrl, PHP_URL_PATH), '/'),
+            'active' => self::isCurrent($screen->url, $currentUrl),
         ], Screens::owner($user instanceof OwnerUser ? $user : null));
 
         return $items === [] ? [] : [['key' => 'general', 'label' => '', 'icon' => null, 'items' => $items]];
+    }
+
+    /**
+     * A screen on the same site as the current page is linked by its path, so
+     * the browser stays on the address the person opened (its port included)
+     * and the screens change in place; a screen elsewhere keeps its full address.
+     */
+    public static function link(string $url, string $currentUrl): string
+    {
+        if (parse_url($url, PHP_URL_HOST) !== parse_url($currentUrl, PHP_URL_HOST)) {
+            return $url;
+        }
+
+        $query = parse_url($url, PHP_URL_QUERY);
+
+        return ((string) parse_url($url, PHP_URL_PATH) ?: '/').($query ? '?'.$query : '');
+    }
+
+    private static function isCurrent(string $url, string $currentUrl): bool
+    {
+        return parse_url($url, PHP_URL_HOST) === parse_url($currentUrl, PHP_URL_HOST)
+            && rtrim((string) parse_url($url, PHP_URL_PATH), '/') === rtrim((string) parse_url($currentUrl, PHP_URL_PATH), '/');
     }
 
     /** "heroicon-o-shopping-bag" → "shopping-bag"; the React side has the same outline icons. */

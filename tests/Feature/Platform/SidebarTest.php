@@ -4,6 +4,7 @@ namespace Tests\Feature\Platform;
 
 use App\Billing\PlanLimits;
 use App\Enums\OwnerRole;
+use App\Frontend\Sidebar;
 use App\Models\DocType;
 use App\Models\OwnerUser;
 use App\Models\Plan;
@@ -29,14 +30,14 @@ class SidebarTest extends MetadataTestCase
 
         $general = $sidebar[0];
         $this->assertSame(['general', '', null], [$general['key'], $general['label'], $general['icon']], 'The dashboard and the Desktop first, in no module');
-        $this->assertSame([['Dashboard', self::APP.'/next', null], ['Desktop', self::APP.'/next/desktop', 'squares-2x2']],
+        $this->assertSame([['Dashboard', '/next', null], ['Desktop', '/next/desktop', 'squares-2x2']],
             array_map(fn (array $item) => [$item['label'], $item['url'], $item['icon']], $general['items']));
 
         $selling = collect($sidebar)->firstWhere('key', 'selling');
         $this->assertSame('shopping-bag', $selling['icon']);
         $this->assertSame('heroicon-o-shopping-bag', SidebarLayout::icon('selling'));
         $this->assertSeeInOrder(array_column($selling['items'], 'label'), ['Sales Invoice', 'Quotation', 'Sales Order', 'Customer', 'Customer Portal', 'Customer Group']);
-        $this->assertContains(self::APP.'/next/portal-users', array_column($selling['items'], 'url'));
+        $this->assertContains('/next/portal-users', array_column($selling['items'], 'url'));
 
         $accounting = collect($sidebar)->firstWhere('key', 'accounting');
         $this->assertSeeInOrder(array_column($accounting['items'], 'label'), ['Payment', 'Journal Entry', 'Chart of Accounts', 'Cheque']);
@@ -45,7 +46,7 @@ class SidebarTest extends MetadataTestCase
         $this->assertSame(['Users', 'Roles', 'Security Log', 'Security settings'], array_column(collect($sidebar)->firstWhere('key', 'users')['items'], 'label'));
         $this->assertSame(['Export all data', 'Email', 'Storage', 'Form labels', 'Naming Series', 'Print Formats', 'Webhooks'],
             array_column(collect($sidebar)->firstWhere('key', 'settings')['items'], 'label'));
-        $this->assertContains(self::APP.'/next/reports/stock-balance', array_column(collect($sidebar)->firstWhere('key', 'reports')['items'], 'url'));
+        $this->assertContains('/next/reports/stock-balance', array_column(collect($sidebar)->firstWhere('key', 'reports')['items'], 'url'));
     }
 
     public function test_the_open_screen_is_marked_active(): void
@@ -86,13 +87,25 @@ class SidebarTest extends MetadataTestCase
         $this->assertSame([], array_values(array_filter(Screens::app($nobody), fn (Screen $s) => $s->module !== null)));
     }
 
+    public function test_links_keep_the_address_the_page_was_opened_on(): void
+    {
+        // Opened on another port (a local server), a link by path stays there and the screens change in place.
+        $this->withoutVite()->get('http://acme.zanix.test:8124/next/desktop')->assertOk()->assertInertia(function (Assert $page) {
+            $general = $page->toArray()['props']['sidebar'][0]['items'];
+            $this->assertSame([['/next', false], ['/next/desktop', true]], array_map(fn (array $item) => [$item['url'], $item['active']], $general));
+        });
+
+        $this->assertSame('/next/d/lead?status=Open', Sidebar::link('http://acme.zanix.test/next/d/lead?status=Open', 'http://acme.zanix.test/next'));
+        $this->assertSame('http://zanix.test/learn', Sidebar::link('http://zanix.test/learn', 'http://acme.zanix.test/next'), 'Another site keeps its full address');
+    }
+
     public function test_a_cashier_who_approves_gets_the_till_and_the_offline_sales(): void
     {
         $this->actingAs($this->clerk(['sales_invoice' => ['create'], 'pos_shift' => ['create']], approver: true));
 
         $pos = collect($this->sidebar())->firstWhere('key', 'pos');
         $this->assertSame(['Point of Sale', 'POS Shift', 'Offline Sales to Review'], array_column($pos['items'], 'label'));
-        $this->assertSame(self::APP.'/next/pos', $pos['items'][0]['url']);
+        $this->assertSame('/next/pos', $pos['items'][0]['url']);
     }
 
     public function test_modules_outside_the_plan_leave_the_sidebar(): void
@@ -128,7 +141,7 @@ class SidebarTest extends MetadataTestCase
             $this->assertCount(1, $sidebar, 'One list, no modules');
             $this->assertSame($expected[$role->value], array_column($sidebar[0]['items'], 'label'), $role->value);
             $customers = collect($sidebar[0]['items'])->firstWhere('label', 'Customers');
-            $this->assertSame(['http://zanix.test/next/owner/customers', 'building-office-2', true], [$customers['url'], $customers['icon'], $customers['active']]);
+            $this->assertSame(['/next/owner/customers', 'building-office-2', true], [$customers['url'], $customers['icon'], $customers['active']]);
         }
     }
 
