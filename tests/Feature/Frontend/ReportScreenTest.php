@@ -97,8 +97,8 @@ class ReportScreenTest extends AccountingTestCase
     {
         $this->get(self::TB)->assertInertia(function (Assert $page) {
             $items = collect($page->toArray()['props']['sidebar'])->pluck('items')->flatten(1);
-            $this->assertTrue($items->firstWhere('url', self::TB)['active'], 'The report links to its React screen and is marked as open');
-            $this->assertTrue($items->pluck('url')->contains(fn (string $url) => ! str_contains($url, '/next/')), 'Screens not moved yet still open the current interface');
+            $this->assertTrue($items->firstWhere('url', '/next/reports/trial-balance')['active'] ?? false, 'The report links to its React screen and is marked as open');
+            $this->assertTrue($items->pluck('url')->every(fn (string $url) => str_starts_with($url, '/next')), 'Every screen is a React screen on this site');
         });
     }
 

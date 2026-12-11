@@ -158,7 +158,7 @@ class DocumentPagesTest extends MetadataTestCase
     {
         $items = collect($this->props(self::APP.'/next')['sidebar'])->pluck('items')->flatten(1);
 
-        $this->assertSame(self::APP.'/next/d/company', $items->firstWhere('label', 'Company')['url'] ?? null);
+        $this->assertSame('/next/d/company', $items->firstWhere('label', 'Company')['url'] ?? null);
     }
 
     public function test_pages_answer_over_http_on_the_tenant_subdomain(): void
