@@ -28,6 +28,7 @@ class ErpNextHistoryTest extends TenantTestCase
             $id = fn (string $table, string $name) => (int) DB::table($table)->where('name', $name)->value('id');
 
             $invoice = DB::table('sales_invoices')->where('name', 'ACC-SINV-2025-00005')->sole();
+            $this->assertSame('Rebin', DB::table('sales_persons')->where('id', $invoice->sales_person_id)->value('person_name'), 'The invoice\'s salesperson, from its Sales Team');
             $this->assertSame(['66000.000', '26000.000', 'Partly Paid', 1, '6000.000'], [$invoice->grand_total, $invoice->outstanding_amount, $invoice->status, (int) $invoice->docstatus, $invoice->total_taxes]);
             $this->assertSame([['MILK', '4.000000', '15000.000', '60000.000']], DB::table('sales_invoice_items')->join('items', 'items.id', '=', 'item_id')->where('parent_id', $invoice->id)
                 ->get(['items.name', 'qty', 'rate', 'amount'])->map(fn ($r) => [$r->name, $r->qty, $r->rate, $r->amount])->all());

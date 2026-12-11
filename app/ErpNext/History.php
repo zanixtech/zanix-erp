@@ -23,6 +23,7 @@ class History
     private const COLUMNS = [
         'Sales Invoice Item' => ['item_code', 'item_name', 'qty', 'uom', 'conversion_factor', 'stock_qty', 'price_list_rate', 'discount_percentage', 'rate', 'amount', 'net_amount', 'income_account', 'warehouse', 'batch_no', 'serial_no', 'cost_center', 'is_free_item'],
         'Purchase Invoice Item' => ['item_code', 'item_name', 'qty', 'uom', 'conversion_factor', 'stock_qty', 'price_list_rate', 'discount_percentage', 'rate', 'amount', 'net_amount', 'expense_account', 'warehouse', 'batch_no', 'serial_no', 'cost_center', 'is_free_item'],
+        'Sales Team' => ['sales_person', 'allocated_percentage'],
         'Sales Taxes and Charges' => ['account_head', 'rate', 'description', 'included_in_print_rate', 'tax_amount'],
         'Purchase Taxes and Charges' => ['account_head', 'rate', 'description', 'included_in_print_rate', 'tax_amount'],
         'Payment Schedule' => ['due_date', 'invoice_portion', 'payment_amount', 'outstanding'],
@@ -63,6 +64,7 @@ class History
             $items = $this->children($doctype.' Item', $rows);
             $taxes = $this->children($taxDoctype, $rows);
             $schedules = $this->children('Payment Schedule', $rows);
+            $teams = $kind === 'sales' && $this->source->has('Sales Team') ? $this->children('Sales Team', $rows) : collect();
 
             foreach ($rows as $r) {
                 $return = (bool) $r->is_return;
@@ -95,6 +97,10 @@ class History
                     $this->links->put($doctype.' Return', $r->name, $id);
                 } else {
                     $id = $this->insert("{$kind}_invoices", $common + ($kind === 'sales' ? [
+                        // Its salesperson (the largest share of its Sales Team) and ERPNext's commission.
+                        'sales_person_id' => $this->links->get('Sales Person', $teams->get($r->name)?->sortByDesc('allocated_percentage')->first()?->sales_person),
+                        'commission_rate' => (float) ($r->commission_rate ?? 0) != 0 ? $r->commission_rate : null,
+                        'total_commission' => $this->abs($r->total_commission ?? 0),
                         'discount_amount' => (float) ($r->discount_amount ?? 0) != 0 ? $this->abs($r->discount_amount) : null,
                         'additional_discount_percentage' => (float) ($r->additional_discount_percentage ?? 0) != 0 ? $r->additional_discount_percentage : null,
                     ] : []) + [

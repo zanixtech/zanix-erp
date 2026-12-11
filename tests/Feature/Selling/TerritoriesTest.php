@@ -107,10 +107,10 @@ class TerritoriesTest extends MetadataTestCase
             $this->assertSame('customer_id.territory_id', $fields->firstWhere('name', 'territory_id')['fetchFrom'] ?? null, $doctype);
 
             $this->getJson($app.$doctype.'/fetch/customer_id?value='.$customer)->assertOk()
-                ->assertExactJson([['name' => 'territory_id', 'value' => (string) $this->zone, 'label' => 'Erbil Zone 1']]);
+                ->assertJsonFragment(['name' => 'territory_id', 'value' => (string) $this->zone, 'label' => 'Erbil Zone 1']);
         }
 
-        $this->getJson($app.'sales_invoice/fetch/customer_id?value=')->assertExactJson([['name' => 'territory_id', 'value' => null, 'label' => null]]);
+        $this->getJson($app.'quotation/fetch/customer_id?value=')->assertExactJson([['name' => 'territory_id', 'value' => null, 'label' => null]]);
         $this->getJson($app.'sales_invoice/fetch/company_id?value=1')->assertExactJson([], 'Nothing is filled from the company');
         $this->getJson($app.'sales_invoice/fetch/posting_date?value=1')->assertNotFound();
     }

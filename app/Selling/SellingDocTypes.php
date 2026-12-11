@@ -319,7 +319,7 @@ final class SellingDocTypes
                         Field::data('pos_reviewed_by', 'Reviewed By')->readOnly(),
                         Field::section('commission_section', 'Sales Commission'),
 
-                        Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->linkFilters(['is_enabled' => true])
+                        Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->linkFilters(['is_enabled' => true])->fetchFrom('customer_id.sales_person_id')
                             ->description('Empty: the customer\'s usual salesperson.'),
                         Field::make('commission_rate', FieldType::Float, 'Commission (%)')->description('Empty: the salesperson\'s rate.'),
                         Field::make('total_commission', FieldType::Currency, 'Commission')->readOnly()->description('In the company\'s currency.'),

@@ -159,6 +159,10 @@ class Masters
         $accounts = $this->source->has('Party Account')
             ? $this->source->table('Party Account')->where(['parenttype' => 'Customer', 'company' => $this->source->companyRow()->name])->pluck('account', 'parent') : collect();
 
+        // Their usual salesperson: the first of their Sales Team, the one with the largest share.
+        $teams = $this->source->has('Sales Team')
+            ? $this->source->table('Sales Team')->where('parenttype', 'Customer')->orderByDesc('allocated_percentage')->orderBy('idx')->get(['parent', 'sales_person'])->groupBy('parent') : collect();
+
         foreach ($this->source->table('Customer')->orderBy('creation')->get() as $c) {
             $receivable = $this->links->get('Account', $accounts->get($c->name));
             $this->create('Customer', $c->name, 'customer', [
@@ -166,6 +170,7 @@ class Masters
                 'customer_name' => trim($c->customer_name ?: $c->name),
                 'customer_group_id' => $this->links->get('Customer Group', $c->customer_group) ?? $fallback,
                 'territory_id' => $this->links->get('Territory', $c->territory ?? null),
+                'sales_person_id' => $this->links->get('Sales Person', $teams->get($c->name)?->first()?->sales_person),
                 'party_type' => $c->customer_type === 'Individual' ? 'Individual' : 'Company',
             ] + $this->contact($c) + [
                 'default_price_list_id' => $this->links->get('Price List', $c->default_price_list),
