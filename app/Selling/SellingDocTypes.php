@@ -272,7 +272,7 @@ final class SellingDocTypes
                     $kind === 'purchase' ? Field::data('bill_no', 'Supplier Invoice No.')->inSearch() : null,
                     $kind === 'purchase' ? Field::make('bill_date', FieldType::Date, 'Supplier Invoice Date') : null,
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
-                    $kind === 'sales' ? Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()->fetchFrom('customer_id.territory_id')->description('Empty: the customer\'s territory.') : null,
+                    $kind === 'sales' ? Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()->fetchFrom('customer_id.territory_id')->readOnly()->description('The customer\'s territory.') : null,
                     Field::column('column_break_1'),
                     Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')
@@ -599,7 +599,7 @@ final class SellingDocTypes
                     $name === 'quotation' ? Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView() : null,
                     $name === 'sales_order' ? Field::make('delivery_date', FieldType::Date, 'Delivery Date')->inListView()->inFilter() : null,
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
-                    Field::link('territory_id', 'territory', 'Territory')->inFilter()->fetchFrom('customer_id.territory_id')->description('Empty: the customer\'s territory.'),
+                    Field::link('territory_id', 'territory', 'Territory')->inFilter()->fetchFrom('customer_id.territory_id')->readOnly()->description('The customer\'s territory.'),
                     Field::column('column_break_1'),
                     Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate'),

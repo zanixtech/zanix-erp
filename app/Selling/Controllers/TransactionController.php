@@ -187,6 +187,12 @@ abstract class TransactionController extends DocumentController
     }
 
     /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
+    /** A sales return keeps the territory of the sale it returns; other sales documents take the customer's. */
+    protected function keepsTerritory(): bool
+    {
+        return false;
+    }
+
     protected function prepareLines(array $data): array
     {
         $data = $this->readApprovalPin($data);
@@ -210,7 +216,8 @@ abstract class TransactionController extends DocumentController
         // The territory's accounts (spec §6.3, NLD's "Territories Account"): its warehouse and usual discount when the document has none.
         $territory = null;
         if ($this->kind() === 'sales') {
-            $data['territory_id'] = ($data['territory_id'] ?? null) ?: $party?->territory_id;
+            // Always the customer's (a return keeps its invoice's): it isn't chosen per document.
+            $data['territory_id'] = $this->keepsTerritory() && filled($data['territory_id'] ?? null) ? $data['territory_id'] : $party?->territory_id;
             $territory = PartyAccounts::territory($company->id, filled($data['territory_id']) ? (int) $data['territory_id'] : null);
             if ($territory?->warehouse_id && blank($data['set_warehouse_id'] ?? null)) {
                 $data['set_warehouse_id'] = $territory->warehouse_id;

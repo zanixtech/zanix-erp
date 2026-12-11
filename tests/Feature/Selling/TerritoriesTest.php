@@ -73,7 +73,7 @@ class TerritoriesTest extends MetadataTestCase
         $this->assertInvalid(fn () => $this->territory('Erbil'), 'territory_name');
     }
 
-    public function test_documents_take_the_customers_territory_and_pass_it_along_the_chain(): void
+    public function test_documents_always_take_the_customers_territory(): void
     {
         $customer = $this->customer('C-1', $this->zone);
 
@@ -81,16 +81,19 @@ class TerritoriesTest extends MetadataTestCase
             'items' => [['item_id' => $this->service, 'qty' => '1', 'rate' => '1000']]], $this->admin), $this->admin);
         $this->assertSame($this->zone, (int) $quotation->territory_id);
 
-        // Changed on the order (the sale was for another branch's area): the invoice made from it keeps the order's territory.
+        // Not chosen per document: another territory sent with the order is replaced by the customer's, and the chain carries it.
         $order = $this->documents->create(DocType::named('sales_order'), ['customer_id' => $customer, 'company_id' => $this->company->id, 'territory_id' => $this->slemani,
             'items' => [['item_id' => $this->service, 'qty' => '1', 'rate' => '1000']]], $this->admin);
+        $this->assertSame($this->zone, (int) $order->territory_id);
         $order = $this->documents->submit($order, $this->admin);
-        $invoice = app(SellingChain::class)->make($order, 'sales_invoice', $this->admin, fn ($r) => SellingChain::left($r, 'billed_qty'));
-        $this->assertSame($this->slemani, (int) $invoice->territory_id);
+        $invoice = $this->documents->submit(app(SellingChain::class)->make($order, 'sales_invoice', $this->admin, fn ($r) => SellingChain::left($r, 'billed_qty')), $this->admin);
+        $this->assertSame($this->zone, (int) $invoice->territory_id);
 
-        $invoice = $this->documents->submit($invoice, $this->admin);
+        // The customer moves to Slemani: a return still counts in the territory of the sale it returns.
+        $this->documents->update(Document::for(DocType::named('customer'))->newQuery()->findOrFail($customer), ['territory_id' => $this->slemani], $this->admin);
         $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin);
-        $this->assertSame($this->slemani, (int) $return->territory_id, 'A return counts in its invoice\'s territory');
+        $this->assertSame($this->zone, (int) $return->territory_id, 'A return counts in its invoice\'s territory');
+        $this->assertSame($this->slemani, (int) $this->sell($customer, '1000')->territory_id, 'New sales take the new territory');
     }
 
     public function test_the_form_shows_the_customers_territory_as_soon_as_the_customer_is_chosen(): void
@@ -117,15 +120,15 @@ class TerritoriesTest extends MetadataTestCase
         $customer = $this->customer('C-1');
         $other = $this->customer('C-2');
         $old = $this->sell($customer, '1000');
-        $chosen = $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $customer, 'company_id' => $this->company->id,
-            'territory_id' => $this->slemani, 'items' => [['item_id' => $this->service, 'qty' => '1', 'rate' => '1000']]], $this->admin), $this->admin);
+        $chosen = $this->sell($customer, '1000');
+        DB::table('sales_invoices')->where('id', $chosen->id)->update(['territory_id' => $this->slemani]); // e.g. imported from ERPNext with its own
         $others = $this->sell($other, '1000');
         $this->assertNull($old->territory_id);
 
         $this->documents->update(Document::for(DocType::named('customer'))->newQuery()->findOrFail($customer), ['territory_id' => $this->zone], $this->admin);
 
         $this->assertSame([$this->zone, $this->slemani, null], [(int) $old->refresh()->territory_id, (int) $chosen->refresh()->territory_id, $others->refresh()->territory_id],
-            'Its invoice without one takes it; a territory chosen on an invoice is kept; other customers\' invoices are left alone');
+            'Its invoice without one takes it; one that has a territory keeps it; other customers\' invoices are left alone');
 
         DB::table('customers')->where('id', $other)->update(['territory_id' => $this->erbil]); // e.g. set before this release
         $this->assertSame(1, Territories::fillFromCustomers());
