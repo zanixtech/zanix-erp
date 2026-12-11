@@ -45,6 +45,12 @@ final class Valuation
     {
         $queue = $s['queue'];
         $lastRate = $s['rate'];
+        // A queue that doesn't add up to the stock (e.g. brought over from ERPNext's batch-wise or moving-average
+        // valuation, which keeps none) starts as one lot of what is there at its average cost.
+        if (bccomp(array_reduce($queue, fn (string $sum, array $b) => bcadd($sum, $b[0], 6), '0'), $s['qty'], 6) !== 0) {
+            $queue = bccomp($s['qty'], '0', 6) === 0 ? []
+                : [[bcadd($s['qty'], '0', 6), bccomp($s['qty'], '0', 6) > 0 ? bcdiv($s['value'], $s['qty'], 9) : $s['rate']]];
+        }
 
         if (bccomp($qty, '0', 6) > 0) {
             $rate = $in ?? $lastRate;

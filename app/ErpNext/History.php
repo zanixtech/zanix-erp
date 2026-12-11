@@ -21,7 +21,7 @@ class History
 
     /** The columns read from each child table (ERPNext's are very wide). */
     private const COLUMNS = [
-        'Sales Invoice Item' => ['item_code', 'item_name', 'qty', 'uom', 'conversion_factor', 'stock_qty', 'price_list_rate', 'discount_percentage', 'rate', 'amount', 'net_amount', 'income_account', 'warehouse', 'batch_no', 'serial_no', 'cost_center', 'is_free_item'],
+        'Sales Invoice Item' => ['item_code', 'item_name', 'qty', 'uom', 'conversion_factor', 'stock_qty', 'price_list_rate', 'discount_percentage', 'rate', 'amount', 'net_amount', 'income_account', 'expense_account', 'distributed_discount_amount', 'warehouse', 'batch_no', 'serial_no', 'cost_center', 'is_free_item'],
         'Purchase Invoice Item' => ['item_code', 'item_name', 'qty', 'uom', 'conversion_factor', 'stock_qty', 'price_list_rate', 'discount_percentage', 'rate', 'amount', 'net_amount', 'expense_account', 'warehouse', 'batch_no', 'serial_no', 'cost_center', 'is_free_item'],
         'Sales Team' => ['sales_person', 'allocated_percentage'],
         'Sales Taxes and Charges' => ['account_head', 'rate', 'description', 'included_in_print_rate', 'tax_amount'],

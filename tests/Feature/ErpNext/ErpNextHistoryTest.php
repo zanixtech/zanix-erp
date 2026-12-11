@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\ErpNext;
 
+use App\ErpNext\RowLinks;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Selling\Controllers\SalesInvoiceController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TenantTestCase;
@@ -80,6 +82,36 @@ class ErpNextHistoryTest extends TenantTestCase
             } catch (ValidationException $e) {
                 $this->assertStringContainsString('came over from ERPNext and is kept exactly as it was there', $e->errors()['docstatus'][0]);
             }
+        });
+    }
+
+    public function test_a_return_against_an_imported_invoice_puts_the_goods_and_their_cost_back(): void
+    {
+        $this->import()->assertSuccessful();
+
+        $this->tenant()->run(function () {
+            $invoice = Document::for(DocType::named('sales_invoice'))->newQuery()->where('name', 'ACC-SINV-2025-00005')->sole();
+            $row = DB::table('sales_invoice_items')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->sole();
+            $this->assertSame($row->id, (int) DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoice->id])->value('voucher_detail_id'), 'The movement knows its row');
+            $this->assertSame('Cost of Goods Sold', DB::table('accounts')->where('id', $row->expense_account_id)->value('account_name'), 'Where ERPNext posted its cost');
+
+            // ERPNext 15 keeps the batch on the movement only: the row takes it.
+            $batch = (int) DB::table('batches')->where('batch_no', 'B-001')->value('id');
+            DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoice->id])->update(['batch_id' => $batch]);
+            RowLinks::fill();
+            $this->assertSame($batch, (int) DB::table('sales_invoice_items')->where('id', $row->id)->value('batch_id'));
+
+            $user = User::query()->firstOrFail();
+            $this->actingAs($user);
+            $documents = app(DocumentService::class);
+            $return = app(SalesInvoiceController::class)->makeReturn($invoice, $user);
+            $line = $documents->rows($return, 'items')->sole();
+            $return = $documents->submit($documents->update($return, ['items' => [['id' => $line->id, 'item_id' => $line->item_id, 'qty' => '1']]], $user), $user);
+
+            $this->assertSame(['1.000000', '11000.000'], array_values((array) DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_return', 'voucher_id' => $return->id])
+                ->first(['actual_qty', 'stock_value_difference'])), 'Back into stock at the cost it left at');
+            $this->assertSame(['11000.000'], DB::table('gl_entries')->join('accounts', 'accounts.id', '=', 'account_id')
+                ->where(['voucher_type' => 'sales_return', 'voucher_id' => $return->id, 'accounts.account_name' => 'Cost of Goods Sold'])->pluck('credit')->all());
         });
     }
 
