@@ -10,6 +10,7 @@ use App\Reports\Selling\AccountsReceivableReport;
 use App\Reports\Selling\SalesByTerritoryReport;
 use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\SellingChain;
+use App\Selling\Territories;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\Feature\Metadata\MetadataTestCase;
@@ -109,6 +110,36 @@ class TerritoriesTest extends MetadataTestCase
         $this->getJson($app.'sales_invoice/fetch/customer_id?value=')->assertExactJson([['name' => 'territory_id', 'value' => null, 'label' => null]]);
         $this->getJson($app.'sales_invoice/fetch/company_id?value=1')->assertExactJson([], 'Nothing is filled from the company');
         $this->getJson($app.'sales_invoice/fetch/posting_date?value=1')->assertNotFound();
+    }
+
+    public function test_documents_saved_without_a_territory_take_it_when_their_customer_gets_one(): void
+    {
+        $customer = $this->customer('C-1');
+        $other = $this->customer('C-2');
+        $old = $this->sell($customer, '1000');
+        $chosen = $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $customer, 'company_id' => $this->company->id,
+            'territory_id' => $this->slemani, 'items' => [['item_id' => $this->service, 'qty' => '1', 'rate' => '1000']]], $this->admin), $this->admin);
+        $others = $this->sell($other, '1000');
+        $this->assertNull($old->territory_id);
+
+        $this->documents->update(Document::for(DocType::named('customer'))->newQuery()->findOrFail($customer), ['territory_id' => $this->zone], $this->admin);
+
+        $this->assertSame([$this->zone, $this->slemani, null], [(int) $old->refresh()->territory_id, (int) $chosen->refresh()->territory_id, $others->refresh()->territory_id],
+            'Its invoice without one takes it; a territory chosen on an invoice is kept; other customers\' invoices are left alone');
+
+        DB::table('customers')->where('id', $other)->update(['territory_id' => $this->erbil]); // e.g. set before this release
+        $this->assertSame(1, Territories::fillFromCustomers());
+        $this->assertSame($this->erbil, (int) $others->refresh()->territory_id);
+    }
+
+    public function test_the_sales_invoice_list_shows_the_territory(): void
+    {
+        $this->sell($this->customer('C-1', $this->zone), '1000');
+
+        $list = $this->withoutVite()->get('http://acme.zanix.test/next/d/sales_invoice')->inertiaProps('list');
+        $at = collect($list['columns'])->search(fn (array $c) => $c['key'] === 'territory_id');
+        $this->assertNotFalse($at, 'A Territory column');
+        $this->assertStringContainsString('Erbil Zone 1', json_encode($list['rows'][0]['cells'][$at], JSON_UNESCAPED_UNICODE));
     }
 
     public function test_a_pricing_rule_for_a_territory_covers_its_zones_only(): void
