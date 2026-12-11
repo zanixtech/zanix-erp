@@ -187,6 +187,12 @@ abstract class TransactionController extends DocumentController
     }
 
     /** Party defaults, price list, currency, taxes, priced lines and totals (no ledger, no stock). */
+    /** A sales return keeps the territory of the sale it returns; other sales documents take the customer's. */
+    protected function keepsTerritory(): bool
+    {
+        return false;
+    }
+
     protected function prepareLines(array $data): array
     {
         $data = $this->readApprovalPin($data);
@@ -210,7 +216,8 @@ abstract class TransactionController extends DocumentController
         // The territory's accounts (spec §6.3, NLD's "Territories Account"): its warehouse and usual discount when the document has none.
         $territory = null;
         if ($this->kind() === 'sales') {
-            $data['territory_id'] = ($data['territory_id'] ?? null) ?: $party?->territory_id;
+            // Always the customer's (a return keeps its invoice's): it isn't chosen per document.
+            $data['territory_id'] = $this->keepsTerritory() && filled($data['territory_id'] ?? null) ? $data['territory_id'] : $party?->territory_id;
             $territory = PartyAccounts::territory($company->id, filled($data['territory_id']) ? (int) $data['territory_id'] : null);
             if ($territory?->warehouse_id && blank($data['set_warehouse_id'] ?? null)) {
                 $data['set_warehouse_id'] = $territory->warehouse_id;
@@ -287,11 +294,13 @@ abstract class TransactionController extends DocumentController
             $row['warehouse_id'] = ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $defaults?->default_warehouse_id);
             $row['cost_center_id'] = ($row['cost_center_id'] ?? null) ?: $data['cost_center_id'];
             if ($field = $this->accountField()) {
-                // The territory's sales account wins, as in NLD's ERPNext; a returned line keeps its invoice's.
-                $own = $this->kind() === 'sales' && $territory?->income_account_id && blank($row['invoice_detail_id'] ?? null) ? $territory->income_account_id : null;
+                // The territory's sales account, as in NLD's ERPNext, unless one was chosen by hand on the row; a returned line keeps its invoice's.
+                $own = $this->kind() === 'sales' && $territory?->income_account_id && blank($row['invoice_detail_id'] ?? null)
+                    && $this->filledAutomatically($row[$field] ?? null, 'income_account_id', $company, $defaults) ? $territory->income_account_id : null;
                 $row[$field] = $own ?: (($row[$field] ?? null) ?: $this->defaultAccount($company, $item, $defaults, ! empty($data['update_stock'])));
             }
-            if ($this->kind() === 'sales' && $territory?->cogs_account_id && $this->hasCogsAccount() && blank($row['invoice_detail_id'] ?? null)) {
+            if ($this->kind() === 'sales' && $territory?->cogs_account_id && $this->hasCogsAccount() && blank($row['invoice_detail_id'] ?? null)
+                && $this->filledAutomatically($row['expense_account_id'] ?? null, 'cogs_account_id', $company, $defaults)) {
                 $row['expense_account_id'] = $territory->cogs_account_id;
             }
             $data['items'][$i] = $row;
@@ -380,6 +389,23 @@ abstract class TransactionController extends DocumentController
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /**
+     * Whether a row's sales or cost-of-goods account is empty or one Zanix fills in (a territory's, the
+     * item's or the company's), so it follows the customer's territory; one chosen by hand is kept.
+     */
+    private function filledAutomatically(mixed $accountId, string $territoryColumn, Company $company, ?object $defaults): bool
+    {
+        if (blank($accountId)) {
+            return true;
+        }
+        $automatic = $territoryColumn === 'income_account_id'
+            ? [$company->default_income_account_id, $defaults?->income_account_id]
+            : [$company->default_cogs_account_id, $defaults?->expense_account_id];
+
+        return in_array((int) $accountId, array_map('intval', array_filter($automatic)), true)
+            || DB::table('territory_accounts')->where(['company_id' => $company->id, $territoryColumn => $accountId])->exists();
     }
 
     protected function defaultAccount(Company $company, object $item, ?object $defaults, bool $updateStock): ?int

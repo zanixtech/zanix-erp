@@ -30,6 +30,7 @@ class MetadataSync
             }
 
             $this->checkTableFields($definitions);
+            $this->checkFetchFrom($definitions);
         });
     }
 
@@ -125,6 +126,27 @@ class MetadataSync
                 $child = $definitions[$field->toAttributes()['options']] ?? null;
                 if (! $child || ! $child->isChild()) {
                     throw new RuntimeException("Table field \"{$definition->name}.{$field->fieldname}\" must point at a child doc type (DocTypeDefinition::child()).");
+                }
+            }
+        }
+    }
+
+    /** "customer_id.territory_id": a link field of the same doc type, and a column of the doc type it points at. */
+    private function checkFetchFrom(array $definitions): void
+    {
+        foreach ($definitions as $definition) {
+            $fields = collect($definition->getFields())->keyBy('fieldname');
+            foreach ($fields as $field) {
+                $fetchFrom = $field->toAttributes()['fetch_from'];
+                if ($fetchFrom === null) {
+                    continue;
+                }
+
+                [$linkName, $column] = array_pad(explode('.', $fetchFrom, 2), 2, '');
+                $link = $fields->get($linkName);
+                $target = $link && $link->type === FieldType::Link ? ($definitions[$link->toAttributes()['options']] ?? null) : null;
+                if (! $target || $column === '' || ! Schema::hasColumn($target->table, $column)) {
+                    throw new RuntimeException("Field \"{$definition->name}.{$field->fieldname}\" fetches from \"{$fetchFrom}\": that must be a link field of \"{$definition->name}\" and a column of the doc type it links to.");
                 }
             }
         }

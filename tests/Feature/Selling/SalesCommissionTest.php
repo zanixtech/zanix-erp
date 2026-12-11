@@ -49,6 +49,16 @@ class SalesCommissionTest extends MetadataTestCase
             '20,000 − 5% of the 100,000 returned, + 10% of 100,000');
     }
 
+    public function test_the_invoice_form_shows_the_customers_salesperson_as_soon_as_the_customer_is_chosen(): void
+    {
+        $fields = collect($this->withoutVite()->get('http://acme.zanix.test/next/d/sales_invoice/new')->inertiaProps('layout'))
+            ->flatMap(fn (array $tab) => collect($tab['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1)));
+        $this->assertSame('customer_id.sales_person_id', $fields->firstWhere('name', 'sales_person_id')['fetchFrom'] ?? null);
+
+        $this->getJson('http://acme.zanix.test/next/d/sales_invoice/fetch/customer_id?value='.$this->customer)->assertOk()
+            ->assertJsonFragment(['name' => 'sales_person_id', 'value' => (string) $this->karwan, 'label' => 'Karwan']);
+    }
+
     public function test_only_paid_invoices_when_asked(): void
     {
         $this->sell('400000');

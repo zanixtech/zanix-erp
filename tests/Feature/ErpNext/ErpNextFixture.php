@@ -42,6 +42,7 @@ final class ErpNextFixture
             'Mode of Payment' => ['name', 'enabled', 'creation'],
             'Mode of Payment Account' => ['parent', 'company', 'default_account'],
             'Sales Person' => ['name', 'sales_person_name', 'is_group', 'enabled', 'commission_rate', 'lft'],
+            'Sales Team' => ['parent', 'parenttype', 'sales_person', 'allocated_percentage', 'idx'],
             'Item' => ['name', 'item_name', 'item_group', 'brand', 'stock_uom', 'is_stock_item', 'valuation_method', 'has_variants', 'variant_of', 'has_batch_no', 'has_serial_no',
                 'disabled', 'description', 'creation'],
             'Item Barcode' => ['parent', 'parenttype', 'barcode', 'barcode_type', 'idx'],
@@ -103,6 +104,7 @@ final class ErpNextFixture
             'Mode of Payment' => [['Cash', 1, '2025-01-01'], ['Cheque', 1, '2025-01-02']],
             'Mode of Payment Account' => [['Cash', 'Sofia', 'Cash - S']],
             'Sales Person' => [['Sales Team', 'Sales Team', 1, 1, null, 1], ['Rebin', 'Rebin', 0, 1, '2.5', 2]],
+            'Sales Team' => [['CUST-0002', 'Customer', 'Rebin', '100', 1], ['ACC-SINV-2025-00005', 'Sales Invoice', 'Rebin', '100', 1]],
             'Item' => [
                 ['MILK', 'Aptamil 1', 'Baby Milk', 'Nutri', 'Nos', 1, null, 0, null, 1, 0, 0, '<div><p>Aptamil 1</p></div>', '2025-01-01'],
                 ['DIAPER', 'Molfix 4', 'Products', null, 'Nos', 1, 'FIFO', 0, null, 0, 0, 0, '<p>128 pieces<br>size 4</p>', '2025-01-02'],

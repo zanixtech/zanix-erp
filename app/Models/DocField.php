@@ -33,7 +33,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property list<string> $customized
  */
 #[Fillable([
-    'doc_type_id', 'fieldname', 'fieldtype', 'label', 'description', 'options', 'link_filters', 'length', 'default_value',
+    'doc_type_id', 'fieldname', 'fieldtype', 'label', 'description', 'options', 'link_filters', 'fetch_from', 'length', 'default_value',
     'is_custom', 'is_required', 'is_unique', 'is_indexed', 'is_read_only', 'is_hidden', 'is_archived',
     'in_list_view', 'in_filter', 'in_search', 'is_translatable', 'position', 'customized',
 ])]

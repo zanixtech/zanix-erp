@@ -65,7 +65,33 @@ export default function DocumentFormPage() {
     const title = document ? document.title : t('New :doctype', { doctype: docType.label });
     const options = { preserveScroll: true, preserveState: 'errors' as const };
 
-    const set = (name: string, value: DocValue | Row[] | Translations) => form.setData('values', { ...form.data.values, [name]: value });
+    const [fetchedLabels, setFetchedLabels] = useState<Record<string, Record<string, string>>>({});
+    const linkLabel = (name: string, value: unknown) => fetchedLabels[name]?.[String(value ?? '')] ?? labels[name]?.[String(value ?? '')];
+    const fetching = new Set(
+        layout
+            .flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat()))
+            .map((f) => f.fetchFrom?.split('.')[0])
+            .filter((name): name is string => !!name),
+    );
+
+    const set = (name: string, value: DocValue | Row[] | Translations) => {
+        form.setData('values', { ...form.data.values, [name]: value });
+        if (!fetching.has(name)) return;
+        // Fields filled from the chosen record (ERPNext's "fetch from"), e.g. the customer's territory.
+        const params = new URLSearchParams({ value: value === null || value === undefined ? '' : String(value) });
+        fetch(`${base}/fetch/${name}?${params}`, { headers: { Accept: 'application/json' } })
+            .then((response) => (response.ok ? response.json() : []))
+            .then((fetched: { name: string; value: DocValue; label: string | null }[]) => {
+                if (fetched.length === 0) return;
+                form.setData((data) => ({ ...data, values: { ...data.values, ...Object.fromEntries(fetched.map((f) => [f.name, f.value])) } }));
+                setFetchedLabels((known) => {
+                    const more = { ...known };
+                    for (const f of fetched) if (f.label && f.value !== null) more[f.name] = { ...more[f.name], [String(f.value)]: f.label };
+                    return more;
+                });
+            })
+            .catch(() => undefined);
+    };
     const translations = (form.data.values._translations ?? {}) as Translations;
     const error = (path: string) => form.errors[`values.${path}` as keyof typeof form.errors] as string | undefined;
 
@@ -252,7 +278,7 @@ export default function DocumentFormPage() {
                                                             disabled={!editable || field.readOnly}
                                                             invalid={!!error(field.name)}
                                                             search={field.type === 'link' ? search(field.name) : undefined}
-                                                            linkLabel={labels[field.name]?.[String(form.data.values[field.name] ?? '')]}
+                                                            linkLabel={linkLabel(field.name, form.data.values[field.name])}
                                                         />
                                                     </Labelled>
                                                 ),

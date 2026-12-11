@@ -226,6 +226,32 @@ final class DocumentFormController
             ->map(fn ($label, $value) => ['value' => (string) $value, 'label' => (string) $label])->values());
     }
 
+    /**
+     * The fields filled from the record a link now points at (ERPNext's "fetch
+     * from"), e.g. a sales invoice's territory from its customer: the form
+     * shows them as soon as the link is chosen.
+     *
+     * @return JsonResponse list of {name, value, label}
+     */
+    public function fetched(Request $request, string $subdomain, string $doctype, string $field): JsonResponse
+    {
+        [$docType] = $this->open($request, $doctype, PermissionType::Read);
+        $link = $docType->field($field);
+        abort_unless($link && $link->fieldtype === FieldType::Link, 404);
+
+        $id = $request->query('value');
+        $source = filled($id) && is_scalar($id) ? Document::for(DocType::named((string) $link->linkTarget()))->newQuery()->find($id) : null;
+
+        return response()->json($docType->dataFields()
+            ->filter(fn (DocField $target) => str_starts_with((string) $target->fetch_from, $field.'.'))
+            ->map(function (DocField $target) use ($source) {
+                $value = $source?->getAttribute(substr((string) $target->fetch_from, strpos((string) $target->fetch_from, '.') + 1));
+
+                return ['name' => $target->fieldname, 'value' => $value === null ? null : ($target->fieldtype === FieldType::Link ? (string) $value : $value),
+                    'label' => $target->fieldtype === FieldType::Link && filled($value) ? app(LinkOptions::class)->label((string) $target->linkTarget(), $value) : null];
+            })->values());
+    }
+
     /** @return array{0: DocType, 1: User} */
     private function open(Request $request, string $name, PermissionType $permission): array
     {

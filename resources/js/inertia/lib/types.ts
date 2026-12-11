@@ -72,6 +72,8 @@ export type DocFieldDef = {
     maxLength?: number;
     options?: Option[];
     link?: string;
+    /** Filled from the record another link points at, e.g. "customer_id.territory_id". */
+    fetchFrom?: string;
     translatable?: boolean;
     /** Child tables: the line's fields. */
     columns?: DocFieldDef[];
