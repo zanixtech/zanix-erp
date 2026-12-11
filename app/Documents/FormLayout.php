@@ -81,6 +81,7 @@ final class FormLayout
             'options' => $field->fieldtype === FieldType::Select
                 ? collect($field->selectChoices())->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values()->all() : null,
             'link' => $field->linkTarget(),
+            'fetchFrom' => $field->fetch_from,
             'translatable' => (bool) $field->is_translatable,
         ], fn ($v) => $v !== null && $v !== false) + ['required' => (bool) $field->is_required, 'readOnly' => (bool) $field->is_read_only];
     }

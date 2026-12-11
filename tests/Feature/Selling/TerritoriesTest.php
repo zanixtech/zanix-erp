@@ -92,6 +92,25 @@ class TerritoriesTest extends MetadataTestCase
         $this->assertSame($this->slemani, (int) $return->territory_id, 'A return counts in its invoice\'s territory');
     }
 
+    public function test_the_form_shows_the_customers_territory_as_soon_as_the_customer_is_chosen(): void
+    {
+        $customer = $this->customer('C-1', $this->zone);
+        $app = 'http://acme.zanix.test/next/d/';
+
+        foreach (['sales_invoice', 'quotation', 'sales_order', 'delivery_note'] as $doctype) {
+            $fields = collect($this->withoutVite()->get($app.$doctype.'/new')->inertiaProps('layout'))
+                ->flatMap(fn (array $tab) => collect($tab['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1)));
+            $this->assertSame('customer_id.territory_id', $fields->firstWhere('name', 'territory_id')['fetchFrom'] ?? null, $doctype);
+
+            $this->getJson($app.$doctype.'/fetch/customer_id?value='.$customer)->assertOk()
+                ->assertExactJson([['name' => 'territory_id', 'value' => (string) $this->zone, 'label' => 'Erbil Zone 1']]);
+        }
+
+        $this->getJson($app.'sales_invoice/fetch/customer_id?value=')->assertExactJson([['name' => 'territory_id', 'value' => null, 'label' => null]]);
+        $this->getJson($app.'sales_invoice/fetch/company_id?value=1')->assertExactJson([], 'Nothing is filled from the company');
+        $this->getJson($app.'sales_invoice/fetch/posting_date?value=1')->assertNotFound();
+    }
+
     public function test_a_pricing_rule_for_a_territory_covers_its_zones_only(): void
     {
         $this->documents->create(DocType::named('pricing_rule'), ['title' => 'Erbil 10%', 'company_id' => $this->company->id, 'applies_to' => 'Selling',
