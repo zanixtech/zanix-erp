@@ -1,0 +1,20 @@
+/* The React screens (spec §3): Tailwind with the Zanix brand colours (spec §4.14). */
+@import 'tailwindcss';
+
+@source './';
+
+@theme {
+    --color-zanix-red: #c8102e;
+    --color-zanix-deep-red: #7a0e1e;
+    --color-zanix-ink: #1c1517;
+    --color-zanix-graphite: #5e5457;
+    --color-zanix-orbit: #cdbfc2;
+    --color-zanix-blush: #f6c9cf;
+    --color-zanix-paper: #faf8f7;
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Kurdish (Sorani) and Arabic: the Arabic-script font from zanix.rtl-font. */
+html[dir='rtl'] body {
+    font-family: var(--font-family, 'Noto Sans Arabic', 'Inter', system-ui, sans-serif);
+}

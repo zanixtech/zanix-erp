@@ -10,6 +10,8 @@
 #                          update from the popup, or the deadline (spec §4.8)
 #   ZANIX_NOTES_B64=...    release notes (Markdown, base64) from the GitHub release
 #   ZANIX_RELEASE_URL=...  the GitHub release page
+#   ZANIX_BUILD=/tmp/...tgz  the React screens' build (public/build, made by CI:
+#                          the server has no Node); required
 #
 # Layout under <site-root>:
 #   releases/<time>-<sha>/   one checkout per release (last 5 kept)
@@ -23,6 +25,8 @@ set -euo pipefail
 
 ROOT=${1:?site root}
 REF=${2:?git ref}
+BUILD=${ZANIX_BUILD:-}
+[ -n "$BUILD" ] && [ -r "$BUILD" ] || { echo "Missing the React build (ZANIX_BUILD=$BUILD): the release workflow makes it and copies it to the server." >&2; exit 1; }
 REPO=${ZANIX_REPO:-git@github.com:zanixtech/zanix-erp.git}
 PHP=${ZANIX_PHP:-/usr/local/lsws/lsphp84/bin/php}
 COMPOSER=${ZANIX_COMPOSER:-/usr/bin/composer}
@@ -38,6 +42,8 @@ SHA=$(git -C "$TMP" rev-parse --short HEAD)
 NAME="$STAMP-$SHA"
 RELEASE="releases/$NAME"
 mv "$TMP" "$RELEASE"
+tar -xzf "$BUILD" -C "$RELEASE/public"   # public/build: the React screens
+[ -f "$RELEASE/public/build/manifest.json" ] || { echo "The React build has no manifest.json." >&2; exit 1; }
 
 # A tag (v1.4.0) is the version; anything else is the VERSION file plus the commit.
 if [[ "$REF" =~ ^v[0-9] ]]; then VERSION="${REF#v}"; else VERSION="$(cat "$RELEASE/VERSION")+$SHA"; fi

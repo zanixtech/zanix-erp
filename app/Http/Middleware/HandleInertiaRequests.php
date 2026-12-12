@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Frontend\Sidebar;
+use App\Frontend\UiStrings;
+use App\Models\Language;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Inertia\Middleware;
+
+/**
+ * What every React screen gets from the server: who is signed in, which
+ * company, the language and its direction, the sidebar and the interface
+ * strings, all in the user's language (spec §4.3, §4.13).
+ */
+class HandleInertiaRequests extends Middleware
+{
+    protected $rootView = 'inertia';
+
+    /** @return array<string, mixed> */
+    public function share(Request $request): array
+    {
+        $user = $request->user();
+
+        return [
+            ...parent::share($request),
+            'app' => [
+                'name' => 'Zanix ERP',
+                'company' => tenancy()->initialized ? (string) tenant('name') : null,
+                'version' => tenancy()->initialized ? tenant('app_version') : null,
+                'classicUrl' => '/',
+            ],
+            'locale' => [
+                'code' => app()->getLocale(),
+                'dir' => Language::isRtl() ? 'rtl' : 'ltr',
+                'languages' => Language::enabled()->map(fn (Language $l) => ['code' => $l->code, 'name' => $l->native_name])->values()->all(),
+            ],
+            'auth' => [
+                'user' => $user instanceof User ? ['name' => $user->name, 'email' => $user->email, 'isAdmin' => (bool) $user->is_admin] : null,
+            ],
+            'sidebar' => fn () => $user instanceof User ? Sidebar::for($user, $request->url()) : [],
+            'strings' => fn () => UiStrings::all(),
+        ];
+    }
+}
