@@ -5,14 +5,13 @@ namespace Tests\Feature\Audit;
 use App\Audit\Activity;
 use App\Audit\ActivityPresenter;
 use App\Audit\AuditTrail;
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\CustomFieldManager;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\DocumentActivity;
 use App\Models\NamingSeries;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class AuditTrailTest extends MetadataTestCase
@@ -123,12 +122,18 @@ class AuditTrailTest extends MetadataTestCase
     {
         $order = $this->service->create($this->orders, ['customer_name' => 'Jaff Home', 'amount' => '100'], $this->admin);
 
-        Livewire::test(EditDocument::class, ['doctype' => 'test_order', 'id' => $order->id])
-            ->assertSee('Activity')
-            ->assertSee('Acme Admin created this')
-            ->fillForm(['status' => 'Paid'])
-            ->call('save')
-            ->assertSee('Status from “Draft” to “Paid”');
+        $this->withoutVite();
+        $url = 'http://acme.zanix.test/next/d/test_order/'.$order->id;
+
+        $this->get($url)->assertInertia(fn (Assert $page) => $page
+            ->where('extras.activity.items.0.lines', ['Acme Admin created this'])->etc());
+
+        $values = $this->get($url)->inertiaProps('values');
+        $this->from($url)->put($url, ['values' => ['status' => 'Paid'] + $values])->assertRedirect($url)->assertSessionHasNoErrors();
+
+        $this->get($url)->assertInertia(fn (Assert $page) => $page
+            ->where('extras.activity.items.0.lines', ['Acme Admin changed', 'Status from “Draft” to “Paid”'])
+            ->where('extras.activity.items.1.lines', ['Acme Admin created this'])->etc());
     }
 
     public function test_deleting_a_draft_keeps_its_log(): void

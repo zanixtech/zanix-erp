@@ -54,6 +54,18 @@ function Control({ id, field, onChange, searchUrl }: { id: string; field: Field;
         case 'date':
             // Sent when a whole date is there, not on every keystroke.
             return <input id={id} type="date" className={control} value={stringOf(field.value)} required={field.required} onChange={(e) => onChange(e.target.value || null)} />;
+        case 'file':
+            // Sent with the form (e.g. a bank statement's CSV); the server checks the type again.
+            return (
+                <input
+                    id={id}
+                    type="file"
+                    className={control}
+                    accept={field.accept?.join(',')}
+                    required={field.required}
+                    onChange={(e) => onChange(e.target.files?.[0] ?? null)}
+                />
+            );
         default:
             return <TypedInput id={id} field={field} onChange={onChange} />;
     }
@@ -159,5 +171,5 @@ function LinkSelect({ id, field, onChange, searchUrl }: { id: string; field: Fie
 }
 
 function stringOf(value: FieldValue): string {
-    return value === null || value === undefined || typeof value === 'boolean' ? '' : String(value);
+    return value === null || value === undefined || typeof value === 'boolean' || value instanceof File ? '' : String(value);
 }

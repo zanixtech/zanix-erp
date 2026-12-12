@@ -27,6 +27,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -164,7 +165,9 @@ final class DocumentFormController
         abort_unless($custom && ($custom->visible)($document, $user), 404);
 
         $inputs = $custom->form instanceof \Closure ? ($custom->form)($document) : $custom->form;
-        $data = collect($inputs)->mapWithKeys(fn (Input $input) => [$input->name => $request->input('data.'.$input->name)])->all();
+        $data = collect($inputs)->mapWithKeys(fn (Input $input) => [$input->name => $input->type === Input::FILE
+            ? $this->storeUpload($request, $input)
+            : $request->input('data.'.$input->name)])->all();
         $missing = collect($inputs)->first(fn (Input $input) => $input->required && $input->isVisible($data) && blank($data[$input->name]));
         if ($missing) {
             throw ValidationException::withMessages(['data.'.$missing->name => __(':attribute is required. Enter a value for it.', ['attribute' => $missing->label])]);
@@ -237,6 +240,27 @@ final class DocumentFormController
         }
 
         return [$docType, $user];
+    }
+
+    /**
+     * A file a button asks for (e.g. a bank statement's CSV): kept where the
+     * question says, and handed to the button as its path there.
+     */
+    private function storeUpload(Request $request, Input $input): ?string
+    {
+        $file = $request->file('data.'.$input->name);
+        if (! $file instanceof UploadedFile) {
+            return null;
+        }
+        if (! $file->isValid()) {
+            throw ValidationException::withMessages(['data.'.$input->name => __(':attribute didn\'t arrive complete. Choose the file again.', ['attribute' => $input->label])]);
+        }
+        if ($input->accept !== [] && ! in_array($file->getMimeType(), $input->accept, true) && ! in_array($file->getClientMimeType(), $input->accept, true)) {
+            throw ValidationException::withMessages(['data.'.$input->name => __(':attribute needs another kind of file (:file isn\'t one). Choose the right file.', ['attribute' => $input->label, 'file' => $file->getClientOriginalName()])]);
+        }
+        [$disk, $directory] = $input->storage ?? ['local', 'uploads'];
+
+        return $file->store($directory, $disk) ?: null;
     }
 
     /** A record outside the user's restrictions doesn't exist for them. */

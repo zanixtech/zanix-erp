@@ -2,8 +2,6 @@
 
 namespace Tests\Feature\Accounting;
 
-use App\Filament\App\Pages\Documents\CreateDocument;
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\AutoRepeat\AutoRepeatRunner;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
@@ -16,7 +14,7 @@ use App\Notifications\RecurringDocumentFailed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 
 class RecurringDocumentTest extends AccountingTestCase
 {
@@ -111,11 +109,18 @@ class RecurringDocumentTest extends AccountingTestCase
     {
         $rent = $this->rent("{$this->y}-01-31");
 
-        Livewire::test(EditDocument::class, ['doctype' => 'journal_entry', 'id' => $rent->id])
-            ->assertActionVisible('repeat')
-            ->assertActionHasUrl('repeat', CreateDocument::getUrl(['doctype' => 'auto_repeat']).'?'.http_build_query([
-                'reference_doctype' => 'journal_entry', 'reference_name' => $rent->name, 'frequency' => 'Monthly', 'start_date' => now()->setDate($this->y, 2, 1)->endOfMonth()->toDateString(),
-            ]));
+        $repeatUrl = '/next/d/auto_repeat/new?'.http_build_query([
+            'reference_doctype' => 'journal_entry', 'reference_name' => $rent->name, 'frequency' => 'Monthly', 'start_date' => now()->setDate($this->y, 2, 1)->endOfMonth()->toDateString(),
+        ]);
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/next/d/journal_entry/'.$rent->id)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('extras.repeatUrl', $repeatUrl)->etc());
+
+        $this->get('http://acme.zanix.test'.$repeatUrl)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('values.reference_doctype', 'journal_entry')
+            ->where('values.reference_name', $rent->name)
+            ->where('values.frequency', 'Monthly')
+            ->etc());
     }
 
     private function rent(string $date): Document

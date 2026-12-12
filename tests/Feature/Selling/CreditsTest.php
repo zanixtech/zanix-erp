@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Selling;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -11,7 +10,6 @@ use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\Credits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class CreditsTest extends MetadataTestCase
@@ -77,7 +75,10 @@ class CreditsTest extends MetadataTestCase
     public function test_the_action_shows_only_when_there_is_something_to_use(): void
     {
         $invoice = $this->sell('30000');
-        Livewire::test(EditDocument::class, ['doctype' => 'sales_invoice', 'id' => $invoice->id])->assertActionHidden('useCredit');
+        $this->withoutVite();
+        $url = 'http://acme.zanix.test/next/d/sales_invoice/'.$invoice->id;
+        $this->assertNotContains('useCredit', array_column($this->get($url)->inertiaProps('actions'), 'name'));
+        $this->post($url.'/actions/useCredit')->assertNotFound();
         try {
             app(Credits::class)->apply($invoice);
             $this->fail();
@@ -86,8 +87,8 @@ class CreditsTest extends MetadataTestCase
         }
 
         $this->pay('10000');
-        Livewire::test(EditDocument::class, ['doctype' => 'sales_invoice', 'id' => $invoice->id])->assertActionVisible('useCredit')
-            ->callAction('useCredit');
+        $this->assertContains('useCredit', array_column($this->get($url)->inertiaProps('actions'), 'name'));
+        $this->post($url.'/actions/useCredit')->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame(['20000.000', 'Partly Paid'], [(string) $invoice->refresh()->outstanding_amount, $invoice->status]);
     }
 

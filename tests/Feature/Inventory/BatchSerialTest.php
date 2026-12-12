@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Inventory;
 
-use App\Filament\App\Widgets\ExpiringBatchesWidget;
 use App\Inventory\InventoryDocTypes as T;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
@@ -10,7 +9,7 @@ use App\Models\Document;
 use App\Reports\Stock\BatchBalanceReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class BatchSerialTest extends MetadataTestCase
@@ -64,9 +63,8 @@ class BatchSerialTest extends MetadataTestCase
         $report = app(BatchBalanceReport::class)->run(['company_id' => $this->company->id, 'to_date' => now()->toDateString()], $this->admin);
         $this->assertSame([['B-SOON', '6 Piece', '10'], ['B-LATER', '9 Piece', '200']], array_map(fn ($r) => [$r['batch'], $r['qty'], $r['days']], $report->rows));
 
-        Livewire::test(ExpiringBatchesWidget::class)
-            ->assertSee('MILK · Milk powder, batch B-SOON: 6 in Main Store - AT expires on '.now()->addDays(10)->toDateString().'.')
-            ->assertDontSee('B-LATER');
+        $this->assertSame(['MILK · Milk powder, batch B-SOON: 6 in Main Store - AT expires on '.now()->addDays(10)->toDateString().'.'],
+            array_column($this->homeWidgets()['expiring_batches']['data']['batches'], 'text'), 'B-LATER is not due yet');
     }
 
     public function test_an_earlier_issue_cannot_empty_a_batch_used_later(): void
@@ -163,5 +161,17 @@ class BatchSerialTest extends MetadataTestCase
         } catch (ValidationException $e) {
             $this->assertStringContainsString($contains, collect($e->errors())->flatten()->implode(' | '));
         }
+    }
+
+    /** @return array<string, array<string, mixed>> the React home page's widgets, by key */
+    private function homeWidgets(): array
+    {
+        $this->withoutVite();
+        $widgets = [];
+        $this->get('http://acme.zanix.test/next')->assertOk()->assertInertia(function (Assert $page) use (&$widgets) {
+            $widgets = array_column($page->toArray()['props']['widgets'], null, 'key');
+        });
+
+        return $widgets;
     }
 }

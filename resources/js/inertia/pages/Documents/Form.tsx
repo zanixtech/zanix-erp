@@ -454,6 +454,7 @@ function ActionDialog({ action, url, onClose }: { action: Action; url: string; o
             { data },
             {
                 preserveScroll: true,
+                forceFormData: Object.values(data).some((v) => v instanceof File),
                 onStart: () => setBusy(true),
                 onFinish: () => setBusy(false),
                 onError: (e) => setErrors(e),

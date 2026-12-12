@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Selling;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -10,7 +9,6 @@ use App\Models\GlEntry;
 use App\Selling\SellingChain;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class SellingChainTest extends MetadataTestCase
@@ -163,13 +161,14 @@ class SellingChainTest extends MetadataTestCase
     {
         $order = $this->submit('sales_order', [['item_id' => $this->fan, 'qty' => '2', 'rate' => '60000']]);
 
-        Livewire::test(EditDocument::class, ['doctype' => 'sales_order', 'id' => $order->id])
-            ->assertActionVisible('makeDeliveryNote')
-            ->assertActionVisible('makeInvoice')
-            ->callAction('makeDeliveryNote')
-            ->assertRedirect();
+        $this->withoutVite();
+        $url = 'http://acme.zanix.test/next/d/sales_order/'.$order->id;
+        $actions = array_column($this->get($url)->inertiaProps('actions'), 'name');
+        $this->assertContains('makeDeliveryNote', $actions);
+        $this->assertContains('makeInvoice', $actions);
 
-        $this->assertSame(1, DB::table('delivery_notes')->count());
+        $response = $this->post($url.'/actions/makeDeliveryNote');
+        $response->assertRedirect('/next/d/delivery_note/'.DB::table('delivery_notes')->sole()->id); // opens the new draft
     }
 
     private function submit(string $type, array $items): Document

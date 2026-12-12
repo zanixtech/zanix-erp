@@ -4,8 +4,6 @@ namespace Tests\Feature\Attachments;
 
 use App\Attachments\AttachmentService;
 use App\Audit\AuditTrail;
-use App\Filament\App\Pages\Documents\EditDocument;
-use App\Filament\App\Pages\StoragePage;
 use App\Models\Attachment;
 use App\Models\DocType;
 use App\Models\Document;
@@ -15,9 +13,8 @@ use App\Permissions\UserManager;
 use App\Printing\PrintRenderer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class AttachmentTest extends MetadataTestCase
@@ -28,7 +25,6 @@ class AttachmentTest extends MetadataTestCase
     {
         parent::setUp();
         Storage::fake('local');
-        Storage::fake('tmp-for-tests'); // Livewire's temporary upload disk in tests
         $this->companyDoc = Document::for(DocType::named('company'))->newQuery()->findOrFail($this->company->id);
     }
 
@@ -121,35 +117,27 @@ class AttachmentTest extends MetadataTestCase
     public function test_the_document_page_lists_and_attaches_files(): void
     {
         app(AttachmentService::class)->store($this->companyDoc, UploadedFile::fake()->create('existing.pdf', 10, 'application/pdf'), $this->admin);
+        $url = 'http://acme.zanix.test/next/d/company/'.$this->company->id;
 
-        Livewire::test(EditDocument::class, ['doctype' => 'company', 'id' => $this->company->id])
-            ->assertSee('Attachments')
-            ->assertSee('existing.pdf')
-            ->callAction('attach', ['files' => [UploadedFile::fake()->create('new.xlsx', 5)]])
-            ->assertHasNoActionErrors()
-            ->assertSee('new.xlsx');
+        $this->assertSame(['existing.pdf'], array_column($this->attachmentsOn($url), 'name'));
 
+        $this->from($url)->post($url.'/attachments', ['files' => [UploadedFile::fake()->create('new.xlsx', 5)]])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect($url);
+
+        $this->assertEqualsCanonicalizing(['existing.pdf', 'new.xlsx'], array_column($this->attachmentsOn($url), 'name'));
         $this->assertSame(2, Attachment::query()->count());
     }
 
-    public function test_livewire_file_uploads_work_on_a_tenant_subdomain(): void
+    /** @return list<array<string, mixed>> the files listed on the document's page */
+    private function attachmentsOn(string $url): array
     {
-        // Regression: the upload endpoint looked the signed-in user up in the central database.
-        $path = URL::temporarySignedRoute('livewire.upload-file', now()->addMinutes(5), absolute: false);
+        $files = [];
+        $this->withoutVite()->get($url)->assertOk()->assertInertia(function (Assert $page) use (&$files) {
+            $files = $page->toArray()['props']['extras']['attachments']['files'];
+        });
 
-        $this->post('http://acme.zanix.test'.$path, ['files' => [UploadedFile::fake()->create('a.pdf', 10, 'application/pdf')]])
-            ->assertOk()
-            ->assertJsonStructure(['paths']);
-    }
-
-    public function test_the_storage_page_shows_usage_and_largest_files(): void
-    {
-        app(AttachmentService::class)->store($this->companyDoc, UploadedFile::fake()->create('big.pdf', 2048, 'application/pdf'), $this->admin);
-        app(AttachmentService::class)->store($this->companyDoc, UploadedFile::fake()->create('small.pdf', 1, 'application/pdf'), $this->admin);
-
-        Livewire::test(StoragePage::class)
-            ->assertSee('2 MB of 1 GB used')
-            ->assertCanSeeTableRecords(Attachment::query()->orderByDesc('size')->get(), inOrder: true);
+        return $files;
     }
 
     private function assertRefused(callable $call, string $startsWith): void

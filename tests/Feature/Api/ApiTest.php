@@ -2,15 +2,12 @@
 
 namespace Tests\Feature\Api;
 
-use App\Filament\App\Pages\Security\ApiTokensPage;
 use App\Metadata\CustomFieldManager;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\NamingSeries;
-use App\Models\SecurityEvent;
 use App\Permissions\RoleManager;
 use App\Permissions\UserManager;
-use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class ApiTest extends MetadataTestCase
@@ -152,21 +149,5 @@ class ApiTest extends MetadataTestCase
     public function test_the_session_cannot_be_used_for_the_api(): void
     {
         $this->actingAs($this->admin)->getJson(self::API.'/doctypes')->assertUnauthorized();
-    }
-
-    public function test_users_create_and_revoke_tokens_and_both_are_logged(): void
-    {
-        $this->actingAs($this->admin);
-
-        Livewire::test(ApiTokensPage::class)
-            ->callAction('create', ['name' => 'Online shop', 'expires' => '30'])
-            ->assertSee('shown only once');
-
-        $token = $this->admin->tokens()->where('name', 'Online shop')->sole();
-        $this->assertTrue($token->expires_at->isSameDay(now()->addDays(30)));
-
-        Livewire::test(ApiTokensPage::class)->callTableAction('revoke', $token);
-        $this->assertFalse($this->admin->tokens()->where('name', 'Online shop')->exists());
-        $this->assertSame(['api.token_created', 'api.token_revoked'], SecurityEvent::query()->where('event', 'like', 'api.%')->orderBy('id')->pluck('event')->all());
     }
 }

@@ -2,14 +2,14 @@
 
 namespace Tests\Feature\Inventory;
 
-use App\Filament\App\Pages\Documents\EditDocument;
 use App\Inventory\InventoryDocTypes as T;
 use App\Inventory\Labels;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
+use App\Notices\NoticeDisplay;
 use App\Permissions\UserManager;
 use Illuminate\Support\Facades\DB;
-use Livewire\Livewire;
+use Illuminate\Testing\TestResponse;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class LabelsTest extends MetadataTestCase
@@ -53,18 +53,39 @@ class LabelsTest extends MetadataTestCase
 
     public function test_print_labels_from_an_item_and_from_a_receipt(): void
     {
-        Livewire::test(EditDocument::class, ['doctype' => 'item', 'id' => $this->item])
-            ->callAction('printLabels', ['count' => 4, 'size' => 'a4-3x8', 'lang' => 'ar'])
-            ->assertHasNoActionErrors();
+        $this->withoutVite();
+        $base = 'http://acme.zanix.test/next/d';
+
+        $url = $this->labelsLink($this->post($base.'/item/'.$this->item.'/actions/printLabels', ['data' => ['count' => 4, 'size' => 'a4-3x8', 'lang' => 'ar']]));
+        $this->assertSame(['items' => $this->item.':4', 'size' => 'a4-3x8', 'lang' => 'ar'], $this->queryOf($url));
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
         $documents = app(DocumentService::class);
         $receipt = $documents->submit($documents->create(DocType::named('stock_entry'), ['stock_entry_type' => T::RECEIPT, 'posting_date' => now()->toDateString(), 'items' => [
             ['item_id' => $this->item, 'qty' => '12', 'basic_rate' => '1000', 't_warehouse_id' => DB::table('warehouses')->where('warehouse_name', 'like', 'Main Store%')->value('id')],
         ]], $this->admin), $this->admin);
 
-        Livewire::test(EditDocument::class, ['doctype' => 'stock_entry', 'id' => $receipt->id])
-            ->assertActionVisible('printLabels')
-            ->callAction('printLabels', ['size' => 'roll-50x25', 'lang' => 'en'])
-            ->assertHasNoActionErrors();
+        $this->assertContains('printLabels', array_column($this->get($base.'/stock_entry/'.$receipt->id)->inertiaProps('actions'), 'name'));
+        session()->forget(NoticeDisplay::SESSION_KEY);
+        $url = $this->labelsLink($this->post($base.'/stock_entry/'.$receipt->id.'/actions/printLabels', ['data' => ['size' => 'roll-50x25', 'lang' => 'en']]));
+        $this->assertSame(['items' => $this->item.':12', 'size' => 'roll-50x25', 'lang' => 'en'], $this->queryOf($url), 'One label per piece received');
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    /** The PDF comes as an "Open" link on the notice: browsers block windows the page opens by itself. */
+    private function labelsLink(TestResponse $response): string
+    {
+        $response->assertRedirect()->assertSessionHasNoErrors();
+        $notice = session(NoticeDisplay::SESSION_KEY)[0];
+        $this->assertSame('success', $notice['level']);
+
+        return $notice['links'][0]['url'];
+    }
+
+    private function queryOf(string $url): array
+    {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        return $query;
     }
 }

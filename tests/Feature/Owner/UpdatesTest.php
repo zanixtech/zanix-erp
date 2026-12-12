@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Owner;
 
-use App\Filament\App\Pages\VersionPage;
 use App\Http\Controllers\UpdateController;
 use App\Models\OwnerUser;
 use App\Models\Release;
@@ -16,7 +15,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
-use Livewire\Livewire;
 use PragmaRX\Google2FA\Google2FA;
 use RuntimeException;
 use Symfony\Component\Process\Process;
@@ -220,18 +218,29 @@ class UpdatesTest extends MetadataTestCase
 
     public function test_everyone_sees_the_version_and_administrators_can_check_and_update(): void
     {
-        Livewire::test(VersionPage::class)->assertSee('Zanix 1.0.0')->assertSee('Up to date')
-            ->callAction('check')->assertNotified('Zanix is up to date (1.0.0).');
+        $props = $this->versionProps();
+        $this->assertSame(['1.0.0', null], [$props['version'], $props['pending']], 'Up to date');
+        session()->forget(NoticeDisplay::SESSION_KEY);
+        $this->post(self::APP.'/next/zanix-version/check')->assertRedirect();
+        $this->assertSame('Zanix is up to date (1.0.0).', session(NoticeDisplay::SESSION_KEY)[0]['title']);
 
         Release::query()->create(['version' => '1.0.1', 'published_at' => now()->subDay()]);
         Release::query()->create(['version' => '1.1.0', 'notes' => '- A dashboard', 'published_at' => now()]);
         session([UpdateController::LATER => '1.1.0']);
-        Livewire::test(VersionPage::class)->assertSee('2 updates waiting')->assertSee('A dashboard')->assertSee('Update now')
-            ->callAction('check')->assertNotified('2 updates are waiting, up to Zanix 1.1.0.');
+        $pending = $this->versionProps()['pending'];
+        $this->assertSame('2 updates waiting', $pending['badge']);
+        $this->assertStringContainsString('A dashboard', $pending['notesHtml']);
+        $this->assertSame(route('zanix.update', ['subdomain' => 'acme']), $pending['updateUrl'], 'Administrators can update now');
+        session()->forget(NoticeDisplay::SESSION_KEY);
+        $this->post(self::APP.'/next/zanix-version/check')->assertRedirect();
+        $this->assertSame('2 updates are waiting, up to Zanix 1.1.0.', session(NoticeDisplay::SESSION_KEY)[0]['title']);
         $this->assertNull(session(UpdateController::LATER), 'Checking brings the update window back');
 
+        $this->flushSession();
         $this->actingAs(app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']));
-        Livewire::test(VersionPage::class)->assertSee('Zanix 1.0.0')->assertSee('Ask an administrator of your company to update.')->assertDontSee('Update now');
+        $props = $this->versionProps();
+        $this->assertSame('1.0.0', $props['version']);
+        $this->assertNull($props['pending']['updateUrl'], 'Only administrators update; the screen asks the others to ask one');
     }
 
     public function test_the_team_sees_how_many_updates_each_customer_is_behind(): void
@@ -272,6 +281,17 @@ class UpdatesTest extends MetadataTestCase
         $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($root));
 
         return $root;
+    }
+
+    /** @return array<string, mixed> */
+    private function versionProps(): array
+    {
+        $props = [];
+        $this->withoutVite()->get(self::APP.'/next/zanix-version')->assertOk()->assertInertia(function (Assert $page) use (&$props) {
+            $props = $page->toArray()['props'];
+        });
+
+        return $props;
     }
 
     /** The update the React shell offers on every screen, if any. */

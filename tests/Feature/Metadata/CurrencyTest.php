@@ -2,13 +2,11 @@
 
 namespace Tests\Feature\Metadata;
 
-use App\Filament\App\Pages\Documents\CreateDocument;
 use App\Metadata\LinkOptions;
 use App\Models\Currency;
 use App\Models\DocType;
 use App\Support\CurrencyCatalog;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
 
 class CurrencyTest extends MetadataTestCase
 {
@@ -36,10 +34,11 @@ class CurrencyTest extends MetadataTestCase
     {
         $this->assertSame('link', DocType::named('company')->field('default_currency_id')->fieldtype->value);
 
-        Livewire::test(CreateDocument::class, ['doctype' => 'company'])
-            ->fillForm(['name' => 'Jaff Home', 'abbreviation' => 'JH', 'default_currency_id' => $this->currencyId('USD')])
-            ->call('create')
-            ->assertHasNoFormErrors();
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/next/d/company/links/default_currency_id?q=usd')->assertOk()
+            ->assertExactJson([['value' => (string) $this->currencyId('USD'), 'label' => 'USD · US Dollar']]);
+        $this->post('http://acme.zanix.test/next/d/company', ['values' => ['name' => 'Jaff Home', 'abbreviation' => 'JH', 'default_currency_id' => $this->currencyId('USD')]])
+            ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('companies', ['name' => 'Jaff Home', 'default_currency_id' => $this->currencyId('USD')], 'tenant');
     }
