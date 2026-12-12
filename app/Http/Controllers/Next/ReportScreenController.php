@@ -51,7 +51,6 @@ final class ReportScreenController
             'values' => $values,
             'result' => $result,
             'error' => $error,
-            'classicUrl' => '/reports/'.$report,
         ]);
     }
 

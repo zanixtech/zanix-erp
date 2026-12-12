@@ -9,6 +9,7 @@ use App\Http\Controllers\LearnController;
 use App\Http\Controllers\Next\DocumentFormController;
 use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
+use App\Http\Controllers\Next\HomeController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
@@ -32,7 +33,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 
@@ -92,7 +92,16 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         'auth:web', AuthenticateSession::class, EnforceSessionSecurity::class, RequireTwoFactorByPolicy::class, DemoRestrictions::class, SetLocale::class, HandleInertiaRequests::class])
     ->prefix('next')
     ->group(function () {
-        Route::get('/', fn () => Inertia::render('Home'))->name('zanix.next.home');
+        Route::controller(HomeController::class)->group(function () {
+            Route::get('/', 'home')->name('zanix.next.home');
+            Route::post('/dashboard', 'arrange')->name('zanix.next.dashboard.arrange');
+            Route::delete('/dashboard', 'resetDashboard')->name('zanix.next.dashboard.reset');
+            Route::get('/desktop', 'desktop')->name('zanix.next.desktop');
+            Route::post('/desktop', 'saveDesktop')->name('zanix.next.desktop.save');
+            Route::delete('/desktop', 'resetDesktop')->name('zanix.next.desktop.reset');
+            Route::post('/sidebar', 'arrangeSidebar')->name('zanix.next.sidebar.arrange');
+            Route::delete('/sidebar', 'resetSidebar')->name('zanix.next.sidebar.reset');
+        });
         Route::post('/language', function (Request $request) {
             $data = $request->validate(['locale' => ['required', 'string', Rule::in(Language::enabled()->pluck('code')->all())]],
                 ['locale.*' => __('Choose one of the languages this company uses.')]);

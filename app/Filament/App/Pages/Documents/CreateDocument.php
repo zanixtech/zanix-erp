@@ -4,6 +4,7 @@ namespace App\Filament\App\Pages\Documents;
 
 use App\Attachments\AttachmentService;
 use App\Filament\App\Documents\DocumentForm;
+use App\Filament\MovedToReact;
 use App\Metadata\DocumentService;
 use App\Metadata\FieldDefaults;
 use App\Metadata\NamingSeriesGenerator;
@@ -28,9 +29,10 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 /** New record of any doc type, e.g. /d/company/new. */
 class CreateDocument extends Page
 {
-    use InteractsWithDocType;
+    use InteractsWithDocType, MovedToReact {
+        InteractsWithDocType::routes insteadof MovedToReact;
+    }
     use ManagesMyForm;
-    use OpensOnReactScreens;
 
     protected static ?string $slug = 'd/{doctype}/new';
 

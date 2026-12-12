@@ -20,6 +20,12 @@ use Tests\Feature\Metadata\MetadataTestCase;
 
 class DemoTest extends MetadataTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
     public function test_a_reset_makes_a_lasting_demo_with_sample_data_and_a_demo_user(): void
     {
         tenancy()->end();
@@ -43,13 +49,12 @@ class DemoTest extends MetadataTestCase
 
     public function test_visitors_enter_with_one_click_without_a_device_limit_and_cant_touch_the_demo_users_own_screens(): void
     {
-        $this->withoutVite();
         tenancy()->end();
         $demo = app(DemoReset::class)->run();
         auth()->logout();
 
         $this->get('http://demo.zanix.test/demo')->assertRedirect('/');
-        $this->get('http://demo.zanix.test/')->assertOk()->assertSee('This is the shared Zanix demo');
+        $this->get('http://demo.zanix.test/next')->assertOk()->assertSee('This is the shared Zanix demo');
         $this->get('http://demo.zanix.test/profile')->assertForbidden();
         $this->get('http://demo.zanix.test/my-sessions')->assertForbidden();
         $this->get('http://demo.zanix.test/next/d/customer')->assertOk();
@@ -64,7 +69,7 @@ class DemoTest extends MetadataTestCase
         auth()->logout();
         $this->flushSession();
         $this->get('http://demo.zanix.test/demo')->assertRedirect('/');
-        $this->get('http://demo.zanix.test/')->assertOk(); // not sent to "too many devices"
+        $this->get('http://demo.zanix.test/next')->assertOk(); // not sent to "too many devices"
     }
 
     public function test_the_team_resets_the_demo_from_the_owner_portal(): void

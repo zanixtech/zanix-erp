@@ -62,7 +62,7 @@ final class Sidebar
     }
 
     /** "heroicon-o-shopping-bag" → "shopping-bag"; the React side has the same outline icons. */
-    private static function icon(mixed $icon): ?string
+    public static function icon(mixed $icon): ?string
     {
         return is_string($icon) && str_starts_with($icon, 'heroicon-o-') ? substr($icon, strlen('heroicon-o-')) : null;
     }

@@ -32,6 +32,7 @@ class SecurityTest extends MetadataTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         (new SecuritySettings)->save(); // back to defaults: 2FA required for administrators
         $this->clerk = app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']);
     }
@@ -52,7 +53,6 @@ class SecurityTest extends MetadataTestCase
 
     public function test_users_who_must_use_two_factor_are_sent_to_set_it_up(): void
     {
-        $this->withoutVite();
         $this->get('http://acme.zanix.test/next/d/company')
             ->assertRedirect('http://acme.zanix.test/multi-factor-authentication/set-up');
 
@@ -60,7 +60,7 @@ class SecurityTest extends MetadataTestCase
         $this->get('http://acme.zanix.test/next/d/company')->assertOk();
 
         $this->flushSession();
-        $this->actingAs($this->clerk)->get('http://acme.zanix.test/')->assertOk();
+        $this->actingAs($this->clerk)->get('http://acme.zanix.test/next')->assertOk();
     }
 
     public function test_the_two_factor_secret_is_encrypted_at_rest(): void
@@ -125,7 +125,7 @@ class SecurityTest extends MetadataTestCase
         $this->liveSession($this->clerk, 'Chrome on Windows');
         $phone = $this->liveSession($this->clerk, 'Safari on iPhone');
 
-        $this->actingAs($this->clerk)->get('http://acme.zanix.test/')
+        $this->actingAs($this->clerk)->get('http://acme.zanix.test/next')
             ->assertRedirect('http://acme.zanix.test/device-limit');
         $this->assertSame(UserSession::PENDING, UserSession::query()->latest('id')->first()->status);
 
@@ -136,7 +136,7 @@ class SecurityTest extends MetadataTestCase
 
         $this->assertNotNull($phone->fresh()->revoked_at);
         $this->assertSame(UserSession::ACTIVE, UserSession::query()->latest('id')->first()->status);
-        $this->get('http://acme.zanix.test/')->assertOk();
+        $this->get('http://acme.zanix.test/next')->assertOk();
     }
 
     public function test_over_the_device_limit_and_without_two_factor_frees_a_slot_first_without_looping(): void
@@ -144,19 +144,19 @@ class SecurityTest extends MetadataTestCase
         $this->liveSession($this->admin, 'Chrome on Windows');
         $this->liveSession($this->admin, 'Safari on iPhone');
 
-        $this->get('http://acme.zanix.test/')->assertRedirect('http://acme.zanix.test/device-limit');
+        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/device-limit');
         $this->get('http://acme.zanix.test/device-limit')->assertOk()->assertSee('Sign out this device');
         $this->get('http://acme.zanix.test/multi-factor-authentication/set-up')->assertRedirect('http://acme.zanix.test/device-limit');
     }
 
     public function test_a_device_signed_out_elsewhere_is_signed_out_on_its_next_request(): void
     {
-        $this->actingAs($this->clerk)->get('http://acme.zanix.test/')->assertOk();
+        $this->actingAs($this->clerk)->get('http://acme.zanix.test/next')->assertOk();
         $session = UserSession::query()->where('user_id', $this->clerk->id)->sole();
 
         app(SessionTracker::class)->end($session, 'removed');
 
-        $this->get('http://acme.zanix.test/')->assertRedirect('http://acme.zanix.test/login');
+        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/login');
         $this->assertGuest('web');
         $this->assertSame('This device was signed out from your account. Sign in again to continue.', session('zanix.signed_out'));
     }
@@ -164,16 +164,16 @@ class SecurityTest extends MetadataTestCase
     public function test_idle_sessions_end_after_the_company_timeout_and_the_heartbeat_keeps_them_alive(): void
     {
         (new SecuritySettings(idleTimeoutMinutes: 30))->save();
-        $this->actingAs($this->clerk)->get('http://acme.zanix.test/')->assertOk();
+        $this->actingAs($this->clerk)->get('http://acme.zanix.test/next')->assertOk();
 
         $this->travel(20)->minutes();
         $this->post('http://acme.zanix.test/zx/heartbeat')->assertNoContent();
 
         $this->travel(20)->minutes(); // 40 minutes since sign-in, 20 since the heartbeat
-        $this->get('http://acme.zanix.test/')->assertOk();
+        $this->get('http://acme.zanix.test/next')->assertOk();
 
         $this->travel(31)->minutes();
-        $this->get('http://acme.zanix.test/')->assertRedirect('http://acme.zanix.test/login');
+        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/login');
         $this->assertSame('You were signed out after 30 minutes without activity. Sign in again to continue.', session('zanix.signed_out'));
         $this->assertSame('idle', UserSession::query()->where('user_id', $this->clerk->id)->value('revoked_reason'));
     }
@@ -196,7 +196,7 @@ class SecurityTest extends MetadataTestCase
 
     public function test_users_see_their_devices_and_sign_out_the_others(): void
     {
-        $this->actingAs($this->clerk)->get('http://acme.zanix.test/')->assertOk();
+        $this->actingAs($this->clerk)->get('http://acme.zanix.test/next')->assertOk();
         $other = $this->liveSession($this->clerk, 'Firefox on Linux');
 
         Livewire::test(MySessions::class)

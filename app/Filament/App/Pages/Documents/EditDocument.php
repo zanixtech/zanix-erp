@@ -9,6 +9,7 @@ use App\Audit\AuditTrail;
 use App\Documents\DocumentSummary;
 use App\Filament\App\Documents\DocumentForm;
 use App\Filament\Forms\FilamentInputs;
+use App\Filament\MovedToReact;
 use App\Jobs\SendDocumentEmail;
 use App\Messaging\EmailNotConfigured;
 use App\Messaging\EmailSettings;
@@ -57,9 +58,10 @@ use Livewire\Attributes\Locked;
 /** Edit a record of any doc type, e.g. /d/company/1, and move it through its lifecycle. */
 class EditDocument extends Page
 {
-    use InteractsWithDocType;
+    use InteractsWithDocType, MovedToReact {
+        InteractsWithDocType::routes insteadof MovedToReact;
+    }
     use ManagesMyForm;
-    use OpensOnReactScreens;
 
     protected static ?string $slug = 'd/{doctype}/{id}';
 

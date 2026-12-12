@@ -1,8 +1,10 @@
+import { Banners, UpdatePrompt } from './ShellNotices';
 import { Link, router, usePage } from '@inertiajs/react';
-import { ArrowRightStartOnRectangleIcon, Bars3Icon, ChevronDownIcon, LanguageIcon, UserCircleIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, ArrowRightStartOnRectangleIcon, ArrowsUpDownIcon, ArrowUpIcon, Bars3Icon, ChevronDownIcon, LanguageIcon, UserCircleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useState, type ReactNode } from 'react';
 import Icon from './Icon';
 import Notices from './Notices';
+import { Button, Dialog } from './ui';
 import { useT } from '../lib/i18n';
 import type { SharedProps, SidebarItem } from '../lib/types';
 
@@ -21,7 +23,9 @@ function NavLink({ item, className }: { item: SidebarItem; className: string }) 
 }
 
 function Sidebar() {
+    const t = useT();
     const { sidebar } = usePage<SharedProps>().props;
+    const [arranging, setArranging] = useState(false);
     const [open, setOpen] = useState<Record<string, boolean>>(() =>
         Object.fromEntries(sidebar.map((g) => [g.key, g.items.some((i) => i.active)])),
     );
@@ -67,7 +71,55 @@ function Sidebar() {
                 </div>
                 ),
             )}
+            <button type="button" onClick={() => setArranging(true)} className="mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-zanix-graphite hover:bg-zanix-paper hover:text-zanix-ink">
+                <ArrowsUpDownIcon className="size-4" aria-hidden="true" />
+                {t('Arrange sidebar')}
+            </button>
+            {arranging && <ArrangeSidebar modules={sidebar.filter((g) => g.label !== '')} onClose={() => setArranging(false)} />}
         </nav>
+    );
+}
+
+function ArrangeSidebar({ modules, onClose }: { modules: SharedProps['sidebar']; onClose: () => void }) {
+    const t = useT();
+    const [order, setOrder] = useState(modules);
+    const move = (i: number, by: number) => {
+        const next = [...order];
+        [next[i], next[i + by]] = [next[i + by], next[i]];
+        setOrder(next);
+    };
+    const options = { preserveScroll: true, onSuccess: onClose };
+
+    return (
+        <Dialog
+            title={t('Arrange your sidebar')}
+            detail={t('Put the modules in the order you use them, most used at the top. Only your own sidebar changes.')}
+            yes={t('Save')}
+            onNo={onClose}
+            onYes={() => router.post('/next/sidebar', { modules: order.map((m) => m.key) }, options)}
+            extra={<Button onClick={() => router.delete('/next/sidebar', options)}>{t('Back to the standard order')}</Button>}
+        >
+            <ul className="divide-y divide-zanix-orbit/40 rounded-xl border border-zanix-orbit/60">
+                {order.map((m, i) => (
+                    <li key={m.key} className="flex items-center gap-2 px-3 py-2 text-sm">
+                        <Icon name={m.icon} className="size-5 text-zanix-graphite" />
+                        <span className="flex-1">{m.label}</span>
+                        <button type="button" className="rounded p-1 text-zanix-graphite hover:text-zanix-red disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label={t('Move up')}>
+                            <ArrowUpIcon className="size-4" />
+                        </button>
+                        <button
+                            type="button"
+                            className="rounded p-1 text-zanix-graphite hover:text-zanix-red disabled:opacity-30"
+                            disabled={i === order.length - 1}
+                            onClick={() => move(i, 1)}
+                            aria-label={t('Move down')}
+                        >
+                            <ArrowDownIcon className="size-4" />
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </Dialog>
     );
 }
 
@@ -164,7 +216,9 @@ export default function Shell({ title, children }: { title: string; children: Re
                     )}
                     <UserMenu />
                 </header>
+                <Banners />
                 <main className="p-4 sm:p-6">{children}</main>
+                <UpdatePrompt />
                 <Notices />
             </div>
         </div>

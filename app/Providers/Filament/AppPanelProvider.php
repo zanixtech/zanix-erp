@@ -13,6 +13,7 @@ use App\Filament\App\Pages\SetupPage;
 use App\Filament\App\Pages\VersionPage;
 use App\Filament\Auth\Login;
 use App\Filament\ZanixPanel;
+use App\Frontend\ShellNotices;
 use App\Http\Controllers\UpdateController;
 use App\Http\Middleware\ApplySidebarLayout;
 use App\Http\Middleware\BlockSuspendedTenant;
@@ -23,8 +24,6 @@ use App\LearningHub\LearningHub;
 use App\Livewire\ArrangeSidebar;
 use App\Messaging\TelegramBot;
 use App\Models\Language;
-use App\Setup\SetupWizard;
-use App\Tenancy\TenantBanner;
 use App\Updates\Releases;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -106,20 +105,13 @@ class AppPanelProvider extends PanelProvider
 
                 return '<a href="'.e($url).'" class="zx-help-button" title="'.e(__('Help for this screen')).'" aria-label="'.e(__('Help for this screen')).'">?</a>';
             })
-            // The shared demo (spec §9.1): say so, and point to a trial of one's own.
-            ->renderHook(PanelsRenderHook::PAGE_START, fn () => Demo::active()
-                ? '<div class="zx-plan-banner">'.e(__('This is the shared Zanix demo: everyone sees and can change the same company, and it is reset from time to time.')).' <a href="'.e(config('zanix.scheme').'://'.config('zanix.domain').'/signup').'"><strong>'.e(__('Start your own free trial')).'</strong></a></div>' : '')
-            // The customer's status (spec §8.1–8.3): trial days left, read-only and why, cancelled and when the data goes.
-            ->renderHook(PanelsRenderHook::PAGE_START, fn () => ($note = TenantBanner::text()) ? '<div class="zx-plan-banner">'.e($note).'</div>' : '')
-            // A waiting downgrade (spec §8.1): administrators see where to choose who keeps access.
-            ->renderHook(PanelsRenderHook::PAGE_START, fn (array $scopes) => ChooseUsersPage::canAccess() && ! in_array(ChooseUsersPage::class, $scopes)
-                ? '<div class="zx-plan-banner">'.e(__('Your plan is changing and allows fewer users. Choose who keeps access.')).' <a href="'.e(ChooseUsersPage::getUrl()).'"><strong>'.e(__('Choose now')).'</strong></a></div>' : '')
+            // Demo, plan status, a waiting downgrade (spec §9.1, §8.1–8.3): the same banners as on the React screens.
+            ->renderHook(PanelsRenderHook::PAGE_START, fn (array $scopes) => collect(ShellNotices::banners(auth()->user(), array_keys(array_filter([
+                ShellNotices::CHOOSE_USERS => in_array(ChooseUsersPage::class, $scopes, true),
+                ShellNotices::SETUP => in_array(SetupPage::class, $scopes, true),
+            ]))))->map(fn (array $b) => '<div class="zx-plan-banner">'.e($b['text']).($b['link'] ? ' <a href="'.e($b['link']['url']).'"><strong>'.e($b['link']['label']).'</strong></a>' : '').'</div>')->implode(''))
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => '<link rel="stylesheet" href="'.e(FilamentAsset::getStyleHref('zanix-pos', 'app')).'">'
                 .'<script src="'.e(FilamentAsset::getScriptSrc('zanix-pos', 'app')).'"></script>', scopes: PosPage::class)
-            // Setup (spec §5.1): an unfinished wizard, or sample data still there.
-            ->renderHook(PanelsRenderHook::PAGE_START, fn (array $scopes) => SetupPage::canAccess() && ! in_array(SetupPage::class, $scopes)
-                ? '<div class="zx-plan-banner">'.e(SetupWizard::pending() ? __('Your company setup is not finished.') : __('This company still has the sample data from setup.'))
-                    .' <a href="'.e(SetupPage::getUrl()).'"><strong>'.e(SetupWizard::pending() ? __('Finish setup') : __('Delete it')).'</strong></a></div>' : '')
             // A published release (spec §4.8): administrators are offered the update.
             ->renderHook(PanelsRenderHook::BODY_END, function () {
                 // Not on the version page itself, which shows the same.

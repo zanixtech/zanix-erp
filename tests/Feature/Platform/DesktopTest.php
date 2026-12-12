@@ -5,6 +5,7 @@ namespace Tests\Feature\Platform;
 use App\Desktop\DesktopLinks;
 use App\Filament\App\Pages\DesktopPage;
 use App\Permissions\UserManager;
+use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
@@ -14,14 +15,13 @@ class DesktopTest extends MetadataTestCase
 
     public function test_the_desktop_shows_quick_actions_shortcuts_and_every_module(): void
     {
-        $html = $this->get(self::APP.'/desktop')->assertOk()
-            ->assertSee('New Sales Invoice')->assertSee('New Quotation')
-            ->assertSee('Point of Sale')->assertSee('Accounts Receivable')
-            ->getContent();
+        $desk = $this->desktop();
+        $this->assertContains('New Sales Invoice', array_column($desk['actions'], 'label'));
+        $this->assertContains('New Quotation', array_column($desk['actions'], 'label'));
+        $this->assertContains('Point of Sale', array_column($desk['shortcuts'], 'label'));
+        $this->assertContains('Accounts Receivable', array_column($desk['shortcuts'], 'label'));
 
-        preg_match_all('/class="zx-desk-tile-label">([^<]+)</', $html, $m);
-        $labels = array_map(fn ($l) => html_entity_decode(trim($l)), $m[1]);
-        $modules = array_slice($labels, array_search('Selling', $labels, true));
+        $modules = array_column($desk['modules'], 'label');
         $this->assertSame(['Selling', 'POS', 'Stock', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $modules, 'Modules in the sidebar order');
     }
 
@@ -41,7 +41,9 @@ class DesktopTest extends MetadataTestCase
         $this->assertSame(['Stock Balance', 'Customer'], array_column($links->shortcuts(), 'label'));
 
         $this->admin->forceFill(['desktop' => ['actions' => [], 'shortcuts' => []]])->save();
-        $this->get(self::APP.'/desktop')->assertOk()->assertDontSee('New Sales Invoice')->assertDontSee('zx-desk-actions', false)->assertSee('Selling');
+        $desk = $this->desktop();
+        $this->assertSame([], $desk['actions']);
+        $this->assertSame('Selling', $desk['modules'][0]['label']);
     }
 
     public function test_people_only_get_what_their_roles_allow(): void
@@ -52,6 +54,18 @@ class DesktopTest extends MetadataTestCase
         $this->assertSame([], $links->actions());
         $this->assertSame([], $links->shortcuts());
         $this->assertArrayNotHasKey('selling', $links->modules());
-        $this->get(self::APP.'/desktop')->assertOk()->assertDontSee('New Sales Invoice');
+        $this->assertSame([], $this->desktop()['actions']);
+    }
+
+    /** @return array<string, mixed> the React Desktop's props */
+    private function desktop(): array
+    {
+        $this->withoutVite();
+        $props = [];
+        $this->get(self::APP.'/next/desktop')->assertOk()->assertInertia(function (Assert $page) use (&$props) {
+            $props = $page->toArray()['props'];
+        });
+
+        return $props;
     }
 }

@@ -15,7 +15,7 @@ class SidebarTest extends MetadataTestCase
 
     public function test_modules_come_most_used_first_with_icons_and_everyday_documents_on_top(): void
     {
-        $html = $this->get(self::APP.'/')->assertOk()->getContent();
+        $html = $this->get(self::APP.'/settings/naming-series')->assertOk()->getContent();
 
         $this->assertSame(['Selling', 'POS', 'Stock', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->sidebarModules($html));
         $this->assertStringContainsString('Arrange sidebar', $html);
@@ -31,7 +31,7 @@ class SidebarTest extends MetadataTestCase
 
         $this->assertSame(['order' => ['accounting', 'stock']], $this->admin->refresh()->sidebar);
         $this->assertSame(['accounting', 'stock', 'selling', 'pos'], array_slice(SidebarLayout::order($this->admin), 0, 4), 'Modules not placed keep the standard order after');
-        $this->assertSame(['Accounting', 'Stock', 'Selling', 'POS'], array_slice($this->sidebarModules($this->get(self::APP.'/')->getContent()), 0, 4));
+        $this->assertSame(['Accounting', 'Stock', 'Selling', 'POS'], array_slice($this->sidebarModules($this->get(self::APP.'/settings/naming-series')->getContent()), 0, 4));
 
         $this->admin->forceFill(['sidebar' => null])->save();
         $this->assertSame(array_keys(SidebarLayout::MODULES), SidebarLayout::order($this->admin->refresh()), 'Back to the standard order');
@@ -39,7 +39,7 @@ class SidebarTest extends MetadataTestCase
 
     public function test_groups_are_registered_once_per_request_with_their_icons(): void
     {
-        $this->get(self::APP.'/')->assertOk();
+        $this->get(self::APP.'/settings/naming-series')->assertOk();
 
         $groups = collect(Filament::getPanel('app')->getNavigationGroups());
         $this->assertTrue($groups->every(fn ($group) => $group instanceof NavigationGroup && filled($group->getIcon())));

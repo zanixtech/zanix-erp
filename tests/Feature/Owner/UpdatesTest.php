@@ -43,7 +43,7 @@ class UpdatesTest extends MetadataTestCase
         $release = Release::query()->where('version', '1.1.0')->sole();
         $this->assertSame([null, "## New\n- Faster till"], [$release->published_at, $release->notes]);
         $this->assertNull(app(Releases::class)->pendingFor($this->tenant));
-        $this->get(self::APP.'/')->assertDontSee('Zanix 1.1.0 is ready');
+        $this->get(self::APP.'/settings/naming-series')->assertDontSee('Zanix 1.1.0 is ready');
 
         Filament::setCurrentPanel('owner');
         $this->actingAs(OwnerUser::factory()->create(), 'owner');
@@ -58,12 +58,12 @@ class UpdatesTest extends MetadataTestCase
     {
         Release::query()->create(['version' => '1.1.0', 'notes' => '- **Faster** till', 'published_at' => now(), 'is_mandatory' => true, 'deadline_at' => now()->addWeek()]);
 
-        $this->get(self::APP.'/')->assertOk()->assertSee('Zanix 1.1.0 is ready')->assertSee('<strong>Faster</strong>', false)->assertSee('This update is required.');
+        $this->get(self::APP.'/settings/naming-series')->assertOk()->assertSee('Zanix 1.1.0 is ready')->assertSee('<strong>Faster</strong>', false)->assertSee('This update is required.');
         $this->post(self::APP.'/zx/update/later')->assertRedirect();
-        $this->get(self::APP.'/')->assertDontSee('Zanix 1.1.0 is ready');
+        $this->get(self::APP.'/settings/naming-series')->assertDontSee('Zanix 1.1.0 is ready');
 
         $clerk = app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']);
-        $this->actingAs($clerk)->get(self::APP.'/')->assertDontSee('Zanix 1.1.0 is ready');
+        $this->actingAs($clerk)->get(self::APP.'/settings/naming-series')->assertDontSee('Zanix 1.1.0 is ready');
         $this->post(self::APP.'/zx/update');
         $this->assertSame('1.0.0', $this->tenant->fresh()->app_version, 'Only administrators update');
     }
@@ -112,13 +112,13 @@ class UpdatesTest extends MetadataTestCase
     {
         $this->tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => '1.1.0']);
 
-        $this->get(self::APP.'/')->assertStatus(503)->assertSee('Zanix is being updated')->assertSee('1.1.0');
+        $this->get(self::APP.'/settings/naming-series')->assertStatus(503)->assertSee('Zanix is being updated')->assertSee('1.1.0');
 
         $this->get(self::APP.'/login', [HealthCheck::HEADER => HealthCheck::signature($this->tenant)])->assertRedirect(); // the health check gets through
         $this->get(self::APP.'/login', [HealthCheck::HEADER => 'guess'])->assertStatus(503);
 
         $this->tenant->update(['updating_since' => now()->subHours(2)->toIso8601String()]);
-        $this->get(self::APP.'/')->assertOk(); // a pause over an hour old no longer blocks
+        $this->get(self::APP.'/settings/naming-series')->assertOk(); // a pause over an hour old no longer blocks
 
         $this->tenant->update(['updating_since' => now()->toIso8601String()]);
         Sanctum::actingAs($this->admin);
@@ -198,7 +198,7 @@ class UpdatesTest extends MetadataTestCase
 
         $pending = app(Releases::class)->pendingFor($this->tenant);
         $this->assertSame(['1.1.0', ['1.0.1', '1.1.0']], [$pending['release']->version, $pending['waiting']->pluck('version')->all()]);
-        $this->get(self::APP.'/')->assertOk()->assertSee('Zanix 1.1.0 is ready')
+        $this->get(self::APP.'/settings/naming-series')->assertOk()->assertSee('Zanix 1.1.0 is ready')
             ->assertSee('You&#039;re on 1.0.0. 2 updates are waiting (1.0.1, 1.1.0); updating installs them all at once.', false)
             ->assertSeeInOrder(['A dashboard', 'Chart names in your language'], false);
 

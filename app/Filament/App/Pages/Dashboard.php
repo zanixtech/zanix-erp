@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Filament\MovedToReact;
 use App\Models\User;
 use App\Setup\SetupWizard;
 use Filament\Actions\Action;
@@ -23,6 +24,14 @@ use Illuminate\Support\Str;
  */
 class Dashboard extends BaseDashboard
 {
+    use MovedToReact;
+
+    /** The home page is /next itself. */
+    protected static function reactPath(): string
+    {
+        return '';
+    }
+
     public function mount(): void
     {
         if (auth()->user()?->is_admin && SetupWizard::pending()) {

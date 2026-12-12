@@ -3,6 +3,7 @@
 namespace App\Filament\App\Pages;
 
 use App\Desktop\DesktopLinks;
+use App\Filament\MovedToReact;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
@@ -20,6 +21,8 @@ use Illuminate\Contracts\Support\Htmlable;
  */
 class DesktopPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.desktop';
 
     protected static ?string $slug = 'desktop';
