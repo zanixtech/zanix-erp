@@ -2,9 +2,9 @@
 
 namespace App\Reports\Accounting;
 
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Toggle;
 
 /**
  * Income statement (profit and loss, spec §6.1) for a period, laid out by the
@@ -39,7 +39,7 @@ class IncomeStatementReport extends AccountingReport
             $this->companyField($user),
             ...$this->dateFields(),
             ...$this->presentationFields(),
-            Toggle::make('compare')->label(__('Compare with a year earlier'))->live(),
+            Input::toggle('compare', __('Compare with a year earlier')),
         ];
     }
 

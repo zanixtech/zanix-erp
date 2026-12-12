@@ -2,6 +2,7 @@
 
 namespace App\Accounting\Controllers;
 
+use App\Forms\Input;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
@@ -13,7 +14,6 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Support\Digits;
-use Filament\Forms\Components\FileUpload;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -134,9 +134,8 @@ class BankStatementController extends DocumentController
                     }
                 },
                 __('The statement lines were added. Now use Match automatically.'),
-                form: [FileUpload::make('file')->label(__('Statement (CSV)'))->required()->disk('local')->directory('imports')
-                    ->acceptedFileTypes(['text/csv', 'text/plain', 'application/vnd.ms-excel'])
-                    ->helperText(__('A header row with Date, Description, Reference and either Deposit and Withdrawal columns or one signed Amount column.'))]),
+                form: [Input::file('file', __('Statement (CSV)'), 'local', 'imports', ['text/csv', 'text/plain', 'application/vnd.ms-excel'])->required()
+                    ->help(__('A header row with Date, Description, Reference and either Deposit and Withdrawal columns or one signed Amount column.'))]),
         ];
     }
 

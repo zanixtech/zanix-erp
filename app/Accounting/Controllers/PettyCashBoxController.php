@@ -2,6 +2,7 @@
 
 namespace App\Accounting\Controllers;
 
+use App\Forms\Input;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
@@ -11,8 +12,6 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -47,12 +46,12 @@ class PettyCashBoxController extends DocumentController
             fn (Document $d, User $u, array $data) => $this->topUp($d, $u, (int) $data['source_account_id'], (string) $data['amount']),
             __('A draft journal entry moves the money into the box. Check it, then submit it when the cash is handed over.'),
             form: fn (Document $d) => [
-                Select::make('source_account_id')->label(__('From'))->required()->searchable()
-                    ->options(Account::query()->where(['company_id' => $d->company_id, 'is_group' => false])->whereIn('account_type', ['Cash', 'Bank'])
-                        ->where('id', '!=', $d->account_id)->orderBy('account_number')->get()->mapWithKeys(fn (Account $a) => [$a->id => $a->label()])->all()),
-                TextInput::make('amount')->label(__('Amount'))->required()->numeric()->minValue(0.001)
+                Input::select('source_account_id', __('From'), Account::query()->where(['company_id' => $d->company_id, 'is_group' => false])->whereIn('account_type', ['Cash', 'Bank'])
+                    ->where('id', '!=', $d->account_id)->orderBy('account_number')->get()->mapWithKeys(fn (Account $a) => [$a->id => $a->label()])->all())
+                    ->required()->searchable(),
+                Input::number('amount', __('Amount'))->required()->min(0.001)
                     ->default(filled($d->float_amount) && bccomp(($short = bcsub((string) $d->float_amount, self::balance((int) $d->account_id), 3)), '0', 3) > 0 ? $short : null)
-                    ->helperText(__('Filled with what brings the box back to its float.')),
+                    ->help(__('Filled with what brings the box back to its float.')),
             ],
         )];
     }

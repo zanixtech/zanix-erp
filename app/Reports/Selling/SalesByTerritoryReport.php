@@ -2,12 +2,11 @@
 
 namespace App\Reports\Selling;
 
-use App\Metadata\LinkOptions;
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
 use App\Selling\Territories;
-use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -43,10 +42,7 @@ class SalesByTerritoryReport extends AccountingReport
         return [
             $this->companyField($user),
             ...$this->dateFields(),
-            Select::make('territory_id')->label(__('Territory'))->searchable()->live()
-                ->helperText(__('Includes the zones inside it.'))
-                ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search('territory', $search))
-                ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label('territory', $value)),
+            Input::link('territory_id', __('Territory'), 'territory')->help(__('Includes the zones inside it.')),
         ];
     }
 

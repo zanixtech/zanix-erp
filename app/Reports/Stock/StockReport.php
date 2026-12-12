@@ -2,10 +2,8 @@
 
 namespace App\Reports\Stock;
 
-use App\Metadata\LinkOptions;
+use App\Forms\Input;
 use App\Reports\Accounting\AccountingReport;
-use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Facades\DB;
 
 /** Shared filters for stock reports: company, warehouse (a group includes its warehouses), item. */
@@ -16,18 +14,15 @@ abstract class StockReport extends AccountingReport
         return 'item';
     }
 
-    protected function warehouseField(): Select
+    protected function warehouseField(): Input
     {
-        return Select::make('warehouse_id')->label(__('Warehouse'))->live()->searchable()
-            ->options(fn (Get $get) => DB::table('warehouses')->where('company_id', $get('company_id'))->orderBy('warehouse_name')->pluck('warehouse_name', 'id')->all())
-            ->helperText(__('A group includes every warehouse inside it.'));
+        return Input::select('warehouse_id', __('Warehouse'), fn (array $v) => DB::table('warehouses')->where('company_id', $v['company_id'])->orderBy('warehouse_name')->pluck('warehouse_name', 'id')->all())
+            ->searchable()->help(__('A group includes every warehouse inside it.'));
     }
 
-    protected function itemField(): Select
+    protected function itemField(): Input
     {
-        return Select::make('item_id')->label(__('Item'))->live()->searchable()
-            ->getSearchResultsUsing(fn (?string $search) => app(LinkOptions::class)->search('item', $search))
-            ->getOptionLabelUsing(fn ($value) => app(LinkOptions::class)->label('item', $value));
+        return Input::link('item_id', __('Item'), 'item');
     }
 
     /** @return list<int>|null the warehouse and those inside it */

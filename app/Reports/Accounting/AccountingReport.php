@@ -4,6 +4,7 @@ namespace App\Reports\Accounting;
 
 use App\Accounting\ExchangeRates;
 use App\Accounting\FiscalYears;
+use App\Forms\Input;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Currency;
@@ -12,11 +13,6 @@ use App\Models\GlEntry;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Reports\Report;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -32,17 +28,17 @@ abstract class AccountingReport extends Report
         return Company::query()->when($allowed !== null, fn ($q) => $q->whereKey($allowed))->orderBy('name')->pluck('name', 'id')->all();
     }
 
-    protected function companyField(User $user): Select
+    protected function companyField(User $user): Input
     {
-        return Select::make('company_id')->label(__('Company'))->options($this->companies($user))->required()->live()->selectablePlaceholder(false);
+        return Input::select('company_id', __('Company'), $this->companies($user))->required()->noEmptyOption();
     }
 
     /** @return list<DatePicker> */
     protected function dateFields(): array
     {
         return [
-            DatePicker::make('from_date')->label(__('From'))->required()->live(onBlur: true),
-            DatePicker::make('to_date')->label(__('To'))->required()->live(onBlur: true)->afterOrEqual('from_date'),
+            Input::date('from_date', __('From'))->required(),
+            Input::date('to_date', __('To'))->required()->afterOrEqual('from_date'),
         ];
     }
 
@@ -158,18 +154,17 @@ abstract class AccountingReport extends Report
         return $depths;
     }
 
-    /** @return list<Component> detail level and presentation currency */
+    /** @return list<Input> detail level and presentation currency */
     protected function presentationFields(): array
     {
         return [
-            Select::make('level')->label(__('Detail'))->live()->selectablePlaceholder(false)
-                ->options(['1' => __('Level 1 (main groups)'), '2' => __('Level 2'), '3' => __('Level 3'), '4' => __('Level 4'), '5' => __('Level 5'), 'all' => __('Every account')]),
-            Select::make('currency_id')->label(__('Show in currency'))->live()->selectablePlaceholder(false)
-                ->options(fn () => Currency::query()->where('is_enabled', true)->orderBy('code')->pluck('code', 'id')->all())
-                ->helperText(__('For example IQD for official statements of a USD company. Converted at one rate per column.')),
-            TextInput::make('conversion_rate')->label(__('Conversion rate'))->numeric()->live(onBlur: true)
-                ->visible(fn (Get $get) => $get('currency_id') && $get('company_id') && (int) $get('currency_id') !== (int) Company::query()->whereKey($get('company_id'))->value('default_currency_id'))
-                ->helperText(__('Leave empty to use your exchange rate for the statement date.')),
+            Input::select('level', __('Detail'), ['1' => __('Level 1 (main groups)'), '2' => __('Level 2'), '3' => __('Level 3'), '4' => __('Level 4'), '5' => __('Level 5'), 'all' => __('Every account')])
+                ->noEmptyOption(),
+            Input::select('currency_id', __('Show in currency'), fn () => Currency::query()->where('is_enabled', true)->orderBy('code')->pluck('code', 'id')->all())
+                ->noEmptyOption()->help(__('For example IQD for official statements of a USD company. Converted at one rate per column.')),
+            Input::number('conversion_rate', __('Conversion rate'))
+                ->visibleWhen(fn (array $v) => $v['currency_id'] && $v['company_id'] && (int) $v['currency_id'] !== (int) Company::query()->whereKey($v['company_id'])->value('default_currency_id'))
+                ->help(__('Leave empty to use your exchange rate for the statement date.')),
         ];
     }
 

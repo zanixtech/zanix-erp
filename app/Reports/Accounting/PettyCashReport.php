@@ -3,7 +3,7 @@
 namespace App\Reports\Accounting;
 
 use App\Accounting\Controllers\PettyCashBoxController;
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
 use App\Models\DocType;
 use App\Models\User;
 use App\Permissions\Permissions;
@@ -56,7 +56,7 @@ class PettyCashReport extends AccountingReport
                 ->where('posting_date', '>=', now()->startOfMonth()->toDateString())->sum('total'), '0', 3);
             $short = filled($box->float_amount) ? bcsub((string) $box->float_amount, $balance, 3) : null;
 
-            return ['box' => $box->box_name, '_url' => EditDocument::getUrl(['doctype' => 'petty_cash_box', 'id' => $box->id]), 'custodian' => $box->custodian,
+            return ['box' => $box->box_name, '_url' => DocumentUrls::edit('petty_cash_box', $box->id), 'custodian' => $box->custodian,
                 'float' => $box->float_amount !== null ? (string) $box->float_amount : null, 'balance' => $balance, 'spent' => $spent,
                 'top_up' => $short !== null && bccomp($short, '0', 3) > 0 ? $short : null];
         })->all();

@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Filament\Forms\FilamentInputs;
 use App\Models\Language;
 use App\Models\User;
 use App\Reports\Report;
@@ -63,7 +64,7 @@ class ReportPage extends Page
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('filters')->columns(['default' => 1, 'sm' => 2, 'lg' => 4])
-            ->components($this->definition()->filters($this->user()));
+            ->components(FilamentInputs::components($this->definition()->filters($this->user()), live: true));
     }
 
     /** @return array{result: ?ReportResult, error: ?string} */

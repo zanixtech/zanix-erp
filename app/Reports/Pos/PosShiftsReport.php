@@ -2,7 +2,7 @@
 
 namespace App\Reports\Pos;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
@@ -54,7 +54,7 @@ class PosShiftsReport extends AccountingReport
 
         $rows = [];
         foreach ($shifts as $shift) {
-            $rows[] = ['shift' => $shift->name.' · '.$shift->profile_name, '_url' => EditDocument::getUrl(['doctype' => 'pos_shift', 'id' => $shift->id]), '_bold' => true,
+            $rows[] = ['shift' => $shift->name.' · '.$shift->profile_name, '_url' => DocumentUrls::edit('pos_shift', $shift->id), '_bold' => true,
                 'cashier' => $shift->cashier, 'status' => __($shift->status), 'sales' => (string) $shift->total_sales, 'difference' => (string) $shift->total_difference];
             foreach ($counts->get($shift->id, collect()) as $count) {
                 $rows[] = ['shift' => $count->method_name, '_indent' => 1, 'opening' => $count->opening_amount, 'expected' => $count->expected_amount,

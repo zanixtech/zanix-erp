@@ -4,6 +4,7 @@ namespace App\Crm\Controllers;
 
 use App\Crm\CrmDocTypes;
 use App\Filament\App\Pages\Documents\CreateDocument;
+use App\Forms\Input;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
@@ -12,9 +13,6 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -73,19 +71,18 @@ class LeadController extends DocumentController
                 fn (Document $d, User $u, array $data) => $this->logFollowUp($d, $u, $data),
                 __('The follow-up was logged.'),
                 form: fn (Document $d) => [
-                    Textarea::make('note')->label(__('What happened'))->required()->maxLength(500)->rows(3),
-                    Select::make('stage')->label(__('Stage now'))->required()->default($d->stage)
-                        ->options(collect(CrmDocTypes::STAGES)->mapWithKeys(fn ($s) => [$s => __($s)])->all()),
-                    DatePicker::make('next_follow_up')->label(__('Next follow-up'))->helperText(__('Empty: no reminder.')),
-                    Textarea::make('lost_reason')->label(__('Lost because'))->rows(2)->helperText(__('When the stage is Lost.')),
+                    Input::textarea('note', __('What happened'), rows: 3)->required()->maxLength(500),
+                    Input::select('stage', __('Stage now'), collect(CrmDocTypes::STAGES)->mapWithKeys(fn ($s) => [$s => __($s)])->all())->required()->default($d->stage),
+                    Input::date('next_follow_up', __('Next follow-up'))->help(__('Empty: no reminder.')),
+                    Input::textarea('lost_reason', __('Lost because'), rows: 2)->help(__('When the stage is Lost.')),
                 ]),
             new DocumentAction('assignLead', __('Assign'), 'heroicon-o-user-circle',
                 fn (Document $d, User $u) => $write($u),
                 fn (Document $d, User $u, array $data) => $this->assign($d, (int) $data['owner_id']),
                 __('The lead was assigned.'),
-                form: fn (Document $d) => [Select::make('owner_id')->label(__('Followed by'))->required()->searchable()->default($d->owner_id)
-                    ->options(User::query()->where('is_active', true)->orderBy('name')->get()
-                        ->filter(fn (User $user) => app(Permissions::class)->can($user, DocType::named('lead'), PermissionType::Read))->pluck('name', 'id')->all())]),
+                form: fn (Document $d) => [Input::select('owner_id', __('Followed by'), User::query()->where('is_active', true)->orderBy('name')->get()
+                    ->filter(fn (User $user) => app(Permissions::class)->can($user, DocType::named('lead'), PermissionType::Read))->pluck('name', 'id')->all())
+                    ->required()->searchable()->default($d->owner_id)]),
             new DocumentAction('makeCustomer', __('Make customer'), 'heroicon-o-user-plus',
                 fn (Document $d, User $u) => ! $d->customer_id && $d->stage !== 'Lost' && app(Permissions::class)->can($u, DocType::named('customer'), PermissionType::Create),
                 fn (Document $d, User $u) => $this->makeCustomer($d, $u),

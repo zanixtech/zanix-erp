@@ -8,6 +8,7 @@ use App\Audit\ActivityPresenter;
 use App\Audit\AuditTrail;
 use App\Documents\DocumentSummary;
 use App\Filament\App\Documents\DocumentForm;
+use App\Filament\Forms\FilamentInputs;
 use App\Jobs\SendDocumentEmail;
 use App\Messaging\EmailNotConfigured;
 use App\Messaging\EmailSettings;
@@ -370,7 +371,7 @@ class EditDocument extends Page
             ->label($custom->label)
             ->icon($custom->icon)
             ->visible(fn () => ($custom->visible)($this->document(), $this->user()))
-            ->schema(fn () => $custom->form instanceof \Closure ? ($custom->form)($this->document()) : $custom->form)
+            ->schema(fn () => FilamentInputs::components($custom->form instanceof \Closure ? ($custom->form)($this->document()) : $custom->form))
             ->action(function (array $data) use ($custom) {
                 $url = null;
                 $next = $this->lifecycle(function () use ($custom, $data, &$url) {

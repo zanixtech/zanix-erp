@@ -2,6 +2,7 @@
 
 namespace App\Reports\Selling;
 
+use App\Forms\Input;
 use App\Inventory\Controllers\WarehouseController;
 use App\Models\DocType;
 use App\Models\User;
@@ -9,9 +10,6 @@ use App\Permissions\Permissions;
 use App\Printing\Money;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Select;
-use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -43,8 +41,8 @@ class VanSalesReport extends AccountingReport
     {
         return [
             $this->companyField($user),
-            Select::make('warehouse_id')->label(__('Van'))->required()->live()->options(fn (Get $get) => $this->vans($user, $get('company_id') ? (int) $get('company_id') : null)),
-            DatePicker::make('date')->label(__('Day'))->required()->live(onBlur: true),
+            Input::select('warehouse_id', __('Van'), fn (array $v) => $this->vans($user, $v['company_id'] ? (int) $v['company_id'] : null))->required(),
+            Input::date('date', __('Day'))->required(),
         ];
     }
 

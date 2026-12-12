@@ -2,6 +2,7 @@
 
 namespace App\Selling\Controllers;
 
+use App\Forms\Input;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Models\DocType;
@@ -11,7 +12,6 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Portal\PortalInvites;
 use App\Selling\PartyAccounts;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -104,8 +104,8 @@ class CustomerController extends DocumentController
             },
             '',
             form: [
-                TextInput::make('name')->label(__('Name'))->required()->maxLength(140),
-                TextInput::make('email')->label(__('Email'))->required()->email()->maxLength(190)->helperText(__('They sign in to the customer portal with it and see this customer\'s invoices.')),
+                Input::text('name', __('Name'))->required()->maxLength(140),
+                Input::email('email', __('Email'))->required()->maxLength(190)->help(__('They sign in to the customer portal with it and see this customer\'s invoices.')),
             ],
         )];
     }

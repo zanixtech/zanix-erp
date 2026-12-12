@@ -2,11 +2,11 @@
 
 namespace App\Reports\Pos;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Facades\DB;
 
 /** Till sales a manager should look at (spec §6.4), e.g. sold offline after the stock was gone. */
@@ -34,7 +34,7 @@ class PosReviewReport extends AccountingReport
 
     public function filters(User $user): array
     {
-        return [$this->companyField($user), Toggle::make('reviewed')->label(__('Show reviewed too'))->live()];
+        return [$this->companyField($user), Input::toggle('reviewed', __('Show reviewed too'))];
     }
 
     public function defaults(User $user): array
@@ -59,7 +59,7 @@ class PosReviewReport extends AccountingReport
                 ['key' => 'review', 'label' => __('Why')],
                 ['key' => 'reviewed_by', 'label' => __('Reviewed By')],
             ],
-            rows: $rows->map(fn ($r) => ['invoice' => $r->name.($r->pos_offline ? ' ('.__('offline').')' : ''), '_url' => EditDocument::getUrl(['doctype' => 'sales_invoice', 'id' => $r->id]),
+            rows: $rows->map(fn ($r) => ['invoice' => $r->name.($r->pos_offline ? ' ('.__('offline').')' : ''), '_url' => DocumentUrls::edit('sales_invoice', $r->id),
                 'sold_at' => substr((string) $r->pos_sold_at, 0, 16), 'cashier' => $r->cashier, 'total' => (string) $r->grand_total, 'review' => $r->pos_review, 'reviewed_by' => $r->pos_reviewed_by])->all(),
             decimals: self::decimals($company),
             subtitle: $company->name,

@@ -2,10 +2,10 @@
 
 namespace App\Reports\Accounting;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\DatePicker;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -34,7 +34,7 @@ class AssetRegisterReport extends AccountingReport
 
     public function filters(User $user): array
     {
-        return [$this->companyField($user), DatePicker::make('to_date')->label(__('As of'))->required()->live(onBlur: true)];
+        return [$this->companyField($user), Input::date('to_date', __('As of'))->required()];
     }
 
     public function defaults(User $user): array
@@ -58,7 +58,7 @@ class AssetRegisterReport extends AccountingReport
         $rows = $assets->map(function ($a) use ($posted) {
             $depreciation = bcadd(bcadd((string) $a->opening_accumulated_depreciation, '0', 3), (string) ($posted[$a->id] ?? '0'), 3);
 
-            return ['asset' => $a->name.' · '.$a->asset_name, '_url' => EditDocument::getUrl(['doctype' => 'asset', 'id' => $a->id]), 'category' => $a->category_name,
+            return ['asset' => $a->name.' · '.$a->asset_name, '_url' => DocumentUrls::edit('asset', $a->id), 'category' => $a->category_name,
                 'purchase_date' => (string) $a->purchase_date, 'location' => $a->location, 'cost' => (string) $a->gross_amount, 'depreciation' => $depreciation,
                 'book_value' => bcsub((string) $a->gross_amount, $depreciation, 3)];
         })->all();

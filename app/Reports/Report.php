@@ -2,8 +2,8 @@
 
 namespace App\Reports;
 
+use App\Forms\Input;
 use App\Models\User;
-use Filament\Schemas\Components\Component;
 
 /**
  * A fixed report (spec §5: all needed fixed reports per module). It declares
@@ -26,7 +26,7 @@ abstract class Report
         return 'account';
     }
 
-    /** @return list<Component> filter fields, with state keys matching run()'s $filters */
+    /** @return list<Input> filter fields, with state keys matching run()'s $filters */
     abstract public function filters(User $user): array;
 
     /** @return array<string, mixed> */

@@ -3,10 +3,10 @@
 namespace App\Reports\Crm;
 
 use App\Crm\CrmDocTypes;
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Select;
 use Illuminate\Support\Facades\DB;
 
 /** The CRM at a glance (spec §6.7): leads of a period per stage, source or owner, how many were won, and why others were lost. */
@@ -35,8 +35,7 @@ class CrmReport extends AccountingReport
     public function filters(User $user): array
     {
         return [$this->companyField($user), ...$this->dateFields(),
-            Select::make('by')->label(__('Group by'))->live()->selectablePlaceholder(false)
-                ->options(['stage' => __('Stage'), 'source' => __('Source'), 'owner' => __('Owner'), 'lost_reason' => __('Lost because')])];
+            Input::select('by', __('Group by'), ['stage' => __('Stage'), 'source' => __('Source'), 'owner' => __('Owner'), 'lost_reason' => __('Lost because')])->noEmptyOption()];
     }
 
     public function defaults(User $user): array

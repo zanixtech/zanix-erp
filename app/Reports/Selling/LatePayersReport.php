@@ -2,11 +2,11 @@
 
 namespace App\Reports\Selling;
 
-use App\Filament\App\Pages\Documents\EditDocument;
+use App\Documents\DocumentUrls;
+use App\Forms\Input;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
-use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -35,7 +35,7 @@ class LatePayersReport extends AccountingReport
 
     public function filters(User $user): array
     {
-        return [$this->companyField($user), Toggle::make('instalments_only')->label(__('Instalment sales only'))->live()];
+        return [$this->companyField($user), Input::toggle('instalments_only', __('Instalment sales only'))];
     }
 
     public function defaults(User $user): array
@@ -59,7 +59,7 @@ class LatePayersReport extends AccountingReport
             $oldest = $group->min('due_date');
             $base = fn (string $amount) => bcadd(bcmul($amount, (string) ($first->conversion_rate ?: '1'), 9), '0.0005', 3);
 
-            return ['customer' => $first->customer_name, 'phone' => $first->phone, 'invoice' => $first->name, '_url' => EditDocument::getUrl(['doctype' => 'sales_invoice', 'id' => $first->id]),
+            return ['customer' => $first->customer_name, 'phone' => $first->phone, 'invoice' => $first->name, '_url' => DocumentUrls::edit('sales_invoice', $first->id),
                 'count' => (string) $group->count(), 'late' => $base($group->reduce(fn (string $s, $r) => bcadd($s, (string) $r->outstanding, 3), '0')),
                 'still_owed' => $base((string) $first->outstanding_amount), 'oldest' => (string) $oldest,
                 'days' => (string) Carbon::parse($oldest)->diffInDays(Carbon::parse($today))];
