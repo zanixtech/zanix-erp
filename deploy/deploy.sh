@@ -61,7 +61,6 @@ ln -s "$ROOT/shared/.env" .env
 "$PHP" "$COMPOSER" install --no-dev --no-interaction --prefer-dist --optimize-autoloader --quiet
 "$PHP" artisan migrate --force
 "$PHP" artisan zanix:translations:scan
-"$PHP" artisan filament:assets
 
 # /r/<release>/ links to every kept release's public folder (assets of tenants still on older ones).
 mkdir -p public/r

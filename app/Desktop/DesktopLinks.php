@@ -2,15 +2,14 @@
 
 namespace App\Desktop;
 
-use App\Filament\App\Pages\Documents\CreateDocument;
+use App\Documents\DocumentUrls;
 use App\Models\DocType;
 use App\Models\User;
+use App\Navigation\Screen;
+use App\Navigation\Screens;
 use App\Navigation\SidebarLayout;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
-use Filament\Facades\Filament;
-use Filament\Navigation\NavigationGroup;
-use Filament\Navigation\NavigationItem;
 
 /**
  * What the Desktop can show for one user (spec §4.13): the sidebar's modules and
@@ -42,20 +41,15 @@ class DesktopLinks
         if ($this->modules !== null) {
             return $this->modules;
         }
-        $byLabel = collect(Filament::getNavigation())
-            ->filter(fn (NavigationGroup $group) => filled($group->getLabel()))
-            ->mapWithKeys(fn (NavigationGroup $group) => [(string) $group->getLabel() => $group->getItems()]);
 
-        return $this->modules = collect(SidebarLayout::order($this->user))
-            ->filter(fn (string $module) => $byLabel->has(SidebarLayout::label($module)))
-            ->mapWithKeys(fn (string $module) => [$module => [
+        return $this->modules = collect(Screens::byModule($this->user))
+            ->filter(fn (array $screens, string $module) => isset(SidebarLayout::MODULES[$module]))
+            ->map(fn (array $screens, string $module) => [
                 'module' => $module,
                 'label' => SidebarLayout::label($module),
                 'icon' => SidebarLayout::icon($module),
-                'links' => collect($byLabel[SidebarLayout::label($module)])->map(fn (NavigationItem $item) => [
-                    'key' => self::key($item->getUrl()), 'label' => (string) $item->getLabel(), 'url' => (string) $item->getUrl(),
-                ])->values()->all(),
-            ]])
+                'links' => array_map(fn (Screen $screen) => ['key' => self::key($screen->url), 'label' => $screen->label, 'url' => $screen->url], $screens),
+            ])
             ->all();
     }
 
@@ -77,7 +71,7 @@ class DesktopLinks
             ->mapWithKeys(fn (DocType $docType) => ['new:'.$docType->name => [
                 'key' => 'new:'.$docType->name,
                 'label' => __('New :doctype', ['doctype' => $docType->displayLabel()]),
-                'url' => CreateDocument::getUrl(['doctype' => $docType->name]),
+                'url' => DocumentUrls::create($docType->name),
                 'module' => DocType::moduleLabel($docType->module),
                 'icon' => SidebarLayout::icon($docType->module),
             ]])
@@ -98,8 +92,8 @@ class DesktopLinks
     }
 
     /**
-     * A link's place in the panel, e.g. "/d/sales_invoice": the same for every company, so it can be kept.
-     * Screens that moved to React (/next/...) keep the key they had, so saved choices still match.
+     * A link's place, e.g. "/d/sales_invoice" for /next/d/sales_invoice: the same for every company, so it can be kept.
+     * Keys date from before the screens moved under /next, so saved choices still match.
      */
     public static function key(?string $url): string
     {

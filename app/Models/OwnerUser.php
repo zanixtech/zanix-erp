@@ -2,13 +2,8 @@
 
 namespace App\Models;
 
+use App\Auth\HasTwoFactor;
 use App\Enums\OwnerRole;
-use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
-use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
-use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
-use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
-use Filament\Models\Contracts\FilamentUser;
-use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,9 +14,9 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
 /** Zanix staff member signing in to the owner portal. */
 #[Fillable(['name', 'email', 'password', 'role', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
-class OwnerUser extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
+class OwnerUser extends Authenticatable
 {
-    use CentralConnection, HasFactory, InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery, Notifiable;
+    use CentralConnection, HasFactory, HasTwoFactor, Notifiable;
 
     protected function casts(): array
     {
@@ -31,10 +26,5 @@ class OwnerUser extends Authenticatable implements FilamentUser, HasAppAuthentic
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
-    }
-
-    public function canAccessPanel(Panel $panel): bool
-    {
-        return $panel->getId() === 'owner' && $this->is_active;
     }
 }

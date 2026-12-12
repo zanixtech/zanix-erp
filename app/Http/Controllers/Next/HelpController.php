@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Next;
 
-use App\Filament\App\Pages\HelpPage;
 use App\LearningHub\LearningHub;
 use App\Models\DocType;
 use App\Models\Language;
@@ -43,7 +42,7 @@ final class HelpController
                 'module' => DocType::moduleLabel($module === 'core' ? 'zanix' : $module),
                 'pages' => array_map(fn (array $p) => [
                     'title' => $p['title'],
-                    'url' => HelpPage::getUrl(['page' => $p['slug']], isAbsolute: false),
+                    'url' => LearningHub::pageUrl($p['slug'], absolute: false),
                     'current' => $p['slug'] === $content['slug'],
                 ], $pages),
             ])->values()->all(),

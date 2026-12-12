@@ -816,6 +816,10 @@ final class UiStrings
             'With fils or cents' => __('With fils or cents'),
             'Write the whole word as said alone, e.g. "one hundred" or «مائة».' => __('Write the whole word as said alone, e.g. "one hundred" or «مائة».'),
             'not recorded' => __('not recorded'),
+            'Mark all as read' => __('Mark all as read'),
+            'No notifications.' => __('No notifications.'),
+            'Notifications' => __('Notifications'),
+            'Notifications: :count unread' => __('Notifications: :count unread'),
         ];
     }
 }

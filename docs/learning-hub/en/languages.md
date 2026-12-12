@@ -32,7 +32,7 @@ All of Zanix's own words (screens, messages, buttons) are translated once, by pe
 - The list starts with **missing** strings. Use the **Status** filter to see out-of-date or finished ones, and **Part of the product** to work on one area.
 - Type the translation in the box next to the English. It's saved when you leave the box and appears for everyone right away.
 - Words starting with a colon, like `:attribute` or `:count`, are filled in by Zanix with names and numbers. **Keep them exactly as they are**, in the right place in your sentence. Zanix refuses a translation that drops one.
-- Strings marked **From Filament/Laravel** came translated with the software Zanix is built on. You can improve them; your version is kept when Zanix is updated.
+- Strings marked **Shipped with Laravel** came translated with the software Zanix is built on. You can improve them; your version is kept when Zanix is updated.
 
 Adding a new language, for example Kurdish (Badini) or Persian, needs no programming: the Zanix team adds it with its direction (left-to-right or right-to-left), then translates it here.
 

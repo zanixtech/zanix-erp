@@ -35,7 +35,7 @@
 | Area | Decision |
 |---|---|
 | Backend framework | **Laravel** |
-| UI | **Moving from Filament to React (Hunar, 2026-12-06; Aga approves by merging the change that starts it):** new screens are **React with TypeScript, served by Laravel through Inertia.js**, styled with Tailwind in the Zanix brand colours, and signed in with the same Laravel session as today. Screens move over one at a time (plan: "Zanix ERP: replacing Filament with React"); until a screen is moved, it stays on **Filament v5** with its default theme on **Livewire 4**, and Filament is removed when the last one has moved. The React build is made by the release workflow (the servers don't run Node). |
+| UI | **Moving from Filament to React (Hunar, 2026-12-06; Aga approves by merging the change that starts it):** new screens are **React with TypeScript, served by Laravel through Inertia.js**, styled with Tailwind in the Zanix brand colours, and signed in with the same Laravel session as today. Screens move over one at a time (plan: "Zanix ERP: replacing Filament with React"); every screen has moved, and Filament and Livewire were removed in phase 6 (2026-12). The React build is made by the release workflow (the servers don't run Node). |
 | Database | **PostgreSQL** |
 | API | Clean, documented API from day one for every feature (a Flutter mobile app comes later, and an open API is a product feature) |
 | Server | **Hostinger VPS KVM 2** (already bought), Linux |
@@ -81,7 +81,7 @@ Requirements:
   - Admins can also set defaults **per role or per company** (for example the default warehouse for all cashiers). The user's own default wins.
 - **Data model should map cleanly from ERPNext doctypes** (to support migration, §9.4).
 - Custom field values must be stored so they can be indexed, filtered and sorted at 500K+ rows.
-- **UI rule:** forms and lists are **generated from metadata at runtime** by one generic document page (Filament schemas today, one generic React form and list once documents move, §3). Do not hand-write a separate form per document type, in Filament or React; module-specific behaviour hooks into the generic page.
+- **UI rule:** forms and lists are **generated from metadata at runtime** by one generic React form and list (§3). Do not hand-write a separate form per document type; module-specific behaviour hooks into the generic page.
 
 ### 4.3 Internationalisation (i18n) and RTL
 
@@ -91,7 +91,7 @@ Requirements:
 - **RTL and LTR**: every screen and every printed document must flip correctly for RTL languages (Sorani, Arabic, Persian, Badini).
 - **Translatable data:** names such as item names or custom field labels can have a value per language (for example an Arabic invoice prints the item's Arabic name).
 - **Calendar: Gregorian only.**
-- Filament switches to RTL automatically for RTL locales. Filament's own built-in strings must also be translatable; check its Kurdish Sorani coverage and add missing strings through the translation editor.
+- The screens switch to RTL automatically for RTL locales. Laravel's own built-in strings must also be translatable; add missing ones through the translation editor.
 
 ### 4.4 Digit normalisation (hard rule)
 
@@ -215,7 +215,7 @@ Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
 | Blush | `#F6C9CF` | `--zanix-blush` | Light red tint |
 | Paper | `#FAF8F7` | `--zanix-paper` | Light background |
 
-- In Filament, register Zanix Red as the **primary** colour of every panel. Keep the default Filament theme otherwise (§3).
+- Zanix Red is the **primary** colour of every screen (Tailwind theme, from `config('zanix.colors')`, §3).
 - Light and dark mode both stay (§4.13). The loader kit's dark values are Ink `#1C1517` background, white lines, `#6A5D60` orbits, `#B8ACAF` text and `#262022` cards.
 - **Fonts:** the loader kit's labels use **IBM Plex Mono**. In RTL (Kurdish, Arabic) the labels switch to the UI font, with no letter spacing or upper-casing. The Zanix **wordmark** is set in Space Grotesk; vector wordmark files are **[OPEN]** (not in the zip yet, see its README).
 
@@ -239,7 +239,7 @@ Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
 - **Light and dark:** `theme` option `null` (light), `'dark'`, or `'auto'` (follows the system). Wire it to the user's light/dark setting.
 - **RTL:** `dir: 'rtl'` for Kurdish and Arabic labels. Labels are translated text from the translation system (§4.3), never hard-coded English.
 - Respects the user's **reduce motion** setting, and uses `role="status"`, `aria-live` and `aria-busy` for screen readers. Keep these.
-- Integrate it with Livewire's loading states (for example `wire:loading` and navigation events) so every Filament page, table, form and action uses it instead of the default spinners. React screens use it too: Inertia's page changes show the page loader (Inertia's own progress bar is off).
+- Every screen uses it instead of default spinners: Inertia's page changes show the page loader (Inertia's own progress bar is off), and forms, tables and actions use it while they wait.
 
 ## 5. Onboarding
 
@@ -319,7 +319,7 @@ Rules:
 - Examples: a shop goes straight to Invoice; a wholesaler uses Order → Delivery → Invoice; a contractor uses Quotation → Invoice.
 
 Also:
-- **Territories (Hunar, 2026-12-01):** like ERPNext's Territory, a tree of areas (All Territories › Erbil › Erbil Zone 1) that can go as deep as needed. Each customer can have a territory, optional and separate from its customer group (a Cosmetics customer in Erbil and one in Slemani share the group and differ in territory). As in ERPNext, leads have one too, and quotations, sales orders, delivery notes, sales invoices and returns take the customer's territory (it can be changed per document and is carried along the chain); pricing rules can be limited to a territory and its zones; a **Sales by Territory** report and a territory filter on Accounts Receivable. Imported from ERPNext with the customers and invoices.
+- **Territories (Hunar, 2026-12-01):** like ERPNext's Territory, a tree of areas (All Territories › Erbil › Erbil Zone 1) that can go as deep as needed. Each customer can have a territory, optional and separate from its customer group (a Cosmetics customer in Erbil and one in Slemani share the group and differ in territory). As in ERPNext, leads have one too, and quotations, sales orders, delivery notes, sales invoices and returns take the customer's territory (always the customer's, not chosen per document, Hunar 2026-12-11; a return keeps its invoice's; documents saved without one take it when their customer gets one); pricing rules can be limited to a territory and its zones; a **Sales by Territory** report and a territory filter on Accounts Receivable. Imported from ERPNext with the customers and invoices.
 - **Accounts per customer and territory (Aga and Hunar, 2026-12-01, for NLD):** as in ERPNext, each customer can have its own receivable account per company; invoices, returns and payments use it (else the company's). Each territory can have, per company, a receivable, sales, cost-of-goods and discount account, a warehouse, a cash payment method (used when a payment, an amount paid now or a refund doesn't say how; chosen by Aga and Hunar, 2026-12-02) and a usual discount (% or amount); a zone without its own uses the territory above it. New customers in a territory get its receivable account. Selling documents have a discount on the whole document; with a discount account the sale is booked at its full amount and the discount apart (ERPNext's discount accounting). Imported from ERPNext (Party Account, NLD's "Territories Account", each invoice's "Debit To").
 - **Price lists and discounts** (for example wholesale and retail prices, discounts per customer).
 - **Pricing rules / promotions** like ERPNext (for example buy 2 get 1 free, or 10% off one brand this week).
@@ -463,10 +463,10 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 
 ## 11. First steps (read before writing code)
 
-1. **The UI is moving from Filament v5 to React with Inertia (§3).** Screens not yet moved keep Filament with its default theme; new and moved screens are React, in the Zanix brand. Don't add another UI framework or component library without Aga. Forms and lists come from the metadata core (§4.2).
+1. **The UI is React with Inertia (§3), in the Zanix brand.** Filament was removed in phase 6. Don't add another UI framework or component library without Aga. Forms and lists come from the metadata core (§4.2).
 2. **GitHub repository: [OPEN].** Aga will create it and attach it. All work goes through PRs with passing tests and review by Aga or Hunar (§2).
 3. **Main domain: [OPEN].** Make the domain a configuration value; never hard-code it.
-4. **Branding is decided (§4.14).** Use the files in `/mnt/project-files/brand/`: set Filament's primary colour to Zanix Red `#C8102E`, use the supplied favicon and logo files, and use the Zanix loader kit for every loading state. Keep colours in theme configuration, not hard-coded.
+4. **Branding is decided (§4.14).** Use the files in `/mnt/project-files/brand/`: make Zanix Red `#C8102E` the primary colour, use the supplied favicon and logo files, and use the Zanix loader kit for every loading state. Keep colours in theme configuration, not hard-coded.
 5. **Every module ships with its English Learning Hub page** in the same work. No machine-translated Kurdish or Arabic.
 6. **Every feature ships with automated tests.**
 7. Start with **§10 step 1 (core platform)**, beginning with multi-tenancy and the metadata core, because every module depends on them.

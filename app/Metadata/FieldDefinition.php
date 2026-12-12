@@ -14,6 +14,8 @@ final class FieldDefinition
     /** @var array<string, mixed>|null */
     private ?array $linkFilters = null;
 
+    private ?string $fetchFrom = null;
+
     private ?int $length = null;
 
     private ?string $default = null;
@@ -111,6 +113,18 @@ final class FieldDefinition
         return $this;
     }
 
+    /**
+     * Filled from the record another link of this document points at, as in
+     * ERPNext: "customer_id.territory_id" takes the chosen customer's
+     * territory. It can still be changed on the document.
+     */
+    public function fetchFrom(string $linkFieldAndColumn): self
+    {
+        $this->fetchFrom = $linkFieldAndColumn;
+
+        return $this;
+    }
+
     public function length(int $length): self
     {
         $this->length = $length;
@@ -200,6 +214,7 @@ final class FieldDefinition
             'description' => $this->description === null ? null : ['en' => $this->description],
             'options' => $this->options,
             'link_filters' => $this->linkFilters,
+            'fetch_from' => $this->fetchFrom,
             'length' => $this->length,
             'default_value' => $this->default,
             'is_required' => $this->required,

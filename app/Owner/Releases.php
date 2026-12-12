@@ -11,8 +11,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Releases in the owner portal (spec §4.8, §8.5): the team edits the notes,
  * marks a release mandatory (with a deadline) or optional, and publishes it;
- * only then do customers' administrators see it. Used by the React screen and
- * the Filament pages until Filament is removed.
+ * only then do customers' administrators see it. Used by the React screen.
  */
 final class Releases
 {

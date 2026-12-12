@@ -27,7 +27,7 @@ final class TranslationsController
 
     private const STATUSES = ['missing', 'outdated', 'done', 'all'];
 
-    private const PARTS = ['zanix', 'laravel', 'filament', 'all'];
+    private const PARTS = ['zanix', 'laravel', 'all'];
 
     public function __construct(private readonly TranslationEditor $editor) {}
 
@@ -47,7 +47,6 @@ final class TranslationsController
             ->when($status === 'done', fn (Builder $q) => $q->whereNotNull('translations.id')->whereColumn('translations.source_hash', 'translation_keys.source_hash'))
             ->when($part === 'zanix', fn (Builder $q) => $q->where('translation_keys.namespace', '')->where('translation_keys.group', '*'))
             ->when($part === 'laravel', fn (Builder $q) => $q->where('translation_keys.namespace', '')->where('translation_keys.group', '!=', '*'))
-            ->when($part === 'filament', fn (Builder $q) => $q->where('translation_keys.namespace', 'like', 'filament%'))
             ->orderBy('translation_keys.id')
             ->paginate($perPage)->withQueryString();
 
@@ -71,7 +70,6 @@ final class TranslationsController
                 ['value' => 'all', 'label' => __('All')],
                 ['value' => 'zanix', 'label' => 'Zanix ERP'],
                 ['value' => 'laravel', 'label' => __('Validation and system messages')],
-                ['value' => 'filament', 'label' => __('Screens (Filament)')],
             ],
             'statusLabels' => $this->statusLabels(),
             'strings' => Paged::of($page, fn (TranslationKey $k) => $this->row($k)),
@@ -134,7 +132,7 @@ final class TranslationsController
     /** @return array<string, string> */
     private function statusLabels(): array
     {
-        return ['missing' => __('Missing'), 'outdated' => __('Out of date'), 'file' => __('From Filament/Laravel'), 'done' => __('Done')];
+        return ['missing' => __('Missing'), 'outdated' => __('Out of date'), 'file' => __('Shipped with Laravel'), 'done' => __('Done')];
     }
 
     private function coverage(string $locale): string
@@ -142,7 +140,7 @@ final class TranslationsController
         return __(':percent% done: :translated of :total strings translated, :outdated out of date (the English changed since).', $this->editor->coverage($locale));
     }
 
-    /** English is the source; an unknown language opens the first one, as the Filament page did. */
+    /** English is the source; an unknown language opens the first one. */
     private function locale(string $asked): string
     {
         if ($asked !== '' && $asked !== 'en' && Language::query()->whereKey($asked)->exists()) {

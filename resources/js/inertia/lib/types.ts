@@ -24,6 +24,12 @@ export type SharedProps = {
     sidebar: SidebarGroup[];
     strings: Record<string, string>;
     notices: Notice[];
+    bell: {
+        unread: number;
+        items: { id: string; level: Notice['level']; title: string; body: string | null; links: { label: string; url: string }[]; at: string; read: boolean }[];
+        readUrl: string;
+        clearUrl: string;
+    } | null;
     banners: { key: string; text: string; link: { label: string; url: string } | null }[];
     update: { version: string; current: string; waiting: string[]; required: string | null; notesHtml: string; updateUrl: string; laterUrl: string } | null;
     errors: Record<string, string>;
@@ -66,6 +72,8 @@ export type DocFieldDef = {
     maxLength?: number;
     options?: Option[];
     link?: string;
+    /** Filled from the record another link points at, e.g. "customer_id.territory_id". */
+    fetchFrom?: string;
     translatable?: boolean;
     /** Child tables: the line's fields. */
     columns?: DocFieldDef[];

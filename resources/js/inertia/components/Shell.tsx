@@ -13,12 +13,13 @@ import {
 } from "@heroicons/react/24/outline";
 import { useState, type ReactNode } from "react";
 import Icon from "./Icon";
+import Bell from "./Bell";
 import Notices from "./Notices";
 import { Button, Dialog } from "./ui";
 import { useT } from "../lib/i18n";
 import type { SharedProps, SidebarItem } from "../lib/types";
 
-/** React screens open with Inertia; screens still on Filament open as a full page. */
+/** Screens open with Inertia; anything outside /next (a file, another site) opens as a full page. */
 function NavLink({
     item,
     className,
@@ -306,7 +307,7 @@ export default function Shell({
     return (
         <div className="min-h-screen bg-zanix-paper text-zanix-ink">
             <aside
-                className={`fixed inset-y-0 start-0 z-30 w-72 overflow-y-auto border-e border-zanix-orbit/60 bg-white transition-transform lg:translate-x-0 ${menu ? "translate-x-0" : "ltr:-translate-x-full rtl:translate-x-full"}`}
+                className={`fixed inset-y-0 start-0 z-30 w-72 overflow-y-auto border-e border-zanix-orbit/60 bg-white transition-transform ${menu ? "translate-x-0" : "max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full"}`}
             >
                 <div className="flex h-16 items-center justify-between border-b border-zanix-orbit/60 px-5">
                     <Link
@@ -362,6 +363,7 @@ export default function Shell({
                             ?
                         </a>
                     )}
+                    <Bell />
                     <UserMenu />
                 </header>
                 <Banners />

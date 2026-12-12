@@ -3,7 +3,6 @@
 namespace Tests\Feature\Owner;
 
 use App\Enums\OwnerRole;
-use App\Filament\Owner\Pages\NumberWordsEditor;
 use App\I18n\NumberWords;
 use App\Models\NumberWordRules;
 use App\Models\OwnerUser;
@@ -128,7 +127,6 @@ class OwnerNumberWordsScreenTest extends MetadataTestCase
         $this->signIn(OwnerRole::Owner);
 
         $this->get('http://zanix.test/owner/number-words')->assertRedirect('/next/owner/number-words');
-        $this->assertSame('http://zanix.test/next/owner/number-words', NumberWordsEditor::getUrl());
     }
 
     /** @return array{ones: list<string>, tens: list<string>, hundreds: list<string>} stand-in words: the structure is what's tested */

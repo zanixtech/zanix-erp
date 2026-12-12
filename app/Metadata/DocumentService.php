@@ -27,7 +27,7 @@ use Illuminate\Validation\ValidationException;
  * Creates, changes and moves documents of any doc type through their
  * lifecycle, from metadata: input cleaning, defaults, child rows, validation
  * with field-level messages (spec §4.10), numbering, and the controller's
- * business rules. Used by the generic Filament pages and, later, the API.
+ * business rules. Used by the screens, imports and the API.
  *
  * Lifecycle (spec §4.12): a draft can be edited or deleted; a submitted
  * document can't be edited or deleted, only cancelled; a cancelled one can

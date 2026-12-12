@@ -74,6 +74,8 @@ class ErpNextImportTest extends TenantTestCase
             $this->assertSame((int) DB::table('payment_methods')->where('method_name', 'Cash')->value('id'), (int) $erbil->payment_method_id,
                 'The territory\'s cash account: the payment method already on it, not a second one');
             $this->assertSame(['Rebin'], DB::table('sales_persons')->pluck('person_name')->all());
+            $this->assertSame('Rebin', DB::table('customers')->join('sales_persons', 'sales_persons.id', '=', 'customers.sales_person_id')->where('customers.name', 'CUST-0002')->value('person_name'),
+                'Their usual salesperson, from their Sales Team');
             $this->assertSame(['B-001'], DB::table('batches')->pluck('batch_no')->all(), 'Batches of items that stopped keeping them stay behind');
             $this->assertFalse((bool) Setting::get(SetupWizard::PENDING));
             $this->assertEquals(['erpnext' => '15.108.3', 'frappe' => '15.108.0'], Setting::get(ImportErpNext::SETTING)['versions']);

@@ -13,6 +13,7 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Portal\PortalInvites;
 use App\Selling\PartyAccounts;
+use App\Selling\Territories;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -47,6 +48,14 @@ class CustomerController extends DocumentController
         $data['accounts'] = $rows;
 
         return $data;
+    }
+
+    /** Given a territory, the customer's documents saved without one take it (a territory chosen on a document is kept). */
+    public function afterSave(Document $document, bool $created): void
+    {
+        if (! $created && filled($document->getAttribute('territory_id'))) {
+            Territories::fillFromCustomers((int) $document->getKey());
+        }
     }
 
     public function validate(array $data, ?Document $existing): void

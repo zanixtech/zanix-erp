@@ -9,6 +9,7 @@ use App\ErpNext\ImportReport;
 use App\ErpNext\Ledgers;
 use App\ErpNext\Links;
 use App\ErpNext\Masters;
+use App\ErpNext\RowLinks;
 use App\ErpNext\Source;
 use App\Metadata\DocumentService;
 use App\Models\Company;
@@ -108,6 +109,7 @@ class ImportErpNext extends Command
             $history = new History($source, $links, $report);
             $history->import($company);
             (new Ledgers($source, $links, $report, $history))->import($company);
+            RowLinks::fill();
 
             $check = new Check($source, $links);
             $this->checked = $check->run();

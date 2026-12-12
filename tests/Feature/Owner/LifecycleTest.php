@@ -5,7 +5,6 @@ namespace Tests\Feature\Owner;
 use App\Billing\Backups;
 use App\Billing\Lifecycle;
 use App\Enums\TenantStatus;
-use App\Filament\Owner\Resources\Customers\CustomerResource;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\OwnerUser;
@@ -152,8 +151,7 @@ class LifecycleTest extends MetadataTestCase
         tenancy()->end();
         $this->signInOwner(OwnerUser::factory()->create());
 
-        $this->get('http://zanix.test/owner/customers')->assertRedirect('/next/owner/customers');
-        $this->assertSame('http://zanix.test/next/owner/customers', CustomerResource::getUrl());
+        $this->get('http://zanix.test/owner/customers?search=acme')->assertRedirect('/next/owner/customers?search=acme');
     }
 
     private function signInOwner(OwnerUser $owner): void

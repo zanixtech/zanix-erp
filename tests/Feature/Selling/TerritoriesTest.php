@@ -10,6 +10,7 @@ use App\Reports\Selling\AccountsReceivableReport;
 use App\Reports\Selling\SalesByTerritoryReport;
 use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\SellingChain;
+use App\Selling\Territories;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\Feature\Metadata\MetadataTestCase;
@@ -72,7 +73,7 @@ class TerritoriesTest extends MetadataTestCase
         $this->assertInvalid(fn () => $this->territory('Erbil'), 'territory_name');
     }
 
-    public function test_documents_take_the_customers_territory_and_pass_it_along_the_chain(): void
+    public function test_documents_always_take_the_customers_territory(): void
     {
         $customer = $this->customer('C-1', $this->zone);
 
@@ -80,16 +81,68 @@ class TerritoriesTest extends MetadataTestCase
             'items' => [['item_id' => $this->service, 'qty' => '1', 'rate' => '1000']]], $this->admin), $this->admin);
         $this->assertSame($this->zone, (int) $quotation->territory_id);
 
-        // Changed on the order (the sale was for another branch's area): the invoice made from it keeps the order's territory.
+        // Not chosen per document: another territory sent with the order is replaced by the customer's, and the chain carries it.
         $order = $this->documents->create(DocType::named('sales_order'), ['customer_id' => $customer, 'company_id' => $this->company->id, 'territory_id' => $this->slemani,
             'items' => [['item_id' => $this->service, 'qty' => '1', 'rate' => '1000']]], $this->admin);
+        $this->assertSame($this->zone, (int) $order->territory_id);
         $order = $this->documents->submit($order, $this->admin);
-        $invoice = app(SellingChain::class)->make($order, 'sales_invoice', $this->admin, fn ($r) => SellingChain::left($r, 'billed_qty'));
-        $this->assertSame($this->slemani, (int) $invoice->territory_id);
+        $invoice = $this->documents->submit(app(SellingChain::class)->make($order, 'sales_invoice', $this->admin, fn ($r) => SellingChain::left($r, 'billed_qty')), $this->admin);
+        $this->assertSame($this->zone, (int) $invoice->territory_id);
 
-        $invoice = $this->documents->submit($invoice, $this->admin);
+        // The customer moves to Slemani: a return still counts in the territory of the sale it returns.
+        $this->documents->update(Document::for(DocType::named('customer'))->newQuery()->findOrFail($customer), ['territory_id' => $this->slemani], $this->admin);
         $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin);
-        $this->assertSame($this->slemani, (int) $return->territory_id, 'A return counts in its invoice\'s territory');
+        $this->assertSame($this->zone, (int) $return->territory_id, 'A return counts in its invoice\'s territory');
+        $this->assertSame($this->slemani, (int) $this->sell($customer, '1000')->territory_id, 'New sales take the new territory');
+    }
+
+    public function test_the_form_shows_the_customers_territory_as_soon_as_the_customer_is_chosen(): void
+    {
+        $customer = $this->customer('C-1', $this->zone);
+        $app = 'http://acme.zanix.test/next/d/';
+
+        foreach (['sales_invoice', 'quotation', 'sales_order', 'delivery_note'] as $doctype) {
+            $fields = collect($this->withoutVite()->get($app.$doctype.'/new')->inertiaProps('layout'))
+                ->flatMap(fn (array $tab) => collect($tab['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1)));
+            $this->assertSame('customer_id.territory_id', $fields->firstWhere('name', 'territory_id')['fetchFrom'] ?? null, $doctype);
+
+            $this->getJson($app.$doctype.'/fetch/customer_id?value='.$customer)->assertOk()
+                ->assertJsonFragment(['name' => 'territory_id', 'value' => (string) $this->zone, 'label' => 'Erbil Zone 1']);
+        }
+
+        $this->getJson($app.'quotation/fetch/customer_id?value=')->assertExactJson([['name' => 'territory_id', 'value' => null, 'label' => null]]);
+        $this->getJson($app.'sales_invoice/fetch/company_id?value=1')->assertExactJson([], 'Nothing is filled from the company');
+        $this->getJson($app.'sales_invoice/fetch/posting_date?value=1')->assertNotFound();
+    }
+
+    public function test_documents_saved_without_a_territory_take_it_when_their_customer_gets_one(): void
+    {
+        $customer = $this->customer('C-1');
+        $other = $this->customer('C-2');
+        $old = $this->sell($customer, '1000');
+        $chosen = $this->sell($customer, '1000');
+        DB::table('sales_invoices')->where('id', $chosen->id)->update(['territory_id' => $this->slemani]); // e.g. imported from ERPNext with its own
+        $others = $this->sell($other, '1000');
+        $this->assertNull($old->territory_id);
+
+        $this->documents->update(Document::for(DocType::named('customer'))->newQuery()->findOrFail($customer), ['territory_id' => $this->zone], $this->admin);
+
+        $this->assertSame([$this->zone, $this->slemani, null], [(int) $old->refresh()->territory_id, (int) $chosen->refresh()->territory_id, $others->refresh()->territory_id],
+            'Its invoice without one takes it; one that has a territory keeps it; other customers\' invoices are left alone');
+
+        DB::table('customers')->where('id', $other)->update(['territory_id' => $this->erbil]); // e.g. set before this release
+        $this->assertSame(1, Territories::fillFromCustomers());
+        $this->assertSame($this->erbil, (int) $others->refresh()->territory_id);
+    }
+
+    public function test_the_sales_invoice_list_shows_the_territory(): void
+    {
+        $this->sell($this->customer('C-1', $this->zone), '1000');
+
+        $list = $this->withoutVite()->get('http://acme.zanix.test/next/d/sales_invoice')->inertiaProps('list');
+        $at = collect($list['columns'])->search(fn (array $c) => $c['key'] === 'territory_id');
+        $this->assertNotFalse($at, 'A Territory column');
+        $this->assertStringContainsString('Erbil Zone 1', json_encode($list['rows'][0]['cells'][$at], JSON_UNESCAPED_UNICODE));
     }
 
     public function test_a_pricing_rule_for_a_territory_covers_its_zones_only(): void

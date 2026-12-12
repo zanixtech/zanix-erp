@@ -30,4 +30,27 @@ final class Territories
 
         return $ids;
     }
+
+    /** The sales documents that carry a territory (spec §6.3). */
+    public const DOCUMENTS = ['quotations', 'sales_orders', 'delivery_notes', 'sales_invoices'];
+
+    /**
+     * Documents saved without a territory take their customer's (all of them, or
+     * one customer's), as new ones do when saved. A territory chosen on a
+     * document is kept.
+     *
+     * @return int documents filled
+     */
+    public static function fillFromCustomers(?int $customerId = null): int
+    {
+        $filled = 0;
+        foreach (self::DOCUMENTS as $table) {
+            $filled += DB::table($table)->whereNull('territory_id')
+                ->when($customerId, fn ($q) => $q->where('customer_id', $customerId))
+                ->whereExists(fn ($q) => $q->from('customers')->whereColumn('customers.id', "{$table}.customer_id")->whereNotNull('customers.territory_id'))
+                ->update(['territory_id' => DB::raw("(select territory_id from customers where customers.id = {$table}.customer_id)")]);
+        }
+
+        return $filled;
+    }
 }

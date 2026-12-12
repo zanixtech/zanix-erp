@@ -9,7 +9,7 @@ use App\Permissions\UserManager;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
-/** Any doc type's list on the React screens: the same columns, search, filters, sorting and permissions as the Filament list (spec §4.2). */
+/** Any doc type's list on the React screens: the same columns, search, filters, sorting and permissions (spec §4.2). */
 class DocumentListTest extends MetadataTestCase
 {
     private const LIST = 'http://acme.zanix.test/next/d/test_order';

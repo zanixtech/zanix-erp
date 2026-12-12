@@ -2,9 +2,7 @@
 
 namespace Tests\Feature\Frontend;
 
-use App\Filament\App\Pages\CustomizeForm;
-use App\Filament\App\Pages\HelpPage;
-use App\Filament\App\Pages\TranslateLabels;
+use App\LearningHub\LearningHub;
 use App\Metadata\CustomFieldManager;
 use App\Metadata\DefaultScope;
 use App\Metadata\FieldDefaults;
@@ -132,9 +130,7 @@ class CustomizeScreensTest extends MetadataTestCase
         $this->get(self::APP.'/settings/form-labels')->assertRedirect('/next/settings/form-labels');
         $this->get(self::APP.'/customize-form/company')->assertRedirect('/next/customize-form/company');
         $this->get(self::APP.'/help/pos')->assertRedirect('/next/help/pos');
-        $this->assertSame(self::APP.'/next/settings/form-labels', TranslateLabels::getUrl());
-        $this->assertSame(self::APP.'/next/customize-form/company', CustomizeForm::getUrl(['doctype' => 'company']));
-        $this->assertSame(self::APP.'/next/help/pos', HelpPage::urlFor('pos'));
+        $this->assertSame(self::APP.'/next/help/pos', LearningHub::pageUrl('pos'));
         $this->get(self::APP.'/next/customize-form/nothing')->assertNotFound();
     }
 

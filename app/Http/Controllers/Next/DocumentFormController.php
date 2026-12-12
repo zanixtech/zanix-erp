@@ -38,8 +38,8 @@ use Inertia\Response;
  * and read-only, built from metadata (App\Documents\FormLayout), and the
  * lifecycle steps (save, submit, cancel, amend, delete, the doc type's own
  * buttons). Every write goes through DocumentService, so validation,
- * numbering, calculations and messages are those of the Filament form, the
- * imports and the API. Errors come back at the field ("items.2.qty").
+ * numbering, calculations and messages are those of the imports and the
+ * API. Errors come back at the field ("items.2.qty").
  */
 final class DocumentFormController
 {
@@ -110,7 +110,7 @@ final class DocumentFormController
         return $saved instanceof Document ? back() : $saved;
     }
 
-    /** Submit (saving the draft first, as the Filament form does), cancel or amend. */
+    /** Submit (saving the draft first), cancel or amend. */
     public function lifecycle(Request $request, string $subdomain, string $doctype, int $id, string $step): RedirectResponse
     {
         [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
@@ -224,6 +224,32 @@ final class DocumentFormController
 
         return response()->json(collect(app(LinkOptions::class)->search((string) $link->linkTarget(), (string) $request->query('q'), $filters))
             ->map(fn ($label, $value) => ['value' => (string) $value, 'label' => (string) $label])->values());
+    }
+
+    /**
+     * The fields filled from the record a link now points at (ERPNext's "fetch
+     * from"), e.g. a sales invoice's territory from its customer: the form
+     * shows them as soon as the link is chosen.
+     *
+     * @return JsonResponse list of {name, value, label}
+     */
+    public function fetched(Request $request, string $subdomain, string $doctype, string $field): JsonResponse
+    {
+        [$docType] = $this->open($request, $doctype, PermissionType::Read);
+        $link = $docType->field($field);
+        abort_unless($link && $link->fieldtype === FieldType::Link, 404);
+
+        $id = $request->query('value');
+        $source = filled($id) && is_scalar($id) ? Document::for(DocType::named((string) $link->linkTarget()))->newQuery()->find($id) : null;
+
+        return response()->json($docType->dataFields()
+            ->filter(fn (DocField $target) => str_starts_with((string) $target->fetch_from, $field.'.'))
+            ->map(function (DocField $target) use ($source) {
+                $value = $source?->getAttribute(substr((string) $target->fetch_from, strpos((string) $target->fetch_from, '.') + 1));
+
+                return ['name' => $target->fieldname, 'value' => $value === null ? null : ($target->fieldtype === FieldType::Link ? (string) $value : $value),
+                    'label' => $target->fieldtype === FieldType::Link && filled($value) ? app(LinkOptions::class)->label((string) $target->linkTarget(), $value) : null];
+            })->values());
     }
 
     /** @return array{0: DocType, 1: User} */

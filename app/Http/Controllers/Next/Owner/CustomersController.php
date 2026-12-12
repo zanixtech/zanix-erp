@@ -4,8 +4,6 @@ namespace App\Http\Controllers\Next\Owner;
 
 use App\Enums\OwnerRole;
 use App\Enums\TenantStatus;
-use App\Filament\Owner\Resources\Customers\CustomerResource;
-use App\Filament\Owner\Resources\Customers\Pages\ListCustomers;
 use App\Frontend\Area;
 use App\Frontend\Paged;
 use App\Http\Controllers\WebsiteController;
@@ -50,7 +48,7 @@ final class CustomersController
             'customers' => Paged::of($page, fn (Tenant $t) => $this->row($t, $role)),
             'plans' => Plan::query()->where('is_active', true)->orderBy('sort')->get(['id', 'name'])
                 ->map(fn (Plan $p) => ['value' => (string) $p->id, 'label' => $p->name])->all(),
-            'gateways' => collect(CustomerResource::handGateways())->map(fn (string $label, string $key) => ['value' => $key, 'label' => $label])->values()->all(),
+            'gateways' => collect($this->customers->handGateways())->map(fn (string $label, string $key) => ['value' => $key, 'label' => $label])->values()->all(),
             'charts' => collect(WebsiteController::charts())->map(fn (array $c, string $key) => ['value' => $key, 'label' => $c['name'], 'help' => $c['help']])->values()->all(),
             'defaultChart' => (string) config('zanix.default_chart'),
             'domain' => '.'.config('zanix.domain'),
@@ -80,7 +78,7 @@ final class CustomersController
             'plan_id' => __('Plan'), 'billing_cycle' => __('Billed'),
         ]);
 
-        $this->customers->create(ListCustomers::newTenant($data), filled($data['plan_id'] ?? null) ? (int) $data['plan_id'] : null, $data['billing_cycle'] ?? 'monthly')->send();
+        $this->customers->create(Customers::newTenant($data), filled($data['plan_id'] ?? null) ? (int) $data['plan_id'] : null, $data['billing_cycle'] ?? 'monthly')->send();
 
         return back();
     }
@@ -114,7 +112,7 @@ final class CustomersController
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
             'months' => ['required', 'integer', 'min:1', 'max:36'],
-            'gateway' => ['required', Rule::in(array_keys(CustomerResource::handGateways()))],
+            'gateway' => ['required', Rule::in(array_keys($this->customers->handGateways()))],
             'received_on' => ['required', 'date'],
             'reference' => ['nullable', 'string', 'max:140'],
             'note' => ['nullable', 'string', 'max:500'],
@@ -215,7 +213,7 @@ final class CustomersController
             'defaults' => [
                 'plan_id' => $t->plan_id ? (string) $t->plan_id : '',
                 'billing_cycle' => $t->billing_cycle === 'yearly' ? 'yearly' : 'monthly',
-                'payment' => ['amount' => '', ...array_filter(CustomerResource::paymentDefaults($t), fn ($v) => $v !== null)],
+                'payment' => ['amount' => '', ...array_filter($this->customers->paymentDefaults($t), fn ($v) => $v !== null)],
             ],
         ];
     }

@@ -9,7 +9,7 @@ use App\Permissions\UserManager;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Accounting\AccountingTestCase;
 
-/** A fixed report on the React screens: the same filters, figures and exports as the Filament page (spec §3, §5). */
+/** A fixed report on the React screens: the same filters, figures and exports as before the move to React (spec §3, §5). */
 class ReportScreenTest extends AccountingTestCase
 {
     private const TB = 'http://acme.zanix.test/next/reports/trial-balance';
@@ -38,7 +38,7 @@ class ReportScreenTest extends AccountingTestCase
         );
 
         $rows = collect($this->props()['result']['rows'])->keyBy(fn ($row) => trim($row['cells'][0]));
-        $this->assertContains('1,234,567.891', $rows['1110 · Cash']['cells'], 'Never rounded, as on the Filament page');
+        $this->assertContains('1,234,567.891', $rows['1110 · Cash']['cells'], 'Never rounded');
         $this->assertGreaterThan(0, $rows['1110 · Cash']['indent'], 'The chart shows as a tree');
     }
 
@@ -97,8 +97,8 @@ class ReportScreenTest extends AccountingTestCase
     {
         $this->get(self::TB)->assertInertia(function (Assert $page) {
             $items = collect($page->toArray()['props']['sidebar'])->pluck('items')->flatten(1);
-            $this->assertTrue($items->firstWhere('url', self::TB)['active'], 'The report links to its React screen and is marked as open');
-            $this->assertTrue($items->pluck('url')->contains(fn (string $url) => ! str_contains($url, '/next/')), 'Screens not moved yet still open the current interface');
+            $this->assertTrue($items->firstWhere('url', '/next/reports/trial-balance')['active'] ?? false, 'The report links to its React screen and is marked as open');
+            $this->assertTrue($items->pluck('url')->every(fn (string $url) => str_starts_with($url, '/next')), 'Every screen is a React screen on this site');
         });
     }
 

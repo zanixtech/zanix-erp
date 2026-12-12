@@ -53,6 +53,11 @@ abstract class ReturnController extends TransactionController
         return $this->kind() === 'sales' ? 'income_account_id' : 'expense_account_id';
     }
 
+    protected function keepsTerritory(): bool
+    {
+        return true;
+    }
+
     public function prepare(array $data): array
     {
         $invoice = filled($data['return_against_id'] ?? null) ? DB::table($this->invoiceType().'s')->find($data['return_against_id']) : null;

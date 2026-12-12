@@ -4,7 +4,6 @@ namespace Tests\Feature\Tenancy;
 
 use App\Models\OwnerUser;
 use App\Models\User;
-use Filament\Facades\Filament;
 use Tests\TenantTestCase;
 
 class AuthenticationTest extends TenantTestCase
@@ -43,9 +42,12 @@ class AuthenticationTest extends TenantTestCase
 
     public function test_inactive_owner_staff_cannot_use_the_owner_portal(): void
     {
-        $owner = OwnerUser::factory()->create(['is_active' => false]);
+        $owner = OwnerUser::factory()->create(['email' => 'old@zanix.test', 'is_active' => false]);
 
-        $this->assertFalse($owner->canAccessPanel(Filament::getPanel('owner')));
-        $this->assertFalse($owner->canAccessPanel(Filament::getPanel('app')));
+        $this->post('http://zanix.test/next/owner/login', ['email' => 'old@zanix.test', 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->assertGuest('owner');
+
+        // Turned off while signed in: refused on the next request.
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/next/owner/profile')->assertForbidden();
     }
 }

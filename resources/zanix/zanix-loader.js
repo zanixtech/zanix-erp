@@ -243,8 +243,8 @@
         if (o && o.until && typeof o.until.then === 'function') o.until.then(page.hide, page.hide);
       },
       hide: function (o) {
-        // Zanix ERP change: look the element up again. After a Livewire SPA
-        // navigation the cached element is detached and the visible one is new.
+        // Zanix ERP change: look the element up again, in case the page replaced
+        // it since (the cached element is then detached and the visible one is new).
         el = document.getElementById('zx-page') || el;
         if (!el) return;
         var target = el;

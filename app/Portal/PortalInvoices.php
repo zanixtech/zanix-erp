@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\DB;
 /**
  * A customer's invoices in the portal (spec §6.3): only that customer's
  * submitted invoices, what is owed, and amounts in the invoice's currency.
- * The React screen and the Filament page (until phase 6) share it.
  */
 final class PortalInvoices
 {

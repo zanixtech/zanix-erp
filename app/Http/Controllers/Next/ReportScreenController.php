@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * A fixed report on the React screens (spec §3, §5): the same filters, results,
- * permissions and exports as the Filament report page, from the same Report
+ * permissions and exports as everywhere else, from the same Report
  * class. The filters live in the address, so a report can be bookmarked and
  * shared; everything that depends on them (options, which fields show, the
  * fields a change resets) is worked out here, not in the browser.
@@ -132,7 +132,7 @@ final class ReportScreenController
         return url('next/reports/'.$report).($query ? '?'.http_build_query($query) : '');
     }
 
-    /** The table as the screen shows it: amounts formatted exactly as on the Filament page and in the PDF. */
+    /** The table as the screen shows it: amounts formatted exactly as in the PDF. */
     private function table(ReportResult $result): array
     {
         $cells = fn (array $row) => array_map(fn (array $c) => ReportExporter::cell($row, $c, $result), $result->columns);

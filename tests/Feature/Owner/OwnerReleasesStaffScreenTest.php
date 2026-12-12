@@ -3,8 +3,6 @@
 namespace Tests\Feature\Owner;
 
 use App\Enums\OwnerRole;
-use App\Filament\Owner\Resources\Releases\ReleaseResource;
-use App\Filament\Owner\Resources\Staff\StaffResource;
 use App\Models\OwnerUser;
 use App\Models\Release;
 use App\Notices\NoticeDisplay;
@@ -200,9 +198,6 @@ class OwnerReleasesStaffScreenTest extends MetadataTestCase
         $this->get("http://zanix.test/owner/releases/{$this->new->id}/edit")->assertRedirect("/next/owner/releases/{$this->new->id}/edit");
         $this->get('http://zanix.test/owner/staff')->assertRedirect('/next/owner/staff');
         $this->get('http://zanix.test/owner/staff/create')->assertRedirect('/next/owner/staff/create');
-        $this->assertSame('http://zanix.test/next/owner/releases', ReleaseResource::getUrl());
-        $this->assertSame("http://zanix.test/next/owner/releases/{$this->new->id}/edit", ReleaseResource::getUrl('edit', ['record' => $this->new]));
-        $this->assertSame('http://zanix.test/next/owner/staff/create', StaffResource::getUrl('create'));
     }
 
     private function signIn(OwnerRole $role): OwnerUser

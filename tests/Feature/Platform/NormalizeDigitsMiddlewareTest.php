@@ -25,23 +25,4 @@ class NormalizeDigitsMiddlewareTest extends TestCase
         $this->postJson('/_test/echo', ['lines' => [['qty' => '٣', 'rate' => '۱۴۷۰']]])
             ->assertJson(['lines' => [['qty' => '3', 'rate' => '1470']]]);
     }
-
-    public function test_livewire_updates_are_normalised_but_signed_snapshots_are_not(): void
-    {
-        $snapshot = json_encode(['data' => ['label' => '٥'], 'checksum' => 'abc']);
-
-        $this->postJson('/_test/echo', [
-            'components' => [[
-                'snapshot' => $snapshot,
-                'updates' => ['data.qty' => '٤٢'],
-                'calls' => [['method' => 'save', 'params' => ['۹']]],
-            ]],
-        ])->assertJson([
-            'components' => [[
-                'snapshot' => $snapshot,
-                'updates' => ['data.qty' => '42'],
-                'calls' => [['method' => 'save', 'params' => ['9']]],
-            ]],
-        ]);
-    }
 }

@@ -21,6 +21,8 @@ use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
 use App\Http\Controllers\Next\HelpController;
 use App\Http\Controllers\Next\HomeController;
+use App\Http\Controllers\Next\NotificationsController;
+use App\Http\Controllers\Next\OldAddress;
 use App\Http\Controllers\Next\Owner\BackupsController as OwnerBackupsController;
 use App\Http\Controllers\Next\Owner\CustomersController as OwnerCustomersController;
 use App\Http\Controllers\Next\Owner\DemoController as OwnerDemoController;
@@ -67,8 +69,6 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireOwnerTwoFactor;
 use App\Http\Middleware\RequireTwoFactorByPolicy;
 use App\Http\Middleware\SetLocale;
-use App\Http\Middleware\UseAppPanel;
-use App\Http\Middleware\UseOwnerPanel;
 use App\Models\Language;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -81,7 +81,7 @@ use Illuminate\Validation\Rule;
 use Stancl\Tenancy\Middleware\InitializeTenancyBySubdomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 
-// Main domain only. Tenant subdomains are served by the "app" Filament panel.
+// Main domain only: the public website.
 Route::domain(config('zanix.domain'))->group(function () {
     // The public website (spec §9.1): what Zanix does, plans and prices, and the signup.
     Route::get('/', [WebsiteController::class, 'home'])->name('home');
@@ -146,7 +146,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
 
 // The owner portal's React screens (spec §3, §8) on the main domain, for Zanix staff (guard "owner").
 Route::domain(config('zanix.domain'))
-    ->middleware(['web', UseOwnerPanel::class, SetLocale::class, HandleInertiaRequests::class])
+    ->middleware(['web', SetLocale::class, HandleInertiaRequests::class])
     ->prefix('next/'.config('zanix.owner_path'))
     ->group(function () {
         Route::controller(SignInController::class)->group(function () {
@@ -158,6 +158,8 @@ Route::domain(config('zanix.domain'))
         Route::middleware(['auth:owner', AuthenticateSession::class, RequireOwnerTwoFactor::class])->group(function () {
             Route::post('/logout', [SignInController::class, 'destroy'])->name('zanix.owner.logout');
             Route::get('/profile', [ProfileController::class, 'show'])->name('zanix.owner.profile');
+            Route::post('/notifications/read', [NotificationsController::class, 'read'])->name('zanix.owner.notifications.read');
+            Route::delete('/notifications', [NotificationsController::class, 'clear'])->name('zanix.owner.notifications.clear');
             Route::put('/profile', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('zanix.owner.profile.update');
             Route::controller(TwoFactorController::class)->group(function () {
                 Route::get('/profile/two-factor', 'show')->name('zanix.owner.two-factor');
@@ -240,7 +242,7 @@ Route::domain(config('zanix.domain'))
         });
     });
 
-// The owner portal's Filament addresses for these screens, from bookmarks and old links.
+// The owner portal's old addresses for these screens, from bookmarks and old links.
 Route::domain(config('zanix.domain'))->middleware('web')->prefix(config('zanix.owner_path'))->group(function () {
     Route::redirect('/login', '/next/'.config('zanix.owner_path').'/login');
     Route::redirect('/profile', '/next/'.config('zanix.owner_path').'/profile');
@@ -249,7 +251,7 @@ Route::domain(config('zanix.domain'))->middleware('web')->prefix(config('zanix.o
 
 // Signing in to the ERP (spec §4.9): the password, then the authenticator code for people who use two-factor.
 Route::domain('{subdomain}.'.config('zanix.domain'))
-    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, UseAppPanel::class, SetLocale::class, HandleInertiaRequests::class])
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, SetLocale::class, HandleInertiaRequests::class])
     ->group(function () {
         Route::controller(SignInController::class)->prefix('next')->group(function () {
             Route::get('/login', 'show')->name('zanix.next.login');
@@ -257,16 +259,15 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::get('/login/code', 'code')->name('zanix.next.login.code');
             Route::post('/login/code', 'verify')->middleware('throttle:10,1');
         });
-        // The Filament addresses of these screens, from bookmarks and old links.
+        // The old addresses of these screens, from bookmarks and old links.
         Route::redirect('/login', '/next/login');
         Route::redirect('/profile', '/next/profile');
         Route::redirect('/multi-factor-authentication/set-up', '/next/profile/two-factor');
     });
 
-// The new React screens (spec §3), moving over from Filament screen by screen; signed in
-// with the same session and held to the same checks as the ERP panel.
+// The ERP's React screens (spec §3), for signed-in users, with the session and security checks.
 Route::domain('{subdomain}.'.config('zanix.domain'))
-    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, UseAppPanel::class,
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class,
         'auth:web', AuthenticateSession::class, EnforceSessionSecurity::class, RequireTwoFactorByPolicy::class, DemoRestrictions::class, SetLocale::class, HandleInertiaRequests::class])
     ->prefix('next')
     ->group(function () {
@@ -297,6 +298,9 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::post('/portal-users/{id}/toggle', [PortalUsersController::class, 'toggle'])->whereNumber('id')->name('zanix.next.portal-users.toggle');
 
         // Your own account: devices, API, approval PIN, Telegram (spec §4.7, §4.9, §4.13, §6.3); the version (spec §4.8).
+        Route::post('/notifications/read', [NotificationsController::class, 'read'])->name('zanix.next.notifications.read');
+        Route::delete('/notifications', [NotificationsController::class, 'clear'])->name('zanix.next.notifications.clear');
+
         Route::controller(SessionsController::class)->group(function () {
             Route::get('/my-sessions', 'mine')->name('zanix.next.my-sessions');
             Route::delete('/my-sessions', 'signOutOthers')->name('zanix.next.my-sessions.others');
@@ -428,6 +432,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::get('/d/{doctype}/new', 'create')->name('zanix.next.documents.create');
             Route::post('/d/{doctype}', 'store')->name('zanix.next.documents.store');
             Route::get('/d/{doctype}/links/{field}', 'links')->name('zanix.next.documents.links');
+            Route::get('/d/{doctype}/fetch/{field}', 'fetched')->name('zanix.next.documents.fetch');
             Route::get('/d/{doctype}/{id}', 'show')->name('zanix.next.documents.show');
             Route::put('/d/{doctype}/{id}', 'update')->name('zanix.next.documents.update');
             Route::delete('/d/{doctype}/{id}', 'destroy')->name('zanix.next.documents.destroy');
@@ -448,7 +453,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         });
     });
 
-// Tenant subdomains: small endpoints outside the panel.
+// Tenant subdomains: small endpoints outside the screens.
 Route::domain('{subdomain}.'.config('zanix.domain'))
     ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, 'auth:web', EnforceSessionSecurity::class, SetLocale::class])
     ->group(function () {
@@ -499,3 +504,29 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::get('/receipt/{invoice}', [PosController::class, 'receipt'])->whereNumber('invoice')->name('zanix.pos.receipt');
         });
     });
+
+/*
+ * The addresses of the old screens (before React), from bookmarks, saved shortcuts
+ * and old notifications (spec §3): each leads to its React screen with the
+ * query kept. Most are the same path under /next; the customer portal's
+ * invoices moved to /next/portal. Only these paths, so a mistyped address is
+ * still "not found"; signing in happens on the React screen.
+ */
+$oldErp = implode('|', [
+    'desktop', 'setup', 'pos', 'pos-held-sales', 'portal-users', 'help/[^/]+', 'reports/[^/]+', 'customize-form/[^/]+',
+    'accounting/chart-of-accounts', 'crm/pipeline',
+    'my-sessions', 'device-limit', 'api-tokens', 'api-docs', 'approval-pin', 'telegram', 'zanix-version',
+    'd/[a-z0-9_]+', 'd/[a-z0-9_]+/new', 'd/[a-z0-9_]+/[0-9]+',
+    'settings/(?:email|export|form-labels|plan-users|security|storage)',
+    'settings/(?:naming-series|print-formats|roles|security-log|users|webhooks)(?:/.*)?',
+]);
+Route::domain('{subdomain}.'.config('zanix.domain'))->group(function () use ($oldErp) {
+    // The home page was the company's address itself.
+    Route::get('/{old?}', OldAddress::class)->where('old', "(?:{$oldErp})")->name('zanix.old.app');
+    Route::get('/portal/{old?}', OldAddress::class)->where('old', 'my-invoices')->defaults('to', '/next/portal')->name('zanix.old.portal');
+});
+Route::domain(config('zanix.domain'))->prefix(config('zanix.owner_path'))->group(function () {
+    Route::get('/{old?}', OldAddress::class)
+        ->where('old', '(?:(?:customers|plans|payments|backups|releases|staff)(?:/.*)?|demo|learning-hub|translations|number-words)')
+        ->name('zanix.old.owner');
+});

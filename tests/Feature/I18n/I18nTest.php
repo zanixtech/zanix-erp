@@ -23,14 +23,14 @@ class I18nTest extends MetadataTestCase
 
     public function test_translations_from_the_database_replace_shipped_ones_at_once(): void
     {
-        $key = $this->key('filament-panels', 'auth/pages/login', 'form.email.label', 'Email address');
+        $key = $this->key('', 'validation', 'accepted', 'The :attribute field must be accepted.');
         app()->setLocale('ckb');
-        $shipped = __('filament-panels::auth/pages/login.form.email.label');
+        $shipped = __('validation.accepted', ['attribute' => 'مەرج']);
 
-        app(TranslationEditor::class)->save($key, 'ckb', 'ئیمەیڵی کار', null);
+        app(TranslationEditor::class)->save($key, 'ckb', ':attribute دەبێت قبووڵ بکرێت.', null);
 
-        $this->assertNotSame('ئیمەیڵی کار', $shipped);
-        $this->assertSame('ئیمەیڵی کار', __('filament-panels::auth/pages/login.form.email.label'));
+        $this->assertNotSame('مەرج دەبێت قبووڵ بکرێت.', $shipped);
+        $this->assertSame('مەرج دەبێت قبووڵ بکرێت.', __('validation.accepted', ['attribute' => 'مەرج']));
     }
 
     public function test_zanix_sentences_are_translated_by_their_english_text(): void
@@ -47,8 +47,8 @@ class I18nTest extends MetadataTestCase
         Language::query()->create(['code' => 'fa', 'name' => 'Persian', 'native_name' => 'فارسی', 'direction' => 'rtl', 'sort' => 4]);
         Language::flush();
 
-        $this->assertSame('rtl', __('filament-panels::layout.direction', [], 'fa'));
-        $this->assertSame('ltr', __('filament-panels::layout.direction', [], 'en'));
+        $this->assertSame('rtl', Language::directionOf('fa'));
+        $this->assertSame('ltr', Language::directionOf('en'));
     }
 
     public function test_each_user_sees_their_own_language_and_direction(): void
@@ -108,12 +108,12 @@ class I18nTest extends MetadataTestCase
         $this->assertGreaterThan(1000, $result['keys']);
         $this->assertTrue(TranslationKey::query()->where(['namespace' => '', 'group' => '*', 'key' => 'Changes saved.'])->exists(), 'Zanix strings');
         $this->assertTrue(TranslationKey::query()->where(['namespace' => '', 'group' => 'validation', 'key' => 'required'])->exists(), 'Laravel strings');
-        $email = TranslationKey::query()->where(['namespace' => 'filament-panels', 'group' => 'auth/pages/login', 'key' => 'form.email.label'])->sole();
-        $this->assertSame(Translation::FILE, Translation::query()->where(['translation_key_id' => $email->id, 'locale' => 'ckb'])->value('origin'));
+        $required = TranslationKey::query()->where(['namespace' => '', 'group' => 'validation', 'key' => 'required'])->sole();
+        $this->assertSame(Translation::FILE, Translation::query()->where(['translation_key_id' => $required->id, 'locale' => 'ckb'])->value('origin'), 'Zanix ships Kurdish for Laravel\'s messages');
 
-        app(TranslationEditor::class)->save($email, 'ckb', 'ئیمەیڵی کار', null);
+        app(TranslationEditor::class)->save($required, 'ckb', ':attribute پێویستە.', null);
         app(TranslationScanner::class)->scan();
-        $this->assertSame('ئیمەیڵی کار', Translation::query()->where(['translation_key_id' => $email->id, 'locale' => 'ckb'])->value('value'));
+        $this->assertSame(':attribute پێویستە.', Translation::query()->where(['translation_key_id' => $required->id, 'locale' => 'ckb'])->value('value'));
     }
 
     public function test_zanix_ships_kurdish_for_its_screens_form_labels_and_choices_and_people_still_win(): void
@@ -125,7 +125,6 @@ class I18nTest extends MetadataTestCase
         $this->assertSame(['کۆی گشتی (دراوی کۆمپانیا)', Translation::FILE], array_values(Translation::query()->where(['translation_key_id' => $label->id, 'locale' => 'ckb'])->first(['value', 'origin'])->toArray()));
         $this->assertSame('پسوولەی فرۆشتن', __('Sales Invoice', [], 'ckb'));
         $this->assertSame('پرسیار دەربارەی ئەم مەرجانە: بنووسە بۆ info@example.com.', __('Questions about these Terms: write to :email.', ['email' => 'info@example.com'], 'ckb'), 'The legal pages too, with the company details filled in');
-        $this->assertSame('وشەی نهێنی', __('filament-panels::auth/pages/login.form.password.label', [], 'ckb'), 'Zanix corrects Filament\'s own Kurdish');
         app()->setLocale('ckb');
         $this->assertSame(['Credit on account' => 'باڵانس لەسەر هەژمار', 'Refund' => 'گەڕاندنەوەی پارە'],
             DocType::named('sales_return')->fields()->where('fieldname', 'refund_mode')->sole()->selectChoices(), 'Choices show in the user\'s language; the value saved stays English');

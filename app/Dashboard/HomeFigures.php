@@ -4,11 +4,11 @@ namespace App\Dashboard;
 
 use App\Crm\CrmDocTypes;
 use App\Documents\DocumentUrls;
-use App\Filament\App\Pages\CrmPipelinePage;
 use App\Models\Company;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
+use App\Navigation\Screens;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Printing\Money;
@@ -140,7 +140,7 @@ class HomeFigures
         }
         if ($this->can('lead') && ($n = $this->rows('lead')->where('owner_id', $this->user->id)->whereIn('stage', CrmDocTypes::OPEN)->where('next_follow_up', '<=', $today)->count())) {
             $todos[] = ['key' => 'follow_ups', 'label' => trans_choice('You have :count lead to follow up today.|You have :count leads to follow up today.', $n),
-                'url' => CrmPipelinePage::canAccess() ? CrmPipelinePage::getUrl() : DocumentUrls::list('lead')];
+                'url' => Screens::appPage('crm_pipeline', $this->user)?->url ?? DocumentUrls::list('lead')];
         }
         $drafts = [
             'sales_invoice' => ':count draft sales invoice is waiting to be submitted.|:count draft sales invoices are waiting to be submitted.',

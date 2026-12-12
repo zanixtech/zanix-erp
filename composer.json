@@ -7,12 +7,14 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "filament/filament": "^5.10",
+        "chillerlan/php-qrcode": "^5.0",
         "inertiajs/inertia-laravel": "^3.8",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
         "mpdf/mpdf": "^8.3",
+        "pragmarx/google2fa": "^9.1",
+        "pragmarx/google2fa-qrcode": "^4.0",
         "stancl/tenancy": "^3.10",
         "twig/twig": "^3.21"
     },
@@ -57,8 +59,7 @@
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
-            "@php artisan package:discover --ansi",
-            "@php artisan filament:upgrade"
+            "@php artisan package:discover --ansi"
         ],
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force"

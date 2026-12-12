@@ -4,9 +4,6 @@ namespace Tests\Feature\Frontend;
 
 use App\Desktop\DesktopLinks;
 use App\Documents\DocumentUrls;
-use App\Filament\App\Pages\Documents\CreateDocument;
-use App\Filament\App\Pages\Documents\EditDocument;
-use App\Filament\App\Pages\Documents\ListDocuments;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\Metadata\MetadataTestCase;
 
@@ -31,9 +28,6 @@ class DocumentPagesSwitchTest extends MetadataTestCase
 
     public function test_every_link_to_a_document_points_to_the_react_screens(): void
     {
-        $this->assertSame(self::HOST.'/next/d/customer', ListDocuments::getUrl(['doctype' => 'customer']));
-        $this->assertSame(self::HOST.'/next/d/customer/new?customer_name=Jaff', CreateDocument::getUrl(['doctype' => 'customer', 'customer_name' => 'Jaff']));
-        $this->assertSame('/next/d/company/7', EditDocument::getUrl(['doctype' => 'company', 'id' => 7], isAbsolute: false));
         $this->assertSame(self::HOST.'/next/d/company/7', DocumentUrls::edit('company', 7));
         $this->assertSame(self::HOST.'/next/d/currency_exchange/new?from_currency=USD', DocumentUrls::create('currency_exchange', ['from_currency' => 'USD']));
         $this->assertSame(self::HOST.'/next/d/item', DocumentUrls::list('item'));

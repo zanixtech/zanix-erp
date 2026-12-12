@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Frontend\Area;
+use App\Frontend\Bell;
 use App\Frontend\ShellNotices;
 use App\Frontend\Sidebar;
 use App\Frontend\UiStrings;
@@ -67,10 +68,16 @@ class HandleInertiaRequests extends Middleware
                 default => [],
             },
             'strings' => fn () => UiStrings::all(),
-            // Banners above every screen and the update prompt, as on the Filament pages.
+            // Banners above every screen, and the update prompt.
             'banners' => fn () => tenancy()->initialized && $user instanceof User ? ShellNotices::banners($user) : [],
             'update' => fn () => tenancy()->initialized && $user instanceof User ? ShellNotices::update($user) : null,
             // Notices sent while handling this or the previous request (App\Notices\Notice::send), shown once.
+            // Notices kept for later (the bell): the ERP and the owner portal.
+            'bell' => fn () => match (true) {
+                $user instanceof User && tenancy()->initialized => Bell::for($user, Area::App),
+                $owner instanceof OwnerUser => Bell::for($owner, Area::Owner),
+                default => null,
+            },
             'notices' => fn () => $request->hasSession() ? $request->session()->pull(NoticeDisplay::SESSION_KEY, []) : [],
         ];
     }

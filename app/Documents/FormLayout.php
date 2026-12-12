@@ -10,10 +10,9 @@ use App\Models\DocType;
 /**
  * The form of any doc type from its metadata (spec §4.2), described as data
  * for the React screens: tab, section and column breaks become the layout,
- * data fields become inputs, table fields become child tables. The same
- * rules as the Filament form (App\Filament\App\Documents\DocumentForm):
- * required fields always show; optional ones can be hidden for everyone or
- * by the user ("My form"); read-only fields are shown, never sent back.
+ * data fields become inputs, table fields become child tables. Required
+ * fields always show; optional ones can be hidden for everyone or by the
+ * user ("My form"); read-only fields are shown, never sent back.
  * Validation stays in DocumentService.
  */
 final class FormLayout
@@ -82,6 +81,7 @@ final class FormLayout
             'options' => $field->fieldtype === FieldType::Select
                 ? collect($field->selectChoices())->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values()->all() : null,
             'link' => $field->linkTarget(),
+            'fetchFrom' => $field->fetch_from,
             'translatable' => (bool) $field->is_translatable,
         ], fn ($v) => $v !== null && $v !== false) + ['required' => (bool) $field->is_required, 'readOnly' => (bool) $field->is_read_only];
     }

@@ -2,13 +2,8 @@
 
 namespace App\Models;
 
+use App\Auth\HasTwoFactor;
 use Database\Factories\UserFactory;
-use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
-use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
-use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
-use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
-use Filament\Models\Contracts\FilamentUser;
-use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -21,10 +16,10 @@ use Laravel\Sanctum\HasApiTokens;
 /** A user of one tenant. Stored in the tenant's own database. */
 #[Fillable(['name', 'email', 'password', 'locale', 'default_company_id', 'is_admin', 'is_active', 'telegram_chat_id'])]
 #[Hidden(['password', 'remember_token', 'approval_pin', 'telegram_chat_id'])]
-class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
+class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery, Notifiable;
+    use HasApiTokens, HasFactory, HasTwoFactor, Notifiable;
 
     protected function casts(): array
     {
@@ -65,10 +60,5 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function roleIds(): array
     {
         return $this->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->all();
-    }
-
-    public function canAccessPanel(Panel $panel): bool
-    {
-        return $panel->getId() === 'app' && $this->is_active && tenancy()->initialized;
     }
 }

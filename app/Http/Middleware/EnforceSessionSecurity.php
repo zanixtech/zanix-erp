@@ -2,14 +2,14 @@
 
 namespace App\Http\Middleware;
 
-use App\Filament\App\Pages\Security\DeviceLimit;
+use App\Frontend\ReactUrl;
 use App\Models\User;
 use App\Models\UserSession;
 use App\Security\SecuritySettings;
 use App\Security\SessionTracker;
 use Closure;
-use Filament\Facades\Filament;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -25,7 +25,7 @@ class EnforceSessionSecurity
 
     public function handle(Request $request, Closure $next): Response
     {
-        $user = Filament::auth()->user();
+        $user = Auth::guard('web')->user();
 
         if (! $user instanceof User) {
             return $next($request);
@@ -47,8 +47,8 @@ class EnforceSessionSecurity
         }
 
         if ($session->status === UserSession::PENDING && ! $this->tracker->activatePendingIfRoom($session)
-            && ! $request->routeIs(DeviceLimit::getRouteName(), 'zanix.next.device-limit*', '*livewire.update', 'zanix.next.logout', 'filament.*.auth.logout')) {
-            return redirect()->to(DeviceLimit::getUrl());
+            && ! $request->routeIs('zanix.next.device-limit*', 'zanix.next.logout')) {
+            return redirect()->to(ReactUrl::to('device-limit'));
         }
 
         if ($session->last_active_at->lt(now()->subMinute())) {
@@ -60,7 +60,7 @@ class EnforceSessionSecurity
 
     private function signOut(Request $request, string $message): Response
     {
-        Filament::auth()->logout();
+        Auth::guard('web')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         $request->session()->flash('zanix.signed_out', $message);

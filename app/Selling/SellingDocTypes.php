@@ -272,7 +272,7 @@ final class SellingDocTypes
                     $kind === 'purchase' ? Field::data('bill_no', 'Supplier Invoice No.')->inSearch() : null,
                     $kind === 'purchase' ? Field::make('bill_date', FieldType::Date, 'Supplier Invoice Date') : null,
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
-                    $kind === 'sales' ? Field::link('territory_id', 'territory', 'Territory')->inFilter()->description('Empty: the customer\'s territory.') : null,
+                    $kind === 'sales' ? Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()->fetchFrom('customer_id.territory_id')->readOnly()->description('The customer\'s territory.') : null,
                     Field::column('column_break_1'),
                     Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')
@@ -319,7 +319,7 @@ final class SellingDocTypes
                         Field::data('pos_reviewed_by', 'Reviewed By')->readOnly(),
                         Field::section('commission_section', 'Sales Commission'),
 
-                        Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->linkFilters(['is_enabled' => true])
+                        Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->linkFilters(['is_enabled' => true])->fetchFrom('customer_id.sales_person_id')
                             ->description('Empty: the customer\'s usual salesperson.'),
                         Field::make('commission_rate', FieldType::Float, 'Commission (%)')->description('Empty: the salesperson\'s rate.'),
                         Field::make('total_commission', FieldType::Currency, 'Commission')->readOnly()->description('In the company\'s currency.'),
@@ -599,7 +599,7 @@ final class SellingDocTypes
                     $name === 'quotation' ? Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView() : null,
                     $name === 'sales_order' ? Field::make('delivery_date', FieldType::Date, 'Delivery Date')->inListView()->inFilter() : null,
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
-                    Field::link('territory_id', 'territory', 'Territory')->inFilter()->description('Empty: the customer\'s territory.'),
+                    Field::link('territory_id', 'territory', 'Territory')->inFilter()->fetchFrom('customer_id.territory_id')->readOnly()->description('The customer\'s territory.'),
                     Field::column('column_break_1'),
                     Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate'),

@@ -87,15 +87,16 @@ class OwnerSignInTest extends TenantTestCase
         $this->get('http://zanix.test/owner/login')->assertRedirect('/next/owner/login');
         $this->get('http://zanix.test/owner/profile')->assertRedirect('/next/owner/profile');
         $this->get('http://zanix.test/owner/multi-factor-authentication/set-up')->assertRedirect('/next/owner/profile/two-factor');
-        $this->get('http://zanix.test/owner')->assertRedirect('http://zanix.test/next/owner/login');
+        $this->followingRedirects()->get('http://zanix.test/owner')->assertInertia(fn (Assert $page) => $page->component('SignIn')->where('action', '/next/owner/login'));
         $this->get('http://zanix.test/next/owner/login')->assertOk();
         $this->get('http://acme.zanix.test/next/owner/login')->assertNotFound();
     }
 
-    public function test_old_filament_addresses_also_require_two_factor(): void
+    public function test_old_addresses_also_require_two_factor(): void
     {
         $owner = OwnerUser::factory()->create();
-        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/number-words')->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
+        $this->actingAs($owner, 'owner')->followingRedirects()->get('http://zanix.test/owner/number-words')
+            ->assertInertia(fn (Assert $page) => $page->component('Account/TwoFactor')->where('required', true));
 
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
         $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/number-words')->assertRedirect('http://zanix.test/next/owner/number-words');

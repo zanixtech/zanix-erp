@@ -107,6 +107,26 @@ class TerritoryAccountsTest extends MetadataTestCase
         ], $this->gl($invoice));
     }
 
+    public function test_a_rows_account_chosen_by_hand_is_kept_and_the_others_follow_the_customers_territory(): void
+    {
+        $otherSales = $this->account('4190', 'Other Sales', '4100', 'Income');
+        $duhok = $this->territory('Duhok', false, [['company_id' => $this->company->id, 'income_account_id' => $this->account('4103', 'Duhok Sales', '4100', 'Income'),
+            'cogs_account_id' => $this->account('5103', 'COGS Duhok', '5100', 'Expense')]]);
+        $draft = $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer('C-1', $this->zone), 'company_id' => $this->company->id,
+            'items' => [['item_id' => $this->fan, 'qty' => '1']]], $this->admin);
+        $row = $this->documents->rows($draft, 'items')->sole();
+        $this->assertSame([$this->id('4101'), $this->id('5101')], [(int) $row->income_account_id, (int) $row->expense_account_id]);
+
+        $draft = $this->documents->update($draft, ['items' => [['id' => $row->id, 'item_id' => $this->fan, 'qty' => '1', 'income_account_id' => $otherSales, 'expense_account_id' => $row->expense_account_id]]], $this->admin);
+        $row = $this->documents->rows($draft, 'items')->sole();
+        $this->assertSame([$otherSales, $this->id('5101')], [(int) $row->income_account_id, (int) $row->expense_account_id], 'The sales account chosen by hand is kept');
+
+        $draft = $this->documents->update($draft, ['customer_id' => $this->customer('C-2', $duhok), 'items' => [['id' => $row->id, 'item_id' => $this->fan, 'qty' => '1', 'income_account_id' => $row->income_account_id, 'expense_account_id' => $row->expense_account_id]]], $this->admin);
+        $row = $this->documents->rows($draft, 'items')->sole();
+        $this->assertSame([$otherSales, $this->id('5103')], [(int) $row->income_account_id, (int) $row->expense_account_id],
+            'Another customer: the cost-of-goods account Zanix filled in follows their territory; the one chosen by hand stays');
+    }
+
     public function test_a_return_and_a_payment_come_off_the_same_accounts(): void
     {
         $customer = $this->customer('C-1', $this->zone);

@@ -98,8 +98,8 @@ class LeadsTest extends MetadataTestCase
         $sidebar = $this->withoutVite()->get('http://acme.zanix.test/next')->inertiaProps('sidebar');
         $groupOf = fn (string $url) => collect($sidebar)->first(fn (array $group) => in_array($url, array_column($group['items'], 'url'), true))['label'] ?? null;
 
-        $this->assertSame(['CRM', 'CRM'], [$groupOf('http://acme.zanix.test/next/crm/pipeline'), $groupOf('http://acme.zanix.test/next/d/lead')]);
-        $this->assertSame(['POS', 'POS', 'POS'], [$groupOf('http://acme.zanix.test/next/pos'), $groupOf('http://acme.zanix.test/next/d/pos_profile'), $groupOf('http://acme.zanix.test/next/d/pos_shift')], 'Not "Crm" or "Pos"');
+        $this->assertSame(['CRM', 'CRM'], [$groupOf('/next/crm/pipeline'), $groupOf('/next/d/lead')]);
+        $this->assertSame(['POS', 'POS', 'POS'], [$groupOf('/next/pos'), $groupOf('/next/d/pos_profile'), $groupOf('/next/d/pos_shift')], 'Not "Crm" or "Pos"');
     }
 
     private function lead(array $values = []): Document

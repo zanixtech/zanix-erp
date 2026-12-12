@@ -19,8 +19,8 @@ use RuntimeException;
 
 /**
  * What the Zanix team does with a customer in the owner portal (spec §8.1–8.3,
- * §8.7): who may do what, and the steps themselves. The React screen and the
- * old Filament page both use it, so the rules and the messages are the same.
+ * §8.7): who may do what, and the steps themselves. The React screen uses it,
+ * so the rules and the messages stay in one place.
  * Each step returns the notice to show; bad input is a ValidationException on
  * the form field it is about.
  */
@@ -82,6 +82,28 @@ final class Customers
         }
 
         return collect(self::ACTIONS)->mapWithKeys(fn (string $action) => [$action => $this->allows($tenant, $action, $role, $pending)])->all();
+    }
+
+    /** The New customer form's answers, as the provisioner takes them. */
+    public static function newTenant(array $data): NewTenant
+    {
+        return new NewTenant(
+            subdomain: strtolower(trim($data['subdomain'])), companyName: trim($data['company']), adminName: trim($data['admin_name']),
+            adminEmail: strtolower(trim($data['admin_email'])), adminPassword: $data['admin_password'], currency: $data['currency'], locale: $data['locale'], chart: $data['chart'] ?? null,
+        );
+    }
+
+    /** @return array<string, string> the ways of paying the team records by hand, key => label */
+    public function handGateways(): array
+    {
+        return collect($this->payments->gateways())->filter->recordedByHand()->map->label()->all();
+    }
+
+    /** @return array<string, mixed> the Record payment form's starting answers: one period of the customer's plan, in cash, today */
+    public function paymentDefaults(Tenant $tenant): array
+    {
+        return ['amount' => $tenant->plan ? ($tenant->billing_cycle === 'yearly' ? $tenant->plan->yearly_price : $tenant->plan->monthly_price) : null,
+            'months' => $tenant->billing_cycle === 'yearly' ? 12 : 1, 'gateway' => 'cash', 'received_on' => now()->toDateString()];
     }
 
     /** A new customer made by the Zanix team (spec §8.2): their ERP is ready at once, on a trial; a plan if one is chosen (none: no limits). */

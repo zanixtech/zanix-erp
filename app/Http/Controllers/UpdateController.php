@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Frontend\ReactUrl;
 use App\Notices\Notice;
 use App\Updates\Releases;
 use App\Updates\UpdateLauncher;
@@ -20,7 +21,7 @@ class UpdateController
         abort_unless($request->user()?->is_admin, 403);
         $pending = $releases->pendingFor(tenant());
         if (! $pending) {
-            return redirect()->to(filament()->getPanel('app')->getUrl());
+            return redirect()->to(ReactUrl::to(''));
         }
 
         try {
@@ -29,7 +30,7 @@ class UpdateController
             Notice::warning($e->getMessage())->send();
         }
 
-        return redirect()->to(filament()->getPanel('app')->getUrl());
+        return redirect()->to(ReactUrl::to(''));
     }
 
     public function later(Request $request, Releases $releases): RedirectResponse

@@ -7,14 +7,14 @@ var TILL = '/next/pos';
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
-  // The earlier till's copies (the Filament page) are no longer used.
+  // The earlier till's copies are no longer used.
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
 function staticFile(url) {
-  return /^\/(build|css|js|fonts)\//.test(url.pathname) || /^\/livewire\/.*\.js$/.test(url.pathname) || url.pathname === '/favicon.svg';
+  return /^\/(build|css|js|fonts)\//.test(url.pathname) || url.pathname === '/favicon.svg';
 }
 
 self.addEventListener('fetch', function (e) {

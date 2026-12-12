@@ -3,10 +3,6 @@
 namespace Tests\Feature\Frontend;
 
 use App\Billing\PlanChanges;
-use App\Filament\App\Pages\ChooseUsersPage;
-use App\Filament\App\Resources\Roles\RoleResource;
-use App\Filament\App\Resources\SecurityEvents\SecurityEventResource;
-use App\Filament\App\Resources\Users\UserResource;
 use App\Models\Branch;
 use App\Models\DocType;
 use App\Models\Plan;
@@ -122,11 +118,9 @@ class AccessScreensTest extends MetadataTestCase
         $this->get(self::APP."/settings/users/{$this->clerk->id}/edit")->assertRedirect("/next/settings/users/{$this->clerk->id}/edit");
         $this->get(self::APP.'/settings/security-log?event=x')->assertRedirect('/next/settings/security-log?event=x');
 
-        $this->assertSame(self::APP.'/next/settings/users', UserResource::getUrl());
-        $this->assertSame(self::APP.'/next/settings/users/create', UserResource::getUrl('create'));
-        $this->assertSame(self::APP."/next/settings/roles/{$this->clerk->id}/edit", RoleResource::getUrl('edit', ['record' => $this->clerk->id]));
-        $this->assertSame(self::APP.'/next/settings/security-log', SecurityEventResource::getUrl());
-        $this->assertSame(self::APP.'/next/settings/plan-users', ChooseUsersPage::getUrl());
+        $this->get(self::APP.'/settings/users/create')->assertRedirect('/next/settings/users/create');
+        $this->get(self::APP."/settings/roles/{$this->clerk->id}/edit")->assertRedirect("/next/settings/roles/{$this->clerk->id}/edit");
+        $this->get(self::APP.'/settings/plan-users')->assertRedirect('/next/settings/plan-users');
     }
 
     public function test_a_downgrade_waits_until_the_admin_chooses_who_keeps_access(): void

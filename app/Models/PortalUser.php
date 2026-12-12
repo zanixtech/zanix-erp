@@ -2,9 +2,6 @@
 
 namespace App\Models;
 
-use Filament\Models\Contracts\FilamentUser;
-use Filament\Models\Contracts\HasName;
-use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -25,7 +22,7 @@ use Illuminate\Support\Str;
  */
 #[Fillable(['customer_id', 'name', 'email', 'locale', 'is_active'])]
 #[Hidden(['password', 'remember_token', 'invite_token'])]
-class PortalUser extends Authenticatable implements FilamentUser, HasName
+class PortalUser extends Authenticatable
 {
     protected function casts(): array
     {
@@ -35,16 +32,6 @@ class PortalUser extends Authenticatable implements FilamentUser, HasName
     public function customerName(): ?string
     {
         return DB::table('customers')->where('id', $this->customer_id)->value('customer_name');
-    }
-
-    public function canAccessPanel(Panel $panel): bool
-    {
-        return $panel->getId() === 'portal' && $this->is_active && $this->password !== null;
-    }
-
-    public function getFilamentName(): string
-    {
-        return $this->name;
     }
 
     /** A new one-time link to set the password; the plain token is returned once, only its hash is kept. */
