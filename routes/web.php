@@ -8,6 +8,7 @@ use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LearnController;
 use App\Http\Controllers\Next\DocumentFormController;
 use App\Http\Controllers\Next\DocumentListController;
+use App\Http\Controllers\Next\DocumentToolsController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
@@ -118,6 +119,17 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::post('/d/{doctype}/{id}/{step}', 'lifecycle')->where('step', 'submit|cancel|amend')->name('zanix.next.documents.lifecycle');
             Route::post('/d/{doctype}/{id}/actions/{name}', 'action')->name('zanix.next.documents.action');
             Route::get('/d/{doctype}/{id}/actions/{name}/options/{field}', 'actionOptions')->name('zanix.next.documents.action-options');
+        });
+        Route::controller(DocumentToolsController::class)->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+', 'attachment' => '[0-9]+'])->group(function () {
+            Route::post('/d/{doctype}/my-form', 'myForm')->name('zanix.next.documents.my-form');
+            Route::post('/d/{doctype}/{id}/attachments', 'attach')->name('zanix.next.documents.attach');
+            Route::delete('/d/{doctype}/{id}/attachments/{attachment}', 'detach')->name('zanix.next.documents.detach');
+            Route::post('/d/{doctype}/{id}/attachments/{attachment}/use', 'useAttachment')->name('zanix.next.documents.use-attachment');
+            Route::post('/d/{doctype}/{id}/image', 'image')->name('zanix.next.documents.image');
+            Route::delete('/d/{doctype}/{id}/image', 'removeImage')->name('zanix.next.documents.remove-image');
+            Route::post('/d/{doctype}/{id}/print-images', 'printImages')->name('zanix.next.documents.print-images');
+            Route::post('/d/{doctype}/{id}/email', 'email')->name('zanix.next.documents.email');
+            Route::post('/d/{doctype}/{id}/whatsapp', 'whatsapp')->name('zanix.next.documents.whatsapp');
         });
     });
 
