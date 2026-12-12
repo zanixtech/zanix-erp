@@ -44,7 +44,7 @@ export default function Version() {
                         {pending.required && <p className="mb-2 text-sm font-semibold text-zanix-red">{pending.required}</p>}
                         <p className="text-sm text-zanix-graphite">{pending.what}</p>
                         {/* Our own release notes: Markdown with HTML escaped on the server. */}
-                        <div className="prose prose-sm mt-3 max-w-none" dangerouslySetInnerHTML={{ __html: pending.notesHtml }} />
+                        <div className="zx-prose mt-3" dangerouslySetInnerHTML={{ __html: pending.notesHtml }} />
                         <div className="mt-4">
                             {pending.running ? (
                                 <p className="text-sm font-semibold">{t('The update is running now.')}</p>

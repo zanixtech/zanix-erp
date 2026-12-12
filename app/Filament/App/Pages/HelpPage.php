@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Filament\MovedToReact;
 use App\LearningHub\LearningHub;
 use App\Models\Language;
 use Filament\Pages\Page;
@@ -15,6 +16,8 @@ use Illuminate\Contracts\Support\Htmlable;
  */
 class HelpPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.help';
 
     protected static ?string $slug = 'help/{page}';

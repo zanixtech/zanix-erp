@@ -153,6 +153,33 @@ class CustomFieldManager
         });
     }
 
+    /**
+     * What "Edit field" in Customize form sends (spec §4.2): layout fields only
+     * take a label, standard fields keep their choices and index, and a custom
+     * field used as a filter gets an index.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function edit(DocField $field, array $data): DocField
+    {
+        if (! $field->fieldtype->hasColumn()) {
+            $data = ['label' => $data['label'] ?? null];
+        }
+        if (! $field->is_custom) {
+            unset($data['options'], $data['is_indexed']);
+        }
+        if ($field->is_custom && ($data['in_filter'] ?? false) && $field->fieldtype->isIndexable()) {
+            $data['is_indexed'] = true;
+        }
+        if (! filled($data['label'] ?? null)) {
+            throw ValidationException::withMessages(['label' => __('Enter a label.')]);
+        }
+        $data = array_intersect_key($data, array_flip([...DocField::CUSTOMIZABLE, 'options', 'is_indexed']));
+        $keepDefault = $field->fieldtype->hasColumn() ? ['default_value' => $data['default_value'] ?? null] : [];
+
+        return $this->update($field, array_filter($data, fn ($v) => $v !== null) + $keepDefault);
+    }
+
     /** Removes a custom field from forms and lists. Its column and data are kept. */
     public function archive(DocField $field): void
     {

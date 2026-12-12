@@ -12,9 +12,11 @@ use App\Http\Controllers\Next\Account\SessionsController;
 use App\Http\Controllers\Next\Account\TelegramController;
 use App\Http\Controllers\Next\Account\VersionController;
 use App\Http\Controllers\Next\ChartOfAccountsController;
+use App\Http\Controllers\Next\CustomizeFormController;
 use App\Http\Controllers\Next\DocumentFormController;
 use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
+use App\Http\Controllers\Next\HelpController;
 use App\Http\Controllers\Next\HomeController;
 use App\Http\Controllers\Next\PipelineController;
 use App\Http\Controllers\Next\PortalUsersController;
@@ -22,6 +24,7 @@ use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\Next\Settings\ChooseUsersController;
 use App\Http\Controllers\Next\Settings\DataExportController;
 use App\Http\Controllers\Next\Settings\EmailSettingsController;
+use App\Http\Controllers\Next\Settings\FormLabelsController;
 use App\Http\Controllers\Next\Settings\NamingSeriesController;
 use App\Http\Controllers\Next\Settings\PrintFormatsController;
 use App\Http\Controllers\Next\Settings\RolesController;
@@ -169,8 +172,25 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::delete('/setup/sample-data', 'deleteSample')->name('zanix.next.setup.sample');
         });
 
+        // The Learning Hub page behind the help button (spec §9.2).
+        Route::get('/help/{page}', [HelpController::class, 'show'])->where('page', '[a-z0-9-]+')->name('zanix.next.help');
+
+        // Customize form: custom fields, order, required, hidden, company defaults (spec §4.2).
+        Route::prefix('customize-form/{doctype}')->middleware(AdministratorsOnly::class)->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])
+            ->controller(CustomizeFormController::class)->name('zanix.next.customize-form')->group(function () {
+                Route::get('/', 'show');
+                Route::post('/fields', 'add')->name('.add');
+                Route::put('/fields/{id}', 'update')->name('.update');
+                Route::delete('/fields/{id}', 'remove')->name('.remove');
+                Route::post('/fields/{id}/restore', 'restore')->name('.restore');
+                Route::post('/order', 'reorder')->name('.reorder');
+                Route::put('/defaults', 'companyDefaults')->name('.defaults');
+            });
+
         // Settings only administrators use (spec §4.11).
         Route::prefix('settings')->middleware(AdministratorsOnly::class)->name('zanix.next.settings.')->group(function () {
+            Route::get('/form-labels', [FormLabelsController::class, 'index'])->name('form-labels');
+            Route::put('/form-labels/{id}', [FormLabelsController::class, 'update'])->whereNumber('id')->name('form-labels.update');
             Route::controller(UsersController::class)->group(function () {
                 Route::get('/users', 'index')->name('users');
                 Route::get('/users/create', 'create')->name('users.create');

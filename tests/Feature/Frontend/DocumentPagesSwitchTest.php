@@ -52,7 +52,7 @@ class DocumentPagesSwitchTest extends MetadataTestCase
     public function test_administrators_reach_customize_form_from_the_list(): void
     {
         $this->get(self::HOST.'/next/d/customer')->assertInertia(fn (Assert $page) => $page
-            ->where('customizeUrl', '/customize-form/customer')
+            ->where('customizeUrl', '/next/customize-form/customer')
             ->missing('classicUrl')
             ->etc());
     }

@@ -71,6 +71,18 @@ class DocField extends Model
         return $this->belongsTo(DocType::class);
     }
 
+    /** This company's label in one language (spec §4.3); empty goes back to Zanix's own translation. */
+    public function translateLabel(string $locale, ?string $value): void
+    {
+        $label = $this->label ?? [];
+        if (filled($value)) {
+            $label[$locale] = trim($value);
+        } else {
+            unset($label[$locale]);
+        }
+        $this->update(['label' => $label]);
+    }
+
     public function displayLabel(): string
     {
         return Translatable::pick($this->label) ?? (string) str($this->fieldname)->headline();

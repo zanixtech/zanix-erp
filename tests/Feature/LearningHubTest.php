@@ -46,9 +46,16 @@ class LearningHubTest extends MetadataTestCase
         $this->assertSame('invoices', $hub->forScreen('next/d/sales_invoice/12'), 'The React screens have the same pages');
         $this->get('http://acme.zanix.test/next/d/sales_invoice')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('app.helpUrl', HelpPage::urlFor('invoices'))->etc());
-        $this->get('http://acme.zanix.test/settings/form-labels')->assertOk()->assertSee('zx-help-button', false);
-        $this->get('http://acme.zanix.test/help/invoices')->assertOk()->assertSee('Sales and purchase invoices')->assertSee('Paid now');
-        $this->get('http://acme.zanix.test/help/nope')->assertNotFound();
+        $this->get('http://acme.zanix.test/pos-held-sales')->assertOk()->assertSee('zx-help-button', false);
+        $this->assertSame('http://acme.zanix.test/next/help/invoices', HelpPage::urlFor('invoices'), 'The help button opens the React page');
+        $this->get('http://acme.zanix.test/help/invoices')->assertRedirect('/next/help/invoices');
+        $this->get('http://acme.zanix.test/next/help/invoices')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Help')
+            ->where('page.title', 'Sales and purchase invoices')
+            ->where('page.html', fn (string $html) => str_contains($html, 'Paid now'))
+            ->where('contents', fn ($contents) => collect($contents)->flatMap(fn ($m) => $m['pages'])->contains(fn ($p) => $p['current'] && $p['url'] === '/next/help/invoices'))
+            ->etc());
+        $this->get('http://acme.zanix.test/next/help/nope')->assertNotFound();
     }
 
     public function test_the_team_translates_and_adds_videos_in_the_owner_portal(): void

@@ -5,6 +5,7 @@ namespace App\Filament\App\Pages;
 use App\Filament\App\Documents\DocumentForm;
 use App\Filament\App\Pages\Documents\InteractsWithDocType;
 use App\Filament\App\Pages\Documents\ListDocuments;
+use App\Filament\MovedToReact;
 use App\Metadata\CustomFieldManager;
 use App\Metadata\DefaultScope;
 use App\Metadata\FieldDefaults;
@@ -41,7 +42,9 @@ use Illuminate\Validation\ValidationException;
  */
 class CustomizeForm extends Page implements HasTable
 {
-    use InteractsWithDocType;
+    use InteractsWithDocType, MovedToReact {
+        InteractsWithDocType::routes insteadof MovedToReact;
+    }
     use InteractsWithTable;
 
     protected static ?string $slug = 'customize-form/{doctype}';
@@ -197,18 +200,8 @@ class CustomizeForm extends Page implements HasTable
                 ]))) : null,
             ])))
             ->action(function (array $data, DocField $f) {
-                if (! $f->fieldtype->hasColumn()) {
-                    $data = ['label' => $data['label']];
-                }
-                if (! $f->is_custom) {
-                    unset($data['options'], $data['is_indexed']);
-                }
-                if ($f->is_custom && ($data['in_filter'] ?? false) && $f->fieldtype->isIndexable()) {
-                    $data['is_indexed'] = true;
-                }
-
                 try {
-                    app(CustomFieldManager::class)->update($f, array_filter($data, fn ($v) => $v !== null) + ['default_value' => $data['default_value'] ?? null]);
+                    app(CustomFieldManager::class)->edit($f, $data);
                 } catch (ValidationException $e) {
                     $this->rethrowForForm($e, 'mountedActions.0.data');
                 }
@@ -242,10 +235,7 @@ class CustomizeForm extends Page implements HasTable
                 ]);
             })
             ->action(function (array $data) {
-                foreach ($data['defaults'] ?? [] as $fieldname => $value) {
-                    app(FieldDefaults::class)->set($this->docType(), $fieldname, DefaultScope::Company, (int) $data['company_id'],
-                        is_bool($value) ? ($value ? '1' : null) : ($value === null ? null : (string) $value));
-                }
+                app(FieldDefaults::class)->saveForm($this->docType(), DefaultScope::Company, (int) $data['company_id'], $data['defaults'] ?? [], ['company_id']);
 
                 Notification::make()->success()->title(__('Company defaults saved.'))->send();
             });

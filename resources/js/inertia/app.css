@@ -18,3 +18,50 @@
 html[dir='rtl'] body {
     font-family: var(--font-family, 'Noto Sans Arabic', 'Inter', system-ui, sans-serif);
 }
+
+/* Written text we render as HTML: Learning Hub pages and release notes. */
+@layer components {
+    .zx-prose {
+        @apply text-sm leading-relaxed text-zanix-ink;
+    }
+    .zx-prose > * + * {
+        @apply mt-3;
+    }
+    .zx-prose h1 {
+        @apply text-xl font-semibold;
+    }
+    .zx-prose h2 {
+        @apply mt-6 text-lg font-semibold;
+    }
+    .zx-prose h3 {
+        @apply mt-5 text-base font-semibold;
+    }
+    .zx-prose ul {
+        @apply list-disc ps-5;
+    }
+    .zx-prose ol {
+        @apply list-decimal ps-5;
+    }
+    .zx-prose li + li {
+        @apply mt-1;
+    }
+    .zx-prose a {
+        @apply text-zanix-red underline;
+    }
+    .zx-prose code {
+        @apply rounded bg-zanix-paper px-1 py-0.5 text-xs;
+    }
+    .zx-prose blockquote {
+        @apply border-s-4 border-zanix-orbit ps-3 text-zanix-graphite;
+    }
+    .zx-prose table {
+        @apply w-full border-collapse text-start;
+    }
+    .zx-prose th,
+    .zx-prose td {
+        @apply border border-zanix-orbit/60 px-2 py-1 text-start align-top;
+    }
+    .zx-prose th {
+        @apply bg-zanix-paper font-semibold;
+    }
+}
