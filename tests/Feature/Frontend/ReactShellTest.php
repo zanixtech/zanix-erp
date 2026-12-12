@@ -62,15 +62,14 @@ class ReactShellTest extends MetadataTestCase
     {
         Auth::guard('web')->logout();
 
-        $this->get(self::HOME)->assertRedirect('/login');
+        $this->get(self::HOME)->assertRedirect('/next/login');
     }
 
     public function test_someone_who_must_set_up_two_factor_is_sent_to_do_it_first(): void
     {
         (new SecuritySettings(twoFactorForAdmins: true))->save();
 
-        $this->get(self::HOME)->assertRedirect();
-        $this->assertStringNotContainsString('/next', (string) $this->get(self::HOME)->headers->get('Location'));
+        $this->get(self::HOME)->assertRedirect('http://acme.zanix.test/next/profile/two-factor');
     }
 
     /** @return list<array{key: string, label: string, icon: ?string, items: list<array{label: string, url: string}>}> */

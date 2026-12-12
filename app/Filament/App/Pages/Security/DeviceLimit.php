@@ -68,7 +68,7 @@ class DeviceLimit extends Page
                     Filament::auth()->logout();
                     session()->invalidate();
                     session()->regenerateToken();
-                    $this->redirect(Filament::getLoginUrl());
+                    $this->redirect('/next/login');
                 }),
         ];
     }

@@ -140,9 +140,9 @@ function UserMenu() {
             {open && (
                 <div className="absolute end-0 z-20 mt-2 w-64 rounded-xl border border-zanix-orbit/60 bg-white p-2 shadow-lg">
                     <p className="truncate px-3 py-2 text-xs text-zanix-graphite">{auth.user.email}</p>
-                    <a href="/profile" className="block rounded-lg px-3 py-2 text-sm hover:bg-zanix-paper">
+                    <Link href="/next/profile" className="block rounded-lg px-3 py-2 text-sm hover:bg-zanix-paper" onClick={() => setOpen(false)}>
                         {t('Your profile')}
-                    </a>
+                    </Link>
                     {auth.user.menu.map((item) => (
                         <Link key={item.key} href={item.url} className="block rounded-lg px-3 py-2 text-sm hover:bg-zanix-paper" onClick={() => setOpen(false)}>
                             {item.label}
@@ -165,8 +165,8 @@ function UserMenu() {
                             </select>
                         </label>
                     )}
-                    {/* Filament's sign-out route: a plain form, so the sign-in page loads in full. */}
-                    <form method="post" action="/logout">
+                    {/* A plain form, so the sign-in page loads in full. */}
+                    <form method="post" action="/next/logout">
                         <input type="hidden" name="_token" value={csrf} />
                         <button type="submit" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-zanix-red hover:bg-zanix-paper">
                             <ArrowRightStartOnRectangleIcon className="size-5" aria-hidden="true" />

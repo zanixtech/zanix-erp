@@ -73,7 +73,7 @@ class CustomerPortalTest extends MetadataTestCase
         auth('web')->logout(); // the test case signs staff in; start signed out
         $person = $this->person();
         $this->actingAs($person, 'portal');
-        $this->get(self::HOST.'/next/d/sales_invoice')->assertRedirect(self::HOST.'/login');
+        $this->get(self::HOST.'/next/d/sales_invoice')->assertRedirect(self::HOST.'/next/login');
 
         auth('portal')->logout();
         $this->get(self::HOST."/portal/invoices/{$this->mine->id}/pdf")->assertRedirect('/next/portal/login');

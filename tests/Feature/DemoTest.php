@@ -55,7 +55,8 @@ class DemoTest extends MetadataTestCase
 
         $this->get('http://demo.zanix.test/demo')->assertRedirect('/');
         $this->get('http://demo.zanix.test/next')->assertOk()->assertSee('This is the shared Zanix demo');
-        $this->get('http://demo.zanix.test/profile')->assertForbidden();
+        $this->get('http://demo.zanix.test/next/profile')->assertForbidden();
+        $this->get('http://demo.zanix.test/next/profile/two-factor')->assertForbidden();
         $this->get('http://demo.zanix.test/my-sessions')->assertForbidden();
         $this->get('http://demo.zanix.test/next/my-sessions')->assertForbidden();
         $this->get('http://demo.zanix.test/next/api-tokens')->assertForbidden();
