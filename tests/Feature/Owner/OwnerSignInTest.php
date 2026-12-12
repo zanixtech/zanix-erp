@@ -95,10 +95,10 @@ class OwnerSignInTest extends TenantTestCase
     public function test_remaining_filament_screens_also_require_two_factor(): void
     {
         $owner = OwnerUser::factory()->create();
-        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/payments')->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/number-words')->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
 
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/payments')->assertOk();
+        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/number-words')->assertOk();
         $this->get('http://zanix.test/owner')->assertRedirect('http://zanix.test/next/owner');
     }
 }

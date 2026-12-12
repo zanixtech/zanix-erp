@@ -220,12 +220,12 @@ class SecurityTest extends MetadataTestCase
         tenancy()->end();
         $owner = OwnerUser::factory()->create();
 
-        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/payments')
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/number-words')
             ->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
         $this->get('http://zanix.test/next/owner/profile')->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
 
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/payments')->assertOk();
+        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/number-words')->assertOk();
         $this->get('http://zanix.test/next/owner/profile')->assertOk();
     }
 

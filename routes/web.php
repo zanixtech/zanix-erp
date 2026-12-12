@@ -21,9 +21,13 @@ use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
 use App\Http\Controllers\Next\HelpController;
 use App\Http\Controllers\Next\HomeController;
+use App\Http\Controllers\Next\Owner\BackupsController as OwnerBackupsController;
 use App\Http\Controllers\Next\Owner\CustomersController as OwnerCustomersController;
 use App\Http\Controllers\Next\Owner\HomeController as OwnerHomeController;
+use App\Http\Controllers\Next\Owner\PaymentsController as OwnerPaymentsController;
 use App\Http\Controllers\Next\Owner\PlansController as OwnerPlansController;
+use App\Http\Controllers\Next\Owner\ReleasesController as OwnerReleasesController;
+use App\Http\Controllers\Next\Owner\StaffController as OwnerStaffController;
 use App\Http\Controllers\Next\PipelineController;
 use App\Http\Controllers\Next\Portal\InvoicesController as PortalInvoicesController;
 use App\Http\Controllers\Next\Portal\SignInController as PortalSignInController;
@@ -180,6 +184,32 @@ Route::domain(config('zanix.domain'))
                 Route::post('/', 'store')->name('zanix.owner.plans.store');
                 Route::get('/{id}/edit', 'edit')->whereNumber('id')->name('zanix.owner.plans.edit');
                 Route::put('/{id}', 'update')->whereNumber('id')->name('zanix.owner.plans.update');
+            });
+
+            Route::controller(OwnerPaymentsController::class)->prefix('payments')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.payments');
+                Route::post('/{id}/void', 'void')->whereNumber('id')->name('zanix.owner.payments.void');
+            });
+
+            Route::controller(OwnerBackupsController::class)->prefix('backups')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.backups');
+                Route::get('/{id}/download', 'download')->whereNumber('id')->name('zanix.owner.backups.download');
+            });
+
+            Route::controller(OwnerReleasesController::class)->prefix('releases')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.releases');
+                Route::get('/{id}/edit', 'edit')->whereNumber('id')->name('zanix.owner.releases.edit');
+                Route::put('/{id}', 'update')->whereNumber('id')->name('zanix.owner.releases.update');
+                Route::post('/{id}/publish', 'publish')->whereNumber('id')->name('zanix.owner.releases.publish');
+                Route::post('/{id}/unpublish', 'unpublish')->whereNumber('id')->name('zanix.owner.releases.unpublish');
+            });
+
+            Route::controller(OwnerStaffController::class)->prefix('staff')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.staff');
+                Route::get('/create', 'create')->name('zanix.owner.staff.create');
+                Route::post('/', 'store')->name('zanix.owner.staff.store');
+                Route::get('/{id}/edit', 'edit')->whereNumber('id')->name('zanix.owner.staff.edit');
+                Route::put('/{id}', 'update')->whereNumber('id')->name('zanix.owner.staff.update');
             });
         });
     });

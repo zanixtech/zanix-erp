@@ -6,7 +6,9 @@ use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Staff\Pages\CreateStaff;
 use App\Filament\Owner\Resources\Staff\Pages\EditStaff;
 use App\Filament\Owner\Resources\Staff\Pages\ListStaff;
+use App\Filament\ResourceMovedToReact;
 use App\Models\OwnerUser;
+use App\Owner\Staff;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
@@ -18,9 +20,11 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
-/** The owner portal's own users and their roles (spec §8.7): owner, support, finance. For the owner only. */
+/** The owner portal's own users and their roles (spec §8.7): owner, support, finance. For the owner only. Moved to React (/next/owner/staff). */
 class StaffResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = OwnerUser::class;
 
     protected static ?string $slug = 'staff';
@@ -28,6 +32,11 @@ class StaffResource extends Resource
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-user-group';
 
     protected static ?int $navigationSort = 9;
+
+    protected static function reactPath(): string
+    {
+        return config('zanix.owner_path').'/staff';
+    }
 
     public static function canAccess(): bool
     {
@@ -53,8 +62,7 @@ class StaffResource extends Resource
                 ->required(fn (string $operation) => $operation === 'create')->dehydrated(fn ($state) => filled($state))
                 ->helperText(__('At least 12 characters. They set up two-factor sign-in the first time.')),
             Radio::make('role')->label(__('Role'))->required()->default(OwnerRole::Support->value)
-                ->options([OwnerRole::Owner->value => __('Owner: everything'), OwnerRole::Support->value => __('Support: customers and translations, no money'),
-                    OwnerRole::Finance->value => __('Finance: plans, payments and revenue')]),
+                ->options(Staff::roles()),
             Toggle::make('is_active')->label(__('Can sign in'))->default(true),
         ])]);
     }

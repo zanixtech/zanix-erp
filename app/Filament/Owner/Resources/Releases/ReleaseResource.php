@@ -5,8 +5,9 @@ namespace App\Filament\Owner\Resources\Releases;
 use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Releases\Pages\EditRelease;
 use App\Filament\Owner\Resources\Releases\Pages\ListReleases;
+use App\Filament\ResourceMovedToReact;
 use App\Models\Release;
-use App\Updates\Releases;
+use App\Owner\Releases;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DateTimePicker;
@@ -19,19 +20,28 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Releases (spec §8.5): each deploy appears here unpublished. The team edits
  * the notes, marks it mandatory (with a deadline) or optional, and publishes;
- * only then do customers' administrators see it (spec §4.8).
+ * only then do customers' administrators see it (spec §4.8). Moved to React
+ * (/next/owner/releases); the rules live in App\Owner\Releases.
  */
 class ReleaseResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = Release::class;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-rocket-launch';
 
     protected static ?int $navigationSort = 4;
+
+    protected static function reactPath(): string
+    {
+        return config('zanix.owner_path').'/releases';
+    }
 
     public static function canAccess(): bool
     {
@@ -80,33 +90,27 @@ class ReleaseResource extends Resource
                 IconColumn::make('is_mandatory')->label(__('Mandatory'))->boolean(),
                 TextColumn::make('deadline_at')->label(__('Deadline'))->dateTime('Y-m-d H:i')->placeholder('—'),
                 TextColumn::make('customers')->label(__('Customers on it'))->state(fn (Release $r) => $r->tenantCount()),
-                TextColumn::make('directory')->label(__('On the server'))->state(fn (Release $r) => app(Releases::class)->exists($r->directory) || ! app(Releases::class)->enabled() ? __('Yes') : __('Removed')),
+                TextColumn::make('directory')->label(__('On the server'))->state(fn (Release $r) => app(Releases::class)->onServer($r) ? __('Yes') : __('Removed')),
             ])
             ->recordActions([
                 EditAction::make(),
                 Action::make('publish')->label(__('Publish'))->icon('heroicon-o-megaphone')->color('success')
                     ->visible(fn (Release $r) => ! $r->published_at)->requiresConfirmation()
-                    ->modalDescription(fn (Release $r) => $r->is_mandatory
-                        ? __('Customers\' administrators are offered :version now. It is mandatory: anyone who hasn\'t updated by :date is updated then.', ['version' => $r->version, 'date' => $r->deadline_at?->format('Y-m-d H:i')])
-                        : __('Customers\' administrators are offered :version now, as an optional update.', ['version' => $r->version]))
+                    ->modalDescription(fn (Release $r) => app(Releases::class)->publishQuestion($r))
                     ->action(function (Release $r) {
-                        if (filled($r->directory) && ! app(Releases::class)->exists($r->directory)) {
-                            Notification::make()->danger()->title(__('The code of :version is no longer on the server, so it can\'t be published. Publish a newer release.', ['version' => $r->version]))->send();
+                        try {
+                            app(Releases::class)->publish($r, auth('owner')->user()?->name);
+                        } catch (ValidationException $e) {
+                            Notification::make()->danger()->title((string) collect($e->errors())->flatten()->first())->send();
 
                             return;
                         }
-                        if ($r->is_mandatory && ! $r->deadline_at) {
-                            Notification::make()->danger()->title(__('A mandatory release needs a deadline. Edit it and set one, then publish.'))->send();
-
-                            return;
-                        }
-                        $r->update(['published_at' => now(), 'published_by' => auth('owner')->user()?->name]);
-                        Notification::make()->success()->title(__(':version is published. Customers\' administrators see it at their next page.', ['version' => $r->version]))->send();
+                        Notification::make()->success()->title(app(Releases::class)->publishedMessage($r))->send();
                     }),
                 Action::make('unpublish')->label(__('Unpublish'))->icon('heroicon-o-eye-slash')->color('gray')
                     ->visible(fn (Release $r) => (bool) $r->published_at)->requiresConfirmation()
                     ->modalDescription(__('Customers who haven\'t updated stop being offered it. Those who already did stay on it.'))
-                    ->action(fn (Release $r) => $r->update(['published_at' => null, 'published_by' => null])),
+                    ->action(fn (Release $r) => app(Releases::class)->unpublish($r)),
             ]);
     }
 

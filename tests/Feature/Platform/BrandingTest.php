@@ -35,7 +35,7 @@ class BrandingTest extends TestCase
     {
         $owner = OwnerUser::factory()->create();
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/payments')
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/number-words')
             ->assertOk()
             ->assertSee('<meta name="theme-color" content="#C8102E">', false)
             ->assertSee('id="zx-page"', false)
@@ -49,7 +49,7 @@ class BrandingTest extends TestCase
         // on a Livewire SPA navigation, so that markup would stay on screen.
         $owner = OwnerUser::factory()->create();
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/payments', ['X-Livewire-Navigate' => '1'])
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/number-words', ['X-Livewire-Navigate' => '1'])
             ->assertOk()
             ->assertDontSee('id="zx-page"', false);
     }

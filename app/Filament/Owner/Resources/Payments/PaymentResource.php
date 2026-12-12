@@ -5,6 +5,7 @@ namespace App\Filament\Owner\Resources\Payments;
 use App\Billing\Payments;
 use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Payments\Pages\ListPayments;
+use App\Filament\ResourceMovedToReact;
 use App\Models\SubscriptionPayment;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -18,7 +19,14 @@ use Illuminate\Validation\ValidationException;
 /** Customers' payments to Zanix (spec §8.4), for the owner and finance. Record them on the customer; a mistake is voided here. */
 class PaymentResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = SubscriptionPayment::class;
+
+    protected static function reactPath(): string
+    {
+        return config('zanix.owner_path').'/payments';
+    }
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
 
