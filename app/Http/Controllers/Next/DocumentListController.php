@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Next;
 
 use App\Documents\DocumentList;
+use App\Filament\App\Pages\CustomizeForm;
 use App\Forms\Input;
 use App\Metadata\LinkOptions;
 use App\Models\DocType;
@@ -48,7 +49,8 @@ final class DocumentListController
             'sort' => ['key' => $this->given($request->query('sort')), 'dir' => $request->query('dir') === 'desc' ? 'desc' : 'asc'],
             'pageSizes' => DocumentList::PAGE_SIZES,
             'createUrl' => app(Permissions::class)->can($user, $docType, PermissionType::Create) ? "/next/d/{$docType->name}/new" : null,
-            'classicUrl' => '/d/'.$docType->name,
+            // Still a Filament page until phase 4; administrators only.
+            'customizeUrl' => $user->is_admin ? CustomizeForm::getUrl(['doctype' => $docType->name], isAbsolute: false) : null,
         ]);
     }
 

@@ -30,6 +30,7 @@ class CreateDocument extends Page
 {
     use InteractsWithDocType;
     use ManagesMyForm;
+    use OpensOnReactScreens;
 
     protected static ?string $slug = 'd/{doctype}/new';
 

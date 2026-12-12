@@ -52,11 +52,12 @@ class SecurityTest extends MetadataTestCase
 
     public function test_users_who_must_use_two_factor_are_sent_to_set_it_up(): void
     {
-        $this->get('http://acme.zanix.test/d/company')
+        $this->withoutVite();
+        $this->get('http://acme.zanix.test/next/d/company')
             ->assertRedirect('http://acme.zanix.test/multi-factor-authentication/set-up');
 
         $this->admin->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->get('http://acme.zanix.test/d/company')->assertOk();
+        $this->get('http://acme.zanix.test/next/d/company')->assertOk();
 
         $this->flushSession();
         $this->actingAs($this->clerk)->get('http://acme.zanix.test/')->assertOk();

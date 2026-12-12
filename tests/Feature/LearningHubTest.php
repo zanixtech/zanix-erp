@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Enums\OwnerRole;
+use App\Filament\App\Pages\HelpPage;
 use App\Filament\Owner\Pages\LearningHubEditor;
 use App\LearningHub\LearningHub;
 use App\Models\OwnerUser;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
 use Tests\Feature\Metadata\MetadataTestCase;
 
@@ -35,12 +37,16 @@ class LearningHubTest extends MetadataTestCase
 
     public function test_the_help_button_opens_the_page_of_the_screen(): void
     {
+        $this->withoutVite();
         $hub = app(LearningHub::class);
         $this->assertSame(['invoices', 'pos', 'crm', 'stock-basics', 'accounting-basics'], [
             $hub->forScreen('d/sales_invoice/12'), $hub->forScreen('pos'), $hub->forScreen('crm/pipeline'), $hub->forScreen('d/brand/3'), $hub->forScreen('d/account'),
         ]);
 
-        $this->get('http://acme.zanix.test/d/sales_invoice')->assertOk()->assertSee('help/invoices', false)->assertSee('zx-help-button', false);
+        $this->assertSame('invoices', $hub->forScreen('next/d/sales_invoice/12'), 'The React screens have the same pages');
+        $this->get('http://acme.zanix.test/next/d/sales_invoice')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('app.helpUrl', HelpPage::urlFor('invoices'))->etc());
+        $this->get('http://acme.zanix.test/settings/naming-series')->assertOk()->assertSee('zx-help-button', false);
         $this->get('http://acme.zanix.test/help/invoices')->assertOk()->assertSee('Sales and purchase invoices')->assertSee('Paid now');
         $this->get('http://acme.zanix.test/help/nope')->assertNotFound();
     }

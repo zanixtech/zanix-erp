@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon, FunnelIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, FunnelIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { useEffect, useRef, useState } from 'react';
 import Shell from '../../components/Shell';
 import FormField from '../../components/FormField';
@@ -17,8 +17,8 @@ type Props = SharedProps & {
     search: string | null;
     sort: { key: string | null; dir: 'asc' | 'desc' };
     pageSizes: number[];
+    customizeUrl: string | null;
     createUrl: string | null;
-    classicUrl: string;
 };
 
 const badge: Record<Status['color'], string> = {
@@ -30,7 +30,7 @@ const badge: Record<Status['color'], string> = {
 /** The list of any doc type (App\Http\Controllers\Next\DocumentListController): search, filters, sorting, pages. */
 export default function DocumentIndex() {
     const t = useT();
-    const { docType, list, filters, search, sort, pageSizes, createUrl, classicUrl } = usePage<Props>().props;
+    const { docType, list, filters, search, sort, pageSizes, createUrl, customizeUrl } = usePage<Props>().props;
     const [busy, setBusy] = useState(false);
     const activeFilters = filters.filter((f) => f.value !== null && f.value !== '').length;
     const [showFilters, setShowFilters] = useState(activeFilters > 0);
@@ -79,9 +79,12 @@ export default function DocumentIndex() {
                     {activeFilters > 0 && <span className="rounded-full bg-zanix-red px-1.5 text-xs text-white">{activeFilters}</span>}
                 </button>
                 <span className="flex-1" />
-                <a href={classicUrl} className="px-1 py-2 text-sm text-zanix-graphite underline hover:text-zanix-red">
-                    {t('Open in the current interface')}
-                </a>
+                {customizeUrl && (
+                    <a href={customizeUrl} className="inline-flex items-center gap-1.5 rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm hover:border-zanix-red">
+                        <AdjustmentsHorizontalIcon className="size-4" aria-hidden="true" />
+                        {t('Customize form')}
+                    </a>
+                )}
                 {createUrl && (
                     <Link href={createUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-zanix-red px-3 py-2 text-sm font-medium text-white hover:bg-zanix-deep-red">
                         <PlusIcon className="size-4" aria-hidden="true" />

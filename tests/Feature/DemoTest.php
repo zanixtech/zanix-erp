@@ -43,6 +43,7 @@ class DemoTest extends MetadataTestCase
 
     public function test_visitors_enter_with_one_click_without_a_device_limit_and_cant_touch_the_demo_users_own_screens(): void
     {
+        $this->withoutVite();
         tenancy()->end();
         $demo = app(DemoReset::class)->run();
         auth()->logout();
@@ -51,7 +52,7 @@ class DemoTest extends MetadataTestCase
         $this->get('http://demo.zanix.test/')->assertOk()->assertSee('This is the shared Zanix demo');
         $this->get('http://demo.zanix.test/profile')->assertForbidden();
         $this->get('http://demo.zanix.test/my-sessions')->assertForbidden();
-        $this->get('http://demo.zanix.test/d/customer')->assertOk();
+        $this->get('http://demo.zanix.test/next/d/customer')->assertOk();
 
         $demo->run(function () {
             $user = User::query()->where('email', Demo::EMAIL)->sole();

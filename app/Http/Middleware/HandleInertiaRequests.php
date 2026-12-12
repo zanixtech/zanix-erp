@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Frontend\Sidebar;
 use App\Frontend\UiStrings;
+use App\LearningHub\LearningHub;
 use App\Models\Language;
 use App\Models\User;
 use App\Notices\NoticeDisplay;
@@ -31,6 +32,8 @@ class HandleInertiaRequests extends Middleware
                 'company' => tenancy()->initialized ? (string) tenant('name') : null,
                 'version' => tenancy()->initialized ? tenant('app_version') : null,
                 'classicUrl' => '/',
+                // The help button (spec §9.2): this screen's Learning Hub page.
+                'helpUrl' => tenancy()->initialized ? app(LearningHub::class)->helpUrl($request->path()) : null,
             ],
             'locale' => [
                 'code' => app()->getLocale(),

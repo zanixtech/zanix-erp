@@ -59,6 +59,7 @@ class EditDocument extends Page
 {
     use InteractsWithDocType;
     use ManagesMyForm;
+    use OpensOnReactScreens;
 
     protected static ?string $slug = 'd/{doctype}/{id}';
 

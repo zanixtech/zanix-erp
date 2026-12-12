@@ -311,7 +311,6 @@ final class DocumentFormController
             'extras' => $extras,
             'urls' => [
                 'list' => '/next/d/'.$docType->name,
-                'classic' => $document ? '/d/'.$docType->name.'/'.$document->getKey() : '/d/'.$docType->name.'/new',
             ],
         ]);
     }

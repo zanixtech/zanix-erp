@@ -163,11 +163,14 @@ class DocumentPagesTest extends MetadataTestCase
 
     public function test_pages_answer_over_http_on_the_tenant_subdomain(): void
     {
-        $this->get('http://acme.zanix.test/d/company')->assertOk()->assertSee('Acme Trading');
-        $this->get('http://acme.zanix.test/d/company/new')->assertOk();
-        $this->get("http://acme.zanix.test/d/company/{$this->company->id}")->assertOk();
+        $this->withoutVite();
+        // Documents open on the React screens (spec §3); the old addresses lead there.
+        $this->get('http://acme.zanix.test/d/company')->assertRedirect('/next/d/company');
+        $this->get('http://acme.zanix.test/next/d/company')->assertOk()->assertSee('Acme Trading');
+        $this->get('http://acme.zanix.test/next/d/company/new')->assertOk();
+        $this->get("http://acme.zanix.test/next/d/company/{$this->company->id}")->assertOk();
         $this->get('http://acme.zanix.test/customize-form/company')->assertOk();
         $this->get('http://acme.zanix.test/settings/naming-series')->assertOk();
-        $this->get('http://acme.zanix.test/d/nothing')->assertNotFound();
+        $this->get('http://acme.zanix.test/next/d/nothing')->assertNotFound();
     }
 }
