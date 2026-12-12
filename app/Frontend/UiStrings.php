@@ -31,6 +31,19 @@ final class UiStrings
             'Open the current interface' => __('Open the current interface'),
             'Your modules' => __('Your modules'),
             ':count screens' => __(':count screens'),
+            'Choose…' => __('Choose…'),
+            'Search…' => __('Search…'),
+            'Clear' => __('Clear'),
+            'No matches' => __('No matches'),
+            'Filters' => __('Filters'),
+            'Export CSV' => __('Export CSV'),
+            'Download PDF' => __('Download PDF'),
+            'Print language' => __('Print language'),
+            'Download' => __('Download'),
+            'Headings print in this language; account names print as they are in the chart.' => __('Headings print in this language; account names print as they are in the chart.'),
+            'Open in the current interface' => __('Open in the current interface'),
+            'Nothing to show for these filters.' => __('Nothing to show for these filters.'),
+            'Amounts in :currency' => __('Amounts in :currency'),
         ];
     }
 }

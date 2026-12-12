@@ -44,13 +44,21 @@ final class Sidebar
                     ->filter(fn (NavigationItem $item) => $item->isVisible())
                     ->map(fn (NavigationItem $item) => [
                         'label' => (string) $item->getLabel(),
-                        'url' => (string) $item->getUrl(),
+                        'url' => $url = self::onReact((string) $item->getUrl()),
                         'icon' => self::icon($item->getIcon()),
-                        'active' => rtrim((string) $item->getUrl(), '/') === rtrim($currentUrl, '/'),
+                        'active' => rtrim($url, '/') === rtrim($currentUrl, '/'),
                     ])->values()->all(),
             ])
             ->filter(fn (array $group) => $group['items'] !== [])
             ->values()->all();
+    }
+
+    /** Screens already on React open there; the rest open on the current interface. */
+    private static function onReact(string $url): string
+    {
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        return preg_match('#^/reports/[a-z0-9-]+$#', $path) ? str_replace($path, '/next'.$path, $url) : $url;
     }
 
     /** "heroicon-o-shopping-bag" → "shopping-bag"; the React side has the same outline icons. */
