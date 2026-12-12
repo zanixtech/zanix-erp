@@ -2,6 +2,7 @@
 
 namespace App\Filament;
 
+use App\Frontend\ReactUrl;
 use App\Http\Controllers\Next\OldAddress;
 use Filament\Pages\PageConfiguration;
 use Filament\Panel;
@@ -29,14 +30,9 @@ trait MovedToReact
             unset($parameters[$m[1]]);
 
             return (string) $value;
-        }, rtrim('next/'.static::reactPath(), '/'));
-        $path .= $parameters ? '?'.http_build_query($parameters) : '';
+        }, static::reactPath());
 
-        if (! $isAbsolute) {
-            return '/'.$path;
-        }
-
-        return tenancy()->initialized ? tenant()->url($path) : url($path);
+        return ReactUrl::to($path, $parameters, $isAbsolute);
     }
 
     public static function routes(Panel $panel, ?PageConfiguration $configuration = null): void

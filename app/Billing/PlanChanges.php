@@ -37,6 +37,13 @@ class PlanChanges
      *
      * @param  list<int>  $keep
      */
+    /** @return list<int> who keeps access unless the administrator chooses otherwise: administrators first, then the most recently active */
+    public function suggestedKeep(Plan $plan): array
+    {
+        return User::query()->where('is_active', true)->orderByDesc('is_admin')->orderByDesc('updated_at')
+            ->limit((int) ($plan->max_users ?? 0))->pluck('id')->all();
+    }
+
     public function keepUsers(Tenant $tenant, array $keep, User $by): void
     {
         $plan = Plan::query()->findOrFail($tenant->pending_plan_id);

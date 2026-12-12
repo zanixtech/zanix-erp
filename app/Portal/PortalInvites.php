@@ -6,6 +6,7 @@ use App\Mail\NoticeMail;
 use App\Messaging\EmailNotConfigured;
 use App\Messaging\TenantMailer;
 use App\Models\PortalUser;
+use App\Notices\Notice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -40,6 +41,25 @@ class PortalInvites
         }
 
         return ['user' => $user, 'link' => $link, 'emailed' => $emailed];
+    }
+
+    /** A new one-time link for someone already invited; when email isn't set up, the notice carries the link to pass on. */
+    public function resend(PortalUser $user, string $subdomain): Notice
+    {
+        $result = $this->invite($user->customer_id, $user->name, $user->email, $subdomain);
+
+        return $result['emailed']
+            ? Notice::success(__('Invitation emailed to :email.', ['email' => $user->email]))
+            : Notice::warning(__('Your email isn\'t set up, so nothing was sent.'))->persistent()
+                ->body(__('Send :name this link (it works once, for 7 days): :link', ['name' => $user->name, 'link' => $result['link']]));
+    }
+
+    /** Lets someone sign in to the portal again, or stops them (and signs them out of "remember me"). */
+    public function toggle(PortalUser $user): Notice
+    {
+        $user->forceFill(['is_active' => ! $user->is_active, 'remember_token' => null])->save();
+
+        return Notice::success($user->is_active ? __(':name can sign in again.', ['name' => $user->name]) : __(':name can no longer sign in.', ['name' => $user->name]));
     }
 
     public function userForToken(string $token): ?PortalUser

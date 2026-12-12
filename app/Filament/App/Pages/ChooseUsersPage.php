@@ -3,6 +3,7 @@
 namespace App\Filament\App\Pages;
 
 use App\Billing\PlanChanges;
+use App\Filament\MovedToReact;
 use App\Models\Plan;
 use App\Models\Tenant;
 use App\Models\User;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 /** A waiting downgrade (spec §8.1): the administrator chooses which users keep access; the others are switched off, not deleted. */
 class ChooseUsersPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.choose-users';
 
     protected static ?string $slug = 'settings/plan-users';
@@ -43,7 +46,7 @@ class ChooseUsersPage extends Page
 
     public function mount(): void
     {
-        $this->keep = User::query()->where('is_active', true)->orderByDesc('is_admin')->orderByDesc('updated_at')->limit((int) ($this->plan()->max_users ?? 0))->pluck('id')->all();
+        $this->keep = app(PlanChanges::class)->suggestedKeep($this->plan());
     }
 
     public function plan(): Plan

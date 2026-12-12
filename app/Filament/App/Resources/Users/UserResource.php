@@ -6,13 +6,14 @@ use App\Filament\App\Resources\AdminOnly;
 use App\Filament\App\Resources\Users\Pages\CreateUser;
 use App\Filament\App\Resources\Users\Pages\EditUser;
 use App\Filament\App\Resources\Users\Pages\ListUsers;
+use App\Filament\ResourceMovedToReact;
 use App\Metadata\LinkOptions;
 use App\Models\Company;
 use App\Models\DocType;
-use App\Models\Language;
 use App\Models\Role;
 use App\Models\User;
 use App\Permissions\Permissions;
+use App\Permissions\UserAccounts;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -30,7 +31,7 @@ use Filament\Tables\Table;
 /** Users of this company system, their roles and restrictions (spec §4.11). */
 class UserResource extends Resource
 {
-    use AdminOnly;
+    use AdminOnly, ResourceMovedToReact;
 
     protected static ?string $model = User::class;
 
@@ -51,7 +52,7 @@ class UserResource extends Resource
     /** @return array<string, string> enabled languages, by their own name (spec §4.3) */
     public static function languages(): array
     {
-        return Language::enabled()->pluck('native_name', 'code')->all();
+        return UserAccounts::languages();
     }
 
     public static function form(Schema $schema): Schema

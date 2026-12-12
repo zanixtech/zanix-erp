@@ -107,6 +107,23 @@ class NamingSeriesGenerator
         return [$prefix, $digits, $suffix];
     }
 
+    /** How the first number of a pattern looks today, e.g. "INV-2026-0001"; "—" for a pattern that doesn't work. */
+    public function example(string $pattern, ?Company $company): string
+    {
+        try {
+            [$prefix, $digits, $suffix] = $this->resolve($pattern, now(), $company);
+        } catch (\InvalidArgumentException) {
+            return '—';
+        }
+
+        return $prefix.str_pad('1', $digits, '0', STR_PAD_LEFT).$suffix;
+    }
+
+    public static function help(): string
+    {
+        return __('Parts are separated by dots: YYYY, YY, MM, DD, ABBR (company abbreviation) and #### (the counter).');
+    }
+
     /** Validates a pattern typed by an administrator; returns an error message or null. */
     public function patternError(string $pattern): ?string
     {

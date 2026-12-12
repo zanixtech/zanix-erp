@@ -170,7 +170,7 @@ class DocumentPagesTest extends MetadataTestCase
         $this->get('http://acme.zanix.test/next/d/company/new')->assertOk();
         $this->get("http://acme.zanix.test/next/d/company/{$this->company->id}")->assertOk();
         $this->get('http://acme.zanix.test/customize-form/company')->assertOk();
-        $this->get('http://acme.zanix.test/settings/naming-series')->assertOk();
+        $this->get('http://acme.zanix.test/next/settings/naming-series')->assertOk();
         $this->get('http://acme.zanix.test/next/d/nothing')->assertNotFound();
     }
 }

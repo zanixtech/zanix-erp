@@ -12,13 +12,22 @@ use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
 use App\Http\Controllers\Next\HomeController;
 use App\Http\Controllers\Next\PipelineController;
+use App\Http\Controllers\Next\PortalUsersController;
 use App\Http\Controllers\Next\ReportScreenController;
+use App\Http\Controllers\Next\Settings\ChooseUsersController;
+use App\Http\Controllers\Next\Settings\NamingSeriesController;
+use App\Http\Controllers\Next\Settings\PrintFormatsController;
+use App\Http\Controllers\Next\Settings\RolesController;
+use App\Http\Controllers\Next\Settings\SecurityLogController;
+use App\Http\Controllers\Next\Settings\UsersController;
+use App\Http\Controllers\Next\Settings\WebhooksController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Controllers\UpdateController;
 use App\Http\Controllers\WebsiteController;
+use App\Http\Middleware\AdministratorsOnly;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\DemoRestrictions;
 use App\Http\Middleware\EnforceSessionSecurity;
@@ -115,6 +124,58 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/accounting/chart-of-accounts', ChartOfAccountsController::class)->name('zanix.next.chart-of-accounts');
         Route::get('/crm/pipeline', [PipelineController::class, 'show'])->name('zanix.next.pipeline');
         Route::post('/crm/pipeline/{id}/move', [PipelineController::class, 'move'])->whereNumber('id')->name('zanix.next.pipeline.move');
+
+        Route::get('/portal-users', [PortalUsersController::class, 'index'])->name('zanix.next.portal-users');
+        Route::post('/portal-users/{id}/resend', [PortalUsersController::class, 'resend'])->whereNumber('id')->name('zanix.next.portal-users.resend');
+        Route::post('/portal-users/{id}/toggle', [PortalUsersController::class, 'toggle'])->whereNumber('id')->name('zanix.next.portal-users.toggle');
+
+        // Settings only administrators use (spec §4.11).
+        Route::prefix('settings')->middleware(AdministratorsOnly::class)->name('zanix.next.settings.')->group(function () {
+            Route::controller(UsersController::class)->group(function () {
+                Route::get('/users', 'index')->name('users');
+                Route::get('/users/create', 'create')->name('users.create');
+                Route::post('/users', 'store')->name('users.store');
+                Route::get('/users/options/{doctype}', 'options')->name('users.options');
+                Route::get('/users/{id}/edit', 'edit')->whereNumber('id')->name('users.edit');
+                Route::put('/users/{id}', 'update')->whereNumber('id')->name('users.update');
+            });
+            Route::controller(RolesController::class)->group(function () {
+                Route::get('/roles', 'index')->name('roles');
+                Route::get('/roles/create', 'create')->name('roles.create');
+                Route::post('/roles', 'store')->name('roles.store');
+                Route::get('/roles/{id}/edit', 'edit')->whereNumber('id')->name('roles.edit');
+                Route::put('/roles/{id}', 'update')->whereNumber('id')->name('roles.update');
+                Route::delete('/roles/{id}', 'destroy')->whereNumber('id')->name('roles.destroy');
+            });
+            Route::controller(NamingSeriesController::class)->group(function () {
+                Route::get('/naming-series', 'index')->name('naming-series');
+                Route::get('/naming-series/example', 'example')->name('naming-series.example');
+                Route::post('/naming-series', 'store')->name('naming-series.store');
+                Route::put('/naming-series/{id}', 'update')->whereNumber('id')->name('naming-series.update');
+                Route::delete('/naming-series/{id}', 'destroy')->whereNumber('id')->name('naming-series.destroy');
+            });
+            Route::controller(PrintFormatsController::class)->group(function () {
+                Route::get('/print-formats', 'index')->name('print-formats');
+                Route::get('/print-formats/create', 'create')->name('print-formats.create');
+                Route::post('/print-formats', 'store')->name('print-formats.store');
+                Route::get('/print-formats/{id}/edit', 'edit')->whereNumber('id')->name('print-formats.edit');
+                Route::put('/print-formats/{id}', 'update')->whereNumber('id')->name('print-formats.update');
+                Route::delete('/print-formats/{id}', 'destroy')->whereNumber('id')->name('print-formats.destroy');
+            });
+            Route::controller(WebhooksController::class)->group(function () {
+                Route::get('/webhooks', 'index')->name('webhooks');
+                Route::get('/webhooks/create', 'create')->name('webhooks.create');
+                Route::post('/webhooks', 'store')->name('webhooks.store');
+                Route::get('/webhooks/{id}/edit', 'edit')->whereNumber('id')->name('webhooks.edit');
+                Route::put('/webhooks/{id}', 'update')->whereNumber('id')->name('webhooks.update');
+                Route::delete('/webhooks/{id}', 'destroy')->whereNumber('id')->name('webhooks.destroy');
+                Route::post('/webhooks/{id}/test', 'test')->whereNumber('id')->name('webhooks.test');
+                Route::post('/webhooks/{id}/deliveries/{delivery}/retry', 'retry')->whereNumber(['id', 'delivery'])->name('webhooks.retry');
+            });
+            Route::get('/security-log', SecurityLogController::class)->name('security-log');
+            Route::get('/plan-users', [ChooseUsersController::class, 'show'])->name('plan-users');
+            Route::post('/plan-users', [ChooseUsersController::class, 'save'])->name('plan-users.save');
+        });
 
         Route::get('/reports/{report}', [ReportScreenController::class, 'show'])->name('zanix.next.reports.show');
         Route::get('/reports/{report}/options/{field}', [ReportScreenController::class, 'options'])->name('zanix.next.reports.options');
