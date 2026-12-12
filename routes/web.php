@@ -20,6 +20,8 @@ use App\Http\Controllers\Next\HelpController;
 use App\Http\Controllers\Next\HomeController;
 use App\Http\Controllers\Next\PipelineController;
 use App\Http\Controllers\Next\PortalUsersController;
+use App\Http\Controllers\Next\PosController as NextPosController;
+use App\Http\Controllers\Next\PosHoldsController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\Next\Settings\ChooseUsersController;
 use App\Http\Controllers\Next\Settings\DataExportController;
@@ -171,6 +173,13 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::post('/setup/owners', 'checkOwners')->name('zanix.next.setup.owners');
             Route::delete('/setup/sample-data', 'deleteSample')->name('zanix.next.setup.sample');
         });
+
+        // The POS till and the offline sales a manager reviews (spec §6.4).
+        Route::get('/pos', [NextPosController::class, 'show'])->name('zanix.next.pos');
+        Route::post('/pos', [NextPosController::class, 'open'])->name('zanix.next.pos.open');
+        Route::get('/pos-held-sales', [PosHoldsController::class, 'index'])->name('zanix.next.pos-holds');
+        Route::post('/pos-held-sales/{id}/retry', [PosHoldsController::class, 'retry'])->whereNumber('id')->name('zanix.next.pos-holds.retry');
+        Route::post('/pos-held-sales/{id}/resolve', [PosHoldsController::class, 'resolve'])->whereNumber('id')->name('zanix.next.pos-holds.resolve');
 
         // The Learning Hub page behind the help button (spec §9.2).
         Route::get('/help/{page}', [HelpController::class, 'show'])->where('page', '[a-z0-9-]+')->name('zanix.next.help');

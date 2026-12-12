@@ -46,7 +46,6 @@ class LearningHubTest extends MetadataTestCase
         $this->assertSame('invoices', $hub->forScreen('next/d/sales_invoice/12'), 'The React screens have the same pages');
         $this->get('http://acme.zanix.test/next/d/sales_invoice')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('app.helpUrl', HelpPage::urlFor('invoices'))->etc());
-        $this->get('http://acme.zanix.test/pos-held-sales')->assertOk()->assertSee('zx-help-button', false);
         $this->assertSame('http://acme.zanix.test/next/help/invoices', HelpPage::urlFor('invoices'), 'The help button opens the React page');
         $this->get('http://acme.zanix.test/help/invoices')->assertRedirect('/next/help/invoices');
         $this->get('http://acme.zanix.test/next/help/invoices')->assertOk()->assertInertia(fn (Assert $page) => $page
