@@ -2,13 +2,13 @@
 
 namespace App\Filament\App\Documents;
 
+use App\Documents\DocumentList;
 use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Metadata\FieldType;
 use App\Metadata\LinkOptions;
 use App\Models\DocField;
 use App\Models\DocType;
-use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use Filament\Forms\Components\DatePicker;
@@ -32,43 +32,16 @@ class DocumentTable
 {
     public static function configure(Table $table, DocType $docType, User $user): Table
     {
-        $listed = self::listedFields($docType);
+        $listed = DocumentList::listedFields($docType);
 
         return $table
-            ->query(fn () => app(Permissions::class)->scope(self::query($docType, $listed), $docType, $user))
+            ->query(fn () => app(Permissions::class)->scope(DocumentList::query($docType), $docType, $user))
             ->columns(self::columns($docType, $listed))
             ->filters(self::filters($docType))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc($docType->table_name.'.id'))
             ->paginated([25, 50, 100])
             ->defaultPaginationPageOption(25)
             ->searchPlaceholder(__('Search :doctype', ['doctype' => $docType->displayLabel()]));
-    }
-
-    /** @return list<DocField> */
-    private static function listedFields(DocType $docType): array
-    {
-        return $docType->dataFields()
-            ->filter(fn (DocField $f) => ($f->in_list_view || $f->fieldname === $docType->title_field) && ! $f->is_hidden)
-            ->values()->all();
-    }
-
-    /** @param list<DocField> $listed */
-    private static function query(DocType $docType, array $listed): Builder
-    {
-        $table = $docType->table_name;
-        $query = Document::for($docType)->newQuery()->select("{$table}.*");
-
-        foreach ($listed as $field) {
-            if ($field->fieldtype !== FieldType::Link || ! $target = DocType::query()->where('name', $field->linkTarget())->first()) {
-                continue;
-            }
-
-            $alias = "link_{$field->fieldname}";
-            $query->leftJoin("{$target->table_name} as {$alias}", "{$alias}.id", '=', "{$table}.{$field->fieldname}")
-                ->addSelect("{$alias}.{$target->titleColumn()} as {$field->fieldname}__title");
-        }
-
-        return $query;
     }
 
     /** @param list<DocField> $listed */

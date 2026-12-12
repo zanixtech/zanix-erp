@@ -6,6 +6,7 @@ use App\Exports\DataExport;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LearnController;
+use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
@@ -101,6 +102,9 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/reports/{report}', [ReportScreenController::class, 'show'])->name('zanix.next.reports.show');
         Route::get('/reports/{report}/options/{field}', [ReportScreenController::class, 'options'])->name('zanix.next.reports.options');
         Route::get('/reports/{report}/export/{format}', [ReportScreenController::class, 'export'])->name('zanix.next.reports.export');
+
+        Route::get('/d/{doctype}', [DocumentListController::class, 'index'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.list');
+        Route::get('/d/{doctype}/options/{field}', [DocumentListController::class, 'options'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.options');
     });
 
 // Tenant subdomains: small endpoints outside the panel.
