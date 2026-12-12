@@ -37,7 +37,7 @@ class DocumentListTest extends MetadataTestCase
             ->component('Documents/Index')
             ->where('docType', ['name' => 'test_order', 'label' => 'Test Order'])
             ->where('list.total', 3)
-            ->where('createUrl', 'http://acme.zanix.test/d/test_order/new')
+            ->where('createUrl', '/next/d/test_order/new')
             ->where('filters.0.name', 'docstatus')
             ->etc());
 
@@ -47,7 +47,7 @@ class DocumentListTest extends MetadataTestCase
 
         $paid = collect($list['rows'])->firstWhere('id', $this->ids['Paid one']);
         $this->assertSame([['label' => 'Draft', 'color' => 'gray'], 'Acme Trading', 'Paid one', '2026-01-10', 'Paid', '1,234,567.891'], array_slice($paid['cells'], 1));
-        $this->assertSame('http://acme.zanix.test/d/test_order/'.$this->ids['Paid one'], $paid['url'], 'Opens on the current form until it moves');
+        $this->assertSame('/next/d/test_order/'.$this->ids['Paid one'], $paid['url'], 'Opens on the React form');
     }
 
     public function test_search_filters_and_sorting(): void

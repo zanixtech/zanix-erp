@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Next;
 
 use App\Documents\DocumentList;
-use App\Documents\DocumentUrls;
 use App\Forms\Input;
 use App\Metadata\LinkOptions;
 use App\Models\DocType;
@@ -39,7 +38,7 @@ final class DocumentListController
             page: (int) $request->query('page', 1),
             perPage: (int) $request->query('per_page', DocumentList::PAGE_SIZES[0]),
         );
-        $page['rows'] = array_map(fn (array $row) => $row + ['url' => DocumentUrls::edit($docType->name, $row['id'])], $page['rows']);
+        $page['rows'] = array_map(fn (array $row) => $row + ['url' => "/next/d/{$docType->name}/{$row['id']}"], $page['rows']);
 
         return Inertia::render('Documents/Index', [
             'docType' => ['name' => $docType->name, 'label' => $docType->displayLabel()],
@@ -48,8 +47,7 @@ final class DocumentListController
             'search' => $this->given($request->query('q')),
             'sort' => ['key' => $this->given($request->query('sort')), 'dir' => $request->query('dir') === 'desc' ? 'desc' : 'asc'],
             'pageSizes' => DocumentList::PAGE_SIZES,
-            // The form is still on the current interface (phase 3b moves it).
-            'createUrl' => app(Permissions::class)->can($user, $docType, PermissionType::Create) ? DocumentUrls::create($docType->name) : null,
+            'createUrl' => app(Permissions::class)->can($user, $docType, PermissionType::Create) ? "/next/d/{$docType->name}/new" : null,
             'classicUrl' => '/d/'.$docType->name,
         ]);
     }

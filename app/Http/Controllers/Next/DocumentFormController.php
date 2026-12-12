@@ -1,0 +1,426 @@
+<?php
+
+namespace App\Http\Controllers\Next;
+
+use App\Documents\FormLayout;
+use App\Forms\Input;
+use App\Metadata\DocStatus;
+use App\Metadata\DocumentAction;
+use App\Metadata\DocumentService;
+use App\Metadata\FieldDefaults;
+use App\Metadata\FieldType;
+use App\Metadata\LinkOptions;
+use App\Metadata\NamingSeriesGenerator;
+use App\Metadata\UserFormPreferences;
+use App\Models\DocField;
+use App\Models\DocType;
+use App\Models\Document;
+use App\Models\User;
+use App\Notices\Notice;
+use App\Permissions\PermissionDenied;
+use App\Permissions\Permissions;
+use App\Permissions\PermissionType;
+use Carbon\CarbonInterface;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * The form of any doc type on the React screens (spec §3, §4.2): new, edit
+ * and read-only, built from metadata (App\Documents\FormLayout), and the
+ * lifecycle steps (save, submit, cancel, amend, delete, the doc type's own
+ * buttons). Every write goes through DocumentService, so validation,
+ * numbering, calculations and messages are those of the Filament form, the
+ * imports and the API. Errors come back at the field ("items.2.qty").
+ */
+final class DocumentFormController
+{
+    public function __construct(private readonly DocumentService $documents, private readonly Permissions $permissions) {}
+
+    public function create(Request $request, string $subdomain, string $doctype): Response
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Create);
+        $company = $user->currentCompany();
+        $patterns = app(NamingSeriesGenerator::class)->patternsFor($docType, $company);
+
+        // Values in the address prefill the form, e.g. "Add sub-account" opens /d/account/new?parent_account_id=12.
+        $prefill = collect($request->query())->only($docType->dataFields()->pluck('fieldname'))->all();
+        $values = array_merge(app(FieldDefaults::class)->for($docType, $user, $company), $prefill);
+        if (count($patterns) > 1) {
+            $values['naming_pattern'] = $patterns[0];
+        }
+
+        return $this->render($docType, $user, null, $this->forScreen($docType, $values), FormLayout::for($docType, 'create', $this->hidden($user, $docType), $patterns));
+    }
+
+    public function store(Request $request, string $subdomain, string $doctype): RedirectResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Create);
+        $input = $this->fromScreen($docType, (array) $request->input('values', []));
+        $pattern = is_string($input['naming_pattern'] ?? null) ? $input['naming_pattern'] : null;
+        unset($input['naming_pattern']);
+
+        $document = $this->attempt(fn () => $this->documents->create($docType, $input, $user, $pattern));
+        if (! $document instanceof Document) {
+            return $document;
+        }
+        Notice::success(__(':doctype :title saved.', ['doctype' => $docType->displayLabel(), 'title' => $document->title()]))->send();
+
+        return redirect()->to($this->url($docType, $document));
+    }
+
+    public function show(Request $request, string $subdomain, string $doctype, int $id): Response
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        $document = $this->find($docType, $user, $id);
+
+        return $this->render($docType, $user, $document, $this->values($docType, $document), FormLayout::for($docType, 'edit', $this->hidden($user, $docType)));
+    }
+
+    public function update(Request $request, string $subdomain, string $doctype, int $id): RedirectResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        $document = $this->find($docType, $user, $id);
+
+        $saved = $this->attempt(fn () => $this->documents->update($document, $this->fromScreen($docType, (array) $request->input('values', [])), $user));
+        if ($saved instanceof Document) {
+            Notice::success(__('Changes saved.'))->send();
+        }
+
+        return $saved instanceof Document ? back() : $saved;
+    }
+
+    /** Submit (saving the draft first, as the Filament form does), cancel or amend. */
+    public function lifecycle(Request $request, string $subdomain, string $doctype, int $id, string $step): RedirectResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        $document = $this->find($docType, $user, $id);
+        abort_unless($docType->is_submittable, 404);
+
+        $result = $this->attempt(fn () => match ($step) {
+            'submit' => $this->documents->submit(
+                $request->has('values') && $this->editable($docType, $user, $document)
+                    ? $this->documents->update($document, $this->fromScreen($docType, (array) $request->input('values')), $user) : $document,
+                $user),
+            'cancel' => $this->documents->cancel($document, $user),
+            'amend' => $this->documents->amend($document, $user),
+        }, asNotice: true);
+        if (! $result instanceof Document) {
+            return $result;
+        }
+
+        Notice::success(match ($step) {
+            'submit' => __('Submitted.'),
+            'cancel' => __('Cancelled.'),
+            'amend' => __('Amended copy created as a draft.'),
+        })->send();
+
+        return redirect()->to($this->url($docType, $result));
+    }
+
+    public function destroy(Request $request, string $subdomain, string $doctype, int $id): RedirectResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        $document = $this->find($docType, $user, $id);
+
+        $done = $this->attempt(function () use ($document, $user) {
+            $this->documents->delete($document, $user);
+
+            return $document;
+        }, asNotice: true);
+        if (! $done instanceof Document) {
+            return $done;
+        }
+        Notice::success(__('Deleted.'))->send();
+
+        return redirect()->to('/next/d/'.$docType->name);
+    }
+
+    /** A button the doc type adds (e.g. "Receive" on a transfer in transit), with its questions answered. */
+    public function action(Request $request, string $subdomain, string $doctype, int $id, string $name): RedirectResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        $document = $this->find($docType, $user, $id);
+        $custom = collect($docType->controllerInstance()->actions())->first(fn (DocumentAction $a) => $a->name === $name);
+        abort_unless($custom && ($custom->visible)($document, $user), 404);
+
+        $inputs = $custom->form instanceof \Closure ? ($custom->form)($document) : $custom->form;
+        $data = collect($inputs)->mapWithKeys(fn (Input $input) => [$input->name => $request->input('data.'.$input->name)])->all();
+        $missing = collect($inputs)->first(fn (Input $input) => $input->required && $input->isVisible($data) && blank($data[$input->name]));
+        if ($missing) {
+            throw ValidationException::withMessages(['data.'.$missing->name => __(':attribute is required. Enter a value for it.', ['attribute' => $missing->label])]);
+        }
+
+        $url = null;
+        $result = $this->attempt(function () use ($custom, $document, $user, $data, &$url) {
+            $result = ($custom->handler)($document, $user, $data);
+            is_string($result) && $url = $result;
+
+            return $result instanceof Document ? $result : $document;
+        }, asNotice: true);
+        if (! $result instanceof Document) {
+            return $result;
+        }
+
+        // A file to open (e.g. labels as PDF) comes as a link: browsers block windows the page opens by itself.
+        $notice = Notice::success($custom->success ?: __('Done.'));
+        $url && $notice->link(__('Open'), $url);
+        $notice->send();
+
+        $moved = $result->getKey() !== $document->getKey() || $result->docType()->name !== $docType->name;
+
+        return $moved ? redirect()->to($this->url($result->docType(), $result)) : back();
+    }
+
+    /** Search a record question of a doc type's button (e.g. the supplier for "Make purchase order"). */
+    public function actionOptions(Request $request, string $subdomain, string $doctype, int $id, string $name, string $field): JsonResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        $document = $this->find($docType, $user, $id);
+        $custom = collect($docType->controllerInstance()->actions())->first(fn (DocumentAction $a) => $a->name === $name);
+        abort_unless($custom && ($custom->visible)($document, $user), 404);
+        $input = collect($custom->form instanceof \Closure ? ($custom->form)($document) : $custom->form)->first(fn (Input $i) => $i->name === $field && $i->link !== null);
+        abort_unless($input, 404);
+
+        return response()->json(collect(app(LinkOptions::class)->search($input->link, (string) $request->query('q')))
+            ->map(fn ($label, $value) => ['value' => (string) $value, 'label' => (string) $label])->values());
+    }
+
+    /** Records a link field can choose, with its filters filled from the form ("$company_id"); in a line, the row's values first. */
+    public function links(Request $request, string $subdomain, string $doctype, string $field): JsonResponse
+    {
+        [$docType] = $this->open($request, $doctype, PermissionType::Read);
+        $table = $request->query('table');
+        $owner = is_string($table) && ($tableField = $docType->field($table)) && $tableField->fieldtype === FieldType::Table
+            ? $docType->childDocType($tableField) : $docType;
+        $link = $owner->field($field);
+        abort_unless($link && $link->fieldtype === FieldType::Link && ($owner === $docType || $table), 404);
+
+        $row = (array) $request->query('row', []);
+        $values = (array) $request->query('values', []);
+        $filters = $link->resolvedLinkFilters(fn (string $name) => $row[$name] ?? $values[$name] ?? null);
+
+        return response()->json(collect(app(LinkOptions::class)->search((string) $link->linkTarget(), (string) $request->query('q'), $filters))
+            ->map(fn ($label, $value) => ['value' => (string) $value, 'label' => (string) $label])->values());
+    }
+
+    /** @return array{0: DocType, 1: User} */
+    private function open(Request $request, string $name, PermissionType $permission): array
+    {
+        $docType = DocType::query()->with('fields')->where('name', $name)->where('is_child', false)->first();
+        abort_unless($docType, 404);
+        /** @var User $user */
+        $user = $request->user();
+        try {
+            $this->permissions->authorize($user, $docType, $permission);
+        } catch (PermissionDenied $e) {
+            abort(403, $e->getMessage()); // says which permission is missing (spec §4.10)
+        }
+
+        return [$docType, $user];
+    }
+
+    /** A record outside the user's restrictions doesn't exist for them. */
+    private function find(DocType $docType, User $user, int $id): Document
+    {
+        abort_unless($this->permissions->canSee($user, $docType, $id), 404);
+
+        return Document::for($docType)->newQuery()->findOrFail($id);
+    }
+
+    /**
+     * Runs a write; field errors go back to the form, a refusal (permission,
+     * "already submitted") is shown as a notice.
+     *
+     * @param  callable(): Document  $write
+     */
+    private function attempt(callable $write, bool $asNotice = false): Document|RedirectResponse
+    {
+        try {
+            return $write();
+        } catch (ValidationException $e) {
+            if (! $asNotice) {
+                throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($messages, $key) => ["values.{$key}" => $messages])->all());
+            }
+            Notice::danger((string) collect($e->errors())->flatten()->first())->persistent()->send();
+        } catch (PermissionDenied $e) {
+            Notice::danger($e->getMessage())->persistent()->send();
+        }
+
+        return back();
+    }
+
+    private function render(DocType $docType, User $user, ?Document $document, array $values, array $layout): Response
+    {
+        $what = fn () => ['doctype' => $docType->displayLabel(), 'name' => $document?->title()];
+        $can = fn (PermissionType $p) => $this->permissions->can($user, $docType, $p);
+        $status = $document && $docType->is_submittable ? $document->docstatus : null;
+        $isDraft = ! $docType->is_submittable || $status === DocStatus::Draft;
+
+        return Inertia::render('Documents/Form', [
+            'docType' => ['name' => $docType->name, 'label' => $docType->displayLabel(), 'submittable' => (bool) $docType->is_submittable],
+            'document' => $document ? [
+                'id' => (int) $document->getKey(),
+                'title' => $document->title(),
+                'status' => $status ? ['label' => $status->label(), 'color' => $status->color()] : null,
+                'amendedFrom' => $document->amended_from ? Document::for($docType)->newQuery()->whereKey($document->amended_from)->value('name') : null,
+            ] : null,
+            'layout' => $layout,
+            'values' => $values,
+            'labels' => $this->labels($docType, $values),
+            'editable' => $document ? $this->editable($docType, $user, $document) : true,
+            'steps' => $document ? array_filter([
+                'submit' => $docType->is_submittable && $status === DocStatus::Draft && $can(PermissionType::Submit) ? [
+                    'label' => __('Submit'), 'confirm' => __('Submit :doctype :name?', $what()),
+                    'detail' => __('After submitting, it can\'t be changed. To correct it later, you cancel it and amend it.'),
+                ] : null,
+                'cancel' => $docType->is_submittable && $status === DocStatus::Submitted && $can(PermissionType::Cancel) ? [
+                    'label' => __('Cancel'), 'confirm' => __('Cancel :doctype :name?', $what()), 'yes' => __('Yes, cancel it'),
+                    'detail' => __('Cancelling reverses what this document posted. The document is kept, marked as cancelled, and can be amended into a corrected copy.'),
+                ] : null,
+                'amend' => $docType->is_submittable && $status === DocStatus::Cancelled && $can(PermissionType::Create) ? ['label' => __('Amend')] : null,
+                'delete' => $isDraft && $can(PermissionType::Delete) ? ['label' => __('Delete'), 'confirm' => __('Delete :doctype :name?', $what())] : null,
+            ]) : [],
+            'actions' => $document ? collect($docType->controllerInstance()->actions())
+                ->filter(fn (DocumentAction $a) => ($a->visible)($document, $user))
+                ->map(fn (DocumentAction $a) => [
+                    'name' => $a->name,
+                    'label' => $a->label,
+                    'fields' => array_map(fn (Input $input) => $input->toArray([]) + ['value' => $input->default instanceof \Closure ? ($input->default)() : $input->default],
+                        $a->form instanceof \Closure ? ($a->form)($document) : $a->form),
+                ])->values()->all() : [],
+            'urls' => [
+                'list' => '/next/d/'.$docType->name,
+                'classic' => $document ? '/d/'.$docType->name.'/'.$document->getKey() : '/d/'.$docType->name.'/new',
+            ],
+        ]);
+    }
+
+    private function editable(DocType $docType, User $user, Document $document): bool
+    {
+        return $this->permissions->can($user, $docType, PermissionType::Write)
+            && (! $docType->is_submittable || $document->docstatus === DocStatus::Draft);
+    }
+
+    /** @return list<string> */
+    private function hidden(User $user, DocType $docType): array
+    {
+        return app(UserFormPreferences::class)->hiddenFields($user, $docType);
+    }
+
+    private function url(DocType $docType, Document $document): string
+    {
+        return '/next/d/'.$docType->name.'/'.$document->getKey();
+    }
+
+    /** The record and its rows as the inputs take them. */
+    private function values(DocType $docType, Document $document): array
+    {
+        $values = $document->attributesToArray();
+        foreach ($docType->tableFields() as $table) {
+            $values[$table->fieldname] = $this->documents->rows($document, $table->fieldname)->map->attributesToArray()->all();
+        }
+
+        return $this->forScreen($docType, $values);
+    }
+
+    /** Dates as yyyy-mm-dd, date-times for the browser's picker, ticks as true/false; passwords are never sent. */
+    private function forScreen(DocType $docType, array $values): array
+    {
+        $out = [];
+        foreach (['id', 'name', 'naming_pattern'] as $key) {
+            array_key_exists($key, $values) && $out[$key] = $values[$key];
+        }
+        foreach ($docType->dataFields() as $field) {
+            $out[$field->fieldname] = $this->valueForScreen($field, $values[$field->fieldname] ?? null);
+        }
+        foreach ($docType->tableFields() as $table) {
+            $child = $docType->childDocType($table);
+            $out[$table->fieldname] = array_map(fn (array $row) => ['id' => $row['id'] ?? null]
+                + $child->dataFields()->mapWithKeys(fn (DocField $f) => [$f->fieldname => $this->valueForScreen($f, $row[$f->fieldname] ?? null)])->all(),
+                array_values((array) ($values[$table->fieldname] ?? [])));
+        }
+
+        return $out;
+    }
+
+    private function valueForScreen(DocField $field, mixed $value): mixed
+    {
+        return match ($field->fieldtype) {
+            FieldType::Password => null,
+            FieldType::Check => (bool) $value,
+            FieldType::Date => $value instanceof CarbonInterface ? $value->toDateString() : ($value === null || $value === '' ? null : substr((string) $value, 0, 10)),
+            FieldType::Datetime => $value === null || $value === '' ? null : Carbon::parse($value)->format('Y-m-d\TH:i'),
+            default => $value instanceof \BackedEnum ? $value->value : $value,
+        };
+    }
+
+    /** What the form sends, as DocumentService takes it: empty inputs are empty, date-times get their seconds back. */
+    private function fromScreen(DocType $docType, array $values): array
+    {
+        $convert = function (DocField $field, mixed $value) {
+            if ($value === '') {
+                return null;
+            }
+
+            return match ($field->fieldtype) {
+                FieldType::Check => filter_var($value, FILTER_VALIDATE_BOOL),
+                FieldType::Datetime => $value === null ? null : Carbon::parse((string) $value)->format('Y-m-d H:i:s'),
+                default => $value,
+            };
+        };
+
+        foreach ($docType->dataFields() as $field) {
+            if (array_key_exists($field->fieldname, $values)) {
+                $values[$field->fieldname] = $convert($field, $values[$field->fieldname]);
+            }
+        }
+        foreach ($docType->tableFields() as $table) {
+            if (! is_array($values[$table->fieldname] ?? null)) {
+                continue;
+            }
+            $child = $docType->childDocType($table);
+            $values[$table->fieldname] = array_map(function ($row) use ($child, $convert) {
+                $row = (array) $row;
+                foreach ($child->dataFields() as $f) {
+                    array_key_exists($f->fieldname, $row) && $row[$f->fieldname] = $convert($f, $row[$f->fieldname]);
+                }
+
+                return $row;
+            }, array_values($values[$table->fieldname]));
+        }
+
+        return $values;
+    }
+
+    /**
+     * The chosen records' titles, so link inputs show names, not ids: "field" => [id => title], and "table.field" for rows.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function labels(DocType $docType, array $values): array
+    {
+        $labels = [];
+        $add = function (string $key, DocField $field, mixed $id) use (&$labels) {
+            if (filled($id) && ! isset($labels[$key][(string) $id])) {
+                $labels[$key][(string) $id] = (string) (app(LinkOptions::class)->label((string) $field->linkTarget(), $id) ?? $id);
+            }
+        };
+        foreach ($docType->dataFields()->where('fieldtype', FieldType::Link) as $field) {
+            $add($field->fieldname, $field, $values[$field->fieldname] ?? null);
+        }
+        foreach ($docType->tableFields() as $table) {
+            foreach ($docType->childDocType($table)->dataFields()->where('fieldtype', FieldType::Link) as $field) {
+                foreach ((array) ($values[$table->fieldname] ?? []) as $row) {
+                    $add($table->fieldname.'.'.$field->fieldname, $field, $row[$field->fieldname] ?? null);
+                }
+            }
+        }
+
+        return $labels;
+    }
+}

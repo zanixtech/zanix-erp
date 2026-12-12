@@ -6,6 +6,7 @@ use App\Exports\DataExport;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LearnController;
+use App\Http\Controllers\Next\DocumentFormController;
 use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\PortalController;
@@ -105,6 +106,19 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
 
         Route::get('/d/{doctype}', [DocumentListController::class, 'index'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.list');
         Route::get('/d/{doctype}/options/{field}', [DocumentListController::class, 'options'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.options');
+
+        // One form for every doc type (spec §4.2); every write goes through DocumentService.
+        Route::controller(DocumentFormController::class)->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])->group(function () {
+            Route::get('/d/{doctype}/new', 'create')->name('zanix.next.documents.create');
+            Route::post('/d/{doctype}', 'store')->name('zanix.next.documents.store');
+            Route::get('/d/{doctype}/links/{field}', 'links')->name('zanix.next.documents.links');
+            Route::get('/d/{doctype}/{id}', 'show')->name('zanix.next.documents.show');
+            Route::put('/d/{doctype}/{id}', 'update')->name('zanix.next.documents.update');
+            Route::delete('/d/{doctype}/{id}', 'destroy')->name('zanix.next.documents.destroy');
+            Route::post('/d/{doctype}/{id}/{step}', 'lifecycle')->where('step', 'submit|cancel|amend')->name('zanix.next.documents.lifecycle');
+            Route::post('/d/{doctype}/{id}/actions/{name}', 'action')->name('zanix.next.documents.action');
+            Route::get('/d/{doctype}/{id}/actions/{name}/options/{field}', 'actionOptions')->name('zanix.next.documents.action-options');
+        });
     });
 
 // Tenant subdomains: small endpoints outside the panel.

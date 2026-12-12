@@ -46,3 +46,21 @@ export type Field = {
     rows?: number;
     accept?: string[];
 };
+
+/** A document field as the form describes it (App\Documents\FormLayout). */
+export type DocFieldDef = {
+    name: string;
+    label: string;
+    type: 'data' | 'text' | 'int' | 'float' | 'currency' | 'check' | 'date' | 'datetime' | 'select' | 'link' | 'email' | 'phone' | 'password' | 'table';
+    required: boolean;
+    readOnly: boolean;
+    help?: string;
+    maxLength?: number;
+    options?: Option[];
+    link?: string;
+    translatable?: boolean;
+    /** Child tables: the line's fields. */
+    columns?: DocFieldDef[];
+};
+export type FormSection = { label: string | null; columns: DocFieldDef[][] };
+export type FormTab = { label: string | null; sections: FormSection[] };

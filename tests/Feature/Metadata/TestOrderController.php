@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Metadata;
 
+use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Models\Document;
 use Illuminate\Validation\ValidationException;
@@ -11,6 +12,14 @@ class TestOrderController extends DocumentController
 {
     /** @var list<string> hooks called, in order */
     public static array $calls = [];
+
+    /** @var list<DocumentAction> buttons a test adds to the document page */
+    public static array $actions = [];
+
+    public function actions(): array
+    {
+        return static::$actions;
+    }
 
     public function prepare(array $data): array
     {

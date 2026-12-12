@@ -57,6 +57,15 @@ final class UiStrings
             'Per page' => __('Per page'),
             'Previous' => __('Previous'),
             'Next' => __('Next'),
+            'Save' => __('Save'),
+            'Save changes' => __('Save changes'),
+            'Amended from :name' => __('Amended from :name'),
+            'Some values need fixing. The fields are marked below.' => __('Some values need fixing. The fields are marked below.'),
+            'Add row' => __('Add row'),
+            'Move up' => __('Move up'),
+            'Move down' => __('Move down'),
+            'Remove row' => __('Remove row'),
+            'Go back' => __('Go back'),
         ];
     }
 }
