@@ -3,7 +3,6 @@
 namespace Tests\Feature\Owner;
 
 use App\Filament\App\Pages\VersionPage;
-use App\Filament\Owner\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Owner\Resources\Releases\Pages\ListReleases;
 use App\Http\Controllers\UpdateController;
 use App\Models\OwnerUser;
@@ -19,6 +18,7 @@ use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
+use PragmaRX\Google2FA\Google2FA;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Tests\Feature\Metadata\MetadataTestCase;
@@ -239,10 +239,15 @@ class UpdatesTest extends MetadataTestCase
         DB::connection('central')->table('tenants')->insert(['id' => 'uptodate-test', 'name' => 'Current Co', 'status' => 'active', 'app_version' => '1.1.0', 'data' => '{}', 'created_at' => now(), 'updated_at' => now()]);
         $current = Tenant::query()->findOrFail('uptodate-test'); // a row only: no database is made for it
 
-        Filament::setCurrentPanel('owner');
-        $this->actingAs(OwnerUser::factory()->create(), 'owner');
-        Livewire::test(ListCustomers::class)->assertSee('2 updates waiting (to 1.1.0)')->assertSee('Up to date')
-            ->filterTable('behind')->assertCanSeeTableRecords([$this->tenant])->assertCanNotSeeTableRecords([$current]);
+        tenancy()->end();
+        $owner = OwnerUser::factory()->create();
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
+        $this->actingAs($owner, 'owner');
+        $lines = fn (string $query) => collect($this->withoutVite()->get('http://zanix.test/next/owner/customers'.$query)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Owner/Customers'))->inertiaProps('customers.rows'))->pluck('versionLine', 'name')->sortKeys()->all();
+
+        $this->assertSame(['Acme Trading' => '2 updates waiting (to 1.1.0)', 'Current Co' => 'Up to date'], $lines(''));
+        $this->assertSame(['Acme Trading' => '2 updates waiting (to 1.1.0)'], $lines('?behind=1'), 'Only the customers not up to date');
     }
 
     private function lastNotice(Tenant $tenant): string

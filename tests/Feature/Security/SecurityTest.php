@@ -5,7 +5,6 @@ namespace Tests\Feature\Security;
 use App\Filament\App\Pages\Security\DeviceLimit;
 use App\Filament\App\Pages\Security\MySessions;
 use App\Filament\App\Pages\Security\SecuritySettingsPage;
-use App\Filament\Auth\Login;
 use App\Models\OwnerUser;
 use App\Models\SecurityEvent;
 use App\Models\User;
@@ -17,7 +16,6 @@ use App\Permissions\UserManager;
 use App\Security\SecuritySettings;
 use App\Security\SessionTracker;
 use App\Security\TwoFactorPolicy;
-use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -108,22 +106,6 @@ class SecurityTest extends MetadataTestCase
         $this->travel(16)->minutes();
         $this->post(self::APP.'/next/login', ['email' => 'clerk@acme.test', 'password' => 'secret-secret-1'])->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($this->clerk, 'web');
-    }
-
-    public function test_the_filament_sign_in_still_locks_the_owner_portal_the_same_way(): void
-    {
-        tenancy()->end();
-        OwnerUser::factory()->create(['email' => 'aga@zanix.test']);
-        Filament::setCurrentPanel('owner');
-
-        for ($i = 0; $i < 5; $i++) {
-            Livewire::test(Login::class)->fillForm(['email' => 'aga@zanix.test', 'password' => 'wrong'])->call('authenticate')
-                ->assertHasErrors(['data.email' => 'Wrong email or password. Check both and try again. After 5 wrong tries the account is locked for 15 minutes.']);
-        }
-
-        Livewire::test(Login::class)->fillForm(['email' => 'aga@zanix.test', 'password' => 'password'])->call('authenticate')
-            ->assertHasErrors(['data.email' => 'This account is locked for 15 more minutes after too many wrong passwords. Try again later, or ask an administrator to set a new password for you.']);
-        $this->assertGuest('owner');
     }
 
     public function test_a_third_device_must_sign_out_another_first(): void
@@ -238,11 +220,13 @@ class SecurityTest extends MetadataTestCase
         tenancy()->end();
         $owner = OwnerUser::factory()->create();
 
-        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner')
-            ->assertRedirect('http://zanix.test/owner/multi-factor-authentication/set-up');
+        $this->actingAs($owner, 'owner')->get('http://zanix.test/owner/payments')
+            ->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
+        $this->get('http://zanix.test/next/owner/profile')->assertRedirect('http://zanix.test/next/owner/profile/two-factor');
 
         $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
-        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner')->assertOk();
+        $this->actingAs($owner->fresh(), 'owner')->get('http://zanix.test/owner/payments')->assertOk();
+        $this->get('http://zanix.test/next/owner/profile')->assertOk();
     }
 
     private function liveSession(User $user, string $label): UserSession

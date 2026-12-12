@@ -6,6 +6,7 @@ use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Plans\Pages\CreatePlan;
 use App\Filament\Owner\Resources\Plans\Pages\EditPlan;
 use App\Filament\Owner\Resources\Plans\Pages\ListPlans;
+use App\Filament\ResourceMovedToReact;
 use App\Models\Plan;
 use App\Models\Tenant;
 use Filament\Actions\EditAction;
@@ -20,14 +21,21 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
-/** Plans and their prices and limits (spec §8.1), changed from the owner portal at any time. */
+/** Plans and their prices and limits (spec §8.1), changed from the owner portal at any time. Moved to React (/next/owner/plans). */
 class PlanResource extends Resource
 {
+    use ResourceMovedToReact;
+
     protected static ?string $model = Plan::class;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
 
     protected static ?int $navigationSort = 2;
+
+    protected static function reactPath(): string
+    {
+        return config('zanix.owner_path').'/plans';
+    }
 
     public static function canAccess(): bool
     {

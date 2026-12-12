@@ -5,7 +5,6 @@ namespace Tests\Feature\Owner;
 use App\Billing\Payments;
 use App\Enums\OwnerRole;
 use App\Enums\TenantStatus;
-use App\Filament\Owner\Resources\Customers\Pages\ListCustomers;
 use App\Filament\Owner\Resources\Payments\PaymentResource;
 use App\Filament\Owner\Resources\Plans\PlanResource;
 use App\Filament\Owner\Resources\Staff\Pages\EditStaff;
@@ -16,11 +15,15 @@ use App\Models\Plan;
 use App\Models\SubscriptionPayment;
 use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class PaymentsRolesTest extends MetadataTestCase
 {
+    private const LIST = 'http://zanix.test/next/owner/customers';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -33,8 +36,13 @@ class PaymentsRolesTest extends MetadataTestCase
     public function test_payments_extend_the_paid_period_and_a_mistake_is_voided(): void
     {
         $this->as(OwnerRole::Finance);
-        Livewire::test(ListCustomers::class)->callTableAction('recordPayment', $this->tenant, ['amount' => '49', 'months' => 1, 'gateway' => 'cash',
-            'received_on' => now()->toDateString(), 'reference' => 'R-001'])->assertHasNoTableActionErrors();
+        $row = $this->customerRow();
+        $this->assertSame(['amount' => '49.00', 'months' => 1, 'gateway' => 'cash', 'received_on' => now()->toDateString()], $row['defaults']['payment'], 'The plan\'s price, in cash, today');
+        $this->post(self::LIST.'/'.$this->tenant->id.'/payment', ['amount' => '0', 'months' => 37, 'gateway' => 'card', 'received_on' => now()->toDateString()])
+            ->assertSessionHasErrors(['amount', 'months', 'gateway']);
+        $this->post(self::LIST.'/'.$this->tenant->id.'/payment', ['amount' => '49', 'months' => 1, 'gateway' => 'cash',
+            'received_on' => now()->toDateString(), 'reference' => 'R-001'])->assertSessionHasNoErrors();
+        $this->assertSame('Finance', SubscriptionPayment::query()->sole()->recorded_by);
 
         $this->tenant->refresh();
         $this->assertSame([TenantStatus::Active, now()->addMonthNoOverflow()->subDay()->toDateString()], [$this->tenant->status, $this->tenant->paid_until->toDateString()]);
@@ -64,13 +72,25 @@ class PaymentsRolesTest extends MetadataTestCase
         $this->assertFalse(PlanResource::canAccess());
         $this->assertFalse(StaffResource::canAccess());
         Livewire::test(CustomerStats::class)->assertDontSee('Received this month')->assertDontSee('Expected per month');
-        Livewire::test(ListCustomers::class)->assertTableActionHidden('recordPayment', $this->tenant)->assertTableActionVisible('suspend', $this->tenant)
-            ->assertTableActionHidden('delete', $this->tenant);
+        $can = $this->customerRow()['can'];
+        $this->assertSame([false, true, false, true], [$can['payment'], $can['suspend'], $can['delete'], $this->canCreate()]);
+        $this->post(self::LIST.'/'.$this->tenant->id.'/payment', ['amount' => '49', 'months' => 1, 'gateway' => 'cash', 'received_on' => now()->toDateString()])
+            ->assertForbidden()->assertSee('Your role (Support) can');
+        $this->delete(self::LIST.'/'.$this->tenant->id, ['confirm' => $this->tenant->name])->assertForbidden();
+        $this->assertSame(0, SubscriptionPayment::query()->count());
 
         $this->as(OwnerRole::Finance);
         $this->assertTrue(PaymentResource::canAccess());
-        Livewire::test(ListCustomers::class)->assertTableActionVisible('recordPayment', $this->tenant)->assertTableActionHidden('suspend', $this->tenant)
-            ->assertTableActionHidden('changePlan', $this->tenant)->assertActionHidden('newCustomer');
+        $can = $this->customerRow()['can'];
+        $this->assertSame([true, false, false, false, false], [$can['payment'], $can['suspend'], $can['plan'], $can['extendTrial'], $this->canCreate()], 'Finance doesn\'t extend trials either');
+        $this->post(self::LIST.'/'.$this->tenant->id.'/suspend', ['reason' => 'No.'])->assertForbidden();
+        $this->post(self::LIST.'/'.$this->tenant->id.'/plan', ['plan_id' => $this->tenant->plan_id, 'billing_cycle' => 'yearly'])->assertForbidden();
+        $this->post(self::LIST, ['company' => 'Nope'])->assertForbidden();
+        $this->assertSame(TenantStatus::ReadOnly, $this->tenant->refresh()->status);
+
+        $this->as(OwnerRole::Owner);
+        $this->assertSame(['plan' => true, 'extendTrial' => true, 'payment' => true, 'update' => false, 'suspend' => true, 'resume' => false, 'cancel' => true, 'undoCancel' => false,
+            'delete' => true], $this->customerRow()['can'], 'Owners do everything the customer\'s status allows');
     }
 
     public function test_the_portal_always_keeps_one_active_owner(): void
@@ -87,8 +107,22 @@ class PaymentsRolesTest extends MetadataTestCase
     private function as(OwnerRole $role): OwnerUser
     {
         $user = OwnerUser::factory()->create(['role' => $role, 'name' => ucfirst($role->value)]);
+        $user->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
         $this->actingAs($user, 'owner');
+        $this->withoutVite();
 
         return $user;
+    }
+
+    /** @return array<string, mixed> Acme's row on the React customer list */
+    private function customerRow(): array
+    {
+        return collect($this->get(self::LIST)->assertOk()->assertInertia(fn (Assert $page) => $page->component('Owner/Customers'))->inertiaProps('customers.rows'))
+            ->firstWhere('id', $this->tenant->id);
+    }
+
+    private function canCreate(): bool
+    {
+        return $this->get(self::LIST)->assertOk()->inertiaProps('canCreate');
     }
 }

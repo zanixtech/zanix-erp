@@ -5,18 +5,18 @@ namespace Tests\Feature\Owner;
 use App\Billing\Backups;
 use App\Billing\Lifecycle;
 use App\Enums\TenantStatus;
-use App\Filament\Owner\Resources\Customers\Pages\ListCustomers;
+use App\Filament\Owner\Resources\Customers\CustomerResource;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\OwnerUser;
 use App\Models\Role;
 use App\Models\Tenant;
+use App\Notices\NoticeDisplay;
 use App\Tenancy\TenantBanner;
-use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Livewire\Livewire;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class LifecycleTest extends MetadataTestCase
@@ -102,19 +102,64 @@ class LifecycleTest extends MetadataTestCase
     {
         Storage::fake('local');
         tenancy()->end();
-        Filament::setCurrentPanel('owner');
-        $this->actingAs(OwnerUser::factory()->create(['name' => 'Aga']), 'owner');
+        $this->signInOwner(OwnerUser::factory()->create(['name' => 'Aga']));
+        $list = 'http://zanix.test/next/owner/customers';
 
-        Livewire::test(ListCustomers::class)->callAction('newCustomer', ['company' => 'Rwanga Foods', 'subdomain' => 'rwanga', 'admin_name' => 'Rebin',
-            'admin_email' => 'rebin@rwanga.example', 'admin_password' => 'a-long-password-1', 'currency' => 'IQD', 'locale' => 'ckb', 'billing_cycle' => 'monthly'])
-            ->assertHasNoActionErrors();
+        $this->from($list)->post($list, ['company' => 'Rwanga Foods', 'subdomain' => 'acme', 'admin_name' => 'Rebin', 'admin_email' => 'rebin@rwanga.example',
+            'admin_password' => 'a-long-password-1', 'currency' => 'IQD', 'chart' => config('zanix.default_chart'), 'locale' => 'ckb', 'billing_cycle' => 'monthly'])
+            ->assertRedirect($list)->assertSessionHasErrors(['subdomain' => 'The subdomain "acme" is already used by another company. Choose another one.']);
+        $this->from($list)->post($list, ['company' => 'Rwanga Foods', 'subdomain' => 'rwanga', 'admin_name' => 'Rebin', 'admin_email' => 'rebin@rwanga.example',
+            'admin_password' => 'a-long-password-1', 'currency' => 'IQD', 'chart' => config('zanix.default_chart'), 'locale' => 'ckb', 'billing_cycle' => 'monthly'])
+            ->assertRedirect($list)->assertSessionHasNoErrors();
         $customer = Tenant::query()->where('name', 'Rwanga Foods')->sole();
         $this->assertSame([TenantStatus::Trial, 'rwanga'], [$customer->status, $customer->subdomain()]);
+        $this->assertStringContainsString('Rwanga Foods is ready at', collect(session(NoticeDisplay::SESSION_KEY))->last()['title']);
 
-        Livewire::test(ListCustomers::class)->callTableAction('delete', $customer, ['confirm' => 'Rwanga'])->assertHasTableActionErrors(['confirm']);
+        $this->from($list)->delete("{$list}/{$customer->id}", ['confirm' => 'Rwanga'])->assertSessionHasErrors(['confirm' => 'Type the name exactly: Rwanga Foods']);
         $this->assertNotNull(Tenant::query()->find($customer->id), 'A wrong name deletes nothing');
-        Livewire::test(ListCustomers::class)->callTableAction('delete', $customer, ['confirm' => 'Rwanga Foods'])->assertHasNoTableActionErrors();
+        $this->from($list)->delete("{$list}/{$customer->id}", ['confirm' => 'Rwanga Foods'])->assertRedirect($list)->assertSessionHasNoErrors();
         $this->assertNull(Tenant::query()->find($customer->id));
         $this->assertSame('Aga', DB::table('tenant_backups')->where('tenant_id', $customer->id)->value('made_by'));
+    }
+
+    public function test_the_team_suspends_resumes_cancels_and_extends_trials_from_the_customer_list(): void
+    {
+        tenancy()->end();
+        $this->signInOwner(OwnerUser::factory()->create());
+        $row = "http://zanix.test/next/owner/customers/{$this->tenant->id}";
+        $this->tenant->forceFill(['status' => TenantStatus::Trial, 'trial_ends_at' => now()->addDays(3), 'paid_until' => null])->save();
+
+        $this->post("{$row}/extend-trial", ['days' => 91])->assertSessionHasErrors('days');
+        $this->post("{$row}/extend-trial", ['days' => 7])->assertSessionHasNoErrors();
+        $this->assertSame(now()->addDays(10)->toDateString(), $this->tenant->refresh()->trial_ends_at->toDateString());
+
+        $this->post("{$row}/suspend", ['reason' => ''])->assertSessionHasErrors('reason');
+        $this->post("{$row}/suspend", ['reason' => 'Unpaid invoice.'])->assertSessionHasNoErrors();
+        $this->assertSame([TenantStatus::Suspended, 'Unpaid invoice.'], [$this->tenant->refresh()->status, $this->tenant->status_reason]);
+        $this->post("{$row}/suspend", ['reason' => 'Again.'])->assertSessionHasErrors('status');
+        $this->post("{$row}/resume")->assertSessionHasNoErrors();
+        $this->assertSame(TenantStatus::Trial, $this->tenant->refresh()->status);
+
+        $this->post("{$row}/cancel")->assertSessionHasNoErrors();
+        $this->assertSame([TenantStatus::Cancelled, now()->addDays(30)->toDateString()], [$this->tenant->refresh()->status, $this->tenant->delete_after->toDateString()]);
+        $this->assertSame('Acme Trading is cancelled; the data is deleted on '.now()->addDays(30)->toDateString().'.', collect(session(NoticeDisplay::SESSION_KEY))->last()['title']);
+        $this->post("{$row}/undo-cancel")->assertSessionHasNoErrors();
+        $this->assertSame([TenantStatus::Trial, null], [$this->tenant->refresh()->status, $this->tenant->delete_after]);
+    }
+
+    public function test_the_old_customer_list_address_leads_to_the_react_screen(): void
+    {
+        tenancy()->end();
+        $this->signInOwner(OwnerUser::factory()->create());
+
+        $this->get('http://zanix.test/owner/customers')->assertRedirect('/next/owner/customers');
+        $this->assertSame('http://zanix.test/next/owner/customers', CustomerResource::getUrl());
+    }
+
+    private function signInOwner(OwnerUser $owner): void
+    {
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
+        $this->actingAs($owner, 'owner');
+        $this->withoutVite();
     }
 }

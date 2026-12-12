@@ -21,6 +21,9 @@ use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
 use App\Http\Controllers\Next\HelpController;
 use App\Http\Controllers\Next\HomeController;
+use App\Http\Controllers\Next\Owner\CustomersController as OwnerCustomersController;
+use App\Http\Controllers\Next\Owner\HomeController as OwnerHomeController;
+use App\Http\Controllers\Next\Owner\PlansController as OwnerPlansController;
 use App\Http\Controllers\Next\PipelineController;
 use App\Http\Controllers\Next\Portal\InvoicesController as PortalInvoicesController;
 use App\Http\Controllers\Next\Portal\SignInController as PortalSignInController;
@@ -53,9 +56,11 @@ use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\DemoRestrictions;
 use App\Http\Middleware\EnforceSessionSecurity;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireOwnerTwoFactor;
 use App\Http\Middleware\RequireTwoFactorByPolicy;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\UseAppPanel;
+use App\Http\Middleware\UseOwnerPanel;
 use App\Models\Language;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -130,6 +135,61 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::post('/logout', [PortalSignInController::class, 'destroy'])->name('zanix.next.portal.logout');
         });
     });
+
+// The owner portal's React screens (spec §3, §8) on the main domain, for Zanix staff (guard "owner").
+Route::domain(config('zanix.domain'))
+    ->middleware(['web', UseOwnerPanel::class, SetLocale::class, HandleInertiaRequests::class])
+    ->prefix('next/'.config('zanix.owner_path'))
+    ->group(function () {
+        Route::controller(SignInController::class)->group(function () {
+            Route::get('/login', 'show')->name('zanix.owner.login');
+            Route::post('/login', 'store')->middleware('throttle:10,1');
+            Route::get('/login/code', 'code')->name('zanix.owner.login.code');
+            Route::post('/login/code', 'verify')->middleware('throttle:10,1');
+        });
+        Route::middleware(['auth:owner', AuthenticateSession::class, RequireOwnerTwoFactor::class])->group(function () {
+            Route::post('/logout', [SignInController::class, 'destroy'])->name('zanix.owner.logout');
+            Route::get('/profile', [ProfileController::class, 'show'])->name('zanix.owner.profile');
+            Route::put('/profile', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('zanix.owner.profile.update');
+            Route::controller(TwoFactorController::class)->group(function () {
+                Route::get('/profile/two-factor', 'show')->name('zanix.owner.two-factor');
+                Route::post('/profile/two-factor', 'enable')->middleware('throttle:10,1')->name('zanix.owner.two-factor.enable');
+                Route::delete('/profile/two-factor', 'disable')->middleware('throttle:10,1')->name('zanix.owner.two-factor.disable');
+                Route::post('/profile/two-factor/recovery-codes', 'recoveryCodes')->middleware('throttle:10,1')->name('zanix.owner.two-factor.recovery-codes');
+            });
+
+            Route::get('/', [OwnerHomeController::class, 'show'])->name('zanix.owner.home');
+
+            Route::controller(OwnerCustomersController::class)->prefix('customers')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.customers');
+                Route::post('/', 'store')->name('zanix.owner.customers.store');
+                Route::post('/{id}/plan', 'plan')->whereUuid('id')->name('zanix.owner.customers.plan');
+                Route::post('/{id}/extend-trial', 'extendTrial')->whereUuid('id')->name('zanix.owner.customers.extend-trial');
+                Route::post('/{id}/payment', 'payment')->whereUuid('id')->name('zanix.owner.customers.payment');
+                Route::post('/{id}/update', 'update')->whereUuid('id')->name('zanix.owner.customers.update');
+                Route::post('/{id}/suspend', 'suspend')->whereUuid('id')->name('zanix.owner.customers.suspend');
+                Route::post('/{id}/resume', 'resume')->whereUuid('id')->name('zanix.owner.customers.resume');
+                Route::post('/{id}/cancel', 'cancel')->whereUuid('id')->name('zanix.owner.customers.cancel');
+                Route::post('/{id}/undo-cancel', 'undoCancel')->whereUuid('id')->name('zanix.owner.customers.undo-cancel');
+                Route::delete('/{id}', 'destroy')->whereUuid('id')->name('zanix.owner.customers.destroy');
+            });
+
+            Route::controller(OwnerPlansController::class)->prefix('plans')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.plans');
+                Route::get('/create', 'create')->name('zanix.owner.plans.create');
+                Route::post('/', 'store')->name('zanix.owner.plans.store');
+                Route::get('/{id}/edit', 'edit')->whereNumber('id')->name('zanix.owner.plans.edit');
+                Route::put('/{id}', 'update')->whereNumber('id')->name('zanix.owner.plans.update');
+            });
+        });
+    });
+
+// The owner portal's Filament addresses for these screens, from bookmarks and old links.
+Route::domain(config('zanix.domain'))->middleware('web')->prefix(config('zanix.owner_path'))->group(function () {
+    Route::redirect('/login', '/next/'.config('zanix.owner_path').'/login');
+    Route::redirect('/profile', '/next/'.config('zanix.owner_path').'/profile');
+    Route::redirect('/multi-factor-authentication/set-up', '/next/'.config('zanix.owner_path').'/profile/two-factor');
+});
 
 // Signing in to the ERP (spec §4.9): the password, then the authenticator code for people who use two-factor.
 Route::domain('{subdomain}.'.config('zanix.domain'))

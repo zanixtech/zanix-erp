@@ -19,7 +19,8 @@ final class FilamentNoticeDisplay implements NoticeDisplay
 {
     public function show(Notice $notice): void
     {
-        if (str_starts_with((string) request()->route()?->getName(), 'zanix.next.')) {
+        // Every React screen (the ERP, the owner portal, the customer portal) lives under /next.
+        if (request()->is('next', 'next/*')) {
             session()->push(self::SESSION_KEY, $notice->toArray());
 
             return;

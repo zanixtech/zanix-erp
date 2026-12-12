@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Frontend\Area;
 use App\Models\Language;
 use App\Models\PortalUser;
 use App\Models\Setting;
@@ -43,6 +44,6 @@ class SetLocale
 
     public static function isPortal(Request $request): bool
     {
-        return $request->is('portal', 'portal/*', 'next/portal', 'next/portal/*');
+        return Area::of($request) === Area::Portal;
     }
 }

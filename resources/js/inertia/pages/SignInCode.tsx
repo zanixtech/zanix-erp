@@ -9,14 +9,14 @@ import type { SharedProps } from '../lib/types';
 /** The second step of signing in (spec §4.9): the code from the authenticator app, or a recovery code. */
 export default function SignInCode() {
     const t = useT();
-    const { app } = usePage<SharedProps>().props;
+    const { app, action, backUrl } = usePage<SharedProps & { action: string; backUrl: string }>().props;
     const [recovery, setRecovery] = useState(false);
     const form = useForm({ code: '', recovery_code: '' });
     const e = form.errors as Record<string, string | undefined>;
 
     const submit = (ev: FormEvent) => {
         ev.preventDefault();
-        form.post('/next/login/code', { onFinish: () => form.reset() });
+        form.post(action, { onFinish: () => form.reset() });
     };
 
     const switchTo = (on: boolean) => {
@@ -72,7 +72,7 @@ export default function SignInCode() {
                     </button>
                 </div>
                 <p className="mt-5 text-center text-sm">
-                    <Link href="/next/login" className="text-zanix-graphite hover:underline">
+                    <Link href={backUrl} className="text-zanix-graphite hover:underline">
                         {t('Back to sign in')}
                     </Link>
                 </p>

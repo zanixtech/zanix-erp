@@ -34,7 +34,9 @@ class TenantRoutingTest extends TenantTestCase
     public function test_the_main_domain_serves_the_website_and_owner_portal(): void
     {
         $this->get('http://zanix.test/')->assertOk();
-        $this->get('http://zanix.test/owner/login')->assertOk()->assertSee('Zanix ERP');
+        $this->withoutVite();
+        $this->get('http://zanix.test/owner/login')->assertRedirect('/next/owner/login');
+        $this->get('http://zanix.test/next/owner/login')->assertOk()->assertSee('Zanix ERP');
     }
 
     public function test_the_owner_portal_is_not_reachable_from_a_tenant_subdomain(): void

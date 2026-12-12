@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Next\Auth;
 
 use App\Auth\SignIn;
 use App\Auth\TwoFactor;
+use App\Frontend\Area;
+use App\Models\OwnerUser;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,10 +15,11 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Signing in to the ERP (spec §4.9): email and password with account lockout,
- * then the authenticator code for people who use two-factor. Who must set up
- * two-factor, the device limit and idle sign-out are checked after sign-in
- * (RequireTwoFactorByPolicy, EnforceSessionSecurity).
+ * Signing in to the ERP and to the owner portal (spec §4.9, §8.7): email and
+ * password with account lockout, then the authenticator code for people who
+ * use two-factor. Who must set up two-factor, the device limit and idle
+ * sign-out are checked after sign-in (RequireTwoFactorByPolicy,
+ * RequireOwnerTwoFactor, EnforceSessionSecurity).
  */
 final class SignInController
 {
@@ -28,11 +31,16 @@ final class SignInController
 
     public function show(Request $request): Response|RedirectResponse
     {
-        if (Auth::guard('web')->check()) {
-            return redirect()->to('/next');
+        $area = Area::of($request);
+        if (Auth::guard($area->guard())->check()) {
+            return redirect()->to($area->base());
         }
 
-        return Inertia::render('SignIn', ['signedOut' => $request->session()->get('zanix.signed_out')]);
+        return Inertia::render('SignIn', [
+            'title' => $area === Area::Owner ? __('Zanix owner portal') : null,
+            'signedOut' => $request->session()->get('zanix.signed_out'),
+            'action' => $area->url('login'),
+        ]);
     }
 
     public function store(Request $request, SignIn $signIn, TwoFactor $twoFactor): RedirectResponse
@@ -43,14 +51,16 @@ final class SignInController
             'remember' => ['boolean'],
         ], [], ['email' => __('email'), 'password' => __('password')]);
 
-        /** @var User $user */
-        $user = $signIn->check('web', $data['email'], $data['password'], fn ($u) => $u instanceof User && $u->is_active);
+        $area = Area::of($request);
+        $model = self::model($area);
+        /** @var User|OwnerUser $user */
+        $user = $signIn->check($area->guard(), $data['email'], $data['password'], fn ($u) => $u instanceof $model && $u->is_active);
         $remember = (bool) ($data['remember'] ?? false);
 
         if ($twoFactor->enabled($user)) {
-            $request->session()->put(self::PENDING, ['id' => $user->id, 'remember' => $remember, 'at' => now()->timestamp]);
+            $request->session()->put(self::PENDING, ['area' => $area->value, 'id' => $user->id, 'remember' => $remember, 'at' => now()->timestamp]);
 
-            return redirect()->to('/next/login/code');
+            return redirect()->to($area->url('login/code'));
         }
 
         return $this->signIn($request, $user, $remember);
@@ -58,18 +68,20 @@ final class SignInController
 
     public function code(Request $request): Response|RedirectResponse
     {
+        $area = Area::of($request);
         if (! $this->pending($request)) {
-            return redirect()->to('/next/login');
+            return redirect()->to($area->url('login'));
         }
 
-        return Inertia::render('SignInCode');
+        return Inertia::render('SignInCode', ['action' => $area->url('login/code'), 'backUrl' => $area->url('login')]);
     }
 
     public function verify(Request $request, SignIn $signIn, TwoFactor $twoFactor): RedirectResponse
     {
+        $area = Area::of($request);
         $user = $this->pending($request);
         if (! $user) {
-            return redirect()->to('/next/login')->with('zanix.signed_out', __('Signing in took too long. Type your email and password again.'));
+            return redirect()->to($area->url('login'))->with('zanix.signed_out', __('Signing in took too long. Type your email and password again.'));
         }
 
         $data = $request->validate(['code' => ['nullable', 'string', 'max:20'], 'recovery_code' => ['nullable', 'string', 'max:50']]);
@@ -82,7 +94,7 @@ final class SignInController
 
         if (! $ok) {
             // Wrong codes count towards the same lockout as wrong passwords.
-            $signIn->recordFailure('web', $user->email);
+            $signIn->recordFailure($area->guard(), $user->email);
 
             throw ValidationException::withMessages([$field => $field === 'code'
                 ? __('That code didn\'t work. Type the 6-digit code your authenticator app shows now, or use a recovery code.')
@@ -96,33 +108,42 @@ final class SignInController
 
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::guard('web')->logout();
+        $area = Area::of($request);
+        Auth::guard($area->guard())->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->to('/next/login');
+        return redirect()->to($area->url('login'));
     }
 
-    private function signIn(Request $request, User $user, bool $remember): RedirectResponse
+    private function signIn(Request $request, User|OwnerUser $user, bool $remember): RedirectResponse
     {
+        $area = Area::of($request);
         $request->session()->forget(self::PENDING);
-        Auth::guard('web')->login($user, $remember);
+        Auth::guard($area->guard())->login($user, $remember);
         app(SignIn::class)->succeeded($user->email);
         $request->session()->regenerate();
 
-        return redirect()->intended('/next');
+        return redirect()->intended($area->base());
     }
 
-    private function pending(Request $request): ?User
+    /** @return class-string<User|OwnerUser> */
+    private static function model(Area $area): string
     {
+        return $area === Area::Owner ? OwnerUser::class : User::class;
+    }
+
+    private function pending(Request $request): User|OwnerUser|null
+    {
+        $area = Area::of($request);
         $pending = $request->session()->get(self::PENDING);
-        if (! is_array($pending) || now()->timestamp - (int) $pending['at'] > self::PENDING_SECONDS) {
+        if (! is_array($pending) || ($pending['area'] ?? null) !== $area->value || now()->timestamp - (int) $pending['at'] > self::PENDING_SECONDS) {
             $request->session()->forget(self::PENDING);
 
             return null;
         }
 
-        $user = User::query()->whereKey($pending['id'])->where('is_active', true)->first();
+        $user = self::model($area)::query()->whereKey($pending['id'])->where('is_active', true)->first();
 
         return $user && app(TwoFactor::class)->enabled($user) ? $user : null;
     }

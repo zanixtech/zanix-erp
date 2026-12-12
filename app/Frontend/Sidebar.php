@@ -53,6 +53,31 @@ final class Sidebar
             ->values()->all();
     }
 
+    /**
+     * The owner portal's sidebar (spec §8): one list, the screens the signed-in
+     * member of Zanix staff may open (their role decides), from the owner panel's
+     * navigation. Screens on React open there; the rest open on Filament.
+     *
+     * @return list<array{key: string, label: string, icon: ?string, items: list<array{label: string, url: string, icon: ?string, active: bool}>}>
+     */
+    public static function forOwner(string $currentUrl): array
+    {
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        app()->forgetInstance(NavigationManager::class);
+
+        $items = collect(Filament::getNavigation())
+            ->flatMap(fn (NavigationGroup $group) => $group->getItems())
+            ->filter(fn (NavigationItem $item) => $item->isVisible())
+            ->map(fn (NavigationItem $item) => [
+                'label' => (string) $item->getLabel(),
+                'url' => $url = (string) $item->getUrl(),
+                'icon' => self::icon($item->getIcon()),
+                'active' => rtrim((string) parse_url($url, PHP_URL_PATH), '/') === rtrim((string) parse_url($currentUrl, PHP_URL_PATH), '/'),
+            ])->values()->all();
+
+        return $items === [] ? [] : [['key' => 'general', 'label' => '', 'icon' => null, 'items' => $items]];
+    }
+
     /** Screens already on React open there; the rest open on the current interface. */
     private static function onReact(string $url): string
     {

@@ -2,13 +2,12 @@
 
 namespace App\Filament\Owner\Resources\Customers\Pages;
 
-use App\Billing\PlanChanges;
 use App\Enums\OwnerRole;
 use App\Filament\Owner\Resources\Customers\CustomerResource;
 use App\Http\Controllers\WebsiteController;
 use App\Models\Plan;
+use App\Owner\Customers;
 use App\Tenancy\NewTenant;
-use App\Tenancy\TenantProvisioner;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
@@ -26,7 +25,7 @@ class ListCustomers extends ListRecords
     protected function getHeaderActions(): array
     {
         return [Action::make('newCustomer')->label(__('New customer'))->icon('heroicon-o-plus')
-            ->visible(fn () => OwnerRole::current()?->managesCustomers())
+            ->visible(fn () => app(Customers::class)->roleAllows(OwnerRole::current(), 'create'))
             ->schema([
                 Section::make()->columns(2)->schema([
                     TextInput::make('company')->label(__('Company name'))->required()->maxLength(140),
@@ -47,18 +46,20 @@ class ListCustomers extends ListRecords
             ])
             ->action(function (array $data, Action $action) {
                 try {
-                    $tenant = app(TenantProvisioner::class)->provision(new NewTenant(
-                        subdomain: strtolower(trim($data['subdomain'])), companyName: trim($data['company']), adminName: trim($data['admin_name']),
-                        adminEmail: strtolower(trim($data['admin_email'])), adminPassword: $data['admin_password'], currency: $data['currency'], locale: $data['locale'], chart: $data['chart'] ?? null,
-                    ));
+                    app(Customers::class)->create(self::newTenant($data), filled($data['plan_id'] ?? null) ? (int) $data['plan_id'] : null, $data['billing_cycle'] ?? 'monthly')->send();
                 } catch (ValidationException $e) {
                     Notification::make()->danger()->title(collect($e->errors())->flatten()->first())->send();
                     $action->halt();
                 }
-                if (filled($data['plan_id'] ?? null)) {
-                    app(PlanChanges::class)->change($tenant, Plan::query()->findOrFail($data['plan_id']), $data['billing_cycle'] ?? 'monthly');
-                }
-                Notification::make()->success()->title(__(':customer is ready at :url (trial until :date).', ['customer' => $tenant->name, 'url' => $tenant->url(), 'date' => $tenant->trial_ends_at->toDateString()]))->persistent()->send();
             })];
+    }
+
+    /** The New customer form's answers, as the provisioner takes them. */
+    public static function newTenant(array $data): NewTenant
+    {
+        return new NewTenant(
+            subdomain: strtolower(trim($data['subdomain'])), companyName: trim($data['company']), adminName: trim($data['admin_name']),
+            adminEmail: strtolower(trim($data['admin_email'])), adminPassword: $data['admin_password'], currency: $data['currency'], locale: $data['locale'], chart: $data['chart'] ?? null,
+        );
     }
 }

@@ -2,12 +2,14 @@
 
 namespace App\Http\Middleware;
 
+use App\Frontend\Area;
 use App\Frontend\ShellNotices;
 use App\Frontend\Sidebar;
 use App\Frontend\UiStrings;
 use App\Frontend\UserMenu;
 use App\LearningHub\LearningHub;
 use App\Models\Language;
+use App\Models\OwnerUser;
 use App\Models\PortalUser;
 use App\Models\User;
 use App\Notices\NoticeDisplay;
@@ -27,8 +29,10 @@ class HandleInertiaRequests extends Middleware
     /** @return array<string, mixed> */
     public function share(Request $request): array
     {
-        $portal = SetLocale::isPortal($request);
-        $user = $portal ? null : $request->user();
+        $area = Area::of($request);
+        $portal = $area === Area::Portal;
+        $user = $area === Area::App ? Auth::guard('web')->user() : null;
+        $owner = $area === Area::Owner ? Auth::guard('owner')->user() : null;
         $person = $portal ? Auth::guard('portal')->user() : null;
 
         return [
@@ -38,19 +42,30 @@ class HandleInertiaRequests extends Middleware
                 'company' => tenancy()->initialized ? (string) tenant('name') : null,
                 'version' => tenancy()->initialized ? tenant('app_version') : null,
                 // The help button (spec §9.2): this screen's Learning Hub page.
-                'helpUrl' => tenancy()->initialized && ! $portal ? app(LearningHub::class)->helpUrl($request->path()) : null,
+                'helpUrl' => tenancy()->initialized && $area === Area::App ? app(LearningHub::class)->helpUrl($request->path()) : null,
             ],
             'locale' => [
                 'code' => app()->getLocale(),
                 'dir' => Language::isRtl() ? 'rtl' : 'ltr',
                 'languages' => Language::enabled()->map(fn (Language $l) => ['code' => $l->code, 'name' => $l->native_name])->values()->all(),
             ],
+            // Which part of Zanix this is, and where its home, profile and sign-out are.
+            'area' => ['name' => $area->value, 'home' => $area->base(), 'profile' => $area->url('profile'), 'logout' => $area->url('logout')],
             'auth' => [
-                'user' => $user instanceof User ? ['name' => $user->name, 'email' => $user->email, 'isAdmin' => (bool) $user->is_admin, 'menu' => tenancy()->initialized ? UserMenu::items($user) : []] : null,
+                'user' => match (true) {
+                    $user instanceof User => ['name' => $user->name, 'email' => $user->email, 'isAdmin' => (bool) $user->is_admin, 'menu' => tenancy()->initialized ? UserMenu::items($user) : []],
+                    // Zanix staff in the owner portal (spec §8.7).
+                    $owner instanceof OwnerUser => ['name' => $owner->name, 'email' => $owner->email, 'isAdmin' => false, 'menu' => []],
+                    default => null,
+                },
                 // Someone from a customer, on the customer portal (spec §6.3).
                 'portalUser' => $person instanceof PortalUser ? ['name' => $person->name, 'email' => $person->email, 'customer' => $person->customerName()] : null,
             ],
-            'sidebar' => fn () => $user instanceof User ? Sidebar::for($user, $request->url()) : [],
+            'sidebar' => fn () => match (true) {
+                $user instanceof User => Sidebar::for($user, $request->url()),
+                $owner instanceof OwnerUser => Sidebar::forOwner($request->url()),
+                default => [],
+            },
             'strings' => fn () => UiStrings::all(),
             // Banners above every screen and the update prompt, as on the Filament pages.
             'banners' => fn () => tenancy()->initialized && $user instanceof User ? ShellNotices::banners($user) : [],

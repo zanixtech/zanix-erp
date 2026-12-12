@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Next\Account;
 
 use App\Auth\TwoFactor;
+use App\Frontend\Area;
+use App\Models\OwnerUser;
 use App\Models\User;
 use App\Notices\Notice;
 use App\Security\TwoFactorPolicy;
@@ -29,18 +31,24 @@ final class TwoFactorController
 
     public function show(Request $request, TwoFactor $twoFactor, TwoFactorPolicy $policy): Response
     {
+        $area = Area::of($request);
         $user = $this->user($request);
         $enabled = $twoFactor->enabled($user);
         $secret = $enabled ? null : $this->setupSecret($request, $twoFactor);
 
         return Inertia::render('Account/TwoFactor', [
             'enabled' => $enabled,
-            'required' => $policy->requiredFor($user),
+            // All Zanix staff must use it (spec §4.9); in a company, its policy decides.
+            'required' => $user instanceof OwnerUser || $policy->requiredFor($user),
             'recoveryCodesLeft' => $enabled ? $twoFactor->recoveryCodesLeft($user) : 0,
             'setup' => $secret ? ['secret' => $secret, 'qr' => $twoFactor->qrCode($user, $secret)] : null,
             'recoveryCodes' => $request->session()->get(self::SHOW_CODES),
             'continueUrl' => $request->session()->get(self::CONTINUE),
-            'profileUrl' => '/next/profile',
+            'urls' => [
+                'profile' => $area->url('profile'),
+                'twoFactor' => $area->url('profile/two-factor'),
+                'recoveryCodes' => $area->url('profile/two-factor/recovery-codes'),
+            ],
         ]);
     }
 
@@ -61,7 +69,7 @@ final class TwoFactorController
 
         Notice::success(__('Two-factor sign-in is on.'))->send();
 
-        return back()->with(self::SHOW_CODES, $codes)->with(self::CONTINUE, $continue ?? '/next');
+        return back()->with(self::SHOW_CODES, $codes)->with(self::CONTINUE, $continue ?? Area::of($request)->base());
     }
 
     public function recoveryCodes(Request $request, TwoFactor $twoFactor): RedirectResponse
@@ -86,7 +94,7 @@ final class TwoFactorController
     }
 
     /** A code from the app (or, to turn it off, a recovery code) proves the phone is still in hand. */
-    private function confirm(Request $request, TwoFactor $twoFactor, User $user, bool $allowRecoveryCode = false): void
+    private function confirm(Request $request, TwoFactor $twoFactor, User|OwnerUser $user, bool $allowRecoveryCode = false): void
     {
         $recovery = $allowRecoveryCode ? trim((string) $request->input('recovery_code')) : '';
 
@@ -118,7 +126,7 @@ final class TwoFactorController
         return $secret;
     }
 
-    private function enabledUser(Request $request, TwoFactor $twoFactor): User
+    private function enabledUser(Request $request, TwoFactor $twoFactor): User|OwnerUser
     {
         $user = $this->user($request);
         abort_unless($twoFactor->enabled($user), 409, __('Two-factor sign-in is off. Set it up first.'));
@@ -126,9 +134,9 @@ final class TwoFactorController
         return $user;
     }
 
-    private function user(Request $request): User
+    private function user(Request $request): User|OwnerUser
     {
-        /** @var User */
-        return $request->user();
+        /** @var User|OwnerUser */
+        return $request->user(Area::of($request)->guard());
     }
 }
