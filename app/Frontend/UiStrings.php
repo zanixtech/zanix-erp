@@ -559,6 +559,20 @@ final class UiStrings
             'Refunded :amount.' => __('Refunded :amount.'),
             'Ask a manager to type their approval PIN in "Manager PIN", save, then submit again.' => __('Ask a manager to type their approval PIN in "Manager PIN", save, then submit again.'),
             ':count offline sales still have to be sent. The shift can close once they are (the internet must be back).' => __(':count offline sales still have to be sent. The shift can close once they are (the internet must be back).'),
+            'Customer portal' => __('Customer portal'),
+            'Date' => __('Date'),
+            'Due' => __('Due'),
+            'From' => __('From'),
+            'Invoice' => __('Invoice'),
+            'Invoices of :customer' => __('Invoices of :customer'),
+            'Keep me signed in' => __('Keep me signed in'),
+            'No invoices found.' => __('No invoices found.'),
+            'No password yet? Use the link in your invitation email, or ask the company to send a new one.' => __('No password yet? Use the link in your invitation email, or ask the company to send a new one.'),
+            'Owed' => __('Owed'),
+            'PDF' => __('PDF'),
+            'Search by invoice number' => __('Search by invoice number'),
+            'See your invoices and what you owe.' => __('See your invoices and what you owe.'),
+            'Sign in' => __('Sign in'),
         ];
     }
 }

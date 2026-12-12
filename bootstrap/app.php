@@ -33,7 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->group('universal', []);
 
         // Signed-out portal users go to the portal's sign-in, staff to the ERP's.
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('portal', 'portal/*') ? '/portal/login' : '/login');
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('portal', 'portal/*', 'next/portal', 'next/portal/*') ? '/next/portal/login' : '/login');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

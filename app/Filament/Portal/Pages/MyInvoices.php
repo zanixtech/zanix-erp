@@ -2,12 +2,13 @@
 
 namespace App\Filament\Portal\Pages;
 
-use App\Models\DocType;
+use App\Filament\MovedToReact;
 use App\Models\Document;
 use App\Models\PortalUser;
-use App\Printing\Money;
+use App\Portal\PortalInvoices;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
+use Filament\Pages\PageConfiguration;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Text;
@@ -19,12 +20,12 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
 /** A customer's invoices in the portal (spec §6.3): what they bought, what they owe, and the PDF. */
 class MyInvoices extends Page implements HasTable
 {
-    use InteractsWithTable;
+    use InteractsWithTable, MovedToReact;
 
     protected static ?string $slug = '';
 
@@ -33,6 +34,19 @@ class MyInvoices extends Page implements HasTable
     public static function getRelativeRouteName(Panel $panel): string
     {
         return 'invoices';
+    }
+
+    protected static function reactPath(): string
+    {
+        return 'portal';
+    }
+
+    /** The old address (and /portal) open the React screen. */
+    public static function routes(Panel $panel, ?PageConfiguration $configuration = null): void
+    {
+        Route::redirect(static::getRoutePath($panel), '/next/portal')
+            ->middleware(static::getRouteMiddleware($panel))
+            ->name(static::getRelativeRouteName($panel));
     }
 
     public static function getNavigationLabel(): string
@@ -47,14 +61,7 @@ class MyInvoices extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
-        $owed = $this->invoices()->where('outstanding_amount', '>', 0)->join('currencies', 'currencies.id', '=', 'sales_invoices.currency_id')
-            ->groupBy('currencies.code', 'currencies.fraction_digits')->selectRaw('currencies.code, currencies.fraction_digits, sum(outstanding_amount) as owed, '
-                .'sum(case when due_date < ? then outstanding_amount else 0 end) as overdue', [now()->toDateString()])->get();
-        $line = $owed->isEmpty() ? __('Nothing is owed. Thank you!')
-            : $owed->map(fn ($r) => __('Owed: :owed :currency (overdue: :overdue).', ['owed' => Money::format((string) $r->owed, (int) $r->fraction_digits),
-                'currency' => $r->code, 'overdue' => Money::format((string) $r->overdue, (int) $r->fraction_digits)]))->join(' ');
-
-        return $schema->components([Text::make($line), EmbeddedTable::make()]);
+        return $schema->components([Text::make(app(PortalInvoices::class)->summary($this->user())), EmbeddedTable::make()]);
     }
 
     public function table(Table $table): Table
@@ -67,9 +74,9 @@ class MyInvoices extends Page implements HasTable
                 TextColumn::make('name')->label(__('Invoice'))->searchable(),
                 TextColumn::make('posting_date')->label(__('Date'))->date()->sortable(),
                 TextColumn::make('due_date')->label(__('Due'))->date()->sortable(),
-                TextColumn::make('company')->label(__('From'))->state(fn (Document $r) => DB::table('companies')->where('id', $r->company_id)->value('name')),
-                TextColumn::make('grand_total')->label(__('Total'))->state(fn (Document $r) => $this->money($r, (string) $r->grand_total)),
-                TextColumn::make('outstanding_amount')->label(__('Owed'))->state(fn (Document $r) => $this->money($r, (string) $r->outstanding_amount)),
+                TextColumn::make('company')->label(__('From'))->state(fn (Document $r) => app(PortalInvoices::class)->company($r)),
+                TextColumn::make('grand_total')->label(__('Total'))->state(fn (Document $r) => app(PortalInvoices::class)->money($r, (string) $r->grand_total)),
+                TextColumn::make('outstanding_amount')->label(__('Owed'))->state(fn (Document $r) => app(PortalInvoices::class)->money($r, (string) $r->outstanding_amount)),
                 TextColumn::make('status')->label(__('Status'))->badge()->formatStateUsing(fn (?string $state) => __($state ?? ''))
                     ->color(fn (?string $state) => match ($state) {
                         'Paid' => 'success', 'Partly Paid' => 'warning', default => 'gray'
@@ -85,22 +92,14 @@ class MyInvoices extends Page implements HasTable
             ]);
     }
 
-    /** Only this customer's submitted invoices: never anyone else's. */
     private function invoices(): Builder
     {
-        return Document::for(DocType::named('sales_invoice'))->newQuery()->where(['sales_invoices.customer_id' => $this->user()->customer_id, 'sales_invoices.docstatus' => 1]);
+        return app(PortalInvoices::class)->query($this->user());
     }
 
     private function user(): PortalUser
     {
         /** @var PortalUser */
         return auth('portal')->user();
-    }
-
-    private function money(Document $invoice, string $amount): string
-    {
-        $currency = DB::table('currencies')->where('id', $invoice->currency_id)->first(['code', 'fraction_digits']);
-
-        return Money::format($amount, (int) ($currency->fraction_digits ?? 0)).' '.($currency->code ?? '');
     }
 }

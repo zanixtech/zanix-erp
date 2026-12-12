@@ -2,46 +2,40 @@
 
 namespace App\Filament\Auth;
 
-use App\Models\User;
-use App\Permissions\SecurityLog;
+use App\Auth\SignIn;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as FilamentLogin;
-use Illuminate\Support\Facades\RateLimiter;
+use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Sign-in with account lockout (spec §4.9): 5 wrong passwords for one
- * account lock it for 15 minutes, on top of Filament's per-IP limit.
- * Every attempt is written to the tenant's security log.
+ * Sign-in with account lockout (spec §4.9) on the Filament panels: the same
+ * rules as the React sign-in (App\Auth\SignIn), on top of Filament's per-IP
+ * limit. Every staff attempt is written to the company's security log.
  */
 class Login extends FilamentLogin
 {
-    public const MAX_ATTEMPTS = 5;
+    public const MAX_ATTEMPTS = SignIn::MAX_ATTEMPTS;
 
-    public const LOCK_SECONDS = 900;
+    public const LOCK_SECONDS = SignIn::LOCK_SECONDS;
 
     public function authenticate(): ?LoginResponse
     {
-        $key = $this->lockKey();
-
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
-            throw ValidationException::withMessages(['data.email' => __('This account is locked for :minutes more minutes after too many wrong passwords. Try again later, or ask an administrator to set a new password for you.', [
-                'minutes' => max(1, (int) ceil(RateLimiter::availableIn($key) / 60)),
-            ])]);
-        }
+        $signIn = app(SignIn::class);
+        $signIn->ensureNotLocked($this->email(), 'data.email');
 
         try {
             $response = parent::authenticate();
         } catch (ValidationException $e) {
             if (array_key_exists('data.email', $e->errors())) {
-                $this->recordFailure($key);
+                $signIn->recordFailure(Filament::getAuthGuard(), $this->email());
             }
 
             throw $e;
         }
 
         if ($response) {
-            RateLimiter::clear($key);
+            $signIn->succeeded($this->email());
         }
 
         return $response;
@@ -49,37 +43,11 @@ class Login extends FilamentLogin
 
     protected function throwFailureValidationException(): never
     {
-        throw ValidationException::withMessages([
-            'data.email' => __('Wrong email or password. Check both and try again. After :max wrong tries the account is locked for 15 minutes.', ['max' => self::MAX_ATTEMPTS]),
-        ]);
-    }
-
-    private function recordFailure(string $key): void
-    {
-        RateLimiter::hit($key, self::LOCK_SECONDS);
-
-        if (! tenancy()->initialized) {
-            return; // the owner portal has no tenant security log
-        }
-
-        $email = $this->email();
-        $user = User::query()->where('email', $email)->first();
-        $log = app(SecurityLog::class);
-
-        $log->record(SecurityLog::LOGIN_FAILED, ['email' => $email], $user);
-
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
-            $log->record(SecurityLog::LOGIN_LOCKED, ['email' => $email, 'minutes' => self::LOCK_SECONDS / 60], $user);
-        }
-    }
-
-    private function lockKey(): string
-    {
-        return 'login-lock:'.(tenant('id') ?? 'owner').':'.sha1($this->email());
+        throw SignIn::wrongPassword('data.email');
     }
 
     private function email(): string
     {
-        return strtolower(trim((string) ($this->data['email'] ?? '')));
+        return SignIn::normalise((string) ($this->data['email'] ?? ''));
     }
 }

@@ -19,6 +19,8 @@ use App\Http\Controllers\Next\DocumentToolsController;
 use App\Http\Controllers\Next\HelpController;
 use App\Http\Controllers\Next\HomeController;
 use App\Http\Controllers\Next\PipelineController;
+use App\Http\Controllers\Next\Portal\InvoicesController as PortalInvoicesController;
+use App\Http\Controllers\Next\Portal\SignInController as PortalSignInController;
 use App\Http\Controllers\Next\PortalUsersController;
 use App\Http\Controllers\Next\PosController as NextPosController;
 use App\Http\Controllers\Next\PosHoldsController;
@@ -42,6 +44,7 @@ use App\Http\Controllers\PrintController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Controllers\UpdateController;
 use App\Http\Controllers\WebsiteController;
+use App\Http\Middleware\ActivePortalUser;
 use App\Http\Middleware\AdministratorsOnly;
 use App\Http\Middleware\BlockSuspendedTenant;
 use App\Http\Middleware\DemoRestrictions;
@@ -108,7 +111,21 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
     ->group(function () {
         Route::get('/invite/{token}', [PortalController::class, 'invite'])->name('zanix.portal.invite');
         Route::post('/invite/{token}', [PortalController::class, 'acceptInvite'])->middleware('throttle:10,1');
-        Route::get('/invoices/{id}/pdf', [PortalController::class, 'invoice'])->whereNumber('id')->middleware('auth:portal')->name('zanix.portal.invoice');
+        Route::get('/invoices/{id}/pdf', [PortalController::class, 'invoice'])->whereNumber('id')->middleware(['auth:portal', ActivePortalUser::class])->name('zanix.portal.invoice');
+        Route::redirect('/login', '/next/portal/login');
+    });
+
+// The customer portal's React screens (spec §3, §6.3): its own sign-in and guard, never the staff's.
+Route::domain('{subdomain}.'.config('zanix.domain'))
+    ->middleware(['web', InitializeTenancyBySubdomain::class, PreventAccessFromCentralDomains::class, BlockSuspendedTenant::class, SetLocale::class, HandleInertiaRequests::class])
+    ->prefix('next/portal')
+    ->group(function () {
+        Route::get('/login', [PortalSignInController::class, 'show'])->name('zanix.next.portal.login');
+        Route::post('/login', [PortalSignInController::class, 'store'])->middleware('throttle:10,1');
+        Route::middleware(['auth:portal', ActivePortalUser::class])->group(function () {
+            Route::get('/', [PortalInvoicesController::class, 'index'])->name('zanix.next.portal');
+            Route::post('/logout', [PortalSignInController::class, 'destroy'])->name('zanix.next.portal.logout');
+        });
     });
 
 // The new React screens (spec §3), moving over from Filament screen by screen; signed in

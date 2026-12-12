@@ -8,9 +8,11 @@ use App\Frontend\UiStrings;
 use App\Frontend\UserMenu;
 use App\LearningHub\LearningHub;
 use App\Models\Language;
+use App\Models\PortalUser;
 use App\Models\User;
 use App\Notices\NoticeDisplay;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
 
 /**
@@ -25,7 +27,9 @@ class HandleInertiaRequests extends Middleware
     /** @return array<string, mixed> */
     public function share(Request $request): array
     {
-        $user = $request->user();
+        $portal = SetLocale::isPortal($request);
+        $user = $portal ? null : $request->user();
+        $person = $portal ? Auth::guard('portal')->user() : null;
 
         return [
             ...parent::share($request),
@@ -34,7 +38,7 @@ class HandleInertiaRequests extends Middleware
                 'company' => tenancy()->initialized ? (string) tenant('name') : null,
                 'version' => tenancy()->initialized ? tenant('app_version') : null,
                 // The help button (spec §9.2): this screen's Learning Hub page.
-                'helpUrl' => tenancy()->initialized ? app(LearningHub::class)->helpUrl($request->path()) : null,
+                'helpUrl' => tenancy()->initialized && ! $portal ? app(LearningHub::class)->helpUrl($request->path()) : null,
             ],
             'locale' => [
                 'code' => app()->getLocale(),
@@ -43,6 +47,8 @@ class HandleInertiaRequests extends Middleware
             ],
             'auth' => [
                 'user' => $user instanceof User ? ['name' => $user->name, 'email' => $user->email, 'isAdmin' => (bool) $user->is_admin, 'menu' => tenancy()->initialized ? UserMenu::items($user) : []] : null,
+                // Someone from a customer, on the customer portal (spec §6.3).
+                'portalUser' => $person instanceof PortalUser ? ['name' => $person->name, 'email' => $person->email, 'customer' => $person->customerName()] : null,
             ],
             'sidebar' => fn () => $user instanceof User ? Sidebar::for($user, $request->url()) : [],
             'strings' => fn () => UiStrings::all(),

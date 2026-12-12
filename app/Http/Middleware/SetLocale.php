@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use Closure;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -20,7 +21,8 @@ class SetLocale
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $user = Filament::auth()->user();
+        // Customer portal people sign in on their own guard; everyone else through the panel's.
+        $user = self::isPortal($request) ? Auth::guard('portal')->user() : Filament::auth()->user();
 
         $candidates = [
             $user instanceof User || $user instanceof PortalUser ? $user->locale : null,
@@ -37,5 +39,10 @@ class SetLocale
         }
 
         return $next($request);
+    }
+
+    public static function isPortal(Request $request): bool
+    {
+        return $request->is('portal', 'portal/*', 'next/portal', 'next/portal/*');
     }
 }
