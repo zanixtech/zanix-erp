@@ -2,9 +2,9 @@
 
 namespace App\Filament\App\Pages;
 
-use App\Messaging\EmailNotConfigured;
+use App\Filament\MovedToReact;
 use App\Messaging\EmailSettings;
-use App\Messaging\TenantMailer;
+use App\Messaging\TestEmail;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
@@ -19,12 +19,13 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Str;
-use Throwable;
+use Illuminate\Validation\ValidationException;
 
 /** Settings → Email: how this company sends email (spec §4.7). */
 class EmailSettingsPage extends Page
 {
+    use MovedToReact;
+
     protected static ?string $slug = 'settings/email';
 
     /** @var array<string, mixed>|null */
@@ -70,16 +71,9 @@ class EmailSettingsPage extends Page
 
         return $schema->statePath('data')->components([
             Section::make(__('How should this company send email?'))->schema([
-                Radio::make('mode')->hiddenLabel()->required()->live()->options(array_filter([
-                    EmailSettings::OWN => __('From our own email account (recommended)'),
-                    // Only offered when Zanix runs its own outgoing email (config zanix.platform_email).
-                    EmailSettings::PLATFORM => config('zanix.platform_email') ? __('From Zanix\'s email') : null,
-                    EmailSettings::NONE => __('Don\'t send email'),
-                ]))->descriptions([
-                    EmailSettings::OWN => __('Invoices and messages come from your address, and replies reach you.'),
-                    EmailSettings::PLATFORM => __('Sent by Zanix on your behalf. Replies don\'t reach you.'),
-                    EmailSettings::NONE => __('Nothing is sent; people are told email isn\'t set up.'),
-                ]),
+                Radio::make('mode')->hiddenLabel()->required()->live()
+                    ->options(collect(EmailSettings::modes())->map(fn ($m) => $m['label'])->all())
+                    ->descriptions(collect(EmailSettings::modes())->map(fn ($m) => $m['description'])->all()),
             ]),
             Section::make(__('Your email account'))
                 ->description(__('Your email provider gives these details (often under "SMTP" or "outgoing mail").'))
@@ -87,7 +81,7 @@ class EmailSettingsPage extends Page
                     TextInput::make('host')->label(__('Server (SMTP host)'))->placeholder('smtp.example.com')->required($own),
                     TextInput::make('port')->label(__('Port'))->integer()->required($own)->default(587),
                     Select::make('encryption')->label(__('Security'))->selectablePlaceholder(false)
-                        ->options(['tls' => 'TLS / STARTTLS (587)', 'ssl' => 'SSL (465)', 'none' => __('None')]),
+                        ->options(EmailSettings::encryptions()),
                     TextInput::make('username')->label(__('User name')),
                     TextInput::make('password')->label(__('Password'))->password()->revealable()
                         ->helperText(__('Leave empty to keep the saved password. Stored encrypted.')),
@@ -110,20 +104,11 @@ class EmailSettingsPage extends Page
 
     public function save(bool $notify = true): EmailSettings
     {
-        $state = $this->form->getState();
-        $current = EmailSettings::current();
-
-        $settings = new EmailSettings(
-            mode: $state['mode'],
-            host: $state['host'] ?? null,
-            port: (int) ($state['port'] ?? 587),
-            encryption: $state['encryption'] ?? 'tls',
-            username: $state['username'] ?? null,
-            password: filled($state['password'] ?? null) ? $state['password'] : $current->password,
-            fromAddress: $state['from_address'] ?? null,
-            fromName: $state['from_name'] ?? null,
-        );
-        $settings->save();
+        try {
+            $settings = EmailSettings::saveForm($this->form->getState());
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $k) => ["data.{$k}" => $m])->all());
+        }
 
         if ($notify) {
             Notification::make()->success()->title(__('Email settings saved.'))->send();
@@ -134,24 +119,6 @@ class EmailSettingsPage extends Page
 
     public function sendTest(): void
     {
-        $settings = $this->save(notify: false);
-        $to = auth()->user()->email;
-
-        try {
-            app(TenantMailer::class)->mailer($settings)->raw(__('This is a test email from Zanix ERP. Your email settings work.'), fn ($m) => $m->to($to)->subject(__('Zanix ERP test email')));
-        } catch (EmailNotConfigured $e) {
-            Notification::make()->warning()->title($e->getMessage())->send();
-
-            return;
-        } catch (Throwable $e) {
-            Notification::make()->danger()->persistent()
-                ->title(__('The test email could not be sent.'))
-                ->body(__('The mail server said: :reason. Check the server, port, security, user name and password.', ['reason' => Str::limit($e->getMessage(), 300)]))
-                ->send();
-
-            return;
-        }
-
-        Notification::make()->success()->title(__('Test email sent to :to. Check your inbox (and spam folder).', ['to' => $to]))->send();
+        app(TestEmail::class)->send($this->save(notify: false), auth()->user()->email)->send();
     }
 }

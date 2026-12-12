@@ -42,6 +42,12 @@ class TelegramBot
         return $code;
     }
 
+    /** Stops sending this user's alerts to Telegram. */
+    public function unlink(User $user): void
+    {
+        $user->update(['telegram_chat_id' => null]);
+    }
+
     public function deepLink(string $code): string
     {
         return 'https://t.me/'.$this->username().'?start='.$code;

@@ -2,11 +2,11 @@
 
 namespace App\Filament\App\Pages;
 
-use App\Http\Controllers\UpdateController;
+use App\Filament\MovedToReact;
 use App\Models\Release;
 use App\Updates\Releases;
+use App\Updates\VersionScreen;
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
@@ -16,6 +16,8 @@ use Illuminate\Support\Collection;
 /** "Zanix version" (spec §4.8): which version this company runs, and the updates waiting for it. Anyone may look; administrators update. */
 class VersionPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.version';
 
     protected static ?string $slug = 'zanix-version';
@@ -59,13 +61,7 @@ class VersionPage extends Page
     {
         return [
             Action::make('check')->label(__('Check for updates'))->icon('heroicon-o-arrow-path')->color('gray')
-                ->action(function () {
-                    session()->forget(UpdateController::LATER); // "Later" no longer hides the window
-                    $pending = $this->pending();
-                    $pending
-                        ? Notification::make()->info()->title(trans_choice(':count update is waiting: Zanix :version.|:count updates are waiting, up to Zanix :version.', $pending['waiting']->count(), ['version' => $pending['release']->version]))->send()
-                        : Notification::make()->success()->title(__('Zanix is up to date (:version).', ['version' => $this->version()]))->send();
-                }),
+                ->action(fn () => app(VersionScreen::class)->check(tenant())->send()),
         ];
     }
 }

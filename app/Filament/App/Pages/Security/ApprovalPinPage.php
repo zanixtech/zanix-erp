@@ -2,8 +2,8 @@
 
 namespace App\Filament\App\Pages\Security;
 
+use App\Filament\MovedToReact;
 use App\Models\User;
-use App\Permissions\SecurityLog;
 use App\Selling\Approvals;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -16,12 +16,13 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /** A manager's approval PIN (spec §6.3: discounts above the limit, credit limits and refunds need it). */
 class ApprovalPinPage extends Page
 {
+    use MovedToReact;
+
     protected static ?string $slug = 'approval-pin';
 
     protected static bool $shouldRegisterNavigation = false;
@@ -71,19 +72,13 @@ class ApprovalPinPage extends Page
 
     public function save(): void
     {
-        $data = $this->form->getState();
         /** @var User $user */
         $user = auth()->user();
-        if (! Hash::check($data['password'], $user->getAuthPassword())) {
-            throw ValidationException::withMessages(['data.password' => __('That isn\'t your password.')]);
+        try {
+            app(Approvals::class)->setPin($user, $this->form->getState());
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $k) => ["data.{$k}" => $m])->all());
         }
-        $taken = User::query()->whereKeyNot($user->id)->whereNotNull('approval_pin')->get()->contains(fn (User $other) => Hash::check($data['pin'], $other->approval_pin));
-        if ($taken) {
-            throw ValidationException::withMessages(['data.pin' => __('Choose another PIN; this one is already used by someone else.')]);
-        }
-
-        $user->forceFill(['approval_pin' => Hash::make($data['pin'])])->save();
-        app(SecurityLog::class)->record(SecurityLog::APPROVAL_PIN_SET, [], $user);
         $this->form->fill();
         Notification::make()->success()->title(__('Your approval PIN is saved.'))->send();
     }

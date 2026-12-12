@@ -3,11 +3,15 @@
 namespace App\Exports;
 
 use App\Attachments\AttachmentService;
+use App\Jobs\ExportTenantData;
 use App\Metadata\FieldType;
 use App\Models\DocType;
+use App\Models\User;
+use App\Notices\Notice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
 use RuntimeException;
 use ZipArchive;
 
@@ -69,6 +73,25 @@ class DataExport
                 $disk->delete($file);
             }
         }
+    }
+
+    /** Starts an export in the background; the user gets a notification with the download when it is ready. */
+    public static function prepare(User $user): Notice
+    {
+        ExportTenantData::dispatch((string) tenant()->getTenantKey(), $user->id);
+
+        return Notice::success(__('The export is being prepared. You\'ll get a notification with the download when it\'s ready (a few minutes for a big company).'));
+    }
+
+    public static function downloadUrl(string $file): string
+    {
+        return route('zanix.export.download', ['subdomain' => tenant()?->subdomain(), 'file' => $file]);
+    }
+
+    /** @return list<array{name: string, size: string, made: string, url: string}> ready exports for the screen, newest first */
+    public function listed(): array
+    {
+        return array_map(fn ($e) => ['name' => $e['name'], 'size' => Number::fileSize($e['size']), 'made' => date('Y-m-d H:i', $e['made']), 'url' => self::downloadUrl($e['name'])], $this->ready());
     }
 
     /** @return list<array{name: string, size: int, made: int}> ready exports, newest first */

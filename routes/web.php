@@ -6,6 +6,11 @@ use App\Exports\DataExport;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LearnController;
+use App\Http\Controllers\Next\Account\ApiTokensController;
+use App\Http\Controllers\Next\Account\ApprovalPinController;
+use App\Http\Controllers\Next\Account\SessionsController;
+use App\Http\Controllers\Next\Account\TelegramController;
+use App\Http\Controllers\Next\Account\VersionController;
 use App\Http\Controllers\Next\ChartOfAccountsController;
 use App\Http\Controllers\Next\DocumentFormController;
 use App\Http\Controllers\Next\DocumentListController;
@@ -15,12 +20,17 @@ use App\Http\Controllers\Next\PipelineController;
 use App\Http\Controllers\Next\PortalUsersController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\Next\Settings\ChooseUsersController;
+use App\Http\Controllers\Next\Settings\DataExportController;
+use App\Http\Controllers\Next\Settings\EmailSettingsController;
 use App\Http\Controllers\Next\Settings\NamingSeriesController;
 use App\Http\Controllers\Next\Settings\PrintFormatsController;
 use App\Http\Controllers\Next\Settings\RolesController;
 use App\Http\Controllers\Next\Settings\SecurityLogController;
+use App\Http\Controllers\Next\Settings\SecuritySettingsController;
+use App\Http\Controllers\Next\Settings\StorageController;
 use App\Http\Controllers\Next\Settings\UsersController;
 use App\Http\Controllers\Next\Settings\WebhooksController;
+use App\Http\Controllers\Next\SetupController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PrintController;
@@ -129,6 +139,36 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::post('/portal-users/{id}/resend', [PortalUsersController::class, 'resend'])->whereNumber('id')->name('zanix.next.portal-users.resend');
         Route::post('/portal-users/{id}/toggle', [PortalUsersController::class, 'toggle'])->whereNumber('id')->name('zanix.next.portal-users.toggle');
 
+        // Your own account: devices, API, approval PIN, Telegram (spec §4.7, §4.9, §4.13, §6.3); the version (spec §4.8).
+        Route::controller(SessionsController::class)->group(function () {
+            Route::get('/my-sessions', 'mine')->name('zanix.next.my-sessions');
+            Route::delete('/my-sessions', 'signOutOthers')->name('zanix.next.my-sessions.others');
+            Route::delete('/my-sessions/{id}', 'signOut')->whereNumber('id')->name('zanix.next.my-sessions.sign-out');
+            Route::get('/device-limit', 'limit')->name('zanix.next.device-limit');
+            Route::delete('/device-limit/{id}', 'freeSlot')->whereNumber('id')->name('zanix.next.device-limit.sign-out');
+        });
+        Route::controller(ApiTokensController::class)->group(function () {
+            Route::get('/api-tokens', 'index')->name('zanix.next.api-tokens');
+            Route::post('/api-tokens', 'create')->name('zanix.next.api-tokens.create');
+            Route::delete('/api-tokens/{id}', 'revoke')->whereNumber('id')->name('zanix.next.api-tokens.revoke');
+            Route::get('/api-docs', 'docs')->name('zanix.next.api-docs');
+        });
+        Route::get('/approval-pin', [ApprovalPinController::class, 'show'])->name('zanix.next.approval-pin');
+        Route::post('/approval-pin', [ApprovalPinController::class, 'save'])->name('zanix.next.approval-pin.save');
+        Route::get('/telegram', [TelegramController::class, 'show'])->name('zanix.next.telegram');
+        Route::post('/telegram', [TelegramController::class, 'connect'])->name('zanix.next.telegram.connect');
+        Route::delete('/telegram', [TelegramController::class, 'disconnect'])->name('zanix.next.telegram.disconnect');
+        Route::get('/zanix-version', [VersionController::class, 'show'])->name('zanix.next.version');
+        Route::post('/zanix-version/check', [VersionController::class, 'check'])->name('zanix.next.version.check');
+
+        // Setup after signup, then deleting the sample data (spec §5.1).
+        Route::controller(SetupController::class)->group(function () {
+            Route::get('/setup', 'show')->name('zanix.next.setup');
+            Route::post('/setup', 'finish')->name('zanix.next.setup.finish');
+            Route::post('/setup/owners', 'checkOwners')->name('zanix.next.setup.owners');
+            Route::delete('/setup/sample-data', 'deleteSample')->name('zanix.next.setup.sample');
+        });
+
         // Settings only administrators use (spec §4.11).
         Route::prefix('settings')->middleware(AdministratorsOnly::class)->name('zanix.next.settings.')->group(function () {
             Route::controller(UsersController::class)->group(function () {
@@ -173,6 +213,15 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
                 Route::post('/webhooks/{id}/deliveries/{delivery}/retry', 'retry')->whereNumber(['id', 'delivery'])->name('webhooks.retry');
             });
             Route::get('/security-log', SecurityLogController::class)->name('security-log');
+            Route::get('/email', [EmailSettingsController::class, 'show'])->name('email');
+            Route::put('/email', [EmailSettingsController::class, 'save'])->name('email.save');
+            Route::post('/email/test', [EmailSettingsController::class, 'test'])->name('email.test');
+            Route::get('/security', [SecuritySettingsController::class, 'show'])->name('security');
+            Route::put('/security', [SecuritySettingsController::class, 'save'])->name('security.save');
+            Route::get('/storage', [StorageController::class, 'index'])->name('storage');
+            Route::delete('/storage/{id}', [StorageController::class, 'remove'])->whereNumber('id')->name('storage.remove');
+            Route::get('/export', [DataExportController::class, 'show'])->name('export');
+            Route::post('/export', [DataExportController::class, 'prepare'])->name('export.prepare');
             Route::get('/plan-users', [ChooseUsersController::class, 'show'])->name('plan-users');
             Route::post('/plan-users', [ChooseUsersController::class, 'save'])->name('plan-users.save');
         });

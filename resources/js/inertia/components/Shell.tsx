@@ -143,6 +143,11 @@ function UserMenu() {
                     <a href="/profile" className="block rounded-lg px-3 py-2 text-sm hover:bg-zanix-paper">
                         {t('Your profile')}
                     </a>
+                    {auth.user.menu.map((item) => (
+                        <Link key={item.key} href={item.url} className="block rounded-lg px-3 py-2 text-sm hover:bg-zanix-paper" onClick={() => setOpen(false)}>
+                            {item.label}
+                        </Link>
+                    ))}
                     {locale.languages.length > 1 && (
                         <label className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm">
                             <LanguageIcon className="size-5 text-zanix-graphite" aria-hidden="true" />

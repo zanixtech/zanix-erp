@@ -126,7 +126,7 @@ class SecurityTest extends MetadataTestCase
         $phone = $this->liveSession($this->clerk, 'Safari on iPhone');
 
         $this->actingAs($this->clerk)->get('http://acme.zanix.test/next')
-            ->assertRedirect('http://acme.zanix.test/device-limit');
+            ->assertRedirect('http://acme.zanix.test/next/device-limit');
         $this->assertSame(UserSession::PENDING, UserSession::query()->latest('id')->first()->status);
 
         Livewire::test(DeviceLimit::class)
@@ -144,9 +144,9 @@ class SecurityTest extends MetadataTestCase
         $this->liveSession($this->admin, 'Chrome on Windows');
         $this->liveSession($this->admin, 'Safari on iPhone');
 
-        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/device-limit');
-        $this->get('http://acme.zanix.test/device-limit')->assertOk()->assertSee('Sign out this device');
-        $this->get('http://acme.zanix.test/multi-factor-authentication/set-up')->assertRedirect('http://acme.zanix.test/device-limit');
+        $this->get('http://acme.zanix.test/next')->assertRedirect('http://acme.zanix.test/next/device-limit');
+        $this->get('http://acme.zanix.test/next/device-limit')->assertOk()->assertInertia(fn ($page) => $page->component('Account/DeviceLimit')->has('sessions', 2)->etc());
+        $this->get('http://acme.zanix.test/multi-factor-authentication/set-up')->assertRedirect('http://acme.zanix.test/next/device-limit');
     }
 
     public function test_a_device_signed_out_elsewhere_is_signed_out_on_its_next_request(): void
@@ -205,7 +205,7 @@ class SecurityTest extends MetadataTestCase
             ->callAction('signOutOthers');
 
         $this->assertSame('removed', $other->fresh()->revoked_reason);
-        $this->get('http://acme.zanix.test/my-sessions')->assertOk();
+        $this->get('http://acme.zanix.test/next/my-sessions')->assertOk();
     }
 
     public function test_administrators_change_security_settings_and_it_is_logged(): void

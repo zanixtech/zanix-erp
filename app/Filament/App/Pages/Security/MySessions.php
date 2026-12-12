@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages\Security;
 
+use App\Filament\MovedToReact;
 use App\Models\UserSession;
 use App\Security\SessionTracker;
 use Filament\Actions\Action;
@@ -14,6 +15,8 @@ use Illuminate\Support\Collection;
 /** "Where you're signed in": see your devices and sign out the others (spec §4.9). */
 class MySessions extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.security.my-sessions';
 
     protected static ?string $slug = 'my-sessions';
@@ -45,8 +48,7 @@ class MySessions extends Page
     {
         abort_if($sessionId === $this->getCurrentSessionId(), 422);
 
-        $session = UserSession::query()->where('user_id', auth()->id())->findOrFail($sessionId);
-        app(SessionTracker::class)->end($session, 'removed', auth()->user());
+        $session = app(SessionTracker::class)->signOutDevice(auth()->user(), $sessionId, 'removed');
 
         Notification::make()->success()->title(__(':device is signed out.', ['device' => $session->device_label]))->send();
     }
@@ -58,11 +60,7 @@ class MySessions extends Page
                 ->requiresConfirmation()
                 ->visible(fn () => $this->getSessions()->count() > 1)
                 ->action(function () {
-                    foreach ($this->getSessions() as $session) {
-                        if ($session->id !== $this->getCurrentSessionId()) {
-                            app(SessionTracker::class)->end($session, 'removed', auth()->user());
-                        }
-                    }
+                    app(SessionTracker::class)->signOutOthers(auth()->user(), app(SessionTracker::class)->current(request()));
                     Notification::make()->success()->title(__('All other devices are signed out.'))->send();
                 }),
         ];

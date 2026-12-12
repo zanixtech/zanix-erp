@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Pages\Security;
 
+use App\Filament\MovedToReact;
 use App\Models\UserSession;
 use App\Security\SecuritySettings;
 use App\Security\SessionTracker;
@@ -18,6 +19,8 @@ use Illuminate\Support\Collection;
  */
 class DeviceLimit extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.security.device-limit';
 
     protected static ?string $slug = 'device-limit';
@@ -50,8 +53,7 @@ class DeviceLimit extends Page
     public function signOutDevice(int $sessionId): void
     {
         $tracker = app(SessionTracker::class);
-        $session = UserSession::query()->where('user_id', auth()->id())->findOrFail($sessionId);
-        $tracker->end($session, 'limit', auth()->user());
+        $tracker->signOutDevice(auth()->user(), $sessionId, 'limit');
 
         if (($current = $tracker->current(request())) && $tracker->activatePendingIfRoom($current)) {
             $this->redirect(Filament::getUrl(), navigate: false);

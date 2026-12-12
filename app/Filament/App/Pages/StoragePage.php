@@ -4,6 +4,7 @@ namespace App\Filament\App\Pages;
 
 use App\Attachments\AttachmentService;
 use App\Filament\App\Pages\Documents\EditDocument;
+use App\Filament\MovedToReact;
 use App\Models\Attachment;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -22,7 +23,7 @@ use Illuminate\Contracts\Support\Htmlable;
 /** How much of the company's storage is used, and by which files (spec §4.13). */
 class StoragePage extends Page implements HasTable
 {
-    use InteractsWithTable;
+    use InteractsWithTable, MovedToReact;
 
     protected static ?string $slug = 'settings/storage';
 
@@ -53,16 +54,8 @@ class StoragePage extends Page implements HasTable
 
     public function content(Schema $schema): Schema
     {
-        $service = app(AttachmentService::class);
-        $used = $service->usedBytes();
-        $limit = $service->limitBytes();
-
         return $schema->components([
-            Text::make(__(':used of :limit used (:percent%). Largest files first.', [
-                'used' => AttachmentService::human($used),
-                'limit' => AttachmentService::human($limit),
-                'percent' => $limit ? (int) floor(100 * $used / $limit) : 0,
-            ])),
+            Text::make(app(AttachmentService::class)->usage()),
             EmbeddedTable::make(),
         ]);
     }
