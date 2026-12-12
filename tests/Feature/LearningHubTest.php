@@ -4,13 +4,11 @@ namespace Tests\Feature;
 
 use App\Enums\OwnerRole;
 use App\Filament\App\Pages\HelpPage;
-use App\Filament\Owner\Pages\LearningHubEditor;
 use App\LearningHub\LearningHub;
 use App\Models\OwnerUser;
-use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
-use Livewire\Livewire;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class LearningHubTest extends MetadataTestCase
@@ -59,20 +57,29 @@ class LearningHubTest extends MetadataTestCase
 
     public function test_the_team_translates_and_adds_videos_in_the_owner_portal(): void
     {
+        $this->withoutVite();
         tenancy()->end();
-        Filament::setCurrentPanel('owner');
-        $this->actingAs(OwnerUser::factory()->create(['role' => OwnerRole::Finance]), 'owner');
-        $this->assertFalse(LearningHubEditor::canAccess());
-        $this->actingAs(OwnerUser::factory()->create(['role' => OwnerRole::Support]), 'owner');
+        $hub = 'http://zanix.test/next/owner/learning-hub';
+        $this->actingAs($this->twoFactor(OwnerUser::factory()->create(['role' => OwnerRole::Finance])), 'owner');
+        $this->get($hub)->assertForbidden();
+        $this->actingAs($this->twoFactor(OwnerUser::factory()->create(['role' => OwnerRole::Support])), 'owner');
 
-        Livewire::test(LearningHubEditor::class)->assertSee('Point of sale (POS)')
-            ->call('open', 'pos', 'en')->set('video', 'https://example.com/clip')->call('save')->assertHasErrors(['video'])
-            ->set('video', 'https://youtu.be/dQw4w9WgXcQ')->call('save')->assertHasNoErrors()
-            ->call('open', 'pos', 'ar')->set('pageTitle', 'نقطة البيع')->set('body', 'نص الصفحة')->call('save');
+        $this->get($hub)->assertOk()->assertInertia(fn (Assert $page) => $page->component('Owner/LearningHub')
+            ->where('pages', fn ($pages) => collect($pages)->contains('title', 'Point of sale (POS)')));
+        $this->put("{$hub}/pos/en", ['video' => 'https://example.com/clip'])->assertSessionHasErrors(['video']);
+        $this->put("{$hub}/pos/en", ['video' => 'https://youtu.be/dQw4w9WgXcQ'])->assertSessionHasNoErrors();
+        $this->put("{$hub}/pos/ar", ['title' => 'نقطة البيع', 'body' => 'نص الصفحة'])->assertSessionHasNoErrors();
 
         $page = app(LearningHub::class)->page('pos', 'ar');
         $this->assertSame(['نقطة البيع', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'], [$page['title'], $page['video']], 'The English video shows in every language unless one has its own');
         $this->get('http://zanix.test/learn/pos?lang=ar')->assertOk()->assertSee('نقطة البيع')->assertSee('youtube-nocookie.com/embed/dQw4w9WgXcQ', false);
         $this->get('http://zanix.test/learn/pos?lang=ckb')->assertOk()->assertSee('This page isn&#039;t translated yet', false);
+    }
+
+    private function twoFactor(OwnerUser $owner): OwnerUser
+    {
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
+
+        return $owner;
     }
 }

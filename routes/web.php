@@ -23,11 +23,15 @@ use App\Http\Controllers\Next\HelpController;
 use App\Http\Controllers\Next\HomeController;
 use App\Http\Controllers\Next\Owner\BackupsController as OwnerBackupsController;
 use App\Http\Controllers\Next\Owner\CustomersController as OwnerCustomersController;
+use App\Http\Controllers\Next\Owner\DemoController as OwnerDemoController;
 use App\Http\Controllers\Next\Owner\HomeController as OwnerHomeController;
+use App\Http\Controllers\Next\Owner\LearningHubController as OwnerLearningHubController;
+use App\Http\Controllers\Next\Owner\NumberWordsController as OwnerNumberWordsController;
 use App\Http\Controllers\Next\Owner\PaymentsController as OwnerPaymentsController;
 use App\Http\Controllers\Next\Owner\PlansController as OwnerPlansController;
 use App\Http\Controllers\Next\Owner\ReleasesController as OwnerReleasesController;
 use App\Http\Controllers\Next\Owner\StaffController as OwnerStaffController;
+use App\Http\Controllers\Next\Owner\TranslationsController as OwnerTranslationsController;
 use App\Http\Controllers\Next\PipelineController;
 use App\Http\Controllers\Next\Portal\InvoicesController as PortalInvoicesController;
 use App\Http\Controllers\Next\Portal\SignInController as PortalSignInController;
@@ -210,6 +214,28 @@ Route::domain(config('zanix.domain'))
                 Route::post('/', 'store')->name('zanix.owner.staff.store');
                 Route::get('/{id}/edit', 'edit')->whereNumber('id')->name('zanix.owner.staff.edit');
                 Route::put('/{id}', 'update')->whereNumber('id')->name('zanix.owner.staff.update');
+            });
+
+            Route::controller(OwnerDemoController::class)->prefix('demo')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.demo');
+                Route::post('/reset', 'reset')->name('zanix.owner.demo.reset');
+            });
+
+            Route::controller(OwnerLearningHubController::class)->prefix('learning-hub')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.learning-hub');
+                Route::get('/{slug}/{locale}', 'edit')->where(['slug' => '[a-z0-9-]+', 'locale' => '[a-z_]+'])->name('zanix.owner.learning-hub.edit');
+                Route::put('/{slug}/{locale}', 'update')->where(['slug' => '[a-z0-9-]+', 'locale' => '[a-z_]+'])->name('zanix.owner.learning-hub.update');
+            });
+
+            Route::controller(OwnerTranslationsController::class)->prefix('translations')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.translations');
+                Route::put('/{id}', 'update')->whereNumber('id')->name('zanix.owner.translations.update');
+            });
+
+            Route::controller(OwnerNumberWordsController::class)->prefix('number-words')->group(function () {
+                Route::get('/', 'index')->name('zanix.owner.number-words');
+                Route::post('/preview', 'preview')->name('zanix.owner.number-words.preview');
+                Route::put('/{locale}', 'update')->where('locale', '[a-z_]+')->name('zanix.owner.number-words.update');
             });
         });
     });

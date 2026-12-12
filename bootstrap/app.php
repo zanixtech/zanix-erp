@@ -29,6 +29,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->append(NormalizeDigits::class);
 
+        // Joining words in amounts in words keep their spaces (" و "), so the
+        // number-words screen gets its fields exactly as typed.
+        $asTyped = fn (Request $request) => $request->is('next/'.config('zanix.owner_path').'/number-words', 'next/'.config('zanix.owner_path').'/number-words/*');
+        $middleware->trimStrings(except: [$asTyped]);
+        $middleware->convertEmptyStringsToNull(except: [$asTyped]);
+
         // Marker group for routes served on both the main domain and tenant
         // subdomains (stancl/tenancy UniversalRoutes feature).
         $middleware->group('universal', []);

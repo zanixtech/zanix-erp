@@ -203,19 +203,6 @@ html.dark .zx-rate-reminder { background: #3A2E12; border-color: #6B5320; color:
 .zx-help-module { margin-top: 12px; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; opacity: .6; padding: 0 8px; }
 .zx-help-button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; font-weight: 700; color: inherit; border: 1px solid rgb(127 127 127 / .3); }
 .zx-help-button:hover { background: rgb(127 127 127 / .12); }
-.zx-hub-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.zx-hub-table th, .zx-hub-table td { padding: 6px 8px; border-bottom: 1px solid rgb(127 127 127 / .2); text-align: start; }
-.zx-hub-cell { padding: 3px 10px; border-radius: 999px; font-size: .8rem; background: rgb(127 127 127 / .12); cursor: pointer; }
-.zx-hub-cell.is-done { background: rgb(22 163 74 / .14); color: #15803d; }
-.zx-hub-cell.is-outdated { background: rgb(183 121 31 / .18); color: #92400e; }
-.zx-hub-cell.is-missing { background: rgb(200 16 46 / .1); color: #9B0D23; }
-.zx-hub-editor { display: flex; flex-direction: column; gap: 12px; }
-.zx-hub-editor label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
-.zx-hub-editor input, .zx-hub-editor textarea { border: 1px solid rgb(127 127 127 / .3); border-radius: 8px; padding: 8px; background: transparent; font: inherit; }
-.zx-hub-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 960px) { .zx-hub-columns { grid-template-columns: 1fr; } }
-.zx-hub-english { white-space: pre-wrap; font: inherit; font-size: .85rem; background: rgb(127 127 127 / .08); padding: 10px; border-radius: 8px; max-height: 620px; overflow: auto; }
-.zx-hub-error { color: #C8102E; font-size: .8rem; }
 
 /* Home dashboard to-dos (spec §4.13) */
 .zx-todo { display: grid; gap: .25rem; }

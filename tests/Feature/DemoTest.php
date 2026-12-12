@@ -5,17 +5,17 @@ namespace Tests\Feature;
 use App\Demo\Demo;
 use App\Demo\DemoReset;
 use App\Enums\TenantStatus;
-use App\Filament\Owner\Pages\DemoPage;
 use App\Jobs\ResetDemo;
 use App\Models\OwnerUser;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserSession;
-use Filament\Facades\Filament;
+use App\Notices\NoticeDisplay;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Livewire\Livewire;
+use Inertia\Testing\AssertableInertia as Assert;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class DemoTest extends MetadataTestCase
@@ -79,11 +79,13 @@ class DemoTest extends MetadataTestCase
     {
         Queue::fake();
         tenancy()->end();
-        Filament::setCurrentPanel('owner');
         $owner = OwnerUser::factory()->create();
+        $owner->saveAppAuthenticationSecret((new Google2FA)->generateSecretKey());
         $this->actingAs($owner, 'owner');
 
-        Livewire::test(DemoPage::class)->assertSee('There is no demo company yet')->callAction('reset')->assertNotified();
+        $this->get('http://zanix.test/next/owner/demo')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Owner/Demo')->where('demo', null));
+        $this->post('http://zanix.test/next/owner/demo/reset')->assertRedirect();
+        $this->assertSame('Resetting the demo…', collect(session(NoticeDisplay::SESSION_KEY))->last()['title'] ?? null);
         Queue::assertPushed(ResetDemo::class, fn ($job) => $job->ownerId === $owner->id);
     }
 }
