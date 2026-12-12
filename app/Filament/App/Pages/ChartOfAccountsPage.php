@@ -6,6 +6,7 @@ use App\Accounting\ChartTree;
 use App\Filament\App\Pages\Documents\CreateDocument;
 use App\Filament\App\Pages\Documents\EditDocument;
 use App\Filament\App\Pages\Documents\ListDocuments;
+use App\Filament\MovedToReact;
 use App\Models\Company;
 use App\Models\DocType;
 use App\Models\User;
@@ -23,6 +24,8 @@ use Livewire\Attributes\Url;
  */
 class ChartOfAccountsPage extends Page
 {
+    use MovedToReact;
+
     protected string $view = 'filament.app.pages.chart-of-accounts';
 
     protected static ?string $slug = 'accounting/chart-of-accounts';

@@ -80,7 +80,8 @@ class LeadsTest extends MetadataTestCase
     {
         $lead = $this->lead(['source' => 'Instagram', 'expected_value' => '500000']);
         $this->lead(['lead_name' => 'Other', 'phone' => '07707777777', 'source' => 'Instagram', 'next_follow_up' => now()->subDay()->toDateString()]);
-        $this->get('http://acme.zanix.test/crm/pipeline')->assertOk()->assertSee('Other')->assertSee('is-late', false);
+        $this->withoutVite()->get('http://acme.zanix.test/next/crm/pipeline')->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Crm/Pipeline')->where('stages.0.leads.0.name', 'Other')->where('stages.0.leads.0.due', 'late')->etc());
 
         Livewire::test(CrmPipelinePage::class)->call('move', $lead->id, 'Lost')->assertNotified();
         $this->assertSame('New', $lead->refresh()->stage, 'Lost needs a reason');

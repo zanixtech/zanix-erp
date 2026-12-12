@@ -6,10 +6,12 @@ use App\Exports\DataExport;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LearnController;
+use App\Http\Controllers\Next\ChartOfAccountsController;
 use App\Http\Controllers\Next\DocumentFormController;
 use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
 use App\Http\Controllers\Next\HomeController;
+use App\Http\Controllers\Next\PipelineController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PosController;
@@ -109,6 +111,10 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
 
             return back();
         })->name('zanix.next.language');
+
+        Route::get('/accounting/chart-of-accounts', ChartOfAccountsController::class)->name('zanix.next.chart-of-accounts');
+        Route::get('/crm/pipeline', [PipelineController::class, 'show'])->name('zanix.next.pipeline');
+        Route::post('/crm/pipeline/{id}/move', [PipelineController::class, 'move'])->whereNumber('id')->name('zanix.next.pipeline.move');
 
         Route::get('/reports/{report}', [ReportScreenController::class, 'show'])->name('zanix.next.reports.show');
         Route::get('/reports/{report}/options/{field}', [ReportScreenController::class, 'options'])->name('zanix.next.reports.options');
