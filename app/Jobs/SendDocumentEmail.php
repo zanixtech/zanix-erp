@@ -11,8 +11,8 @@ use App\Models\Document;
 use App\Models\Language;
 use App\Models\PrintFormat;
 use App\Models\User;
+use App\Notices\Notice;
 use App\Printing\PrintRenderer;
-use Filament\Notifications\Notification;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -67,16 +67,14 @@ class SendDocumentEmail implements ShouldQueue
 
         $audit->record($document, Activity::Emailed, $user, ['to' => implode(', ', [...$this->to, ...$this->cc])]);
 
-        $user && Notification::make()->success()
-            ->title(__(':doctype :name was emailed to :to.', ['doctype' => $docType->displayLabel(), 'name' => $document->title(), 'to' => implode(', ', $this->to)]))
+        $user && Notice::success(__(':doctype :name was emailed to :to.', ['doctype' => $docType->displayLabel(), 'name' => $document->title(), 'to' => implode(', ', $this->to)]))
             ->sendToDatabase($user);
     }
 
     public function failed(Throwable $e): void
     {
         if ($user = User::query()->find($this->userId)) {
-            Notification::make()->danger()->persistent()
-                ->title(__('The email to :to could not be sent.', ['to' => implode(', ', $this->to)]))
+            Notice::danger(__('The email to :to could not be sent.', ['to' => implode(', ', $this->to)]))->persistent()
                 ->body(__('The mail server said: :reason. Check the address, or ask an administrator to check Settings → Email.', ['reason' => Str::limit($e->getMessage(), 300)]))
                 ->sendToDatabase($user);
         }

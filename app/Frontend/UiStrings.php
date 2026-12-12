@@ -22,6 +22,7 @@ final class UiStrings
             'Home' => __('Home'),
             'Menu' => __('Menu'),
             'Close menu' => __('Close menu'),
+            'Close' => __('Close'),
             'Sign out' => __('Sign out'),
             'Language' => __('Language'),
             'Your profile' => __('Your profile'),

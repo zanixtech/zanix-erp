@@ -16,6 +16,14 @@ final class DocumentUrls
         return tenancy()->initialized ? tenant()->url($path) : url($path);
     }
 
+    /** @param  array<string, mixed>  $values  fields filled in on the new document */
+    public static function create(string $docType, array $values = []): string
+    {
+        $path = "d/{$docType}/new".($values ? '?'.http_build_query($values) : '');
+
+        return tenancy()->initialized ? tenant()->url($path) : url($path);
+    }
+
     public static function list(string $docType): string
     {
         return tenancy()->initialized ? tenant()->url("d/{$docType}") : url("d/{$docType}");

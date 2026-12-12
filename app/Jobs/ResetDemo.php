@@ -4,7 +4,7 @@ namespace App\Jobs;
 
 use App\Demo\DemoReset;
 use App\Models\OwnerUser;
-use Filament\Notifications\Notification;
+use App\Notices\Notice;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -27,10 +27,10 @@ class ResetDemo implements ShouldQueue
         try {
             $tenant = app(DemoReset::class)->run();
             Cache::forever('zanix.demo.reset_at', now()->toIso8601String());
-            $owner && Notification::make()->success()->title(__('The demo was reset'))->body($tenant->url('demo'))->sendToDatabase($owner);
+            $owner && Notice::success(__('The demo was reset'))->body($tenant->url('demo'))->sendToDatabase($owner);
         } catch (Throwable $e) {
             report($e);
-            $owner && Notification::make()->danger()->title(__('The demo couldn\'t be reset'))->body($e->getMessage())->sendToDatabase($owner);
+            $owner && Notice::danger(__('The demo couldn\'t be reset'))->body($e->getMessage())->sendToDatabase($owner);
         } finally {
             Cache::forget('zanix.demo.resetting');
         }

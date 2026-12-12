@@ -3,7 +3,7 @@
 namespace App\Crm\Controllers;
 
 use App\Crm\CrmDocTypes;
-use App\Filament\App\Pages\Documents\CreateDocument;
+use App\Documents\DocumentUrls;
 use App\Forms\Input;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
@@ -89,7 +89,7 @@ class LeadController extends DocumentController
                 __('The customer was made from the lead, which is now Won.')),
             new DocumentAction('makeQuotation', __('Make quotation'), 'heroicon-o-document-text',
                 fn (Document $d, User $u) => (bool) $d->customer_id && app(Permissions::class)->can($u, DocType::named('quotation'), PermissionType::Create),
-                fn (Document $d) => CreateDocument::getUrl(['doctype' => 'quotation']).'?'.http_build_query(['customer_id' => $d->customer_id, 'company_id' => $d->company_id]),
+                fn (Document $d) => DocumentUrls::create('quotation', ['customer_id' => $d->customer_id, 'company_id' => $d->company_id]),
                 __('A new quotation for the customer opened in a new tab; add the items.')),
         ];
     }

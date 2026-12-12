@@ -2,7 +2,7 @@
 
 namespace App\Inventory\Controllers;
 
-use App\Filament\App\Pages\Documents\CreateDocument;
+use App\Documents\DocumentUrls;
 use App\Forms\Input;
 use App\Inventory\InventoryDocTypes;
 use App\Inventory\TreeRules;
@@ -68,7 +68,7 @@ class WarehouseController extends DocumentController
         return [
             new DocumentAction('loadVan', __('Load van'), 'heroicon-o-truck',
                 fn (Document $d, User $u) => $van($d) && $stock($u),
-                fn (Document $d) => CreateDocument::getUrl(['doctype' => 'stock_entry']).'?'.http_build_query(['stock_entry_type' => InventoryDocTypes::TRANSFER,
+                fn (Document $d) => DocumentUrls::create('stock_entry', ['stock_entry_type' => InventoryDocTypes::TRANSFER,
                     'company_id' => $d->company_id, 'from_warehouse_id' => $d->load_from_warehouse_id, 'to_warehouse_id' => $d->getKey()]),
                 __('A stock transfer into the van opened in a new tab: add the items and submit it.')),
             new DocumentAction('unloadVan', __('Unload van'), 'heroicon-o-arrow-uturn-left',

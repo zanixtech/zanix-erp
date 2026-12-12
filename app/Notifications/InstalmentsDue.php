@@ -2,9 +2,7 @@
 
 namespace App\Notifications;
 
-use App\Filament\App\Pages\ReportPage;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification as FilamentNotification;
+use App\Notices\Notice;
 use Illuminate\Notifications\Notification;
 
 /** "4 instalments are due in the next days" (spec §6.3: reminders before each due date). */
@@ -25,11 +23,9 @@ class InstalmentsDue extends Notification
 
     public function toDatabase(object $notifiable): array
     {
-        return FilamentNotification::make()
-            ->info()
-            ->title(trans_choice('{1} An instalment is due soon|[2,*] :count instalments are due soon', count($this->lines), ['count' => count($this->lines)]))
+        return Notice::info(trans_choice('{1} An instalment is due soon|[2,*] :count instalments are due soon', count($this->lines), ['count' => count($this->lines)]))
             ->body(implode("\n", $this->lines))
-            ->actions([Action::make('late')->label(__('Late payers'))->button()->url(ReportPage::getUrl(['report' => 'late-payers']))])
-            ->getDatabaseMessage();
+            ->link(__('Late payers'), tenant()->url('reports/late-payers'))
+            ->toDatabase();
     }
 }

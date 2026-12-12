@@ -8,11 +8,11 @@ use App\Metadata\DocumentController;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
+use App\Notices\Notice;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Portal\PortalInvites;
 use App\Selling\PartyAccounts;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -96,8 +96,8 @@ class CustomerController extends DocumentController
             function (Document $d, User $u, array $data) {
                 $result = app(PortalInvites::class)->invite((int) $d->getKey(), (string) $data['name'], (string) $data['email'], (string) request()->route('subdomain', tenant()?->domains()->value('domain')));
                 $result['emailed']
-                    ? Notification::make()->success()->title(__('Invitation emailed to :email.', ['email' => $result['user']->email]))->send()
-                    : Notification::make()->warning()->persistent()->title(__('Your email isn\'t set up, so nothing was sent.'))
+                    ? Notice::success(__('Invitation emailed to :email.', ['email' => $result['user']->email]))->send()
+                    : Notice::warning(__('Your email isn\'t set up, so nothing was sent.'))->persistent()
                         ->body(__('Send :name this link (it works once, for 7 days): :link', ['name' => $result['user']->name, 'link' => $result['link']]))->send();
 
                 return null;
