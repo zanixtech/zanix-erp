@@ -14,6 +14,9 @@ class HealthCheck
     /** Lets the check's own request past the tenant's "being updated" pause. */
     public const HEADER = 'X-Zanix-Health';
 
+    /** The sign-in page itself, not /login: that only redirects here, and a redirect is not an answer. */
+    public const SIGN_IN = 'next/login';
+
     public static function signature(Tenant $tenant): string
     {
         return hash_hmac('sha256', $tenant->id.'|health', (string) config('app.key'));
@@ -30,7 +33,7 @@ class HealthCheck
         });
 
         if (config('zanix.update_http_check') && app(Releases::class)->enabled()) {
-            $response = Http::timeout(30)->withoutRedirecting()->withHeaders([self::HEADER => self::signature($tenant)])->get($tenant->url('login'));
+            $response = Http::timeout(30)->withoutRedirecting()->withHeaders([self::HEADER => self::signature($tenant)])->get($tenant->url(self::SIGN_IN));
             if (! $response->successful()) {
                 throw new RuntimeException('The sign-in page answered '.$response->status().' after the update.');
             }

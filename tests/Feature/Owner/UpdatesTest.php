@@ -123,8 +123,11 @@ class UpdatesTest extends MetadataTestCase
 
         $this->get(self::APP.'/next')->assertStatus(503)->assertSee('Zanix is being updated')->assertSee('1.1.0');
 
-        $this->get(self::APP.'/login', [HealthCheck::HEADER => HealthCheck::signature($this->tenant)])->assertRedirect(); // the health check gets through
-        $this->get(self::APP.'/login', [HealthCheck::HEADER => 'guess'])->assertStatus(503);
+        // The health check (signed out) gets through, to a page that answers 200: a redirect would fail it and undo every update.
+        $this->app['auth']->forgetGuards();
+        $this->withoutVite()->get(self::APP.'/'.HealthCheck::SIGN_IN, [HealthCheck::HEADER => HealthCheck::signature($this->tenant)])->assertOk();
+        $this->get(self::APP.'/'.HealthCheck::SIGN_IN, [HealthCheck::HEADER => 'guess'])->assertStatus(503);
+        $this->actingAs($this->admin);
 
         $this->tenant->update(['updating_since' => now()->subHours(2)->toIso8601String()]);
         $this->withoutVite()->get(self::APP.'/next')->assertOk(); // a pause over an hour old no longer blocks
