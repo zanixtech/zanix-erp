@@ -1,6 +1,6 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { Fragment, useCallback, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
 import FormField from '../../components/FormField';
@@ -94,6 +94,15 @@ export default function DocumentFormPage() {
     };
     const translations = (form.data.values._translations ?? {}) as Translations;
     const error = (path: string) => form.errors[`values.${path}` as keyof typeof form.errors] as string | undefined;
+
+    // Saving with mistakes opens the tab of the first field marked, so it isn't hidden on another tab.
+    useEffect(() => {
+        const marked = Object.keys(form.errors).map((key) => key.replace(/^values\./, '').split('.')[0]);
+        if (marked.length === 0) return;
+        const at = layout.findIndex((tb) => tb.sections.some((s) => s.columns.flat().some((f) => marked.includes(f.name))));
+        if (at >= 0 && !layout[tab]?.sections.some((s) => s.columns.flat().some((f) => marked.includes(f.name)))) setTab(at);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [form.errors]);
 
     /** The form's own values for link filters ("$company_id"): only plain values travel. */
     const search = useCallback(
