@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, InformationCircleIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
@@ -94,6 +94,8 @@ export default function DocumentFormPage() {
     };
     const translations = (form.data.values._translations ?? {}) as Translations;
     const error = (path: string) => form.errors[`values.${path}` as keyof typeof form.errors] as string | undefined;
+    /** On a new document, a read-only field still empty (worked out on save) waits; one filled from the chosen record shows. */
+    const shown = (f: DocFieldDef) => document || !f.readOnly || !!f.fetchFrom || !blank(form.data.values[f.name]);
 
     // Saving with mistakes opens the tab of the first field marked, so it isn't hidden on another tab.
     useEffect(() => {
@@ -254,12 +256,17 @@ export default function DocumentFormPage() {
 
                 {layout.map((tb, i) => (
                     <div key={i} role={layout.length > 1 ? 'tabpanel' : undefined} hidden={i !== tab} className="space-y-4">
-                        {tb.sections.map((section, s) => (
+                        {tb.sections.map((section, s) => {
+                            const columns = section.columns.map((column) => column.filter(shown)).filter((column) => column.length > 0);
+                            if (columns.length === 0) return null;
+                            // Three columns or more: help behind an icon, so the fields of each row line up.
+                            const dense = columns.length >= 3;
+                            return (
                             <section key={s} className="rounded-2xl border border-zanix-orbit/60 bg-white p-4">
                                 {section.label && <h2 className="mb-3 text-sm font-semibold">{section.label}</h2>}
-                                <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${section.columns.length}, minmax(0, 1fr))` }}>
-                                    {section.columns.map((column, c) => (
-                                        <div key={c} className="space-y-4 max-md:col-span-full">
+                                <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
+                                    {columns.map((column, c) => (
+                                        <div key={c} className="space-y-4">
                                             {column.map((field) =>
                                                 field.type === 'table' ? (
                                                     <ChildTable
@@ -272,10 +279,14 @@ export default function DocumentFormPage() {
                                                         labels={labels}
                                                         search={(f, row) => search(f, field.name, row)}
                                                     />
+                                                ) : field.readOnly && field.type === 'currency' ? (
+                                                    <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} />
                                                 ) : (
                                                     <Labelled
                                                         key={field.name}
                                                         field={field}
+                                                        dense={dense}
+                                                        beside={columns.length > 1}
                                                         error={error(field.name)}
                                                         translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
                                                     >
@@ -296,7 +307,8 @@ export default function DocumentFormPage() {
                                     ))}
                                 </div>
                             </section>
-                        ))}
+                            );
+                        })}
                     </div>
                 ))}
             </form>
@@ -336,16 +348,33 @@ export default function DocumentFormPage() {
     );
 }
 
-function Labelled({ field, error, translate, children }: { field: DocFieldDef; error?: string; translate?: () => void; children: ReactNode }) {
+function Labelled({
+    field,
+    error,
+    translate,
+    dense = false,
+    beside = false,
+    children,
+}: {
+    field: DocFieldDef;
+    error?: string;
+    translate?: () => void;
+    /** Help behind an icon (sections of three columns or more). */
+    dense?: boolean;
+    /** Next to other columns: a checkbox sits level with their inputs, not their labels. */
+    beside?: boolean;
+    children: ReactNode;
+}) {
     const t = useT();
     if (field.type === 'check') {
         return (
-            <div>
-                <label htmlFor={`f-${field.name}`} className="inline-flex items-center gap-2 text-sm font-medium">
+            <div className={beside ? 'md:pt-6' : undefined}>
+                <label htmlFor={`f-${field.name}`} className={`flex items-center gap-2 text-sm font-medium ${beside ? 'md:min-h-[38px]' : ''}`}>
                     {children}
                     {field.label}
+                    {dense && field.help && <HelpIcon help={field.help} />}
                 </label>
-                {field.help && <p className="mt-1 text-xs text-zanix-graphite">{field.help}</p>}
+                {!dense && field.help && <p className="mt-1 text-xs text-zanix-graphite">{field.help}</p>}
                 {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
             </div>
         );
@@ -356,6 +385,7 @@ function Labelled({ field, error, translate, children }: { field: DocFieldDef; e
                 <label htmlFor={`f-${field.name}`} className="flex-1 text-sm font-medium">
                     {field.label}
                     {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                    {dense && field.help && <HelpIcon help={field.help} />}
                 </label>
                 {translate && (
                     <button type="button" onClick={translate} title={t('In other languages')} aria-label={t('In other languages')} className="text-zanix-graphite hover:text-zanix-red">
@@ -364,10 +394,50 @@ function Labelled({ field, error, translate, children }: { field: DocFieldDef; e
                 )}
             </div>
             {children}
-            {field.help && <p className="mt-1 text-xs text-zanix-graphite">{field.help}</p>}
+            {!dense && field.help && <p className="mt-1 text-xs text-zanix-graphite">{field.help}</p>}
             {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
         </div>
     );
+}
+
+/** A field's help behind a small icon: shown on hover, and read out by screen readers. */
+function HelpIcon({ help }: { help: string }) {
+    return (
+        <span title={help} tabIndex={0} className="ms-1 inline-flex align-middle text-zanix-graphite hover:text-zanix-ink focus:text-zanix-ink focus:outline-none">
+            <InformationCircleIcon aria-hidden className="size-4" />
+            <span className="sr-only">{help}</span>
+        </span>
+    );
+}
+
+/** A worked-out amount (total, outstanding…): a number on its label's line, not a greyed-out box. */
+function Figure({ field, value }: { field: DocFieldDef; value: DocValue }) {
+    return (
+        <div className="flex items-baseline justify-between gap-3 border-b border-zanix-orbit/40 pb-1.5" title={field.help ?? undefined}>
+            <span className="text-sm text-zanix-graphite">{field.label}</span>
+            <span id={`f-${field.name}`} className="text-sm font-medium tabular-nums text-zanix-ink">
+                {blank(value) ? '—' : amount(String(value))}
+            </span>
+        </div>
+    );
+}
+
+function blank(value: unknown): boolean {
+    return value === null || value === undefined || value === '' || value === false || (Array.isArray(value) && value.length === 0);
+}
+
+/** "1234567.500" → "1,234,567.50": thousands grouped, no zeros past what the amount needs (two decimals when it has any). */
+function amount(value: string): string {
+    const [whole, fraction = ''] = value.split('.');
+    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const kept = fraction.replace(/0+$/, '');
+    return kept === '' ? grouped : `${grouped}.${kept.padEnd(2, '0')}`;
+}
+
+/** One column on phones, two on tablets, all of them on wide screens. */
+function gridColumns(count: number): string {
+    const wide: Record<number, string> = { 2: 'md:grid-cols-2', 3: 'md:grid-cols-2 xl:grid-cols-3', 4: 'md:grid-cols-2 xl:grid-cols-4', 5: 'md:grid-cols-2 xl:grid-cols-5', 6: 'md:grid-cols-3 xl:grid-cols-6' };
+    return `grid-cols-1 ${wide[Math.min(count, 6)] ?? ''}`;
 }
 
 /** Lines of a document (e.g. invoice items): add, remove and reorder rows; a read-only table shows its rows only. */

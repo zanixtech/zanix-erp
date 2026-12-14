@@ -235,7 +235,7 @@ final class SellingDocTypes
                     Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
                     Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
                     Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
-                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView($kind !== 'sales'), // sales: in the row's panel, leaving the table room
                     Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
                     Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link($account, 'account', $accountLabel)->linkFilters(array_filter(['is_group' => false, 'company_id' => '$company_id', 'root_type' => $root])),
