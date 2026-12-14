@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '../lib/i18n';
 import type { DocFieldDef, Option } from '../lib/types';
 
@@ -128,9 +129,33 @@ function LinkInput({
     };
     const shown = value ? (chosen ?? value) : '';
 
+    // The list is drawn over the page (not inside the field's box), so a table or a scrolling panel can't cut it off.
+    const input = useRef<HTMLInputElement>(null);
+    const [place, setPlace] = useState<{ top?: number; bottom?: number; left: number; width: number } | null>(null);
+    useLayoutEffect(() => {
+        if (!open) return;
+        const measure = () => {
+            const box = input.current?.getBoundingClientRect();
+            if (!box) return;
+            // Opens upwards when there isn't room for the list below the field.
+            const below = window.innerHeight - box.bottom;
+            setPlace(below < 260 && box.top > below
+                ? { bottom: window.innerHeight - box.top + 4, left: box.left, width: box.width }
+                : { top: box.bottom + 4, left: box.left, width: box.width });
+        };
+        measure();
+        window.addEventListener('scroll', measure, true);
+        window.addEventListener('resize', measure);
+        return () => {
+            window.removeEventListener('scroll', measure, true);
+            window.removeEventListener('resize', measure);
+        };
+    }, [open]);
+
     return (
         <div className="relative">
             <input
+                ref={input}
                 id={id}
                 role="combobox"
                 aria-expanded={open}
@@ -147,8 +172,12 @@ function LinkInput({
                 onChange={(e) => setQuery(e.target.value)}
                 {...aria}
             />
-            {open && (
-                <ul role="listbox" className="absolute z-30 mt-1 max-h-64 w-full min-w-56 overflow-auto rounded-lg border border-zanix-orbit bg-white py-1 text-sm shadow-lg">
+            {open && place && createPortal(
+                <ul
+                    role="listbox"
+                    style={{ top: place.top, bottom: place.bottom, left: place.left, width: Math.max(place.width, 224) }}
+                    className="fixed z-[60] max-h-64 overflow-auto rounded-lg border border-zanix-orbit bg-white py-1 text-sm shadow-lg"
+                >
                     {value && (
                         <li>
                             <button type="button" className="block w-full px-3 py-2 text-start text-zanix-graphite hover:bg-zanix-orbit/30" onMouseDown={(e) => e.preventDefault()} onClick={() => choose(null)}>
@@ -165,7 +194,8 @@ function LinkInput({
                             </button>
                         </li>
                     ))}
-                </ul>
+                </ul>,
+                document.body,
             )}
         </div>
     );
