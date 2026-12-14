@@ -133,6 +133,29 @@ class TerritoryAccountsTest extends MetadataTestCase
             'discount_percentage', 'discount_amount'], array_column($accounts['rowFields'], 'name'), 'Cost of goods, discount, warehouse and cash can be seen and changed');
     }
 
+    public function test_choosing_the_customer_fills_in_their_territorys_defaults_at_once(): void
+    {
+        $customer = $this->customer('C-1', $this->zone);
+        $fetch = fn (string $doctype, int $id) => collect($this->getJson("http://acme.zanix.test/next/d/{$doctype}/fetch/customer_id?value={$id}&context[company_id]={$this->company->id}")
+            ->assertOk()->json())->keyBy('name');
+
+        $invoice = $fetch('sales_invoice', $customer);
+        $this->assertSame([(string) $this->zone, (string) $this->main, '10.000000000', null, (string) $this->erbilDebtors, (string) $this->id('5201')],
+            [$invoice['territory_id']['value'], $invoice['set_warehouse_id']['value'], (string) $invoice['additional_discount_percentage']['value'], $invoice['discount_amount']['value'],
+                $invoice['receivable_account_id']['value'], $invoice['discount_account_id']['value']], 'Erbil Zone 1 uses Erbil\'s: warehouse, usual 10%, accounts');
+        $this->assertTrue($invoice['set_warehouse_id']['default'], 'A default: the form keeps a warehouse the user chose');
+        $this->assertArrayNotHasKey('default', $invoice['territory_id'], 'The territory is always the customer\'s');
+        $this->assertSame('Erbil Debtors · 1131', $invoice['receivable_account_id']['label'] ?? null);
+
+        $order = $fetch('sales_order', $customer);
+        $this->assertSame([(string) $this->main, '10.000000000'], [$order['set_warehouse_id']['value'], (string) $order['additional_discount_percentage']['value']]);
+        $this->assertFalse($order->has('receivable_account_id'), 'An order posts nothing');
+
+        $plain = $fetch('sales_invoice', $this->customer('C-9'));
+        $this->assertSame([null, null], [$plain['set_warehouse_id']['value'], $plain['additional_discount_percentage']['value']],
+            'No territory: nothing to fill, and what the customer before filled is cleared');
+    }
+
     public function test_a_return_and_a_payment_come_off_the_same_accounts(): void
     {
         $customer = $this->customer('C-1', $this->zone);

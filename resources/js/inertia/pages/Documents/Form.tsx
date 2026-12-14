@@ -74,16 +74,29 @@ export default function DocumentFormPage() {
             .filter((name): name is string => !!name),
     );
 
+    // Fields the form filled in by itself (a territory's warehouse ...): they follow a new choice; ones the user typed are kept.
+    const [autoFilled, setAutoFilled] = useState<Set<string>>(new Set());
+
     const set = (name: string, value: DocValue | Row[] | Translations) => {
         form.setData('values', { ...form.data.values, [name]: value });
+        if (autoFilled.has(name)) setAutoFilled((names) => new Set([...names].filter((n) => n !== name)));
         if (!fetching.has(name)) return;
-        // Fields filled from the chosen record (ERPNext's "fetch from"), e.g. the customer's territory.
+        // Fields filled from the chosen record (ERPNext's "fetch from"), e.g. the customer's territory,
+        // and the defaults it brings (e.g. its territory's warehouse and discount account).
         const params = new URLSearchParams({ value: value === null || value === undefined ? '' : String(value) });
+        const company = form.data.values.company_id;
+        if (typeof company === 'string' || typeof company === 'number') params.set('context[company_id]', String(company));
         fetch(`${base}/fetch/${name}?${params}`, { headers: { Accept: 'application/json' } })
             .then((response) => (response.ok ? response.json() : []))
-            .then((fetched: { name: string; value: DocValue; label: string | null }[]) => {
+            .then((fetched: { name: string; value: DocValue; label: string | null; default?: boolean }[]) => {
                 if (fetched.length === 0) return;
-                form.setData((data) => ({ ...data, values: { ...data.values, ...Object.fromEntries(fetched.map((f) => [f.name, f.value])) } }));
+                const typed = (f: { name: string }) => {
+                    const current = form.data.values[f.name];
+                    return current !== null && current !== undefined && current !== '' && !autoFilled.has(f.name);
+                };
+                const apply = fetched.filter((f) => !f.default || !typed(f));
+                form.setData((data) => ({ ...data, values: { ...data.values, ...Object.fromEntries(apply.map((f) => [f.name, f.value])) } }));
+                setAutoFilled((names) => new Set([...names, ...apply.filter((f) => f.default).map((f) => f.name)]));
                 setFetchedLabels((known) => {
                     const more = { ...known };
                     for (const f of fetched) if (f.label && f.value !== null) more[f.name] = { ...more[f.name], [String(f.value)]: f.label };

@@ -34,6 +34,18 @@ abstract class DocumentController
      */
     public function validate(array $data, ?Document $existing): void {}
 
+    /**
+     * Defaults the form fills in as soon as $field is chosen, before saving (e.g. a customer's
+     * territory's warehouse). The same rules apply again on save; the form keeps what the user typed.
+     *
+     * @param  array<string, mixed>  $context  the form's plain values (company_id ...)
+     * @return array<string, mixed> field name => value
+     */
+    public function defaultsFor(string $field, mixed $value, array $context): array
+    {
+        return [];
+    }
+
     /** After a save, inside its transaction (e.g. a new company gets its chart of accounts). */
     public function afterSave(Document $document, bool $created): void {}
 
