@@ -240,7 +240,8 @@ final class SellingDocTypes
                     Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link($account, 'account', $accountLabel)->linkFilters(array_filter(['is_group' => false, 'company_id' => '$company_id', 'root_type' => $root])),
                     Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
-                    Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
+                    // A column on sales invoices, so the batch sold can be picked on the line.
+                    Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id'])->inListView($kind === 'sales'),
                     Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                     Field::make('returned_qty', FieldType::Float, 'Returned')->readOnly(),
