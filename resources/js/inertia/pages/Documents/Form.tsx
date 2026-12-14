@@ -1,6 +1,6 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { useCallback, useState, type ReactNode } from 'react';
+import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
 import FormField from '../../components/FormField';
@@ -381,7 +381,31 @@ function ChildTable({
 }) {
     const t = useT();
     const columns = field.columns ?? [];
+    // Like ERPNext's grid: the table shows some fields; a row opens to show all of them.
+    const rowFields = field.rowFields ?? columns;
+    const more = rowFields.length > columns.length;
+    const [opened, setOpened] = useState<number | null>(null);
     if (field.readOnly && rows.length === 0) return null;
+
+    const input = (c: DocFieldDef, i: number, compact: boolean) => {
+        const path = `${field.name}.${i}.${c.name}`;
+        return (
+            <>
+                <DocInput
+                    id={`f-${path}${compact ? '' : '-open'}`}
+                    field={c}
+                    value={rows[i][c.name]}
+                    onChange={(v) => change(i, c.name, v)}
+                    disabled={disabled || c.readOnly}
+                    invalid={!!error(path)}
+                    search={c.type === 'link' ? search(c.name, rows[i]) : undefined}
+                    linkLabel={labels[`${field.name}.${c.name}`]?.[String(rows[i][c.name] ?? '')]}
+                    compact={compact}
+                />
+                {error(path) && <p className="mt-1 text-xs text-zanix-red">{error(path)}</p>}
+            </>
+        );
+    };
 
     const change = (i: number, name: string, value: DocValue) => onChange(rows.map((row, r) => (r === i ? { ...row, [name]: value } : row)));
     const move = (i: number, by: number) => {
@@ -409,46 +433,67 @@ function ChildTable({
                                     {c.required && <span className="ms-0.5 text-zanix-red">*</span>}
                                 </th>
                             ))}
-                            {!disabled && <th className="w-24" />}
+                            {(!disabled || more) && <th className="w-24" />}
                         </tr>
                     </thead>
                     <tbody>
                         {rows.map((row, i) => (
-                            <tr key={row._key ?? row.id ?? i} className="border-t border-zanix-orbit/40 align-top">
+                            <Fragment key={row._key ?? row.id ?? i}>
+                            <tr className="border-t border-zanix-orbit/40 align-top">
                                 <td className="px-2 py-2 text-zanix-graphite">{i + 1}</td>
-                                {columns.map((c) => {
-                                    const path = `${field.name}.${i}.${c.name}`;
-                                    return (
-                                        <td key={c.name} className={`px-1 py-1 ${c.type === 'link' ? 'min-w-56' : ['int', 'float', 'currency'].includes(c.type) ? 'min-w-28' : 'min-w-36'}`}>
-                                            <DocInput
-                                                id={`f-${path}`}
-                                                field={c}
-                                                value={row[c.name]}
-                                                onChange={(v) => change(i, c.name, v)}
-                                                disabled={disabled || c.readOnly}
-                                                invalid={!!error(path)}
-                                                search={c.type === 'link' ? search(c.name, row) : undefined}
-                                                linkLabel={labels[`${field.name}.${c.name}`]?.[String(row[c.name] ?? '')]}
-                                                compact
-                                            />
-                                            {error(path) && <p className="mt-1 text-xs text-zanix-red">{error(path)}</p>}
-                                        </td>
-                                    );
-                                })}
-                                {!disabled && (
+                                {columns.map((c) => (
+                                    <td key={c.name} className={`px-1 py-1 ${c.type === 'link' ? 'min-w-56' : ['int', 'float', 'currency'].includes(c.type) ? 'min-w-28' : 'min-w-36'}`}>
+                                        {input(c, i, true)}
+                                    </td>
+                                ))}
+                                {(!disabled || more) && (
                                     <td className="whitespace-nowrap px-1 py-1 text-end">
+                                        {more && (
+                                            <IconButton label={t('Edit row')} onClick={() => setOpened(opened === i ? null : i)} pressed={opened === i}>
+                                                <PencilSquareIcon className="size-4" />
+                                            </IconButton>
+                                        )}
+                                        {!disabled && (
+                                        <>
                                         <IconButton label={t('Move up')} onClick={() => move(i, -1)} disabled={i === 0}>
                                             <ArrowUpIcon className="size-4" />
                                         </IconButton>
                                         <IconButton label={t('Move down')} onClick={() => move(i, 1)} disabled={i === rows.length - 1}>
                                             <ArrowDownIcon className="size-4" />
                                         </IconButton>
-                                        <IconButton label={t('Remove row')} onClick={() => onChange(rows.filter((_, r) => r !== i))}>
+                                        <IconButton label={t('Remove row')} onClick={() => { setOpened(null); onChange(rows.filter((_, r) => r !== i)); }}>
                                             <TrashIcon className="size-4" />
                                         </IconButton>
+                                        </>
+                                        )}
                                     </td>
                                 )}
                             </tr>
+                            {opened === i && (
+                                <tr className="bg-zanix-paper/60">
+                                    <td colSpan={columns.length + 2} className="px-4 py-4">
+                                        <div className="mb-3 flex items-center justify-between">
+                                            <span className="text-sm font-medium">{t('Row :n', { n: i + 1 })}</span>
+                                            <button type="button" className="text-sm text-zanix-graphite hover:text-zanix-red" onClick={() => setOpened(null)}>
+                                                {t('Close')}
+                                            </button>
+                                        </div>
+                                        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+                                            {rowFields.map((c) => (
+                                                <div key={c.name} className={c.type === 'text' ? 'sm:col-span-full' : ''}>
+                                                    <label htmlFor={`f-${field.name}.${i}.${c.name}-open`} className="mb-1 block text-xs font-medium text-zanix-graphite">
+                                                        {c.label}
+                                                        {c.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                                                    </label>
+                                                    {input(c, i, false)}
+                                                    {c.help && <p className="mt-1 text-xs text-zanix-graphite">{c.help}</p>}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </td>
+                                </tr>
+                            )}
+                            </Fragment>
                         ))}
                     </tbody>
                 </table>
@@ -457,7 +502,7 @@ function ChildTable({
                 <button
                     type="button"
                     className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-zanix-red hover:underline"
-                    onClick={() => onChange([...rows, { ...Object.fromEntries(columns.map((c) => [c.name, c.type === 'check' ? false : null])), _key: `line-${++lines}` }])}
+                    onClick={() => onChange([...rows, { ...Object.fromEntries(rowFields.map((c) => [c.name, c.type === 'check' ? false : null])), _key: `line-${++lines}` }])}
                 >
                     <PlusIcon className="size-4" aria-hidden="true" />
                     {t('Add row')}
@@ -520,9 +565,17 @@ function ToolButton({ label, onClick, expanded, children }: { label: string; onC
     );
 }
 
-function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+function IconButton({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: ReactNode }) {
     return (
-        <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className="rounded p-1.5 text-zanix-graphite hover:text-zanix-red disabled:opacity-30">
+        <button
+            type="button"
+            aria-label={label}
+            title={label}
+            aria-pressed={pressed}
+            onClick={onClick}
+            disabled={disabled}
+            className={`rounded p-1.5 hover:text-zanix-red disabled:opacity-30 ${pressed ? 'text-zanix-red' : 'text-zanix-graphite'}`}
+        >
             {children}
         </button>
     );

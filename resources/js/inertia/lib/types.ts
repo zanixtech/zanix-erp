@@ -77,6 +77,8 @@ export type DocFieldDef = {
     translatable?: boolean;
     /** Child tables: the line's fields. */
     columns?: DocFieldDef[];
+    /** A table's every field, shown when a row is opened (the columns are some of them). */
+    rowFields?: DocFieldDef[];
 };
 export type FormSection = { label: string | null; columns: DocFieldDef[][] };
 export type FormTab = { label: string | null; sections: FormSection[] };
