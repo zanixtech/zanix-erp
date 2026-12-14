@@ -90,14 +90,16 @@ final class FormLayout
     private static function table(DocType $docType, DocField $field): array
     {
         $child = $docType->childDocType($field);
-        $columns = $child->dataFields()->reject(fn (DocField $f) => $f->is_hidden)->values();
+        $fields = $child->dataFields()->reject(fn (DocField $f) => $f->is_hidden)->values();
         // Like ERPNext's grid: when the line type marks "in list view" fields, the table shows those
-        // (other values, e.g. a computed rate, are filled in by the document's rules).
-        if ($columns->contains('in_list_view', true)) {
-            $columns = $columns->filter(fn (DocField $f) => $f->in_list_view || $f->is_required)->values();
-        }
+        // (other values, e.g. a computed rate, are filled in by the document's rules), and each row
+        // opens to show all its fields.
+        $columns = $fields->contains('in_list_view', true) ? $fields->filter(fn (DocField $f) => $f->in_list_view || $f->is_required)->values() : $fields;
 
-        return self::field($field) + ['columns' => $columns->map(fn (DocField $f) => self::field($f))->all()];
+        return self::field($field) + [
+            'columns' => $columns->map(fn (DocField $f) => self::field($f))->all(),
+            'rowFields' => $fields->map(fn (DocField $f) => self::field($f))->all(),
+        ];
     }
 
     /** Required fields are always shown; optional ones can be hidden globally or by the user. */

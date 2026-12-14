@@ -65,6 +65,8 @@ final class UiStrings
             'Move up' => __('Move up'),
             'Move down' => __('Move down'),
             'Remove row' => __('Remove row'),
+            'Edit row' => __('Edit row'),
+            'Row :n' => __('Row :n'),
             'Go back' => __('Go back'),
             // Document extras: attachments, activity, print, send, My form, languages.
             ':label in other languages' => __(':label in other languages'),

@@ -123,6 +123,16 @@ class TerritoryAccountsTest extends MetadataTestCase
         $this->assertSame([$this->id('4103'), $this->id('5103')], [(int) $row->income_account_id, (int) $row->expense_account_id], 'Another customer: their territory\'s accounts');
     }
 
+    public function test_the_accounts_table_shows_some_fields_and_each_row_opens_to_all_of_them(): void
+    {
+        $accounts = collect($this->withoutVite()->get('http://acme.zanix.test/next/d/territory/new')->inertiaProps('layout'))
+            ->flatMap(fn (array $tab) => collect($tab['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1)))->firstWhere('name', 'accounts');
+
+        $this->assertSame(['company_id', 'receivable_account_id', 'income_account_id'], array_column($accounts['columns'], 'name'));
+        $this->assertSame(['company_id', 'receivable_account_id', 'income_account_id', 'cogs_account_id', 'discount_account_id', 'warehouse_id', 'payment_method_id',
+            'discount_percentage', 'discount_amount'], array_column($accounts['rowFields'], 'name'), 'Cost of goods, discount, warehouse and cash can be seen and changed');
+    }
+
     public function test_a_return_and_a_payment_come_off_the_same_accounts(): void
     {
         $customer = $this->customer('C-1', $this->zone);
