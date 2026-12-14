@@ -812,7 +812,8 @@ final class SellingDocTypes
     /**
      * The sales invoice laid out as on NLD's field app: the customer, dates,
      * warehouse and price list in four columns, then stock and payment, the
-     * items, and the totals with the discount beside the remarks. What is
+     * items, and the totals with the discount beside the remarks. Every
+     * section with fields has them side by side; tables keep the full width. What is
      * set up once or used now and then waits on the "More" tab. The purchase
      * invoice keeps the order its fields are declared in.
      *
@@ -834,16 +835,18 @@ final class SellingDocTypes
             Field::section('stock_payment_section', 'Stock and Payment'), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_amount',
             'items_section', 'items',
             'totals_section', 'remarks', 'column_break_2', 'total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id',
-            'net_total', 'total_taxes', 'grand_total', 'outstanding_amount',
-            'approval_section', 'approval_pin', 'approved_by', 'approved_by_id',
+            Field::column('column_break_9'), 'net_total', 'total_taxes', 'grand_total', 'outstanding_amount',
+            'approval_section', 'approval_pin', Field::column('column_break_10'), 'approved_by', 'approved_by_id',
             Field::tab('more_tab', 'More'),
             'currency_id', 'conversion_rate', 'tax_template_id', Field::column('column_break_7'), 'payment_terms_template_id', 'receivable_account_id', 'cost_center_id',
             Field::column('column_break_8'), 'status', 'base_grand_total', 'total_qty', 'print_item_images',
-            'taxes_section', 'taxes', 'pos_review_section', 'pos_review', 'pos_reviewed_by',
-            'commission_section', 'commission_rate', 'total_commission',
-            'loyalty_section', 'loyalty_balance', 'redeem_points', 'loyalty_amount', 'loyalty_points',
-            'referral_section', 'referral_code', 'referral_code_id', 'referral_discount',
-            'instalment_section', 'instalment_count', 'down_payment', 'instalment_start', 'remind_customer',
+            'taxes_section', 'taxes', 'pos_review_section', 'pos_review', Field::column('column_break_11'), 'pos_reviewed_by',
+            'commission_section', 'commission_rate', Field::column('column_break_12'), 'total_commission',
+            'loyalty_section', 'loyalty_balance', Field::column('column_break_13'), 'redeem_points', Field::column('column_break_14'), 'loyalty_amount',
+            Field::column('column_break_15'), 'loyalty_points',
+            'referral_section', 'referral_code', 'referral_code_id', Field::column('column_break_16'), 'referral_discount',
+            'instalment_section', 'instalment_count', Field::column('column_break_17'), 'down_payment', Field::column('column_break_18'), 'instalment_start',
+            Field::column('column_break_19'), 'remind_customer',
             'schedule_section', 'payment_schedule', 'advances',
         ];
 
