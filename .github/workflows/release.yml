@@ -35,15 +35,16 @@ jobs:
         run: |
           install -m 600 /dev/null ~/.ssh_key && printf '%s\n' "$SSH_KEY" > ~/.ssh_key
           NOTES_B64=$(printf '%s' "$NOTES" | base64 -w0)
-          # The React build (made by CI; the server has no Node), copied beside the deploy and readable by the site's user.
+          # The React build (made by CI; the server has no Node).
           BUILD="/tmp/zanix-build-${{ github.run_id }}-staging.tgz"
           tar -czf build.tgz -C public build
-          scp -i ~/.ssh_key -o StrictHostKeyChecking=accept-new build.tgz "$TARGET:$BUILD"
-          ssh -i ~/.ssh_key "$TARGET" "chmod 644 '$BUILD'"
+          # The server lets this key run only the deploy command (/root/zanix/deploy-only.sh), so no scp:
+          # the build travels in that command's input, ahead of deploy.sh, and is removed when it ends.
+          { printf "base64 -d > '%s' <<'ZANIX_BUILD_END'\n" "$BUILD"; base64 -w 76 build.tgz
+            printf "ZANIX_BUILD_END\ntrap \"rm -f '%s'\" EXIT\n" "$BUILD"; cat deploy/deploy.sh; } > deploy-input.sh
           ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new "$TARGET" \
             "sudo -u '${{ vars.STAGING_USER }}' -H env ZANIX_UPDATE_ALL=1 ZANIX_BUILD='$BUILD' ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.STAGING_ROOT }}' '${{ github.event.release.tag_name }}'" \
-            < deploy/deploy.sh
-          ssh -i ~/.ssh_key "$TARGET" "rm -f '$BUILD'"
+            < deploy-input.sh
 
   production:
     needs: staging
@@ -66,9 +67,10 @@ jobs:
           NOTES_B64=$(printf '%s' "$NOTES" | base64 -w0)
           BUILD="/tmp/zanix-build-${{ github.run_id }}-production.tgz"
           tar -czf build.tgz -C public build
-          scp -i ~/.ssh_key -o StrictHostKeyChecking=accept-new build.tgz "$TARGET:$BUILD"
-          ssh -i ~/.ssh_key "$TARGET" "chmod 644 '$BUILD'"
+          # The server lets this key run only the deploy command (/root/zanix/deploy-only.sh), so no scp:
+          # the build travels in that command's input, ahead of deploy.sh, and is removed when it ends.
+          { printf "base64 -d > '%s' <<'ZANIX_BUILD_END'\n" "$BUILD"; base64 -w 76 build.tgz
+            printf "ZANIX_BUILD_END\ntrap \"rm -f '%s'\" EXIT\n" "$BUILD"; cat deploy/deploy.sh; } > deploy-input.sh
           ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new "$TARGET" \
             "sudo -u '${{ vars.PRODUCTION_USER }}' -H env ZANIX_BUILD='$BUILD' ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.PRODUCTION_ROOT }}' '${{ github.event.release.tag_name }}'" \
-            < deploy/deploy.sh
-          ssh -i ~/.ssh_key "$TARGET" "rm -f '$BUILD'"
+            < deploy-input.sh
