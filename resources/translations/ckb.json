@@ -474,6 +474,8 @@
     ":method is in another currency than the invoice. Choose a method in the invoice's currency, or record a Payment afterwards.": ":method بە دراوێکی جیاواز لە پسوولەکەیە. ڕێگایەک بە دراوی پسوولەکە هەڵبژێرە، یان دواتر پارەدانێک تۆمار بکە.",
     "The amount paid now must be more than 0 and no more than the invoice total. Leave it empty for the whole invoice.": "بڕی ئێستا دراو دەبێت لە 0 زیاتر بێت و لە کۆی پسوولەکە زیاتر نەبێت. بۆ هەموو پسوولەکە بەتاڵی بهێڵەوە.",
     "Payments are allocated to this invoice (:names). Cancel them first.": "پارەدان بۆ ئەم پسوولەیە دابەش کراون (:names). سەرەتا ئەوانە هەڵبوەشێنەوە.",
+    "Returns were made against this invoice (:names). Cancel them first.": "گەڕاندنەوە لەسەر ئەم پسوولەیە کراوە (:names). سەرەتا ئەوانە هەڵبوەشێنەوە.",
+    "Set the company's cost of goods sold account (Setup → Company → Stock) before selling from stock, so the cost of what is sold can be posted.": "پێش فرۆشتن لە کۆگا، هەژماری تێچووی کاڵای فرۆشراوی کۆمپانیا دابنێ (دامەزراندن ← کۆمپانیا ← کۆگا)، بۆ ئەوەی تێچووی ئەوەی دەفرۆشرێت تۆمار بکرێت.",
     "Make Return": "دروستکردنی گەڕاندنەوە",
     "Return created as a draft with everything that can still be returned. Lower the quantities if only part comes back.": "گەڕاندنەوە وەک ڕەشنووس دروستکرا لەگەڵ هەموو ئەوەی هێشتا دەتوانرێت بگەڕێندرێتەوە. ئەگەر تەنها بەشێکی دەگەڕێتەوە، بڕەکان کەم بکەرەوە.",
     "Use advances and credit": "بەکارهێنانی پێشینە و باڵانس",
