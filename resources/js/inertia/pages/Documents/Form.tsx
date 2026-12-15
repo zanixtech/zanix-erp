@@ -355,7 +355,7 @@ export default function DocumentFormPage() {
                             const tables = section.columns.flat().filter((f) => f.type === 'table');
                             const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
                             // Columns of ticks only (Update Stock …) become one row of switches above the other fields, as on NLD.
-                            const switches = editable && fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
+                            const switches = fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
                             const columns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
                             // One table named like its section ("Items" › Items): the name once, as the heading.
                             const titledTable = tables.length === 1 && tables[0].label === section.label ? tables[0] : null;
@@ -397,16 +397,16 @@ export default function DocumentFormPage() {
                                             {columns.map((column, c) => (
                                                 <div key={c} className="space-y-4">
                                                     {column.map((field) =>
-                                                        // Submitted (nothing to change): every field as a plain value, like the totals.
-                                                        !editable || (field.readOnly && field.type !== 'check' && (field.type === 'currency' || column.some((f) => f.readOnly && f.type === 'currency'))) ? (
+                                                        // Submitted (nothing to change): amounts as figures, the other fields label beside box.
+                                                        (!editable && field.type === 'currency') || (editable && field.readOnly && field.type !== 'check' && (field.type === 'currency' || column.some((f) => f.readOnly && f.type === 'currency'))) ? (
                                                             <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} label={linkLabel(field.name, form.data.values[field.name])} />
                                                         ) : (
                                                             <Labelled
                                                                 key={field.name}
                                                                 field={field}
-                                                                dense={dense || column.some((f) => f.readOnly && f.type === 'currency')}
+                                                                dense={dense || (editable && column.some((f) => f.readOnly && f.type === 'currency'))}
                                                                 beside={columns.length > 1}
-                                                                inline={column.some((f) => f.readOnly && f.type === 'currency')}
+                                                                inline={!editable ? 'box' : column.some((f) => f.readOnly && f.type === 'currency') ? 'line' : undefined}
                                                                 error={error(field.name)}
                                                                 translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
                                                             >
@@ -475,7 +475,7 @@ function Labelled({
     translate,
     dense = false,
     beside = false,
-    inline = false,
+    inline,
     children,
 }: {
     field: DocFieldDef;
@@ -485,8 +485,8 @@ function Labelled({
     dense?: boolean;
     /** Next to other columns: a checkbox sits level with their inputs, not their labels. */
     beside?: boolean;
-    /** Among totals: the label on the input's line, as the totals have theirs. */
-    inline?: boolean;
+    /** The label on the input's line: 'line' among totals (underlined, a slim box), 'box' on a submitted document. */
+    inline?: 'line' | 'box';
     children: ReactNode;
 }) {
     const t = useT();
@@ -515,7 +515,7 @@ function Labelled({
     }
     if (inline) {
         return (
-            <div className="border-b border-zanix-orbit/40 pb-1.5">
+            <div className={inline === 'line' ? 'border-b border-zanix-orbit/40 pb-1.5' : undefined}>
                 <div className="flex items-center justify-between gap-3">
                     <span className="flex shrink-0 items-center gap-1">
                         <label htmlFor={`f-${field.name}`} className="text-sm text-zanix-graphite">
@@ -524,7 +524,7 @@ function Labelled({
                         </label>
                         {helpIcon}
                     </span>
-                    <div className="min-w-0 max-w-xs flex-1">{children}</div>
+                    <div className={`min-w-0 flex-1 ${inline === 'line' ? 'max-w-xs' : ''}`}>{children}</div>
                 </div>
                 {help}
                 {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
