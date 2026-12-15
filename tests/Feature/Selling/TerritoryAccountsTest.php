@@ -213,6 +213,7 @@ class TerritoryAccountsTest extends MetadataTestCase
         $customer = $this->customer('C-1', $this->zone);
         $invoice = $this->sell($customer, '1', ['paid_now_amount' => '50000']);
         $this->assertSame([$this->erbilCash, '4000.000'], [(int) $invoice->paid_now_method_id, (string) $invoice->outstanding_amount], 'An amount paid now, "Paid With" empty');
+        $this->assertSame((int) DB::table('payment_methods')->where('id', $this->erbilCash)->value('account_id'), (int) $invoice->paid_now_account_id, 'Its cash account is shown');
         $paidNow = DocType::named('payment_entry')->newDocumentQuery()->where(['paid_with_type' => 'sales_invoice', 'paid_with_id' => $invoice->id])->sole();
         $this->assertSame(['50000.000', '0.000'], $this->gl($paidNow)['1115']);
 
@@ -291,6 +292,22 @@ class TerritoryAccountsTest extends MetadataTestCase
             'set_warehouse_id' => $this->main, 'items' => [['item_id' => $this->fan, 'qty' => '1', 'rate' => '42000']]]])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertContains('Selling below cost', array_column(session(NoticeDisplay::SESSION_KEY, []), 'title'));
+    }
+
+    public function test_the_form_works_out_line_amounts_and_totals_as_they_are_typed_without_saving(): void
+    {
+        $this->actingAs($this->admin);
+        $before = DB::table('sales_invoices')->count();
+        $answer = $this->postJson('http://acme.zanix.test/next/d/sales_invoice/calculate', ['values' => ['customer_id' => $this->customer('C-3', $this->slemani), 'company_id' => $this->company->id,
+            'items' => [['item_id' => $this->fan, 'qty' => '2', 'rate' => '42000']]]])->assertOk()->json('values');
+
+        $this->assertSame('84000.000', (string) $answer['items'][0]['amount'], 'Quantity × rate');
+        $this->assertArrayNotHasKey('rate', $answer['items'][0], 'What is typed is not sent back');
+        $this->assertArrayHasKey('grand_total', $answer);
+        $this->assertArrayNotHasKey('customer_id', $answer);
+        $this->assertSame($before, DB::table('sales_invoices')->count(), 'Nothing saved');
+
+        $this->postJson('http://acme.zanix.test/next/d/sales_invoice/calculate', ['values' => []])->assertOk()->assertJson(['values' => []]);
     }
 
     public function test_selling_from_stock_without_a_cost_of_goods_account_says_so(): void

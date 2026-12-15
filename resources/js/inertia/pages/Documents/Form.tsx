@@ -111,6 +111,62 @@ export default function DocumentFormPage() {
             })
             .catch(() => undefined);
     };
+    // Worked-out fields (line amounts, totals …) follow what is typed: the server works them out as saving would.
+    const worked = new Set(layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.readOnly && !f.fetchFrom && f.type !== 'table').map((f) => f.name));
+    const workedInRows = Object.fromEntries(
+        layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.type === 'table').map((f) => [f.name, new Set((f.rowFields ?? f.columns ?? []).filter((c) => c.readOnly).map((c) => c.name))]),
+    );
+    const calculates = editable && (worked.size > 0 || Object.values(workedInRows).some((names) => names.size > 0));
+    // What was typed, without the worked-out fields, so filling them in doesn't ask again.
+    const typedValues = JSON.stringify(
+        Object.entries(form.data.values)
+            .filter(([name]) => !worked.has(name) && name !== '_translations')
+            .map(([name, v]) => [name, Array.isArray(v) ? v.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !workedInRows[name]?.has(k) && k !== '_key'))) : v]),
+    );
+    const calculating = useRef(0);
+    useEffect(() => {
+        if (!calculates) return;
+        const ticket = ++calculating.current;
+        const timer = setTimeout(() => {
+            fetch(`${base}/calculate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': window.document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
+                body: JSON.stringify({ values: form.data.values }),
+            })
+                .then((response) => (response.ok ? response.json() : null))
+                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; labels: Record<string, Record<string, string>> } | null) => {
+                    if (!answer || ticket !== calculating.current) return;
+                    form.setData((data) => {
+                        const next: Values = { ...data.values };
+                        for (const [name, value] of Object.entries(answer.values)) {
+                            if (!Array.isArray(value)) {
+                                if (worked.has(name)) next[name] = value;
+                                continue;
+                            }
+                            const rows = data.values[name];
+                            if (!Array.isArray(rows)) continue;
+                            // Free lines (added by pricing rules) are paired apart from paid ones.
+                            const free = (row: Record<string, DocValue>) => row.is_free_item === true || row.is_free_item === 1 || row.is_free_item === '1';
+                            const answered = { paid: value.filter((r) => !free(r)), free: value.filter(free) };
+                            const taken = { paid: 0, free: 0 };
+                            next[name] = (rows as Row[]).map((row) => {
+                                const kind = free(row) ? 'free' : 'paid';
+                                const got = answered[kind][taken[kind]++];
+                                if (!got) return row;
+                                const filled = Object.fromEntries(Object.entries(got).filter(([k]) => workedInRows[name]?.has(k)));
+                                return { ...row, ...filled };
+                            });
+                        }
+                        return { ...data, values: next };
+                    });
+                    if (Object.keys(answer.labels).length > 0) setFetchedLabels((known) => ({ ...known, ...answer.labels }));
+                })
+                .catch(() => undefined);
+        }, 400);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [typedValues, calculates]);
+
     const translations = (form.data.values._translations ?? {}) as Translations;
     // Saving fills the form's errors; submitting (and other steps) fills the page's.
     const errors: Record<string, string> = { ...(pageErrors ?? {}), ...(form.errors as Record<string, string>) };

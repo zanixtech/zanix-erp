@@ -2683,7 +2683,9 @@
     "Remove row": "لابردنی ڕیز",
     "Search…": "گەڕان…",
     "Some values need fixing. The fields are marked below.": "هەندێک بەها پێویستیان بە ڕاستکردنەوە هەیە. خانەکان لە خوارەوە دیاری کراون.",
-    "Help": "یارمەتی"
+    "Help": "یارمەتی",
+    "Cash / Bank Account": "هەژماری نەختینە / بانک",
+    "The account of the payment method chosen.": "هەژماری ئەو ڕێگای پارەدانەی هەڵبژێردراوە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

@@ -47,6 +47,8 @@ abstract class InvoiceController extends TransactionController
     public function prepare(array $data): array
     {
         $data = $this->prepareLines($data);
+        // Paid now goes into the account of the payment method chosen (the territory's, when none was).
+        $data['paid_now_account_id'] = filled($data['paid_now_method_id'] ?? null) ? DB::table('payment_methods')->where('id', $data['paid_now_method_id'])->value('account_id') : null;
         $company = filled($data['company_id'] ?? null) ? Company::query()->find($data['company_id']) : null;
         if (! $company) {
             return $data;

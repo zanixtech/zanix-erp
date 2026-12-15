@@ -95,6 +95,26 @@ class DocumentService
         });
     }
 
+    /**
+     * What saving would work out (line amounts, totals …), without saving: the
+     * form shows it as the user types. Nothing is kept, even if a step writes.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function preview(DocType $docType, array $input, ?User $user = null): array
+    {
+        $company = $this->companyFor($docType, $input, $user);
+        $data = array_merge($this->defaults->for($docType, $user, $company), $this->writable($docType, $input));
+
+        DB::beginTransaction();
+        try {
+            return $docType->controllerInstance()->prepare($data);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
     /** @param array<string, mixed> $input */
     public function update(Document $document, array $input, ?User $user = null): Document
     {
