@@ -147,6 +147,17 @@ class BatchSerialTest extends MetadataTestCase
         return rtrim(rtrim($qty, '0'), '.');
     }
 
+    public function test_the_sales_invoice_items_table_has_a_batch_column(): void
+    {
+        $items = fn (string $doctype) => collect($this->withoutVite()->get("http://acme.zanix.test/next/d/{$doctype}/new")->inertiaProps('layout'))
+            ->flatMap(fn (array $tab) => collect($tab['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1)))->firstWhere('name', 'items');
+
+        $batch = collect($items('sales_invoice')['columns'])->firstWhere('name', 'batch_id');
+        $this->assertSame('batch', $batch['link'] ?? null, 'A column on sales invoices');
+        $this->assertNotContains('batch_id', array_column($items('purchase_invoice')['columns'], 'name'), 'Purchase invoices keep it inside the row');
+        $this->assertContains('batch_id', array_column($items('purchase_invoice')['rowFields'], 'name'));
+    }
+
     /** @return array<string, ?int> serial => warehouse */
     private function serials(): array
     {
