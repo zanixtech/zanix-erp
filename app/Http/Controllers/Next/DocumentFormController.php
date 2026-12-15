@@ -242,14 +242,23 @@ final class DocumentFormController
         $id = $request->query('value');
         $source = filled($id) && is_scalar($id) ? Document::for(DocType::named((string) $link->linkTarget()))->newQuery()->find($id) : null;
 
-        return response()->json($docType->dataFields()
-            ->filter(fn (DocField $target) => str_starts_with((string) $target->fetch_from, $field.'.'))
-            ->map(function (DocField $target) use ($source) {
-                $value = $source?->getAttribute(substr((string) $target->fetch_from, strpos((string) $target->fetch_from, '.') + 1));
+        $entry = fn (DocField $target, mixed $value, bool $default) => ['name' => $target->fieldname,
+            'value' => $value === null ? null : ($target->fieldtype === FieldType::Link ? (string) $value : $value),
+            'label' => $target->fieldtype === FieldType::Link && filled($value) ? app(LinkOptions::class)->label((string) $target->linkTarget(), $value) : null,
+        ] + ($default ? ['default' => true] : []);
 
-                return ['name' => $target->fieldname, 'value' => $value === null ? null : ($target->fieldtype === FieldType::Link ? (string) $value : $value),
-                    'label' => $target->fieldtype === FieldType::Link && filled($value) ? app(LinkOptions::class)->label((string) $target->linkTarget(), $value) : null];
-            })->values());
+        // Fields that copy the chosen record's value (ERPNext's "fetch from"), e.g. the customer's territory.
+        $fetched = $docType->dataFields()
+            ->filter(fn (DocField $target) => str_starts_with((string) $target->fetch_from, $field.'.'))
+            ->map(fn (DocField $target) => $entry($target, $source?->getAttribute(substr((string) $target->fetch_from, strpos((string) $target->fetch_from, '.') + 1)), false));
+
+        // Defaults the document's rules give for that choice, e.g. the territory's warehouse: the form keeps what the user typed.
+        $context = array_filter((array) $request->query('context', []), fn ($v) => is_scalar($v));
+        $defaults = collect($source ? $docType->controllerInstance()->defaultsFor($field, $source->getKey(), $context) : [])
+            ->map(fn ($value, $name) => ($target = $docType->field((string) $name)) && ! $target->is_hidden ? $entry($target, $value, true) : null)
+            ->filter()->reject(fn (array $e) => $fetched->contains('name', $e['name']));
+
+        return response()->json($fetched->values()->concat($defaults->values()));
     }
 
     /** @return array{0: DocType, 1: User} */

@@ -389,6 +389,38 @@ abstract class TransactionController extends DocumentController
         }
     }
 
+    /**
+     * As soon as the customer is chosen, the defaults their territory gives on save (spec §6.3, as on
+     * NLD's ERPNext): its warehouse, usual discount, discount account and the customer's receivable account.
+     */
+    public function defaultsFor(string $field, mixed $value, array $context): array
+    {
+        if ($this->kind() !== 'sales' || $field !== $this->partyField() || $this instanceof ReturnController) {
+            return [];
+        }
+        $customer = DB::table('customers')->find($value);
+        $company = filled($context['company_id'] ?? null) ? Company::query()->find($context['company_id'])
+            : (Company::query()->count() === 1 ? Company::query()->first() : null);
+        if (! $customer || ! $company) {
+            return [];
+        }
+        $territory = PartyAccounts::territory($company->id, $customer->territory_id ? (int) $customer->territory_id : null);
+        $usual = fn (?string $v, int $scale) => $v !== null && bccomp($v, '0', $scale) > 0 ? $v : null;
+
+        // Empty ones too: a value filled for the customer chosen before is cleared.
+        return [
+            'set_warehouse_id' => $territory?->warehouse_id,
+            ...($this->hasDocumentDiscount() ? [
+                'additional_discount_percentage' => $usual($territory?->discount_percentage, 9),
+                'discount_amount' => $usual($territory?->discount_amount, 3),
+            ] : []),
+            ...($this->postsReceivable() ? [
+                'receivable_account_id' => PartyAccounts::receivable($company, (int) $customer->id),
+                'discount_account_id' => $territory?->discount_account_id,
+            ] : []),
+        ];
+    }
+
     protected function defaultAccount(Company $company, object $item, ?object $defaults, bool $updateStock): ?int
     {
         if ($this->kind() === 'sales') {
