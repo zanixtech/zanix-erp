@@ -94,8 +94,6 @@ export default function DocumentFormPage() {
     };
     const translations = (form.data.values._translations ?? {}) as Translations;
     const error = (path: string) => form.errors[`values.${path}` as keyof typeof form.errors] as string | undefined;
-    /** On a new document, a read-only field still empty (worked out on save) waits; one filled from the chosen record shows. */
-    const shown = (f: DocFieldDef) => document || !f.readOnly || !!f.fetchFrom || !blank(form.data.values[f.name]);
 
     // Saving with mistakes opens the tab of the first field marked, so it isn't hidden on another tab.
     useEffect(() => {
@@ -257,8 +255,7 @@ export default function DocumentFormPage() {
                 {layout.map((tb, i) => (
                     <div key={i} role={layout.length > 1 ? 'tabpanel' : undefined} hidden={i !== tab} className="space-y-4">
                         {tb.sections.map((section, s) => {
-                            const columns = section.columns.map((column) => column.filter(shown)).filter((column) => column.length > 0);
-                            if (columns.length === 0) return null;
+                            const columns = section.columns;
                             // Three columns or more: help behind an icon, so the fields of each row line up.
                             const dense = columns.length >= 3;
                             return (

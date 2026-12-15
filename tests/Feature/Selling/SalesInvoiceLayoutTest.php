@@ -18,8 +18,8 @@ class SalesInvoiceLayoutTest extends MetadataTestCase
         $this->assertSame([null, [['company_id', 'posting_date'], ['customer_id', 'due_date'], ['territory_id', 'set_warehouse_id'], ['sales_person_id', 'price_list_id']]], $main[0]);
         $this->assertSame(['Stock and Payment', [['update_stock'], ['paid_now_method_id'], ['paid_now_amount']]], $main[1], 'Stock and payment just under');
         $this->assertSame(['Items', [['items']]], $main[2]);
-        $this->assertSame(['Totals', [['remarks'], ['total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id'], ['net_total', 'total_taxes', 'grand_total', 'outstanding_amount']]],
-            $main[3], 'The discount and the totals beside the remarks');
+        $this->assertSame(['Totals', [['remarks'], ['total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id'],
+            ['net_total', 'total_taxes', 'grand_total', 'outstanding_amount']]], $main[3], 'The discount, the accounts and the totals beside the remarks, apart from the items');
         $this->assertSame(['Manager Approval', [['approval_pin'], ['approved_by']]], $main[4], 'The PIN stays in sight');
 
         // Every section with fields (not only tables) has them side by side.
@@ -31,7 +31,7 @@ class SalesInvoiceLayoutTest extends MetadataTestCase
         }
 
         $more = collect($layout[1]['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1))->pluck('name')->all();
-        foreach (['currency_id', 'tax_template_id', 'receivable_account_id', 'taxes', 'commission_rate', 'redeem_points', 'referral_code', 'instalment_count', 'payment_schedule'] as $field) {
+        foreach (['currency_id', 'tax_template_id', 'taxes', 'commission_rate', 'redeem_points', 'referral_code', 'instalment_count', 'payment_schedule'] as $field) {
             $this->assertContains($field, $more);
         }
     }
@@ -42,6 +42,16 @@ class SalesInvoiceLayoutTest extends MetadataTestCase
         $this->assertSame('advances', end($fields)->fieldname, 'Nothing left over at the end of "More"');
         $names = array_map(fn (FieldDefinition $field) => $field->fieldname, $fields);
         $this->assertSame($names, array_unique($names), 'Each field once');
+    }
+
+    public function test_the_free_tick_waits_in_the_rows_panel_on_sales_invoices(): void
+    {
+        $items = fn (string $doctype) => collect($this->layout($doctype))->flatMap(fn (array $tab) => collect($tab['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1)))
+            ->firstWhere('name', 'items');
+
+        $this->assertNotContains('is_free_item', array_column($items('sales_invoice')['columns'], 'name'));
+        $this->assertContains('is_free_item', array_column($items('sales_invoice')['rowFields'], 'name'));
+        $this->assertContains('is_free_item', array_column($items('purchase_invoice')['columns'], 'name'));
     }
 
     public function test_the_purchase_invoice_keeps_its_layout(): void
