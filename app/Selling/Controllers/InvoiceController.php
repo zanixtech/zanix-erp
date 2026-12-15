@@ -107,6 +107,11 @@ abstract class InvoiceController extends TransactionController
         if ($document->update_stock && ! $company->default_inventory_account_id) {
             throw ValidationException::withMessages(['company_id' => __('Set the company\'s stock account (Setup → Company → Stock) before moving stock, so its value can be posted.')]);
         }
+        // Goods sold need a cost-of-goods account: the line's (the territory's), else the company's.
+        if ($this->kind() === 'sales' && $document->update_stock && ! $company->default_cogs_account_id
+            && $this->documents->rows($document, 'items')->contains(fn ($row) => blank($row->expense_account_id ?? null))) {
+            throw ValidationException::withMessages(['company_id' => __('Set the company\'s cost of goods sold account (Setup → Company → Stock) before selling from stock, so the cost of what is sold can be posted.')]);
+        }
     }
 
     public function onSubmit(Document $document): void
@@ -222,6 +227,11 @@ abstract class InvoiceController extends TransactionController
             ->pluck('payment_entries.name')->unique();
         if ($payments->isNotEmpty()) {
             throw ValidationException::withMessages(['docstatus' => __('Payments are allocated to this invoice (:names). Cancel them first.', ['names' => $payments->join(', ')])]);
+        }
+        // A submitted return has already taken goods and money back from this invoice: cancelling the invoice under it would count them twice.
+        $returns = DB::table($this->kind().'_returns')->where(['return_against_id' => $document->getKey(), 'docstatus' => 1])->pluck('name');
+        if ($returns->isNotEmpty()) {
+            throw ValidationException::withMessages(['docstatus' => __('Returns were made against this invoice (:names). Cancel them first.', ['names' => $returns->join(', ')])]);
         }
     }
 

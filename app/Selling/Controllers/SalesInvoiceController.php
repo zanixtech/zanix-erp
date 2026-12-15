@@ -51,6 +51,10 @@ class SalesInvoiceController extends InvoiceController
             $data['update_stock'] = true;
         }
         $data = parent::prepare($data);
+        // The territory's warehouse is only known now: a van there takes the goods out too.
+        if (empty($data['update_stock']) && filled($data['set_warehouse_id'] ?? null) && DB::table('warehouses')->where(['id' => $data['set_warehouse_id'], 'is_van' => true])->exists()) {
+            $data['update_stock'] = true;
+        }
 
         // Sales commission (spec §6.3): the customer's salesperson and their rate, unless the invoice says otherwise.
         if (blank($data['sales_person_id'] ?? null) && filled($data['customer_id'] ?? null)) {
@@ -126,9 +130,10 @@ class SalesInvoiceController extends InvoiceController
     private function warnBelowCost(array $data): void
     {
         $below = [];
-        // What is left of each price after the referral discount.
+        // What is left of each price after the discount on the whole document (the territory's usual one, a typed one) and the referral discount.
+        $off = bcadd((string) ($data['discount_amount'] ?? '0') ?: '0', (string) ($data['referral_discount'] ?? '0') ?: '0', 3);
         $afterReferral = bccomp((string) ($data['total'] ?? '0'), '0', 3) > 0
-            ? bcdiv(bcsub((string) $data['total'], (string) ($data['referral_discount'] ?? '0'), 9), (string) $data['total'], 9) : '1';
+            ? bcdiv(bcsub((string) $data['total'], $off, 9), (string) $data['total'], 9) : '1';
         foreach ($data['items'] ?? [] as $i => $row) {
             if (! empty($row['is_free_item']) || blank($row['warehouse_id'] ?? null) || ! is_numeric($row['rate'] ?? null) || ! is_numeric($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) === 0) {
                 continue;
@@ -232,7 +237,7 @@ class SalesInvoiceController extends InvoiceController
             $amount = $this->base((string) $row->net_amount, $invoice);
             $receivable = bcadd($receivable, $amount, 3);
             // With a discount account (the territory's), the sale is booked at its full amount and the discount apart, as in ERPNext.
-            $gross = $invoice->discount_account_id ? $this->base(bcadd((string) $row->net_amount, (string) ($row->distributed_discount_amount ?? '0'), 3), $invoice) : $amount;
+            $gross = $invoice->discount_account_id ? $this->base($this->beforeDiscount($row), $invoice) : $amount;
             $discount = bcadd($discount, bcsub($gross, $amount, 3), 3);
             $lines[] = ['account_id' => (int) $row->income_account_id, 'debit' => '0', 'credit' => $gross, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
         }

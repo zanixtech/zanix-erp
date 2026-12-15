@@ -268,4 +268,10 @@ abstract class ReturnController extends TransactionController
             ['account_id' => $account, 'debit' => $sales ? '0' : $total, 'credit' => $sales ? $total : '0', 'cost_center_id' => $return->cost_center_id, 'remarks' => __('Refund')],
         ];
     }
+
+    /** A returned line is priced after the invoice's discount already: its amount is what comes back. */
+    protected function afterDiscount(object $row, string $share): string
+    {
+        return (string) $row->amount;
+    }
 }
