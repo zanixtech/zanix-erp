@@ -355,7 +355,7 @@ export default function DocumentFormPage() {
                             const tables = section.columns.flat().filter((f) => f.type === 'table');
                             const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
                             // Columns of ticks only (Update Stock …) become one row of switches above the other fields, as on NLD.
-                            const switches = fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
+                            const switches = editable && fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
                             const columns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
                             // One table named like its section ("Items" › Items): the name once, as the heading.
                             const titledTable = tables.length === 1 && tables[0].label === section.label ? tables[0] : null;
@@ -397,7 +397,8 @@ export default function DocumentFormPage() {
                                             {columns.map((column, c) => (
                                                 <div key={c} className="space-y-4">
                                                     {column.map((field) =>
-                                                        field.readOnly && field.type !== 'check' && (field.type === 'currency' || column.some((f) => f.readOnly && f.type === 'currency')) ? (
+                                                        // Submitted (nothing to change): every field as a plain value, like the totals.
+                                                        !editable || (field.readOnly && field.type !== 'check' && (field.type === 'currency' || column.some((f) => f.readOnly && f.type === 'currency'))) ? (
                                                             <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} label={linkLabel(field.name, form.data.values[field.name])} />
                                                         ) : (
                                                             <Labelled
@@ -571,16 +572,25 @@ function HelpIcon({ open, onToggle, controls }: { open: boolean; onToggle: () =>
 
 /** A worked-out value (total, outstanding, status…): on its label's line, not a greyed-out box. */
 function Figure({ field, value, label }: { field: DocFieldDef; value: DocValue; label?: string }) {
-    const numeric = ['currency', 'float', 'int'].includes(field.type);
-    const shown = field.type === 'link' ? (label ?? String(value)) : field.type === 'select' ? (field.options?.find((o) => String(o.value) === String(value))?.label ?? String(value)) : String(value);
     return (
         <div className="flex items-baseline justify-between gap-3 border-b border-zanix-orbit/40 pb-1.5" title={field.help ?? undefined}>
-            <span className="text-sm text-zanix-graphite">{field.label}</span>
-            <span id={`f-${field.name}`} className="text-sm font-medium tabular-nums text-zanix-ink">
-                {blank(value) ? '—' : numeric ? <bdi dir="ltr">{amount(String(value))}</bdi> : shown}
+            <span className="shrink-0 text-sm text-zanix-graphite">{field.label}</span>
+            <span id={`f-${field.name}`} className="min-w-0 whitespace-pre-line break-words text-end text-sm font-medium tabular-nums text-zanix-ink">
+                <Shown field={field} value={value} label={label} />
             </span>
         </div>
     );
+}
+
+/** A value as text: amounts grouped, a link by its name, a choice by its label, a tick as Yes or No. */
+function Shown({ field, value, label }: { field: DocFieldDef; value: DocValue; label?: string }) {
+    const t = useT();
+    if (field.type === 'check') return <>{value === true || value === 1 || value === '1' ? t('Yes') : t('No')}</>;
+    if (blank(value)) return <>—</>;
+    if (['currency', 'float', 'int'].includes(field.type)) return <bdi dir="ltr">{amount(String(value))}</bdi>;
+    if (field.type === 'link') return <>{label ?? String(value)}</>;
+    if (field.type === 'select') return <>{field.options?.find((o) => String(o.value) === String(value))?.label ?? String(value)}</>;
+    return <>{String(value)}</>;
 }
 
 function blank(value: unknown): boolean {
@@ -655,6 +665,15 @@ function ChildTable({
 
     const input = (c: DocFieldDef, i: number, compact: boolean) => {
         const path = `${field.name}.${i}.${c.name}`;
+        const linkLabel = labels[`${field.name}.${c.name}`]?.[String(rows[i][c.name] ?? '')];
+        // Nothing to change (a worked-out amount, or a submitted invoice): the value as text.
+        if (disabled || c.readOnly) {
+            return (
+                <span id={`f-${path}${compact ? '' : '-open'}`} className={`block px-2 py-1.5 text-sm ${['int', 'float', 'currency'].includes(c.type) ? 'text-end tabular-nums' : ''}`}>
+                    <Shown field={c} value={rows[i][c.name]} label={linkLabel} />
+                </span>
+            );
+        }
         return (
             <>
                 <DocInput
@@ -665,7 +684,7 @@ function ChildTable({
                     disabled={disabled || c.readOnly}
                     invalid={!!error(path)}
                     search={c.type === 'link' ? search(c.name, rows[i]) : undefined}
-                    linkLabel={labels[`${field.name}.${c.name}`]?.[String(rows[i][c.name] ?? '')]}
+                    linkLabel={linkLabel}
                     compact={compact}
                 />
                 {error(path) && <p className="mt-1 text-xs text-zanix-red">{error(path)}</p>}
