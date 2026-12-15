@@ -44,6 +44,12 @@ abstract class InvoiceController extends TransactionController
         return $this->kind() === 'sales' ? 'income_account_id' : 'expense_account_id';
     }
 
+    /** An amount paid now with "Paid With" empty: the territory's cash payment method, shown before saving. */
+    public function formFills(): array
+    {
+        return ['paid_now_method_id'];
+    }
+
     public function prepare(array $data): array
     {
         $data = $this->prepareLines($data);

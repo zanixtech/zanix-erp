@@ -26,6 +26,17 @@ abstract class DocumentController
     }
 
     /**
+     * Fields the form fills from prepare() while they are left empty, as saving
+     * would (e.g. how an amount paid now was paid). Others are left to the user.
+     *
+     * @return list<string>
+     */
+    public function formFills(): array
+    {
+        return [];
+    }
+
+    /**
      * After field validation on every save: rules across fields (a balanced
      * journal entry, accounts of the right company ...). Throw a
      * ValidationException keyed by field (rows as "items.1.qty").

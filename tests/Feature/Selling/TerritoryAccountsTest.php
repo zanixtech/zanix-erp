@@ -310,6 +310,19 @@ class TerritoryAccountsTest extends MetadataTestCase
         $this->postJson('http://acme.zanix.test/next/d/sales_invoice/calculate', ['values' => []])->assertOk()->assertJson(['values' => []]);
     }
 
+    public function test_an_amount_paid_now_shows_the_territorys_cash_before_saving(): void
+    {
+        $this->actingAs($this->admin);
+        $values = ['customer_id' => $this->customer('C-4', $this->zone), 'company_id' => $this->company->id, 'items' => [['item_id' => $this->fan, 'qty' => '1', 'rate' => '42000']]];
+        $url = 'http://acme.zanix.test/next/d/sales_invoice/calculate';
+
+        $this->assertNull($this->postJson($url, ['values' => $values])->json('fills.paid_now_method_id'), 'On credit until money is entered');
+
+        $answer = $this->postJson($url, ['values' => $values + ['paid_now_amount' => '10000']])->json();
+        $this->assertSame($this->erbilCash, (int) $answer['fills']['paid_now_method_id']);
+        $this->assertSame((int) DB::table('payment_methods')->where('id', $this->erbilCash)->value('account_id'), (int) $answer['values']['paid_now_account_id']);
+    }
+
     public function test_selling_from_stock_without_a_cost_of_goods_account_says_so(): void
     {
         $this->company->update(['default_cogs_account_id' => null]);

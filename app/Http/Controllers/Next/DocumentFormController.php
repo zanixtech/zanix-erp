@@ -243,7 +243,7 @@ final class DocumentFormController
         try {
             $data = $this->documents->preview($docType, $this->fromScreen($docType, (array) $request->input('values', [])), $user);
         } catch (\Throwable) {
-            return response()->json(['values' => (object) [], 'labels' => (object) []]); // not enough on the form yet: nothing to show
+            return response()->json(['values' => (object) [], 'fills' => (object) [], 'labels' => (object) []]); // not enough on the form yet: nothing to show
         }
 
         $values = [];
@@ -256,6 +256,15 @@ final class DocumentFormController
                 }
             }
         }
+        // Fields saving fills when left empty (sent empty by the form when it filled them itself).
+        $fills = [];
+        foreach ($docType->controllerInstance()->formFills() as $name) {
+            $field = $docType->field($name);
+            $fills[$name] = $data[$name] ?? null;
+            if ($field?->fieldtype === FieldType::Link && filled($fills[$name])) {
+                $labels[$name] = [(string) $fills[$name] => app(LinkOptions::class)->label((string) $field->linkTarget(), $fills[$name])];
+            }
+        }
         foreach ($docType->tableFields() as $table) {
             // With "is free": a free line the rules add may move, so the form pairs free and paid lines apart.
             $readOnly = $docType->childDocType($table)->dataFields()->filter(fn (DocField $f) => $f->is_read_only || $f->fieldname === 'is_free_item')->pluck('fieldname');
@@ -263,7 +272,7 @@ final class DocumentFormController
                 ->map(fn ($row) => collect((array) $row)->only($readOnly)->all())->all();
         }
 
-        return response()->json(['values' => (object) $values, 'labels' => (object) $labels]);
+        return response()->json(['values' => (object) $values, 'fills' => (object) $fills, 'labels' => (object) $labels]);
     }
 
     public function fetched(Request $request, string $subdomain, string $doctype, string $field): JsonResponse

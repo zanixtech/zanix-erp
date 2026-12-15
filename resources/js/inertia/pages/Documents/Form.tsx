@@ -82,6 +82,7 @@ export default function DocumentFormPage() {
     const set = (name: string, value: DocValue | Row[] | Translations) => {
         form.setData((data) => ({ ...data, values: { ...data.values, [name]: value } }));
         autoFilled.current.delete(name);
+        filledByCalc.current.delete(name);
         if (!fetching.has(name)) return;
         const ticket = (asked.current[name] = (asked.current[name] ?? 0) + 1);
         // Fields filled from the chosen record (ERPNext's "fetch from"), e.g. the customer's territory,
@@ -112,7 +113,7 @@ export default function DocumentFormPage() {
             .catch(() => undefined);
     };
     // Worked-out fields (line amounts, totals …) follow what is typed: the server works them out as saving would.
-    const worked = new Set(layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.readOnly && !f.fetchFrom && f.type !== 'table').map((f) => f.name));
+    const worked = new Set(layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.readOnly && f.type !== 'table').map((f) => f.name));
     const workedInRows = Object.fromEntries(
         layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.type === 'table').map((f) => [f.name, new Set((f.rowFields ?? f.columns ?? []).filter((c) => c.readOnly).map((c) => c.name))]),
     );
@@ -124,6 +125,8 @@ export default function DocumentFormPage() {
             .map(([name, v]) => [name, Array.isArray(v) ? v.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !workedInRows[name]?.has(k) && k !== '_key'))) : v]),
     );
     const calculating = useRef(0);
+    // Fields the form filled from what saving would do (Paid With for an amount paid now): they follow until the user picks one.
+    const filledByCalc = useRef<Set<string>>(new Set());
     useEffect(() => {
         if (!calculates) return;
         const ticket = ++calculating.current;
@@ -131,13 +134,19 @@ export default function DocumentFormPage() {
             fetch(`${base}/calculate`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': window.document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
-                body: JSON.stringify({ values: form.data.values }),
+                body: JSON.stringify({ values: { ...form.data.values, ...Object.fromEntries([...filledByCalc.current].map((name) => [name, null])) } }),
             })
                 .then((response) => (response.ok ? response.json() : null))
-                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; labels: Record<string, Record<string, string>> } | null) => {
+                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; labels: Record<string, Record<string, string>> } | null) => {
                     if (!answer || ticket !== calculating.current) return;
                     form.setData((data) => {
                         const next: Values = { ...data.values };
+                        for (const [name, value] of Object.entries(answer.fills ?? {})) {
+                            if (!blank(data.values[name]) && !filledByCalc.current.has(name)) continue;
+                            next[name] = value;
+                            if (blank(value)) filledByCalc.current.delete(name);
+                            else filledByCalc.current.add(name);
+                        }
                         for (const [name, value] of Object.entries(answer.values)) {
                             if (!Array.isArray(value)) {
                                 if (worked.has(name)) next[name] = value;
