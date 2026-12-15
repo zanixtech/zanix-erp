@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../lib/i18n';
 import type { DocFieldDef, Option } from '../lib/types';
@@ -64,10 +64,10 @@ export default function DocInput({ id, field, value, onChange, disabled, invalid
                 <input {...common} value={linkLabel ?? text} readOnly />
             );
         case 'int':
-            return <input {...common} inputMode="numeric" value={text} onChange={(e) => onChange(e.target.value)} />;
+            return <input {...common} inputMode="numeric" dir="ltr" className={`${common.className} text-right tabular-nums rtl:text-left`} value={text} onChange={(e) => onChange(e.target.value)} />;
         case 'float':
         case 'currency':
-            return <input {...common} inputMode="decimal" className={`${common.className} text-end tabular-nums`} value={text} onChange={(e) => onChange(e.target.value)} />;
+            return <input {...common} inputMode="decimal" dir="ltr" className={`${common.className} text-right tabular-nums rtl:text-left`} value={text} onChange={(e) => onChange(e.target.value)} />;
         case 'email':
             return <input {...common} type="email" maxLength={field.maxLength} value={text} onChange={(e) => onChange(e.target.value)} />;
         case 'phone':
@@ -104,44 +104,99 @@ function LinkInput({
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [found, setFound] = useState<Option[] | null>(null);
+    const [active, setActive] = useState(-1);
     const [chosen, setChosen] = useState<string | undefined>(label);
     useEffect(() => setChosen(label), [label]);
 
+    // The latest search, so a parent re-render (another field typed) doesn't restart the search or lose the highlight.
+    const searchRef = useRef(search);
+    searchRef.current = search;
     useEffect(() => {
         if (!open) return;
         let live = true;
         const wait = window.setTimeout(() => {
-            search(query)
-                .then((options) => live && setFound(options))
+            searchRef
+                .current(query)
+                .then((options) => live && (setFound(options), setActive(options.length > 0 ? 0 : -1)))
                 .catch(() => live && setFound([]));
         }, 250);
         return () => {
             live = false;
             window.clearTimeout(wait);
         };
-    }, [open, query, search]);
+    }, [open, query]);
 
-    const choose = (option: Option | null) => {
+    // Closing a moment after leaving the field (so a click on an option lands); coming back cancels it.
+    const closing = useRef<number | undefined>(undefined);
+    useEffect(() => () => window.clearTimeout(closing.current), []);
+
+    const close = () => {
         setOpen(false);
         setQuery('');
+        setActive(-1);
+    };
+    const choose = (option: Option | null) => {
+        close();
         setChosen(option?.label);
         onChange(option?.value ?? null);
     };
     const shown = value ? (chosen ?? value) : '';
+    // "Clear" first when there is a value, then what was found; arrows move through all of them.
+    const entries: (Option | null)[] = [...(value ? [null] : []), ...(found ?? [])];
+    const listId = `${id}-list`;
+    const optionId = (i: number) => `${id}-option-${i}`;
+
+    const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!open) {
+                setFound(null);
+                setOpen(true);
+                return;
+            }
+            if (entries.length === 0) return;
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            setActive((i) => (i + step + entries.length) % entries.length);
+        } else if (e.key === 'Enter') {
+            // Enter picks the highlighted record; it never saves the document from here.
+            e.preventDefault();
+            if (open && active >= 0 && active < entries.length) choose(entries[active]);
+            else if (!open) {
+                setFound(null);
+                setOpen(true);
+            }
+        } else if (e.key === 'Escape' && open) {
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+        } else if (e.key === 'Tab' && open) {
+            close();
+        }
+    };
 
     // The list is drawn over the page (not inside the field's box), so a table or a scrolling panel can't cut it off.
     const input = useRef<HTMLInputElement>(null);
+    const list = useRef<HTMLUListElement>(null);
     const [place, setPlace] = useState<{ top?: number; bottom?: number; left: number; width: number } | null>(null);
     useLayoutEffect(() => {
         if (!open) return;
-        const measure = () => {
+        const measure = (e?: Event) => {
+            // Scrolling the list itself doesn't move it.
+            if (e && list.current && e.target instanceof Node && list.current.contains(e.target)) return;
             const box = input.current?.getBoundingClientRect();
             if (!box) return;
+            // The field scrolled out of sight: the list goes too.
+            if (box.bottom < 0 || box.top > window.innerHeight) {
+                close();
+                return;
+            }
+            const width = Math.min(Math.max(box.width, 224), window.innerWidth - 16);
+            // Lined up with the field's start: its left edge, or its right edge in a right-to-left language; kept on screen.
+            const rtl = getComputedStyle(input.current!).direction === 'rtl';
+            const left = Math.min(Math.max(rtl ? box.right - width : box.left, 8), window.innerWidth - width - 8);
             // Opens upwards when there isn't room for the list below the field.
             const below = window.innerHeight - box.bottom;
-            setPlace(below < 260 && box.top > below
-                ? { bottom: window.innerHeight - box.top + 4, left: box.left, width: box.width }
-                : { top: box.bottom + 4, left: box.left, width: box.width });
+            setPlace(below < 260 && box.top > below ? { bottom: window.innerHeight - box.top + 4, left, width } : { top: box.bottom + 4, left, width });
         };
         measure();
         window.addEventListener('scroll', measure, true);
@@ -151,6 +206,10 @@ function LinkInput({
             window.removeEventListener('resize', measure);
         };
     }, [open]);
+    useEffect(() => {
+        if (open && active >= 0) document.getElementById(optionId(active))?.scrollIntoView({ block: 'nearest' });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [active, open]);
 
     return (
         <div className="relative">
@@ -160,40 +219,53 @@ function LinkInput({
                 role="combobox"
                 aria-expanded={open}
                 aria-autocomplete="list"
+                aria-controls={open ? listId : undefined}
+                aria-activedescendant={open && active >= 0 && active < entries.length ? optionId(active) : undefined}
                 disabled={disabled}
                 className={className}
                 placeholder={shown || t('Search…')}
                 value={open ? query : shown}
                 onFocus={() => {
+                    window.clearTimeout(closing.current);
+                    if (open) return;
                     setFound(null);
                     setOpen(true);
                 }}
-                onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-                onChange={(e) => setQuery(e.target.value)}
+                onBlur={() => {
+                    closing.current = window.setTimeout(close, 150);
+                }}
+                onKeyDown={onKeyDown}
+                onChange={(e) => {
+                    setQuery(e.target.value);
+                    if (!open) setOpen(true);
+                }}
                 {...aria}
             />
             {open && place && createPortal(
                 <ul
+                    ref={list}
+                    id={listId}
                     role="listbox"
-                    style={{ top: place.top, bottom: place.bottom, left: place.left, width: Math.max(place.width, 224) }}
+                    aria-label={aria['aria-label']}
+                    style={{ top: place.top, bottom: place.bottom, left: place.left, width: place.width }}
                     className="fixed z-[60] max-h-64 overflow-auto rounded-lg border border-zanix-orbit bg-white py-1 text-sm shadow-lg"
                 >
-                    {value && (
-                        <li>
-                            <button type="button" className="block w-full px-3 py-2 text-start text-zanix-graphite hover:bg-zanix-orbit/30" onMouseDown={(e) => e.preventDefault()} onClick={() => choose(null)}>
-                                {t('Clear')}
-                            </button>
-                        </li>
-                    )}
-                    {found === null && <li className="px-3 py-2 text-zanix-graphite">{t('Loading')}</li>}
-                    {found?.length === 0 && <li className="px-3 py-2 text-zanix-graphite">{t('No matches')}</li>}
-                    {found?.map((o) => (
-                        <li key={o.value} role="option" aria-selected={o.value === value}>
-                            <button type="button" className="block w-full px-3 py-2 text-start hover:bg-zanix-orbit/30" onMouseDown={(e) => e.preventDefault()} onClick={() => choose(o)}>
-                                {o.label}
-                            </button>
+                    {entries.map((o, i) => (
+                        <li
+                            key={o ? o.value : '_clear'}
+                            id={optionId(i)}
+                            role="option"
+                            aria-selected={i === active}
+                            className={`cursor-pointer px-3 py-2 text-start ${i === active ? 'bg-zanix-orbit/40' : 'hover:bg-zanix-orbit/30'} ${o ? '' : 'text-zanix-graphite'} ${o && o.value === value ? 'font-medium' : ''}`}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onMouseEnter={() => setActive(i)}
+                            onClick={() => choose(o)}
+                        >
+                            {o ? o.label : t('Clear')}
                         </li>
                     ))}
+                    {found === null && <li className="px-3 py-2 text-zanix-graphite">{t('Loading')}</li>}
+                    {found?.length === 0 && <li className="px-3 py-2 text-zanix-graphite">{t('No matches')}</li>}
                 </ul>,
                 document.body,
             )}
