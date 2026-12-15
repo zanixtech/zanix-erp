@@ -28,6 +28,8 @@ type Extras = {
     print?: PrintInfo;
     send?: SendInfo;
     repeatUrl?: string | null;
+    /** The total's field, currency and words: a viewed document shows its totals as on the printed invoice. */
+    totals?: { field: string; currency: string | null; inWords: string | null } | null;
 };
 type Tool = 'print' | 'email' | 'whatsapp' | 'myForm' | { translate: DocFieldDef };
 type Step = { label: string; confirm?: string; detail?: string; yes?: string };
@@ -356,7 +358,10 @@ export default function DocumentFormPage() {
                             const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
                             // Columns of ticks only (Update Stock …) become one row of switches above the other fields, as on NLD.
                             const switches = fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
-                            const columns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
+                            const allColumns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
+                            // A submitted document's totals: the amounts on the right, the total in bold and in words (as on NLD); the other fields beside them.
+                            const totals = !editable && extras.totals && allColumns.flat().some((f) => f.name === extras.totals!.field) ? extras.totals : null;
+                            const columns = totals ? allColumns.map((column) => column.filter((f) => f.type !== 'currency')).filter((column) => column.length > 0) : allColumns;
                             // One table named like its section ("Items" › Items): the name once, as the heading.
                             const titledTable = tables.length === 1 && tables[0].label === section.label ? tables[0] : null;
                             // Three columns or more: help behind an icon, so the fields of each row line up.
@@ -392,6 +397,7 @@ export default function DocumentFormPage() {
                                             ))}
                                         </div>
                                     )}
+                                    <div className={totals ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]' : undefined}>
                                     {columns.length > 0 && (
                                         <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
                                             {columns.map((column, c) => (
@@ -427,6 +433,16 @@ export default function DocumentFormPage() {
                                             ))}
                                         </div>
                                     )}
+                                    {totals && (
+                                        <TotalsBlock
+                                            fields={allColumns.flat().filter((f) => f.type === 'currency')}
+                                            values={form.data.values}
+                                            total={totals.field}
+                                            currency={totals.currency}
+                                            inWords={totals.inWords}
+                                        />
+                                    )}
+                                    </div>
                                 </section>
                             );
                         })}
@@ -585,6 +601,38 @@ function Figure({ field, value, label }: { field: DocFieldDef; value: DocValue; 
             </span>
         </div>
     );
+}
+
+/** A viewed document's totals, as on NLD's invoice: amounts with their currency, a rule, the total in bold, then in words. */
+function TotalsBlock({ fields, values, total, currency, inWords }: { fields: DocFieldDef[]; values: Values; total: string; currency: string | null; inWords: string | null }) {
+    const at = fields.findIndex((f) => f.name === total);
+    const line = (f: DocFieldDef, strong = false) => {
+        const value = values[f.name] as DocValue;
+        const zero = blank(value) || Number(value) === 0;
+        return (
+            <div key={f.name} className={`flex items-baseline justify-between gap-4 ${strong ? 'text-base' : `text-sm ${zero ? 'text-zanix-graphite/70' : 'text-zanix-ink'}`}`}>
+                <span>{f.label}</span>
+                <bdi dir="ltr" id={`f-${f.name}`} className={`tabular-nums ${strong ? 'font-semibold' : ''}`}>
+                    {money(value, currency)}
+                </bdi>
+            </div>
+        );
+    };
+    return (
+        <div className="space-y-2 lg:col-start-2">
+            {fields.slice(0, Math.max(at, 0)).map((f) => line(f))}
+            {at >= 0 && <div className="border-t border-zanix-orbit pt-3">{line(fields[at], true)}</div>}
+            {inWords && <p className="text-sm italic text-zanix-graphite">{inWords}</p>}
+            {at >= 0 && fields.length > at + 1 && <div className="space-y-2 border-t border-zanix-orbit/40 pt-3">{fields.slice(at + 1).map((f) => line(f))}</div>}
+        </div>
+    );
+}
+
+/** "IQD 1,234.50": the currency, thousands grouped, two decimals at least. */
+function money(value: DocValue, currency: string | null): string {
+    const [whole, fraction = ''] = String(blank(value) ? '0' : value).split('.');
+    const shown = `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction.replace(/0+$/, '').padEnd(2, '0')}`;
+    return currency ? `${currency} ${shown}` : shown;
 }
 
 /** A value as text: amounts grouped, a link by its name, a choice by its label, a tick as Yes or No. */

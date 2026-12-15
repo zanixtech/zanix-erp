@@ -310,6 +310,17 @@ class TerritoryAccountsTest extends MetadataTestCase
         $this->postJson('http://acme.zanix.test/next/d/sales_invoice/calculate', ['values' => []])->assertOk()->assertJson(['values' => []]);
     }
 
+    public function test_a_submitted_invoice_shows_its_total_with_the_currency_and_in_words(): void
+    {
+        $this->actingAs($this->admin);
+        $invoice = $this->sell($this->customer('C-5', $this->zone), '1');
+
+        $totals = $this->get("http://acme.zanix.test/next/d/sales_invoice/{$invoice->getKey()}")->assertOk()->inertiaProps('extras.totals');
+        $this->assertSame('grand_total', $totals['field']);
+        $this->assertSame(DB::table('currencies')->where('id', $invoice->currency_id)->value('code'), $totals['currency']);
+        $this->assertNotEmpty($totals['inWords']);
+    }
+
     public function test_an_amount_paid_now_shows_the_territorys_cash_before_saving(): void
     {
         $this->actingAs($this->admin);
