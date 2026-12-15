@@ -388,13 +388,13 @@ export default function DocumentFormPage() {
                                             {columns.map((column, c) => (
                                                 <div key={c} className="space-y-4">
                                                     {column.map((field) =>
-                                                        field.readOnly && field.type === 'currency' ? (
-                                                            <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} />
+                                                        field.readOnly && field.type !== 'check' && (field.type === 'currency' || column.some((f) => f.readOnly && f.type === 'currency')) ? (
+                                                            <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} label={linkLabel(field.name, form.data.values[field.name])} />
                                                         ) : (
                                                             <Labelled
                                                                 key={field.name}
                                                                 field={field}
-                                                                dense={dense}
+                                                                dense={dense || column.some((f) => f.readOnly && f.type === 'currency')}
                                                                 beside={columns.length > 1}
                                                                 inline={column.some((f) => f.readOnly && f.type === 'currency')}
                                                                 error={error(field.name)}
@@ -505,8 +505,8 @@ function Labelled({
     }
     if (inline) {
         return (
-            <div>
-                <div className="flex items-center gap-3">
+            <div className="border-b border-zanix-orbit/40 pb-1.5">
+                <div className="flex items-center justify-between gap-3">
                     <span className="flex shrink-0 items-center gap-1">
                         <label htmlFor={`f-${field.name}`} className="text-sm text-zanix-graphite">
                             {field.label}
@@ -514,7 +514,7 @@ function Labelled({
                         </label>
                         {helpIcon}
                     </span>
-                    <div className="min-w-0 flex-1">{children}</div>
+                    <div className="min-w-0 max-w-xs flex-1">{children}</div>
                 </div>
                 {help}
                 {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
@@ -560,13 +560,15 @@ function HelpIcon({ open, onToggle, controls }: { open: boolean; onToggle: () =>
     );
 }
 
-/** A worked-out amount (total, outstanding…): a number on its label's line, not a greyed-out box. */
-function Figure({ field, value }: { field: DocFieldDef; value: DocValue }) {
+/** A worked-out value (total, outstanding, status…): on its label's line, not a greyed-out box. */
+function Figure({ field, value, label }: { field: DocFieldDef; value: DocValue; label?: string }) {
+    const numeric = ['currency', 'float', 'int'].includes(field.type);
+    const shown = field.type === 'link' ? (label ?? String(value)) : field.type === 'select' ? (field.options?.find((o) => String(o.value) === String(value))?.label ?? String(value)) : String(value);
     return (
         <div className="flex items-baseline justify-between gap-3 border-b border-zanix-orbit/40 pb-1.5" title={field.help ?? undefined}>
             <span className="text-sm text-zanix-graphite">{field.label}</span>
             <span id={`f-${field.name}`} className="text-sm font-medium tabular-nums text-zanix-ink">
-                {blank(value) ? '—' : <bdi dir="ltr">{amount(String(value))}</bdi>}
+                {blank(value) ? '—' : numeric ? <bdi dir="ltr">{amount(String(value))}</bdi> : shown}
             </span>
         </div>
     );
