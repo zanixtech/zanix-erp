@@ -397,16 +397,16 @@ export default function DocumentFormPage() {
                                             {columns.map((column, c) => (
                                                 <div key={c} className="space-y-4">
                                                     {column.map((field) =>
-                                                        // Submitted (nothing to change): amounts as figures, the other fields label beside box.
-                                                        (!editable && field.type === 'currency') || (editable && field.readOnly && field.type !== 'check' && (field.type === 'currency' || column.some((f) => f.readOnly && f.type === 'currency'))) ? (
+                                                        // Amounts nobody types (totals, or all of a submitted document's) as figures; other fields label beside box.
+                                                        field.type === 'currency' && (field.readOnly || !editable) ? (
                                                             <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} label={linkLabel(field.name, form.data.values[field.name])} />
                                                         ) : (
                                                             <Labelled
                                                                 key={field.name}
                                                                 field={field}
-                                                                dense={dense || (editable && column.some((f) => f.readOnly && f.type === 'currency'))}
+                                                                dense={dense}
                                                                 beside={columns.length > 1}
-                                                                inline={!editable ? 'box' : column.some((f) => f.readOnly && f.type === 'currency') ? 'line' : undefined}
+                                                                inline
                                                                 error={error(field.name)}
                                                                 translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
                                                             >
@@ -475,7 +475,7 @@ function Labelled({
     translate,
     dense = false,
     beside = false,
-    inline,
+    inline = false,
     children,
 }: {
     field: DocFieldDef;
@@ -485,8 +485,8 @@ function Labelled({
     dense?: boolean;
     /** Next to other columns: a checkbox sits level with their inputs, not their labels. */
     beside?: boolean;
-    /** The label on the input's line: 'line' among totals (underlined, a slim box), 'box' on a submitted document. */
-    inline?: 'line' | 'box';
+    /** The label beside its box, not above it. */
+    inline?: boolean;
     children: ReactNode;
 }) {
     const t = useT();
@@ -500,7 +500,7 @@ function Labelled({
     );
     if (field.type === 'check') {
         return (
-            <div className={beside ? 'md:pt-6' : undefined}>
+            <div className={beside && !inline ? 'md:pt-6' : undefined}>
                 <div className={`flex items-center gap-1 ${beside ? 'md:min-h-[38px]' : ''}`}>
                     <label htmlFor={`f-${field.name}`} className="flex items-center gap-3 text-sm font-medium">
                         {children}
@@ -515,7 +515,7 @@ function Labelled({
     }
     if (inline) {
         return (
-            <div className={inline === 'line' ? 'border-b border-zanix-orbit/40 pb-1.5' : undefined}>
+            <div>
                 <div className="flex items-center justify-between gap-3">
                     <span className="flex shrink-0 items-center gap-1">
                         <label htmlFor={`f-${field.name}`} className="text-sm text-zanix-graphite">
@@ -523,8 +523,13 @@ function Labelled({
                             {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
                         </label>
                         {helpIcon}
+                        {translate && (
+                            <button type="button" onClick={translate} title={t('In other languages')} aria-label={t('In other languages')} className="rounded text-zanix-graphite hover:text-zanix-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zanix-red/50">
+                                <LanguageIcon className="size-4" />
+                            </button>
+                        )}
                     </span>
-                    <div className={`min-w-0 flex-1 ${inline === 'line' ? 'max-w-xs' : ''}`}>{children}</div>
+                    <div className="min-w-0 flex-1">{children}</div>
                 </div>
                 {help}
                 {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
