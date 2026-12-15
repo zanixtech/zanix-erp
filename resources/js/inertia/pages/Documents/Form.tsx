@@ -255,64 +255,68 @@ export default function DocumentFormPage() {
                 {layout.map((tb, i) => (
                     <div key={i} role={layout.length > 1 ? 'tabpanel' : undefined} hidden={i !== tab} className="space-y-4">
                         {tb.sections.map((section, s) => {
-                            const columns = section.columns;
-                            // A section holding just one table of the same name ("Items" › Items): its name once, as the heading.
-                            const only = columns.flat();
-                            const titledTable = only.length === 1 && only[0].type === 'table' && only[0].label === section.label ? only[0] : null;
+                            // Tables take the section's whole width, each on its own row; the other fields go in columns under them.
+                            const tables = section.columns.flat().filter((f) => f.type === 'table');
+                            const columns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
+                            // One table named like its section ("Items" › Items): the name once, as the heading.
+                            const titledTable = tables.length === 1 && tables[0].label === section.label ? tables[0] : null;
                             // Three columns or more: help behind an icon, so the fields of each row line up.
                             const dense = columns.length >= 3;
                             return (
-                            <section key={s} className="rounded-2xl border border-zanix-orbit/60 bg-white p-4">
-                                {section.label && (
-                                    <h2 className="mb-3 text-sm font-semibold">
-                                        {section.label}
-                                        {titledTable?.required && <span className="ms-0.5 text-zanix-red">*</span>}
-                                    </h2>
-                                )}
-                                <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
-                                    {columns.map((column, c) => (
-                                        <div key={c} className="space-y-4">
-                                            {column.map((field) =>
-                                                field.type === 'table' ? (
-                                                    <ChildTable
-                                                        key={field.name}
-                                                        field={field}
-                                                        titled={field === titledTable}
-                                                        rows={(form.data.values[field.name] as Row[] | undefined) ?? []}
-                                                        onChange={(rows) => set(field.name, rows)}
-                                                        disabled={!editable || field.readOnly}
-                                                        error={error}
-                                                        labels={labels}
-                                                        search={(f, row) => search(f, field.name, row)}
-                                                    />
-                                                ) : field.readOnly && field.type === 'currency' ? (
-                                                    <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} />
-                                                ) : (
-                                                    <Labelled
-                                                        key={field.name}
-                                                        field={field}
-                                                        dense={dense}
-                                                        beside={columns.length > 1}
-                                                        error={error(field.name)}
-                                                        translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
-                                                    >
-                                                        <DocInput
-                                                            id={`f-${field.name}`}
-                                                            field={field}
-                                                            value={form.data.values[field.name] as DocValue}
-                                                            onChange={(v) => set(field.name, v)}
-                                                            disabled={!editable || field.readOnly}
-                                                            invalid={!!error(field.name)}
-                                                            search={field.type === 'link' ? search(field.name) : undefined}
-                                                            linkLabel={linkLabel(field.name, form.data.values[field.name])}
-                                                        />
-                                                    </Labelled>
-                                                ),
-                                            )}
-                                        </div>
+                                <section key={s} className="space-y-4 rounded-2xl border border-zanix-orbit/60 bg-white p-4">
+                                    {section.label && (
+                                        <h2 className="text-sm font-semibold">
+                                            {section.label}
+                                            {titledTable?.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                                        </h2>
+                                    )}
+                                    {tables.map((field) => (
+                                        <ChildTable
+                                            key={field.name}
+                                            field={field}
+                                            titled={field === titledTable}
+                                            rows={(form.data.values[field.name] as Row[] | undefined) ?? []}
+                                            onChange={(rows) => set(field.name, rows)}
+                                            disabled={!editable || field.readOnly}
+                                            error={error}
+                                            labels={labels}
+                                            search={(f, row) => search(f, field.name, row)}
+                                        />
                                     ))}
-                                </div>
-                            </section>
+                                    {columns.length > 0 && (
+                                        <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
+                                            {columns.map((column, c) => (
+                                                <div key={c} className="space-y-4">
+                                                    {column.map((field) =>
+                                                        field.readOnly && field.type === 'currency' ? (
+                                                            <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} />
+                                                        ) : (
+                                                            <Labelled
+                                                                key={field.name}
+                                                                field={field}
+                                                                dense={dense}
+                                                                beside={columns.length > 1}
+                                                                error={error(field.name)}
+                                                                translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
+                                                            >
+                                                                <DocInput
+                                                                    id={`f-${field.name}`}
+                                                                    field={field}
+                                                                    value={form.data.values[field.name] as DocValue}
+                                                                    onChange={(v) => set(field.name, v)}
+                                                                    disabled={!editable || field.readOnly}
+                                                                    invalid={!!error(field.name)}
+                                                                    search={field.type === 'link' ? search(field.name) : undefined}
+                                                                    linkLabel={linkLabel(field.name, form.data.values[field.name])}
+                                                                />
+                                                            </Labelled>
+                                                        ),
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </section>
                             );
                         })}
                     </div>
