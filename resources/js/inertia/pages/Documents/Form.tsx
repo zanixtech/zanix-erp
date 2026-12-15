@@ -396,6 +396,7 @@ export default function DocumentFormPage() {
                                                                 field={field}
                                                                 dense={dense}
                                                                 beside={columns.length > 1}
+                                                                inline={column.some((f) => f.readOnly && f.type === 'currency')}
                                                                 error={error(field.name)}
                                                                 translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
                                                             >
@@ -464,6 +465,7 @@ function Labelled({
     translate,
     dense = false,
     beside = false,
+    inline = false,
     children,
 }: {
     field: DocFieldDef;
@@ -473,6 +475,8 @@ function Labelled({
     dense?: boolean;
     /** Next to other columns: a checkbox sits level with their inputs, not their labels. */
     beside?: boolean;
+    /** Among totals: the label on the input's line, as the totals have theirs. */
+    inline?: boolean;
     children: ReactNode;
 }) {
     const t = useT();
@@ -493,6 +497,24 @@ function Labelled({
                         {field.label}
                     </label>
                     {helpIcon}
+                </div>
+                {help}
+                {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
+            </div>
+        );
+    }
+    if (inline) {
+        return (
+            <div>
+                <div className="flex items-center gap-3">
+                    <span className="flex shrink-0 items-center gap-1">
+                        <label htmlFor={`f-${field.name}`} className="text-sm text-zanix-graphite">
+                            {field.label}
+                            {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                        </label>
+                        {helpIcon}
+                    </span>
+                    <div className="min-w-0 flex-1">{children}</div>
                 </div>
                 {help}
                 {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
