@@ -235,7 +235,7 @@ final class SellingDocTypes
                     Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
                     Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
                     Field::make('net_amount', FieldType::Currency, 'Net Amount')->readOnly(),
-                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView(),
+                    Field::make('is_free_item', FieldType::Check, 'Free')->readOnly()->inListView($kind !== 'sales'), // sales: in the row's panel, leaving the table room
                     Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
                     Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link($account, 'account', $accountLabel)->linkFilters(array_filter(['is_group' => false, 'company_id' => '$company_id', 'root_type' => $root])),
@@ -265,7 +265,7 @@ final class SellingDocTypes
                 ->module($module)->label(ucfirst($kind).' Invoice')->naming(NamingRule::Series)
                 ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
                 ->controller($controller)
-                ->fields(array_values(array_filter([
+                ->fields(self::invoiceLayout($kind, array_values(array_filter([
                     Field::link($party, $partyType, $partyLabel)->required()->inListView()->inFilter(),
                     Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
                     Field::make('due_date', FieldType::Date, 'Due Date')->inListView()->inFilter()
@@ -364,7 +364,7 @@ final class SellingDocTypes
                         ->description('Set from the Print dialog. When ticked, each line gets a small picture of its item on the print.') : null,
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
-                ]))));
+                ])))));
         }
 
         $registry->register('loyalty_program', fn () => DocTypeDefinition::make('loyalty_program', 'loyalty_programs')
@@ -808,5 +808,54 @@ final class SellingDocTypes
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                 ]));
         }
+    }
+
+    /**
+     * The sales invoice laid out as on NLD's field app: the customer, dates,
+     * warehouse and price list in four columns, then stock and payment, the
+     * items, and the totals with the discount beside the remarks. Every
+     * section with fields has them side by side; tables keep the full width. What is
+     * set up once or used now and then waits on the "More" tab. The purchase
+     * invoice keeps the order its fields are declared in.
+     *
+     * @param  list<Field>  $fields
+     * @return list<Field>
+     */
+    private static function invoiceLayout(string $kind, array $fields): array
+    {
+        if ($kind !== 'sales') {
+            return $fields;
+        }
+        $byName = [];
+        foreach ($fields as $field) {
+            $byName[$field->fieldname] = $field;
+        }
+        $layout = [
+            'company_id', 'posting_date', 'column_break_1', 'customer_id', 'due_date', Field::column('column_break_3'),
+            'territory_id', 'set_warehouse_id', Field::column('column_break_4'), 'sales_person_id', 'price_list_id',
+            Field::section('stock_payment_section', 'Stock and Payment'), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_amount',
+            'items_section', 'items',
+            'totals_section', 'remarks', 'column_break_2', 'total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id',
+            Field::column('column_break_9'), 'net_total', 'total_taxes', 'grand_total', 'outstanding_amount',
+            'approval_section', 'approval_pin', Field::column('column_break_10'), 'approved_by', 'approved_by_id',
+            Field::tab('more_tab', 'More'),
+            'currency_id', 'conversion_rate', 'tax_template_id', Field::column('column_break_7'), 'payment_terms_template_id', 'cost_center_id',
+            Field::column('column_break_8'), 'status', 'base_grand_total', 'total_qty', 'print_item_images',
+            'taxes_section', 'taxes', 'pos_review_section', 'pos_review', Field::column('column_break_11'), 'pos_reviewed_by',
+            'commission_section', 'commission_rate', Field::column('column_break_12'), 'total_commission',
+            'loyalty_section', 'loyalty_balance', Field::column('column_break_13'), 'redeem_points', Field::column('column_break_14'), 'loyalty_amount',
+            Field::column('column_break_15'), 'loyalty_points',
+            'referral_section', 'referral_code', 'referral_code_id', Field::column('column_break_16'), 'referral_discount',
+            'instalment_section', 'instalment_count', Field::column('column_break_17'), 'down_payment', Field::column('column_break_18'), 'instalment_start',
+            Field::column('column_break_19'), 'remind_customer',
+            'schedule_section', 'payment_schedule', 'advances',
+        ];
+
+        $arranged = array_map(fn (string|Field $entry) => is_string($entry) ? $byName[$entry] : $entry, $layout);
+        $placed = array_map(fn (Field $field) => $field->fieldname, $arranged);
+        // A field added later and not placed above still shows, at the end of "More".
+        $rest = array_filter($fields, fn (Field $field) => ! $field->type->isLayout() && ! in_array($field->fieldname, $placed, true));
+
+        return [...$arranged, ...array_values($rest)];
     }
 }
