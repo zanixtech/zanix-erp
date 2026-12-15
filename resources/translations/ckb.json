@@ -2671,7 +2671,9 @@
     "These Terms are governed by the laws of the Kurdistan Region of Iraq and of the Federal Republic of Iraq where they apply. Disputes will be resolved in the competent courts of Erbil.": "ئەم مەرجانە ملکەچی یاساکانی هەرێمی کوردستانی عێراق و، لەو شوێنانەی کاریان پێدەکرێت، یاساکانی کۆماری فیدراڵی عێراقن. ناکۆکییەکان لە دادگا تایبەتمەندەکانی هەولێر چارەسەر دەکرێن.",
     "13. Contact": "13. پەیوەندی",
     "Questions about these Terms: write to :email.": "پرسیار دەربارەی ئەم مەرجانە: بنووسە بۆ :email.",
-    "Dashboard": "داشبۆرد"
+    "Dashboard": "داشبۆرد",
+    "Party Type": "جۆری لایەن",
+    "Party": "لایەن"
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

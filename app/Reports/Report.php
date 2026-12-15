@@ -45,6 +45,12 @@ abstract class Report
         return $this->run($filters, $user);
     }
 
+    /** The sidebar module it is listed in (SidebarLayout::MODULES): Reports, unless it belongs with a module's documents. */
+    public function module(): string
+    {
+        return 'reports';
+    }
+
     /** PDF orientation: P or L. */
     public function orientation(): string
     {
