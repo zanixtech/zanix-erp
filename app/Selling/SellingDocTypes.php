@@ -835,7 +835,7 @@ final class SellingDocTypes
         $layout = [
             'company_id', 'posting_date', 'column_break_1', 'customer_id', 'due_date', Field::column('column_break_3'),
             'territory_id', 'set_warehouse_id', Field::column('column_break_4'), 'sales_person_id', 'price_list_id',
-            Field::section('stock_payment_section', 'Stock and Payment'), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', 'paid_now_amount', Field::column('column_break_6'), 'paid_now_account_id',
+            Field::section('stock_payment_section', 'Stock and Payment'), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_account_id', Field::column('column_break_22'), 'paid_now_amount',
             'items_section', 'items',
             Field::section('discount_section', 'Discount'), 'additional_discount_percentage', Field::column('column_break_20'), 'discount_amount', Field::column('column_break_21'), 'discount_account_id',
             'totals_section', 'remarks', 'column_break_2', 'total', 'receivable_account_id',
