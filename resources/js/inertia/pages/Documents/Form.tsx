@@ -288,7 +288,10 @@ export default function DocumentFormPage() {
                         {tb.sections.map((section, s) => {
                             // Tables take the section's whole width, each on its own row; the other fields go in columns under them.
                             const tables = section.columns.flat().filter((f) => f.type === 'table');
-                            const columns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
+                            const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
+                            // Columns of ticks only (Update Stock …) become one row of switches above the other fields, as on NLD.
+                            const switches = fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
+                            const columns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
                             // One table named like its section ("Items" › Items): the name once, as the heading.
                             const titledTable = tables.length === 1 && tables[0].label === section.label ? tables[0] : null;
                             // Three columns or more: help behind an icon, so the fields of each row line up.
@@ -315,6 +318,15 @@ export default function DocumentFormPage() {
                                             search={(f, row) => search(f, field.name, row)}
                                         />
                                     ))}
+                                    {switches.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+                                            {switches.map((field) => (
+                                                <Labelled key={field.name} field={field} dense error={error(field.name)}>
+                                                    <DocInput id={`f-${field.name}`} field={field} value={form.data.values[field.name] as DocValue} onChange={(v) => set(field.name, v)} disabled={!editable || field.readOnly} />
+                                                </Labelled>
+                                            ))}
+                                        </div>
+                                    )}
                                     {columns.length > 0 && (
                                         <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
                                             {columns.map((column, c) => (
@@ -420,7 +432,7 @@ function Labelled({
         return (
             <div className={beside ? 'md:pt-6' : undefined}>
                 <div className={`flex items-center gap-1 ${beside ? 'md:min-h-[38px]' : ''}`}>
-                    <label htmlFor={`f-${field.name}`} className="flex items-center gap-2 text-sm font-medium">
+                    <label htmlFor={`f-${field.name}`} className="flex items-center gap-3 text-sm font-medium">
                         {children}
                         {field.label}
                     </label>

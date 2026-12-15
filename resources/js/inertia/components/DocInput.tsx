@@ -39,7 +39,23 @@ export default function DocInput({ id, field, value, onChange, disabled, invalid
 
     switch (field.type) {
         case 'check':
-            return <input id={id} type="checkbox" disabled={disabled} aria-label={field.label} className="size-4 accent-zanix-red" checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
+            // A tick in a table's cell; a switch on the form.
+            if (compact) return <input id={id} type="checkbox" disabled={disabled} aria-label={field.label} className="size-4 accent-zanix-red" checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
+            return (
+                <span className="relative inline-flex h-6 w-11 shrink-0">
+                    <input
+                        id={id}
+                        type="checkbox"
+                        role="switch"
+                        disabled={disabled}
+                        aria-label={field.label}
+                        checked={value === true}
+                        onChange={(e) => onChange(e.target.checked)}
+                        className="peer absolute inset-0 m-0 cursor-pointer appearance-none rounded-full bg-zanix-orbit transition-colors checked:bg-zanix-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zanix-red/50 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    />
+                    <span aria-hidden="true" className="pointer-events-none absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 rtl:peer-checked:-translate-x-5" />
+                </span>
+            );
         case 'text':
             return <textarea {...common} rows={compact ? 1 : 3} value={text} onChange={(e) => onChange(e.target.value)} />;
         case 'date':
