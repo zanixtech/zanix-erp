@@ -256,11 +256,19 @@ export default function DocumentFormPage() {
                     <div key={i} role={layout.length > 1 ? 'tabpanel' : undefined} hidden={i !== tab} className="space-y-4">
                         {tb.sections.map((section, s) => {
                             const columns = section.columns;
+                            // A section holding just one table of the same name ("Items" › Items): its name once, as the heading.
+                            const only = columns.flat();
+                            const titledTable = only.length === 1 && only[0].type === 'table' && only[0].label === section.label ? only[0] : null;
                             // Three columns or more: help behind an icon, so the fields of each row line up.
                             const dense = columns.length >= 3;
                             return (
                             <section key={s} className="rounded-2xl border border-zanix-orbit/60 bg-white p-4">
-                                {section.label && <h2 className="mb-3 text-sm font-semibold">{section.label}</h2>}
+                                {section.label && (
+                                    <h2 className="mb-3 text-sm font-semibold">
+                                        {section.label}
+                                        {titledTable?.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                                    </h2>
+                                )}
                                 <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
                                     {columns.map((column, c) => (
                                         <div key={c} className="space-y-4">
@@ -269,6 +277,7 @@ export default function DocumentFormPage() {
                                                     <ChildTable
                                                         key={field.name}
                                                         field={field}
+                                                        titled={field === titledTable}
                                                         rows={(form.data.values[field.name] as Row[] | undefined) ?? []}
                                                         onChange={(rows) => set(field.name, rows)}
                                                         disabled={!editable || field.readOnly}
@@ -446,7 +455,10 @@ function ChildTable({
     error,
     labels,
     search,
+    titled = false,
 }: {
+    /** The section's heading already names it. */
+    titled?: boolean;
     field: DocFieldDef;
     rows: Row[];
     onChange: (rows: Row[]) => void;
@@ -492,10 +504,12 @@ function ChildTable({
 
     return (
         <div className="col-span-full">
-            <div className="mb-1 text-sm font-medium">
-                {field.label}
-                {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
-            </div>
+            {!titled && (
+                <div className="mb-1 text-sm font-medium">
+                    {field.label}
+                    {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                </div>
+            )}
             {field.help && <p className="mb-1 text-xs text-zanix-graphite">{field.help}</p>}
             {error(field.name) && <p className="mb-1 text-xs text-zanix-red">{error(field.name)}</p>}
             <div className="overflow-x-auto rounded-xl border border-zanix-orbit/60">
