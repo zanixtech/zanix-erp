@@ -444,6 +444,7 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 - Must support **ERPNext versions 15 and 16** (the versions Aga's customers run).
 - Test against a real copy of one customer's ERPNext data (Aga will provide it when ready) before any real switch.
 - Imported documents are kept as they were in ERPNext and can't be cancelled, except **sales invoices**: these cancel like Zanix's own (payments, returns and discounts on them first), their goods go back into stock and later documents are re-costed. Corrections to anything else are made with new documents (Hunar, 2026-12-16).
+- Running the import again adds only what is new; payments and returns brought over then settle the invoices brought over before. A stock movement ERPNext left with no value (a recalculation it never finished) is repaired with `zanix:erpnext:repair-stock {subdomain} [--apply]`: it values the movement, re-costs what came after it and posts each change under its own document, on the stock account that document used in ERPNext (Hunar, 2026-12-16).
 
 ## 10. Build order
 

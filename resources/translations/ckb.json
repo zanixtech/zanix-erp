@@ -2720,7 +2720,8 @@
     "Set the company's stock adjustment account (Setup → Company → Stock) before receiving stock on an invoice, so cost differences can be posted.": "پێش وەرگرتنی کاڵا لەسەر پسوولە، هەژماری ڕێکخستنی کۆگای کۆمپانیا دابنێ (دامەزراندن ← کۆمپانیا ← کۆگا)، بۆ ئەوەی جیاوازیی تێچوو تۆمار بکرێت.",
     "Set the company's stock adjustment account (Setup → Company → Stock) before returning stock, so cost differences can be posted.": "پێش گەڕاندنەوەی کاڵا، هەژماری ڕێکخستنی کۆگای کۆمپانیا دابنێ (دامەزراندن ← کۆمپانیا ← کۆگا)، بۆ ئەوەی جیاوازیی تێچوو تۆمار بکرێت.",
     "This entry scrapped an asset before scrapping could be undone, so cancelling it would leave the asset scrapped with its value back in the books. Post a correcting journal entry instead.": "ئەم تۆمارە سامانێکی لەکارخست پێش ئەوەی لەکارخستن بگەڕێندرێتەوە، بۆیە هەڵوەشاندنەوەی سامانەکە بە لەکارخراوی دەهێڵێتەوە و بەهاکەی دەگەڕێتەوە ناو تۆمارەکان. لە جیاتی ئەوە تۆمارێکی ڕۆژانەی ڕاستکردنەوە تۆمار بکە.",
-    "This asset is already partly depreciated: enter its remaining life in months, from \"Depreciation Starts\".": "ئەم سامانە بەشێکی پێشتر داخوراوە: تەمەنی ماوەی بە مانگ بنووسە، لە «دەستپێکی داخوران»ەوە."
+    "This asset is already partly depreciated: enter its remaining life in months, from \"Depreciation Starts\".": "ئەم سامانە بەشێکی پێشتر داخوراوە: تەمەنی ماوەی بە مانگ بنووسە، لە «دەستپێکی داخوران»ەوە.",
+    "Stock value recalculated: an earlier ERPNext movement of this item had come over with no value": "بەهای کۆگا دووبارە حیساب کرایەوە: جووڵەیەکی پێشتری ئەم کاڵایە لە ERPNext ەوە بێ بەها هاتبوو"
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",
