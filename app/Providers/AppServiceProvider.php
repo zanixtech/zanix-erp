@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -39,6 +40,11 @@ class AppServiceProvider extends ServiceProvider
 
         // API: 120 requests a minute per token (per IP before authentication).
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->currentAccessToken()?->id ?: $request->ip()));
+        // A person turned off can't use the API either: their tokens (a phone keeps one for 90 days) stop working at once.
+        Sanctum::authenticateAccessTokensUsing(fn (PersonalAccessToken $token, bool $isValid) => $isValid
+            && (! $token->tokenable instanceof User || $token->tokenable->is_active));
+        // Signing in from an app: the account lockout (5 wrong tries) protects each account; this slows one address trying many.
+        RateLimiter::for('api-sign-in', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
         // A read-only customer (trial over, unpaid, cancelled) can't change anything through the app (spec §8.1–8.3).
         // Signing in and notifications still work; console jobs aren't stopped here.

@@ -31,7 +31,7 @@ final class ReportScreenController
     {
         $definition = $this->open($request, $report);
         $inputs = $definition->filters($request->user());
-        $values = $this->values($request, $definition, $inputs);
+        $values = $definition->values($request->query(), $request->user());
 
         // One filter changed: set the ones that follow from it (e.g. a new company clears the fiscal year), then show that address.
         if (is_string($changed = $request->query('changed'))) {
@@ -69,7 +69,7 @@ final class ReportScreenController
     {
         abort_unless(in_array($format, ['csv', 'pdf'], true), 404);
         $definition = $this->open($request, $report);
-        $values = $this->values($request, $definition, $definition->filters($request->user()));
+        $values = $definition->values($request->query(), $request->user());
         $screen = app()->getLocale();
         $locale = is_string($asked = $request->query('locale')) && Language::isEnabled($asked) ? $asked : $screen;
         $exporter = app(ReportExporter::class);
@@ -97,31 +97,6 @@ final class ReportScreenController
         abort_unless($report && ReportRegistry::canOpen($user, $report), 404);
 
         return $report;
-    }
-
-    /**
-     * The filters: what the address says, otherwise the report's defaults. A
-     * filter emptied on purpose stays empty.
-     *
-     * @param  list<Input>  $inputs
-     * @return array<string, mixed>
-     */
-    private function values(Request $request, Report $report, array $inputs): array
-    {
-        $defaults = $report->defaults($request->user());
-        $values = [];
-        foreach ($inputs as $input) {
-            $default = array_key_exists($input->name, $defaults) ? $defaults[$input->name]
-                : ($input->default instanceof \Closure ? ($input->default)() : $input->default);
-            $value = $request->query->has($input->name) ? $request->query($input->name) : $default;
-            $values[$input->name] = match (true) {
-                $input->type === Input::TOGGLE => filter_var($value, FILTER_VALIDATE_BOOL),
-                $value === '' => null,
-                default => $value,
-            };
-        }
-
-        return $values;
     }
 
     /** @param  array<string, mixed>  $values */

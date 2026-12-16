@@ -2713,7 +2713,11 @@
     ":name is no longer submitted.": ":name چیتر پەسەندکراو نییە.",
     ":name has only :left still owed now; it may have been paid meanwhile. Lower the discount.": ":name ئێستا تەنها :left ی ماوە؛ لەوانەیە لەم ماوەیەدا درابێت. داشکاندنەکە کەم بکەرەوە.",
     "Discount on :name": "داشکاندن لەسەر :name",
-    "With this, :name would have :pct% off in all, more than your :limit% limit. Ask someone allowed a bigger discount.": "بەمە، :name بە گشتی :pct% داشکاندنی دەبێت، زیاتر لە سنووری :limit% ی تۆ. داوا لە کەسێک بکە کە ڕێگەی داشکاندنی گەورەتری هەیە."
+    "With this, :name would have :pct% off in all, more than your :limit% limit. Ask someone allowed a bigger discount.": "بەمە، :name بە گشتی :pct% داشکاندنی دەبێت، زیاتر لە سنووری :limit% ی تۆ. داوا لە کەسێک بکە کە ڕێگەی داشکاندنی گەورەتری هەیە.",
+    "This account uses an authenticator app. Send the 6-digit code it shows now as \"code\", or a recovery code as \"recovery_code\".": "ئەم هەژمارە ئەپی پشتڕاستکردنەوە بەکاردەهێنێت. ئەو کۆدە 6 ژمارەییەی ئێستا پیشانی دەدات وەک \"code\" بنێرە، یان کۆدێکی گەڕاندنەوە وەک \"recovery_code\".",
+    "Your company requires an authenticator app for your account. Sign in on the web once to set it up, then sign in here with its code.": "کۆمپانیاکەت ئەپی پشتڕاستکردنەوە بۆ هەژمارەکەت پێویست دەکات. جارێک لە وێبەوە بچۆ ژوورەوە بۆ ڕێکخستنی، پاشان لێرە بە کۆدەکەی بچۆ ژوورەوە.",
+    "There is no \":action\" button on this :doctype now. Its actions list shows the ones there are.": "ئێستا دوگمەی \":action\" لەسەر ئەم :doctype نییە. لیستی کردارەکانی ئەوانەی هەن پیشان دەدات.",
+    "There is no report \":report\", or you can't open it. GET /api/v1/reports lists yours.": "ڕاپۆرتی \":report\" نییە، یان ناتوانیت بیکەیتەوە. GET /api/v1/reports ڕاپۆرتەکانی تۆ لیست دەکات."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",
