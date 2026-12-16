@@ -19,6 +19,7 @@ use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
+use App\Navigation\SidebarLayout;
 use App\Notices\Notice;
 use App\Permissions\PermissionDenied;
 use App\Permissions\Permissions;
@@ -370,6 +371,24 @@ final class DocumentFormController
         return back();
     }
 
+    /** Under the title, as on NLD: who it is for and its date ("Jaff Home · Dec 15, 2026"). */
+    private function subtitle(DocType $docType, Document $document): ?string
+    {
+        $parts = [];
+        foreach (['customer_id', 'supplier_id'] as $party) {
+            $field = $docType->field($party);
+            if ($field && filled($document->getAttribute($party))) {
+                $parts[] = app(LinkOptions::class)->label((string) $field->linkTarget(), $document->getAttribute($party));
+                break;
+            }
+        }
+        if ($docType->date_field && filled($document->getAttribute($docType->date_field))) {
+            $parts[] = Carbon::parse($document->getAttribute($docType->date_field))->translatedFormat('M j, Y');
+        }
+
+        return $parts ? implode(' · ', array_filter($parts)) : null;
+    }
+
     private function render(DocType $docType, User $user, ?Document $document, array $values, array $layout, array $extras): Response
     {
         $what = fn () => ['doctype' => $docType->displayLabel(), 'name' => $document?->title()];
@@ -378,10 +397,12 @@ final class DocumentFormController
         $isDraft = ! $docType->is_submittable || $status === DocStatus::Draft;
 
         return Inertia::render('Documents/Form', [
-            'docType' => ['name' => $docType->name, 'label' => $docType->displayLabel(), 'submittable' => (bool) $docType->is_submittable],
+            'docType' => ['name' => $docType->name, 'label' => $docType->displayLabel(), 'submittable' => (bool) $docType->is_submittable,
+                'module' => SidebarLayout::label((string) $docType->module), 'totalField' => $docType->total_field],
             'document' => $document ? [
                 'id' => (int) $document->getKey(),
                 'title' => $document->title(),
+                'subtitle' => $this->subtitle($docType, $document),
                 'status' => $status ? ['label' => $status->label(), 'color' => $status->color()] : null,
                 'amendedFrom' => $document->amended_from ? Document::for($docType)->newQuery()->whereKey($document->amended_from)->value('name') : null,
             ] : null,

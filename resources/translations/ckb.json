@@ -2685,7 +2685,8 @@
     "Some values need fixing. The fields are marked below.": "هەندێک بەها پێویستیان بە ڕاستکردنەوە هەیە. خانەکان لە خوارەوە دیاری کراون.",
     "Help": "یارمەتی",
     "Cash / Bank Account": "هەژماری نەختینە / بانک",
-    "The account of the payment method chosen.": "هەژماری ئەو ڕێگای پارەدانەی هەڵبژێردراوە."
+    "The account of the payment method chosen.": "هەژماری ئەو ڕێگای پارەدانەی هەڵبژێردراوە.",
+    "Invoice Details": "وردەکاریی پسوولە"
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

@@ -833,13 +833,16 @@ final class SellingDocTypes
             $byName[$field->fieldname] = $field;
         }
         $layout = [
+            // As on NLD's field app: the invoice's details in four columns, then (with no heading of its own) the
+            // stock switch and the payment; the items with their totals box (discount included); then the remarks.
+            Field::section('details_section', 'Invoice Details'),
             'company_id', 'posting_date', 'column_break_1', 'customer_id', 'due_date', Field::column('column_break_3'),
             'territory_id', 'set_warehouse_id', Field::column('column_break_4'), 'sales_person_id', 'price_list_id',
-            Field::section('stock_payment_section', 'Stock and Payment'), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_account_id', Field::column('column_break_22'), 'paid_now_amount',
+            Field::section('stock_payment_section', ''), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_account_id', Field::column('column_break_22'), 'paid_now_amount',
             'items_section', 'items',
-            Field::section('discount_section', 'Discount'), 'additional_discount_percentage', Field::column('column_break_20'), 'discount_amount', Field::column('column_break_21'), 'discount_account_id',
-            'totals_section', 'remarks', 'column_break_2', 'total', 'receivable_account_id',
-            Field::column('column_break_9'), 'net_total', 'total_taxes', 'grand_total', 'outstanding_amount',
+            'totals_section', 'total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id',
+            'column_break_2', 'net_total', 'total_taxes', 'grand_total', Field::column('column_break_9'), 'outstanding_amount',
+            Field::section('remarks_section', 'Remarks'), 'remarks',
             'approval_section', 'approval_pin', Field::column('column_break_10'), 'approved_by', 'approved_by_id',
             Field::tab('more_tab', 'More'),
             'currency_id', 'conversion_rate', 'tax_template_id', Field::column('column_break_7'), 'payment_terms_template_id', 'cost_center_id',

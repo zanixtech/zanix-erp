@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, InformationCircleIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, ArrowPathIcon, ChevronRightIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, InformationCircleIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
@@ -8,7 +8,7 @@ import { Button, Dialog } from '../../components/ui';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
 import { useT } from '../../lib/i18n';
-import type { DocFieldDef, Field, FieldValue, FormTab, Option, SharedProps } from '../../lib/types';
+import type { DocFieldDef, Field, FieldValue, FormSection, FormTab, Option, SharedProps } from '../../lib/types';
 
 type Row = Record<string, DocValue> & { id?: number | null; _key?: string };
 
@@ -36,8 +36,8 @@ type Step = { label: string; confirm?: string; detail?: string; yes?: string };
 type Action = { name: string; label: string; fields: Field[] };
 
 type Props = SharedProps & {
-    docType: { name: string; label: string; submittable: boolean };
-    document: { id: number; title: string; status: { label: string; color: 'gray' | 'success' | 'danger' } | null; amendedFrom: string | null } | null;
+    docType: { name: string; label: string; submittable: boolean; module: string; totalField: string | null };
+    document: { id: number; title: string; subtitle: string | null; status: { label: string; color: 'gray' | 'success' | 'danger' } | null; amendedFrom: string | null } | null;
     layout: FormTab[];
     values: Values;
     labels: Record<string, Record<string, string>>;
@@ -220,6 +220,176 @@ export default function DocumentFormPage() {
         router.post(`${base}/${document.id}/${step}`, step === 'submit' && editable ? { values: form.data.values } : {}, options);
     };
 
+    const viewing = !editable;
+    const totalField = docType.totalField;
+    const hasTable = (section: FormSection) => section.columns.flat().some((f) => f.type === 'table');
+    const isTotals = (section: FormSection) => !!totalField && section.columns.flat().some((f) => f.name === totalField);
+    // Parts shown together: one with no heading carries on the one before; the totals go with the items above them.
+    const grouped = (sections: FormSection[]) =>
+        sections.reduce<FormSection[][]>((groups, section) => {
+            const last = groups[groups.length - 1];
+            if (last && (!section.label || (isTotals(section) && last.some(hasTable)))) last.push(section);
+            else groups.push([section]);
+            return groups;
+        }, []);
+    const valueOf = (name: string) => form.data.values[name] as DocValue;
+
+    const input = (field: DocFieldDef, compact = false) => (
+        <DocInput
+            id={`f-${field.name}`}
+            field={field}
+            value={valueOf(field.name)}
+            onChange={(v) => set(field.name, v)}
+            disabled={!editable || field.readOnly}
+            invalid={!!error(field.name)}
+            search={field.type === 'link' ? search(field.name) : undefined}
+            linkLabel={linkLabel(field.name, form.data.values[field.name])}
+            compact={compact}
+        />
+    );
+
+    /** One field: as text when viewing; else a figure (worked-out amounts) or its label above its box. "bare": the section's heading already names it. */
+    const fieldBlock = (field: DocFieldDef, dense: boolean, beside: boolean, bare = false) => {
+        if (viewing) return <InfoField key={field.name} field={field} value={valueOf(field.name)} label={linkLabel(field.name, form.data.values[field.name])} bare={bare} />;
+        if (field.type === 'currency' && field.readOnly) return <Figure key={field.name} field={field} value={valueOf(field.name)} label={linkLabel(field.name, form.data.values[field.name])} />;
+        if (bare) {
+            return (
+                <div key={field.name}>
+                    <label htmlFor={`f-${field.name}`} className="sr-only">
+                        {field.label}
+                    </label>
+                    {input(field)}
+                    {error(field.name) && <p className="mt-1 text-xs text-zanix-red">{error(field.name)}</p>}
+                </div>
+            );
+        }
+        return (
+            <Labelled
+                key={field.name}
+                field={field}
+                dense={dense}
+                beside={beside}
+                error={error(field.name)}
+                translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
+            >
+                {input(field)}
+            </Labelled>
+        );
+    };
+
+    /** The totals box under the items while filling in (NLD): worked-out amounts, the discount to type, a line, the total in bold. */
+    const totalsBox = (fields: DocFieldDef[]) => (
+        <div className="w-full space-y-2 rounded-xl border border-zanix-orbit/60 bg-white p-4 sm:w-80">
+            {fields.map((f) => {
+                const value = valueOf(f.name);
+                if (f.name === totalField) {
+                    return (
+                        <div key={f.name} className="flex items-center justify-between gap-3 border-t border-zanix-orbit pt-2 text-sm font-semibold text-zanix-ink">
+                            <span>{f.label}</span>
+                            <span id={`f-${f.name}`} className="tabular-nums">
+                                <Shown field={f} value={value} />
+                            </span>
+                        </div>
+                    );
+                }
+                if (f.readOnly) {
+                    const zero = blank(value) || Number(value) === 0;
+                    return (
+                        <div key={f.name} className={`flex items-center justify-between gap-3 text-sm ${zero ? 'text-zanix-graphite/70' : 'text-zanix-ink'}`}>
+                            <span>{f.label}</span>
+                            <span id={`f-${f.name}`} className="tabular-nums">
+                                <Shown field={f} value={value} label={linkLabel(f.name, form.data.values[f.name])} />
+                            </span>
+                        </div>
+                    );
+                }
+                return (
+                    <div key={f.name}>
+                        <div className="flex items-center justify-between gap-3">
+                            <label htmlFor={`f-${f.name}`} className="text-xs text-zanix-graphite">
+                                {f.label}
+                            </label>
+                            <div className={f.type === 'link' ? 'w-44' : 'w-28'}>{input(f, true)}</div>
+                        </div>
+                        {error(f.name) && <p className="mt-1 text-xs text-zanix-red">{error(f.name)}</p>}
+                    </div>
+                );
+            })}
+        </div>
+    );
+
+    const sectionBody = (section: FormSection, flushTable: boolean) => {
+        // Tables take the section's whole width, each on its own row; the other fields go in columns under them.
+        const tables = section.columns.flat().filter((f) => f.type === 'table');
+        const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
+        // Columns of ticks only (Update Stock …) become one row of switches, as on NLD.
+        const switches = editable && fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
+        const columns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
+        // One table named like its section ("Items" › Items): the name once, as the heading.
+        const titledTable = tables.length === 1 && tables[0].label === section.label ? tables[0] : null;
+        // One field named like its section ("Remarks" › Remarks): the name once, too.
+        const titledField = !titledTable && columns.flat().length === 1 && columns[0][0].label === section.label ? columns[0][0] : null;
+        // Three columns or more: help behind an icon, so the fields of each row line up.
+        const dense = columns.length >= 3;
+        const totals = isTotals(section);
+        const fields = columns.flat();
+
+        const rest = totals ? (
+            viewing && extras.totals ? (
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+                    <div className="grid gap-4 sm:grid-cols-2">{fields.filter((f) => f.type !== 'currency').map((f) => fieldBlock(f, false, false))}</div>
+                    <TotalsBlock fields={fields.filter((f) => f.type === 'currency')} values={form.data.values} total={extras.totals.field} currency={extras.totals.currency} inWords={extras.totals.inWords} />
+                </div>
+            ) : (
+                <div className="flex flex-wrap items-start justify-end gap-6">
+                    {fields.some((f) => f.type === 'text') && <div className="min-w-0 flex-1 space-y-4">{fields.filter((f) => f.type === 'text').map((f) => fieldBlock(f, false, false))}</div>}
+                    {totalsBox(fields.filter((f) => f.type !== 'text'))}
+                </div>
+            )
+        ) : (
+            columns.length > 0 && (
+                <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
+                    {columns.map((column, c) => (
+                        <div key={c} className="space-y-4">
+                            {column.map((field) => fieldBlock(field, dense, columns.length > 1, field === titledField))}
+                        </div>
+                    ))}
+                </div>
+            )
+        );
+
+        return (
+            <>
+                {section.label && !titledTable && !totals && <SectionHeading>{section.label}</SectionHeading>}
+                {tables.map((field) => (
+                    <ChildTable
+                        key={field.name}
+                        field={field}
+                        title={field === titledTable ? section.label ?? undefined : undefined}
+                        flush={flushTable}
+                        rows={(form.data.values[field.name] as Row[] | undefined) ?? []}
+                        onChange={(rows) => set(field.name, rows)}
+                        disabled={!editable || field.readOnly}
+                        error={error}
+                        errorKeys={errorKeys}
+                        labels={labels}
+                        search={(f, row) => search(f, field.name, row)}
+                    />
+                ))}
+                {switches.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+                        {switches.map((field) => (
+                            <Labelled key={field.name} field={field} dense error={error(field.name)}>
+                                <DocInput id={`f-${field.name}`} field={field} value={valueOf(field.name)} onChange={(v) => set(field.name, v)} disabled={!editable || field.readOnly} />
+                            </Labelled>
+                        ))}
+                    </div>
+                )}
+                {rest && tables.length > 0 && flushTable ? <div className="p-6">{rest}</div> : rest}
+            </>
+        );
+    };
+
     return (
         <Shell title={title}>
             <Head title={title} />
@@ -242,14 +412,30 @@ export default function DocumentFormPage() {
                     }
                 }}
             >
-                <div className="mb-4 flex flex-wrap items-center gap-2">
-                    <Link href={urls.list} className="text-sm text-zanix-graphite hover:text-zanix-red">
-                        {docType.label}
-                    </Link>
-                    <span className="text-zanix-orbit">/</span>
-                    {document?.status && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${badge[document.status.color]}`}>{document.status.label}</span>}
-                    {document?.amendedFrom && <span className="text-xs text-zanix-graphite">{t('Amended from :name', { name: document.amendedFrom })}</span>}
-                    <span className="flex-1" />
+                {/* As on NLD: where it sits, its name, who it is for and when, and the buttons on the right. */}
+                <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm text-zanix-graphite">
+                            {docType.module && (
+                                <>
+                                    <span>{docType.module}</span>
+                                    <ChevronRightIcon className="size-3.5 rtl:rotate-180" aria-hidden="true" />
+                                </>
+                            )}
+                            <Link href={urls.list} className="hover:text-zanix-red">
+                                {docType.label}
+                            </Link>
+                            <ChevronRightIcon className="size-3.5 rtl:rotate-180" aria-hidden="true" />
+                            <span className="text-zanix-ink">{document ? document.title : title}</span>
+                        </div>
+                        <h2 className="mt-1 text-2xl font-semibold text-zanix-ink">{title}</h2>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-zanix-graphite">
+                            {document?.subtitle && <span>{document.subtitle}</span>}
+                            {document?.status && !(viewing && extras.summary) && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${badge[document.status.color]}`}>{document.status.label}</span>}
+                            {document?.amendedFrom && <span className="text-xs">{t('Amended from :name', { name: document.amendedFrom })}</span>}
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
                     <ToolButton label={t('My form')} onClick={() => setTool('myForm')}>
                         <EyeSlashIcon className="size-4" />
                     </ToolButton>
@@ -313,6 +499,7 @@ export default function DocumentFormPage() {
                             {steps.submit.label}
                         </Button>
                     )}
+                    </div>
                 </div>
 
                 {extras.image && (
@@ -333,6 +520,8 @@ export default function DocumentFormPage() {
                     </div>
                 )}
 
+                <div className={viewing && extras.summary ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]' : undefined}>
+                <div className="min-w-0">
                 {layout.length > 1 && (
                     <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-zanix-orbit/60">
                         {layout.map((tb, i) => (
@@ -351,103 +540,60 @@ export default function DocumentFormPage() {
                 )}
 
                 {layout.map((tb, i) => (
-                    <div key={i} role={layout.length > 1 ? 'tabpanel' : undefined} hidden={i !== tab} className="space-y-4">
-                        {tb.sections.map((section, s) => {
-                            // Tables take the section's whole width, each on its own row; the other fields go in columns under them.
-                            const tables = section.columns.flat().filter((f) => f.type === 'table');
-                            const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
-                            // Columns of ticks only (Update Stock …) become one row of switches above the other fields, as on NLD.
-                            const switches = fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
-                            const allColumns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
-                            // A submitted document's totals: the amounts on the right, the total in bold and in words (as on NLD); the other fields beside them.
-                            const totals = !editable && extras.totals && allColumns.flat().some((f) => f.name === extras.totals!.field) ? extras.totals : null;
-                            const columns = totals ? allColumns.map((column) => column.filter((f) => f.type !== 'currency')).filter((column) => column.length > 0) : allColumns;
-                            // One table named like its section ("Items" › Items): the name once, as the heading.
-                            const titledTable = tables.length === 1 && tables[0].label === section.label ? tables[0] : null;
-                            // Three columns or more: help behind an icon, so the fields of each row line up.
-                            const dense = columns.length >= 3;
-                            return (
-                                <section key={s} className="space-y-4 rounded-2xl border border-zanix-orbit/60 bg-white p-4">
-                                    {section.label && (
-                                        <h2 className="text-sm font-semibold">
-                                            {section.label}
-                                            {titledTable?.required && <span className="ms-0.5 text-zanix-red">*</span>}
-                                        </h2>
-                                    )}
-                                    {tables.map((field) => (
-                                        <ChildTable
-                                            key={field.name}
-                                            field={field}
-                                            titled={field === titledTable}
-                                            rows={(form.data.values[field.name] as Row[] | undefined) ?? []}
-                                            onChange={(rows) => set(field.name, rows)}
-                                            disabled={!editable || field.readOnly}
-                                            error={error}
-                                            errorKeys={errorKeys}
-                                            labels={labels}
-                                            search={(f, row) => search(f, field.name, row)}
-                                        />
-                                    ))}
-                                    {switches.length > 0 && (
-                                        <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-                                            {switches.map((field) => (
-                                                <Labelled key={field.name} field={field} dense error={error(field.name)}>
-                                                    <DocInput id={`f-${field.name}`} field={field} value={form.data.values[field.name] as DocValue} onChange={(v) => set(field.name, v)} disabled={!editable || field.readOnly} />
-                                                </Labelled>
-                                            ))}
-                                        </div>
-                                    )}
-                                    <div className={totals ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]' : undefined}>
-                                    {columns.length > 0 && (
-                                        <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
-                                            {columns.map((column, c) => (
-                                                <div key={c} className="space-y-4">
-                                                    {column.map((field) =>
-                                                        // Amounts nobody types (totals, or all of a submitted document's) as figures; other fields label beside box.
-                                                        field.type === 'currency' && (field.readOnly || !editable) ? (
-                                                            <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} label={linkLabel(field.name, form.data.values[field.name])} />
-                                                        ) : (
-                                                            <Labelled
-                                                                key={field.name}
-                                                                field={field}
-                                                                dense={dense}
-                                                                beside={columns.length > 1}
-                                                                inline
-                                                                error={error(field.name)}
-                                                                translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
-                                                            >
-                                                                <DocInput
-                                                                    id={`f-${field.name}`}
-                                                                    field={field}
-                                                                    value={form.data.values[field.name] as DocValue}
-                                                                    onChange={(v) => set(field.name, v)}
-                                                                    disabled={!editable || field.readOnly}
-                                                                    invalid={!!error(field.name)}
-                                                                    search={field.type === 'link' ? search(field.name) : undefined}
-                                                                    linkLabel={linkLabel(field.name, form.data.values[field.name])}
-                                                                />
-                                                            </Labelled>
-                                                        ),
-                                                    )}
+                    <div key={i} role={layout.length > 1 ? 'tabpanel' : undefined} hidden={i !== tab}>
+                        {viewing ? (
+                            // Viewing: a card per part, as on NLD's invoice page; the totals sit in the items' card.
+                            <div className="space-y-6">
+                                {grouped(tb.sections.filter((section) => !section.columns.flat().every((f) => f.name === 'name'))).map((group, g) =>
+                                    group.some(hasTable) ? (
+                                        <section key={g} className="overflow-hidden rounded-2xl border border-zanix-orbit/60 bg-white">
+                                            {group.map((section, s) => (
+                                                <div key={s} className={s > 0 ? 'border-t border-zanix-orbit/60 p-6' : undefined}>
+                                                    {sectionBody(section, s === 0)}
                                                 </div>
                                             ))}
+                                        </section>
+                                    ) : (
+                                        <section key={g} className="space-y-6 rounded-2xl border border-zanix-orbit/60 bg-white p-6">
+                                            {group.map((section, s) => (
+                                                <Fragment key={s}>{sectionBody(section, false)}</Fragment>
+                                            ))}
+                                        </section>
+                                    ),
+                                )}
+                            </div>
+                        ) : (
+                            // Filling in: one card, its parts under small headings with a line between them, as on NLD's form.
+                            <div className="space-y-8 rounded-2xl border border-zanix-orbit/60 bg-white p-5 sm:p-8">
+                                {grouped(tb.sections).map((group, g) => (
+                                    <Fragment key={g}>
+                                        {g > 0 && <div className="border-t border-zanix-orbit/60" />}
+                                        <div className="space-y-6">
+                                            {group.map((section, s) => (
+                                                <Fragment key={s}>{sectionBody(section, false)}</Fragment>
+                                            ))}
                                         </div>
-                                    )}
-                                    {totals && (
-                                        <TotalsBlock
-                                            fields={allColumns.flat().filter((f) => f.type === 'currency')}
-                                            values={form.data.values}
-                                            total={totals.field}
-                                            currency={totals.currency}
-                                            inWords={totals.inWords}
-                                        />
-                                    )}
-                                    </div>
-                                </section>
-                            );
-                        })}
+                                    </Fragment>
+                                ))}
+                                <div className="flex items-center gap-3 border-t border-zanix-orbit/60 pt-6">
+                                    <Button type="submit" tone="primary" disabled={form.processing}>
+                                        {document ? t('Save changes') : t('Save')}
+                                    </Button>
+                                    <Link href={urls.list} className="rounded-lg border border-zanix-orbit px-4 py-2 text-sm hover:border-zanix-red">
+                                        {t('Cancel')}
+                                    </Link>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 ))}
+                </div>
+                {viewing && extras.summary && (
+                    <aside className="space-y-4">
+                        <Summary summary={extras.summary} />
+                    </aside>
+                )}
+                </div>
             </form>
 
             {document && (
@@ -603,6 +749,23 @@ function Figure({ field, value, label }: { field: DocFieldDef; value: DocValue; 
     );
 }
 
+/** A part's heading, small and grey in capitals, as on NLD. */
+function SectionHeading({ children, className = 'mb-4' }: { children: ReactNode; className?: string }) {
+    return <h3 className={`${className} text-xs font-semibold uppercase tracking-widest text-zanix-graphite`}>{children}</h3>;
+}
+
+/** A field of a viewed document: its label above its value, as text. "bare": the heading already names it. */
+function InfoField({ field, value, label, bare = false }: { field: DocFieldDef; value: DocValue; label?: string; bare?: boolean }) {
+    return (
+        <div>
+            {!bare && <div className="text-xs text-zanix-graphite">{field.label}</div>}
+            <div id={`f-${field.name}`} className="mt-0.5 whitespace-pre-line break-words text-sm text-zanix-ink">
+                <Shown field={field} value={value} label={label} />
+            </div>
+        </div>
+    );
+}
+
 /** A viewed document's totals, as on NLD's invoice: amounts with their currency, a rule, the total in bold, then in words. */
 function TotalsBlock({ fields, values, total, currency, inWords }: { fields: DocFieldDef[]; values: Values; total: string; currency: string | null; inWords: string | null }) {
     const at = fields.findIndex((f) => f.name === total);
@@ -674,10 +837,13 @@ function ChildTable({
     errorKeys,
     labels,
     search,
-    titled = false,
+    title,
+    flush = false,
 }: {
-    /** The section's heading already names it. */
-    titled?: boolean;
+    /** The section's name, shown as the table's heading (the section shows none). */
+    title?: string;
+    /** In a viewed document's card: the heading on a bar, the table edge to edge. */
+    flush?: boolean;
     field: DocFieldDef;
     rows: Row[];
     onChange: (rows: Row[]) => void;
@@ -754,21 +920,43 @@ function ChildTable({
 
     return (
         <div className="col-span-full">
-            {!titled && (
-                <div className="mb-1 text-sm font-medium">
-                    {field.label}
-                    {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
-                </div>
-            )}
-            {field.help && <p className="mb-1 text-xs text-zanix-graphite">{field.help}</p>}
-            {error(field.name) && <p className="mb-1 text-xs text-zanix-red">{error(field.name)}</p>}
-            <div className="overflow-x-auto rounded-xl border border-zanix-orbit/60">
+            {/* As on NLD: the heading on the left, Add row on the right. */}
+            <div className={`flex items-center justify-between gap-3 ${flush ? 'border-b border-zanix-orbit/60 px-6 py-4' : 'mb-3'}`}>
+                {title ? (
+                    <SectionHeading className="">
+                        {title}
+                        {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                    </SectionHeading>
+                ) : (
+                    <div className="text-sm font-medium">
+                        {field.label}
+                        {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                    </div>
+                )}
+                {!disabled && (
+                    <button
+                        type="button"
+                        className="inline-flex h-8 items-center gap-1 rounded-xl border border-zanix-orbit px-3 text-xs text-zanix-graphite hover:border-zanix-red hover:text-zanix-red"
+                        onClick={() => {
+                            const key = `line-${++lines}`;
+                            focusNew.current = key;
+                            onChange([...rows, { ...Object.fromEntries(rowFields.map((c) => [c.name, c.type === 'check' ? false : null])), _key: key }]);
+                        }}
+                    >
+                        <PlusIcon className="size-4" aria-hidden="true" />
+                        {t('Add row')}
+                    </button>
+                )}
+            </div>
+            {field.help && <p className={`mb-2 text-xs text-zanix-graphite ${flush ? 'px-6 pt-3' : ''}`}>{field.help}</p>}
+            {error(field.name) && <p className={`mb-2 text-xs text-zanix-red ${flush ? 'px-6 pt-3' : ''}`}>{error(field.name)}</p>}
+            <div className={`overflow-x-auto ${flush ? '' : 'rounded-xl border border-zanix-orbit/60'}`}>
                 <table aria-label={field.label} className="w-full text-sm">
-                    <thead className="bg-zanix-paper text-xs text-zanix-graphite">
-                        <tr>
-                            <th className="w-10 px-2 py-2 text-start">#</th>
+                    <thead className={`text-xs text-zanix-graphite ${flush ? 'bg-zanix-paper' : 'bg-white'}`}>
+                        <tr className="border-b border-zanix-orbit/60">
+                            <th className="w-10 px-3 py-2.5 text-start font-semibold">#</th>
                             {columns.map((c) => (
-                                <th key={c.name} scope="col" className={`whitespace-nowrap px-2 py-2 font-medium ${['int', 'float', 'currency'].includes(c.type) ? 'text-end' : 'text-start'}`}>
+                                <th key={c.name} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold uppercase tracking-wider ${['int', 'float', 'currency'].includes(c.type) ? 'text-end' : 'text-start'}`}>
                                     {c.label}
                                     {c.required && <span className="ms-0.5 text-zanix-red">*</span>}
                                 </th>
@@ -838,20 +1026,6 @@ function ChildTable({
                     </tbody>
                 </table>
             </div>
-            {!disabled && (
-                <button
-                    type="button"
-                    className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-zanix-red hover:underline"
-                    onClick={() => {
-                        const key = `line-${++lines}`;
-                        focusNew.current = key;
-                        onChange([...rows, { ...Object.fromEntries(rowFields.map((c) => [c.name, c.type === 'check' ? false : null])), _key: key }]);
-                    }}
-                >
-                    <PlusIcon className="size-4" aria-hidden="true" />
-                    {t('Add row')}
-                </button>
-            )}
         </div>
     );
 }
