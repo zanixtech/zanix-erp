@@ -115,6 +115,39 @@ class ErpNextHistoryTest extends TenantTestCase
         });
     }
 
+    public function test_imported_stock_movements_get_the_accounts_a_later_recalculation_posts_to(): void
+    {
+        $this->import()->assertSuccessful();
+
+        $this->tenant()->run(function () {
+            $account = fn (string $type, string $name) => DB::table('stock_ledger_entries')->leftJoin('accounts', 'accounts.id', '=', 'stock_ledger_entries.expense_account_id')
+                ->where(['voucher_type' => $type, 'voucher_no' => $name])->pluck('accounts.account_name')->all();
+            $this->assertSame(['Cost of Goods Sold'], $account('sales_invoice', 'ACC-SINV-2025-00005'), 'Where ERPNext posted its cost');
+            $this->assertSame([null, null], $account('stock_entry', 'MAT-STE-2025-00002'), 'A transfer keeps its value in stock');
+            $this->assertSame(['Stock Adjustment'], $account('stock_reconciliation', 'MAT-RECO-2025-00001'), 'The count\'s difference account');
+            $this->assertNotNull(DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_no' => 'ACC-SINV-2025-00005'])->value('cost_center_id'));
+
+            // An earlier, cheaper receipt lowers the average cost, and the imported sale's cost is corrected in the books.
+            $user = User::query()->firstOrFail();
+            $this->actingAs($user);
+            $documents = app(DocumentService::class);
+            $documents->submit($documents->create(DocType::named('stock_entry'), [
+                'stock_entry_type' => 'Material Receipt', 'posting_date' => '2025-01-15',
+                'items' => [['item_id' => DB::table('items')->where('name', 'MILK')->value('id'), 'qty' => '10', 'basic_rate' => '5000', 'batch_id' => DB::table('batches')->where('batch_no', 'B-001')->value('id'),
+                    't_warehouse_id' => DB::table('warehouses')->where('warehouse_name', 'Sofia Center - S')->value('id')]],
+            ], $user), $user);
+
+            $invoiceId = DB::table('sales_invoices')->where('name', 'ACC-SINV-2025-00005')->value('id');
+            $cost = DB::table('gl_entries')->join('accounts', 'accounts.id', '=', 'account_id')
+                ->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoiceId, 'accounts.account_name' => 'Cost of Goods Sold', 'gl_entries.is_cancelled' => false])->selectRaw('sum(debit) - sum(credit) as b')->value('b');
+            $sold = DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoiceId])->value('stock_value_difference');
+            $this->assertSame('-32000.000', (string) $sold, 'Average cost: (10 × 5,000 + 10 × 11,000) / 20 = 8,000');
+            $this->assertSame('32000.000', (string) $cost, 'ERPNext\'s 44,000 corrected to 4 × 8,000');
+            $stock = DB::table('gl_entries')->join('accounts', 'accounts.id', '=', 'account_id')->where(['accounts.account_type' => 'Stock', 'gl_entries.is_cancelled' => false])->selectRaw('sum(debit) - sum(credit) as b')->value('b');
+            $this->assertSame(0, bccomp((string) $stock, (string) DB::table('stock_ledger_entries')->where('is_cancelled', false)->sum('stock_value_difference'), 3), 'The stock accounts still equal the stock');
+        });
+    }
+
     public function test_running_again_copies_nothing_twice_and_a_difference_is_reported(): void
     {
         $this->import()->assertSuccessful();
