@@ -335,6 +335,38 @@ class TerritoryAccountsTest extends MetadataTestCase
         $this->assertSame((int) DB::table('payment_methods')->where('id', $this->erbilCash)->value('account_id'), (int) $answer['values']['paid_now_account_id']);
     }
 
+    public function test_a_submitted_invoice_takes_a_payment_and_stays_open(): void
+    {
+        $this->actingAs($this->admin);
+        $this->withoutVite();
+        $invoice = $this->sell($this->customer('C-6', $this->zone), '1');
+        $page = "http://acme.zanix.test/next/d/sales_invoice/{$invoice->getKey()}";
+        $url = $page.'/actions/addPayment';
+
+        $action = collect($this->get($page)->assertOk()->inertiaProps('actions'))->firstWhere('name', 'addPayment');
+        $fields = collect($action['fields'])->keyBy('name');
+        $this->assertSame('54000.000', $fields['amount']['value'], 'Starts at what is still owed');
+        $this->assertSame($this->erbilCash, (int) $fields['payment_method_id']['value'], 'The territory\'s cash');
+
+        $this->from($page)->post($url, ['data' => ['amount' => '60000', 'posting_date' => now()->toDateString(), 'payment_method_id' => $this->erbilCash]])
+            ->assertSessionHasErrors(['data.amount']);
+        $this->from($page)->post($url, ['data' => ['amount' => '20000', 'posting_date' => now()->toDateString(), 'payment_method_id' => $this->erbilCash, 'reference_no' => 'R-7']])
+            ->assertRedirect($page);
+
+        $payment = DocType::named('payment_entry')->newDocumentQuery()->where('reference_no', 'R-7')->sole();
+        $this->assertSame(DocStatus::Submitted, $payment->docstatus, 'Submitted at once');
+        $this->assertSame(['20000.000', '0.000'], $this->gl($payment)['1115']);
+        $this->assertSame('34000.000', (string) $invoice->refresh()->outstanding_amount);
+
+        $this->from($page)->post($url, ['data' => ['amount' => '34000', 'posting_date' => now()->toDateString(), 'payment_method_id' => $this->erbilCash]])->assertRedirect($page);
+        $this->assertSame('0.000', (string) $invoice->refresh()->outstanding_amount);
+        $this->post($url, ['data' => []])->assertNotFound(); // paid: no longer shown
+
+        $draft = $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer('C-7', $this->zone), 'company_id' => $this->company->id,
+            'items' => [['item_id' => $this->fan, 'qty' => '1']]], $this->admin);
+        $this->post("http://acme.zanix.test/next/d/sales_invoice/{$draft->getKey()}/actions/addPayment", ['data' => []])->assertNotFound();
+    }
+
     public function test_selling_from_stock_without_a_cost_of_goods_account_says_so(): void
     {
         $this->company->update(['default_cogs_account_id' => null]);

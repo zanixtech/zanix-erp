@@ -360,6 +360,10 @@ final class DocumentFormController
         try {
             return $write();
         } catch (ValidationException $e) {
+            // A button's own question (data.*) shows its message under that question in the dialog.
+            if ($asNotice && collect($e->errors())->keys()->every(fn ($key) => str_starts_with($key, 'data.'))) {
+                throw $e;
+            }
             if (! $asNotice) {
                 throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($messages, $key) => ["values.{$key}" => $messages])->all());
             }
@@ -427,6 +431,8 @@ final class DocumentFormController
                 ->map(fn (DocumentAction $a) => [
                     'name' => $a->name,
                     'label' => $a->label,
+                    'icon' => $a->icon,
+                    'primary' => $a->primary,
                     'fields' => array_map(fn (Input $input) => $input->toArray([]) + ['value' => $input->default instanceof \Closure ? ($input->default)() : $input->default],
                         $a->form instanceof \Closure ? ($a->form)($document) : $a->form),
                 ])->values()->all() : [],

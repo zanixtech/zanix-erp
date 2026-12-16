@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowDownIcon, ArrowPathIcon, ChevronRightIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, InformationCircleIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, BanknotesIcon, ArrowPathIcon, ChevronRightIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, InformationCircleIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
@@ -33,7 +33,10 @@ type Extras = {
 };
 type Tool = 'print' | 'email' | 'whatsapp' | 'myForm' | { translate: DocFieldDef };
 type Step = { label: string; confirm?: string; detail?: string; yes?: string };
-type Action = { name: string; label: string; fields: Field[] };
+type Action = { name: string; label: string; icon: string; primary: boolean; fields: Field[] };
+
+/** The icons a doc type's button may name (DocumentAction::$icon); others show the label alone. */
+const actionIcons: Record<string, typeof BanknotesIcon> = { 'heroicon-o-banknotes': BanknotesIcon };
 
 type Props = SharedProps & {
     docType: { name: string; label: string; submittable: boolean; module: string; totalField: string | null };
@@ -470,8 +473,14 @@ export default function DocumentFormPage() {
                         </ToolButton>
                     )}
                     {actions.map((action) => (
-                        <Button key={action.name} onClick={() => setAsking({ action })} disabled={form.processing}>
-                            {action.label}
+                        <Button key={action.name} tone={action.primary ? 'primary' : 'plain'} onClick={() => setAsking({ action })} disabled={form.processing}>
+                            <span className="inline-flex items-center gap-1.5">
+                                {(() => {
+                                    const Icon = actionIcons[action.icon];
+                                    return Icon ? <Icon className="size-4" aria-hidden="true" /> : null;
+                                })()}
+                                {action.label}
+                            </span>
                         </Button>
                     ))}
                     {steps.delete && (

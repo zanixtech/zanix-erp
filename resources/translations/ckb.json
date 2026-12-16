@@ -2841,6 +2841,11 @@
     "uppercase": "خانەی :attribute دەبێت بە پیتی گەورە بێت.",
     "url": "خانەی :attribute دەبێت URL ێکی دروست بێت.",
     "ulid": "خانەی :attribute دەبێت ULID ێکی دروست بێت.",
-    "uuid": "خانەی :attribute دەبێت UUID ێکی دروست بێت."
+    "uuid": "خانەی :attribute دەبێت UUID ێکی دروست بێت.",
+    "Add Payment": "زیادکردنی پارەدان",
+    "Payment recorded against the invoice; what is still owed is updated.": "پارەدان بۆ پسوولەکە تۆمار کرا؛ بڕی ماوە نوێ کرایەوە.",
+    "Still owed: :amount. Less leaves the rest owed.": "ماوە: :amount. ئەگەر کەمتر بێت، ئەوەی دەمێنێتەوە وەک قەرز دەمێنێتەوە.",
+    "The cash or bank account it goes into comes with the payment method.": "هەژماری نەختینە یان بانکەکەی پارەکەی تێدەچێت لەگەڵ شێوازی پارەدانەکە دێت.",
+    "The amount must be more than 0 and no more than the :left still owed.": "بڕەکە دەبێت لە 0 زیاتر بێت و لە :left ی ماوە زیاتر نەبێت."
   }
 }

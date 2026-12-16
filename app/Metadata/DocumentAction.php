@@ -19,6 +19,7 @@ final class DocumentAction
      * @param  Closure(Document, User): bool  $visible
      * @param  Closure(Document, User, array<string, mixed>): (Document|string|null)  $handler
      * @param  list<Input>|Closure(Document): list<Input>  $form
+     * @param  bool  $primary  the page's main next step (e.g. "Add Payment" on an invoice still owed), shown filled
      */
     public function __construct(
         public readonly string $name,
@@ -28,5 +29,6 @@ final class DocumentAction
         public readonly Closure $handler,
         public readonly string $success = '',
         public readonly array|Closure $form = [],
+        public readonly bool $primary = false,
     ) {}
 }
