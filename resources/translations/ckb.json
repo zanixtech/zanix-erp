@@ -2739,7 +2739,12 @@
     "One line per item": "یەک دێڕ بۆ هەر کاڵایەک",
     "Value at Price List": "بەها بە لیستی نرخ",
     "Stock Cost": "تێچووی کۆگا",
-    "Rows marked free on submitted sales invoices dated in the period, less free rows on returns. Quantity is in the item's stock unit. Value at Price List is what they would have sold for; Charged is normally 0; Stock Cost is what they cost from stock (only when the invoice moved stock). In the company's currency.": "ئەو دێڕانەی وەک خۆڕایی نیشانکراون لەسەر پسوولە پەسەندکراوەکانی فرۆشتن لە ناو ئەو ماوەیەدا، بێجگە لە دێڕە خۆڕاییەکانی گەڕاندنەوە. بڕ بە یەکەی کۆگای کاڵاکەیە. بەها بە لیستی نرخ ئەوەیە کە پێی دەفرۆشران؛ وەرگیراو بە ئاسایی 0ـە؛ تێچووی کۆگا ئەوەیە کە لە کۆگادا تێیان چووە (تەنها کاتێک پسوولەکە کۆگای جووڵاندبێت). بە دراوی کۆمپانیا."
+    "Rows marked free on submitted sales invoices dated in the period, less free rows on returns. Quantity is in the item's stock unit. Value at Price List is what they would have sold for; Charged is normally 0; Stock Cost is what they cost from stock (only when the invoice moved stock). In the company's currency.": "ئەو دێڕانەی وەک خۆڕایی نیشانکراون لەسەر پسوولە پەسەندکراوەکانی فرۆشتن لە ناو ئەو ماوەیەدا، بێجگە لە دێڕە خۆڕاییەکانی گەڕاندنەوە. بڕ بە یەکەی کۆگای کاڵاکەیە. بەها بە لیستی نرخ ئەوەیە کە پێی دەفرۆشران؛ وەرگیراو بە ئاسایی 0ـە؛ تێچووی کۆگا ئەوەیە کە لە کۆگادا تێیان چووە (تەنها کاتێک پسوولەکە کۆگای جووڵاندبێت). بە دراوی کۆمپانیا.",
+    "Territory": "ناوچە",
+    "Invoiced": "پسوولەکراو",
+    "Discounts": "داشکاندنەکان",
+    "Collected": "کۆکراوە",
+    "Charged": "وەرگیراو"
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",
@@ -2894,11 +2899,6 @@
     "uppercase": "خانەی :attribute دەبێت بە پیتی گەورە بێت.",
     "url": "خانەی :attribute دەبێت URL ێکی دروست بێت.",
     "ulid": "خانەی :attribute دەبێت ULID ێکی دروست بێت.",
-    "uuid": "خانەی :attribute دەبێت UUID ێکی دروست بێت.",
-    "Territory": "ناوچە",
-    "Invoiced": "پسوولەکراو",
-    "Discounts": "داشکاندنەکان",
-    "Collected": "کۆکراوە",
-    "Charged": "وەرگیراو"
+    "uuid": "خانەی :attribute دەبێت UUID ێکی دروست بێت."
   }
 }
