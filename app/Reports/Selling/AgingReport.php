@@ -61,15 +61,36 @@ abstract class AgingReport extends AccountingReport
             ->orderBy("p.{$name}")->orderBy('i.due_date')
             ->get(['i.id', 'i.name', 'i.posting_date', 'i.due_date', 'i.outstanding_amount', 'i.conversion_rate', "p.{$name} as party", 'p.name as code']);
 
+        $bucketOf = fn (int $days) => match (true) {
+            $days <= 0 => 'not_due', $days <= 30 => 'b30', $days <= 60 => 'b60', $days <= 90 => 'b90', default => 'b90p',
+        };
+        $daysLate = fn ($date) => (int) Carbon::parse($date)->startOfDay()->diffInDays(Carbon::parse($today), false);
+        // An invoice in instalments or terms is aged part by part: each part still owed by its own due date (as Late Payers does).
+        $parts = DB::table('payment_schedules')->where('parent_type', substr($table, 0, -1))->whereIn('parent_id', $invoices->pluck('id'))->where('outstanding', '>', 0)
+            ->orderBy('due_date')->get(['parent_id', 'due_date', 'outstanding'])->groupBy('parent_id');
+
         foreach ($invoices as $invoice) {
             $amount = bcadd(bcmul((string) $invoice->outstanding_amount, (string) $invoice->conversion_rate, 9), '0.0005', 3);
-            $days = (int) Carbon::parse($invoice->due_date ?? $invoice->posting_date)->startOfDay()->diffInDays(Carbon::parse($today), false);
-            $bucket = match (true) {
-                $days <= 0 => 'not_due', $days <= 30 => 'b30', $days <= 60 => 'b60', $days <= 90 => 'b90', default => 'b90p',
-            };
+            $own = $parts->get($invoice->id, collect());
+            $split = $buckets;
+            if ($own->isNotEmpty() && bccomp((string) $own->sum('outstanding'), (string) $invoice->outstanding_amount, 3) === 0) {
+                $left = $amount;
+                foreach ($own->values() as $k => $part) {
+                    // In the company's currency; the last part takes the rounding.
+                    $value = $k === $own->count() - 1 ? $left : bcadd(bcmul((string) $part->outstanding, (string) $invoice->conversion_rate, 9), '0.0005', 3);
+                    $left = bcsub($left, $value, 3);
+                    $bucket = $bucketOf($daysLate($part->due_date));
+                    $split[$bucket] = bcadd($split[$bucket], $value, 3);
+                }
+                $oldest = $own->first()->due_date;
+            } else {
+                $oldest = $invoice->due_date ?? $invoice->posting_date;
+                $split[$bucketOf($daysLate($oldest))] = $amount;
+            }
+            $days = $daysLate($oldest);
             $rows[] = ['party' => $invoice->code.' · '.$invoice->party, 'voucher' => $invoice->name, '_url' => DocumentUrls::edit(substr($table, 0, -1), $invoice->id),
-                'posting_date' => (string) $invoice->posting_date, 'due_date' => (string) ($invoice->due_date ?? $invoice->posting_date), 'days' => $days > 0 ? (string) $days : '',
-                'outstanding' => $amount] + array_merge($buckets, [$bucket => $amount]);
+                'posting_date' => (string) $invoice->posting_date, 'due_date' => (string) $oldest, 'days' => $days > 0 ? (string) $days : '',
+                'outstanding' => $amount] + $split;
         }
 
         // Advances: payments not allocated to any invoice reduce what the party owes.

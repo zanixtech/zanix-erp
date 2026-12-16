@@ -2868,6 +2868,11 @@
     ":name is no longer submitted.": ":name چیتر پەسەندکراو نییە.",
     ":name has only :left still owed now; it may have been paid meanwhile. Lower the discount.": ":name ئێستا تەنها :left ی ماوە؛ لەوانەیە لەم ماوەیەدا درابێت. داشکاندنەکە کەم بکەرەوە.",
     "Discount on :name": "داشکاندن لەسەر :name",
-    "With this, :name would have :pct% off in all, more than your :limit% limit. Ask someone allowed a bigger discount.": "بەمە، :name بە گشتی :pct% داشکاندنی دەبێت، زیاتر لە سنووری :limit% ی تۆ. داوا لە کەسێک بکە کە ڕێگەی داشکاندنی گەورەتری هەیە."
+    "With this, :name would have :pct% off in all, more than your :limit% limit. Ask someone allowed a bigger discount.": "بەمە، :name بە گشتی :pct% داشکاندنی دەبێت، زیاتر لە سنووری :limit% ی تۆ. داوا لە کەسێک بکە کە ڕێگەی داشکاندنی گەورەتری هەیە.",
+    "Landed costs were added to this receipt (:names). Cancel them first.": "تێچووی گەیشتن بۆ ئەم وەرگرتنە زیاد کراوە (:names). سەرەتا ئەوانە هەڵبوەشێنەوە.",
+    "Landed costs were added to this invoice's goods (:names). Cancel them first.": "تێچووی گەیشتن بۆ کاڵاکانی ئەم پسوولەیە زیاد کراوە (:names). سەرەتا ئەوانە هەڵبوەشێنەوە.",
+    ":method is in another currency than the return. Choose a method in the return's currency, or give credit on account.": ":method بە دراوێکی ترە لە گەڕاندنەوەکە. شێوازێک بە دراوی گەڕاندنەوەکە هەڵبژێرە، یان وەک باڵانس لەسەر هەژمار بیدە.",
+    "Set the company's stock adjustment account (Setup → Company → Stock) before receiving stock on an invoice, so cost differences can be posted.": "پێش وەرگرتنی کاڵا لەسەر پسوولە، هەژماری ڕێکخستنی کۆگای کۆمپانیا دابنێ (دامەزراندن ← کۆمپانیا ← کۆگا)، بۆ ئەوەی جیاوازیی تێچوو تۆمار بکرێت.",
+    "Set the company's stock adjustment account (Setup → Company → Stock) before returning stock, so cost differences can be posted.": "پێش گەڕاندنەوەی کاڵا، هەژماری ڕێکخستنی کۆگای کۆمپانیا دابنێ (دامەزراندن ← کۆمپانیا ← کۆگا)، بۆ ئەوەی جیاوازیی تێچوو تۆمار بکرێت."
   }
 }

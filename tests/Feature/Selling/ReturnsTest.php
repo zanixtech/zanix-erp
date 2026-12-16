@@ -3,6 +3,7 @@
 namespace Tests\Feature\Selling;
 
 use App\Metadata\DocumentService;
+use App\Models\Account;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\GlEntry;
@@ -57,15 +58,61 @@ class ReturnsTest extends MetadataTestCase
         $this->assertSame('1.000000', (string) DB::table('sales_invoice_items')->where('parent_id', $invoice->id)->value('returned_qty'));
     }
 
-    public function test_refund_settles_in_cash_and_leaves_the_invoice(): void
+    public function test_a_refund_pays_back_only_what_was_paid_and_the_rest_comes_off_what_is_owed(): void
     {
-        $invoice = $this->sell('2', '60000');
-        $draft = app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin);
-        $draft = $this->documents->update($draft, ['refund_mode' => 'Refund', 'payment_method_id' => DB::table('payment_methods')->where('method_name', 'Cash')->value('id')], $this->admin);
+        $cash = DB::table('payment_methods')->where('method_name', 'Cash')->value('id');
+        $invoice = $this->sell('2', '60000'); // 120,000 on account
+        $this->documents->submit($this->documents->create(DocType::named('payment_entry'), ['customer_id' => $this->customer,
+            'lines' => [['payment_method_id' => $cash, 'amount' => '50000']], 'references' => [['reference_name' => $invoice->name]]], $this->admin), $this->admin);
+
+        $draft = app(SalesInvoiceController::class)->makeReturn($invoice->refresh(), $this->admin);
+        $draft = $this->documents->update($draft, ['refund_mode' => 'Refund', 'payment_method_id' => $cash], $this->admin);
         $return = $this->documents->submit($draft, $this->admin);
 
-        $this->assertSame('120000.000', (string) $invoice->refresh()->outstanding_amount, 'A refund doesn\'t touch the invoice');
-        $this->assertSame('120000.000', $this->gl($return)['1110']['credit'], 'Cash paid back');
+        $this->assertSame(['0.000', 'Paid'], [(string) $invoice->refresh()->outstanding_amount, $invoice->status], 'What was still owed is cleared');
+        $this->assertSame('70000.000', $return->refresh()->applied_to_invoice);
+        $this->assertSame('50000.000', $this->gl($return)['1110']['credit'], 'Only the 50,000 paid goes back in cash');
+        $report = app(AccountsReceivableReport::class)->run(['company_id' => $this->company->id], $this->admin);
+        $this->assertSame(0, bccomp((string) $report->totals['outstanding'], '0', 3), 'The customer owes nothing and has no credit');
+
+        $this->documents->cancel($return->refresh(), $this->admin);
+        $this->assertSame('70000.000', (string) $invoice->refresh()->outstanding_amount, 'Cancelling owes it again');
+    }
+
+    public function test_a_return_of_a_partly_billed_delivery_brings_back_only_what_was_billed(): void
+    {
+        $delivery = $this->documents->submit($this->documents->create(DocType::named('delivery_note'), ['customer_id' => $this->customer, 'set_warehouse_id' => $this->main,
+            'items' => [['item_id' => $this->fan, 'qty' => '10', 'rate' => '60000']]], $this->admin), $this->admin);
+        $line = DB::table('delivery_note_items')->where('parent_id', $delivery->id)->value('id');
+        $invoice = $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer, 'update_stock' => false,
+            'items' => [['item_id' => $this->fan, 'qty' => '4', 'rate' => '60000', 'dn_detail_id' => $line]]], $this->admin), $this->admin);
+        $this->assertSame('0.000000', (string) DB::table('bins')->where('item_id', $this->fan)->value('actual_qty'));
+
+        $return = $this->documents->submit(app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin), $this->admin);
+
+        $this->assertSame('4.000000', (string) DB::table('bins')->where('item_id', $this->fan)->value('actual_qty'), 'The 4 billed come back, not the 10 delivered');
+        $this->assertSame('160000.000', $this->gl($return)['1140']['debit'], 'At their cost: 4 × 40,000');
+    }
+
+    public function test_a_purchase_return_gives_back_its_share_of_the_tax_withheld(): void
+    {
+        $category = $this->documents->create(DocType::named('tax_withholding_category'), ['category_name' => 'Suppliers 10%', 'company_id' => $this->company->id, 'rate' => '10',
+            'account_id' => Account::query()->where(['company_id' => $this->company->id, 'account_number' => '2150'])->value('id')], $this->admin);
+        DB::table('suppliers')->where('id', $this->supplier)->update(['tax_withholding_category_id' => $category->id]);
+        $invoice = $this->buy('10', '10000'); // 100,000; 10,000 withheld; 90,000 owed
+        $this->assertSame('90000.000', (string) $invoice->refresh()->outstanding_amount);
+
+        $draft = app(PurchaseInvoiceController::class)->makeReturn($invoice, $this->admin);
+        $row = $this->documents->rows($draft, 'items')->first();
+        $return = $this->documents->submit($this->documents->update($draft, ['items' => [['id' => $row->id, 'item_id' => $this->fan, 'qty' => '5']]], $this->admin), $this->admin);
+
+        $gl = $this->gl($return);
+        $this->assertSame(['45000.000', '5000.000'], [$gl['2110']['debit'], $gl['2150']['debit']], 'Half the goods: 45,000 off the supplier, 5,000 less withheld');
+        $this->assertSame('45000.000', (string) $invoice->refresh()->outstanding_amount);
+        $this->assertSame('5000.000', (string) DB::table('purchase_returns')->where('id', $return->id)->value('withheld_share'));
+
+        $this->documents->cancel($return->refresh(), $this->admin);
+        $this->assertSame('90000.000', (string) $invoice->refresh()->outstanding_amount);
     }
 
     public function test_more_than_sold_is_refused_and_unused_credit_shows_on_the_account(): void

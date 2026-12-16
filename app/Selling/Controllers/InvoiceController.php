@@ -7,6 +7,7 @@ use App\Accounting\Taxes\TaxCalculator;
 use App\Documents\DocumentUrls;
 use App\Forms\Input;
 use App\Inventory\BatchSerial;
+use App\Inventory\Controllers\LandedCostController;
 use App\Inventory\StockLedger;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
@@ -117,6 +118,10 @@ abstract class InvoiceController extends TransactionController
         }
         if ($document->update_stock && ! $company->default_inventory_account_id) {
             throw ValidationException::withMessages(['company_id' => __('Set the company\'s stock account (Setup → Company → Stock) before moving stock, so its value can be posted.')]);
+        }
+        // Bought goods' cost can change later (a back-dated receipt, a landed cost): the change is posted to stock adjustment.
+        if ($this->kind() === 'purchase' && $document->update_stock && ! $company->stock_adjustment_account_id) {
+            throw ValidationException::withMessages(['company_id' => __('Set the company\'s stock adjustment account (Setup → Company → Stock) before receiving stock on an invoice, so cost differences can be posted.')]);
         }
         // Goods sold need a cost-of-goods account: the line's (the territory's), else the company's.
         if ($this->kind() === 'sales' && $document->update_stock && ! $company->default_cogs_account_id
@@ -239,6 +244,12 @@ abstract class InvoiceController extends TransactionController
         if ($payments->isNotEmpty()) {
             throw ValidationException::withMessages(['docstatus' => __('Payments are allocated to this invoice (:names). Cancel them first.', ['names' => $payments->join(', ')])]);
         }
+        if ($this->kind() === 'purchase' && $document->update_stock) {
+            $lines = DB::table('purchase_invoice_items')->where(['parent_type' => 'purchase_invoice', 'parent_id' => $document->getKey()])->pluck('id')->all();
+            if (($vouchers = LandedCostController::on('purchase_invoice', $lines))->isNotEmpty()) {
+                throw ValidationException::withMessages(['docstatus' => __('Landed costs were added to this invoice\'s goods (:names). Cancel them first.', ['names' => $vouchers->join(', ')])]);
+            }
+        }
         // A discount given after the sale lowered what it owes: cancelling the invoice under it would leave the discount booked alone.
         $discounts = $this->kind() === 'sales' ? DB::table('invoice_discounts')->where(['sales_invoice_id' => $document->getKey(), 'docstatus' => 1])->pluck('name') : collect();
         if ($discounts->isNotEmpty()) {
@@ -336,7 +347,8 @@ abstract class InvoiceController extends TransactionController
         $payment = DB::transaction(fn () => $this->documents->submit($this->documents->create(DocType::named('payment_entry'), array_filter([
             'payment_type' => $this->kind() === 'sales' ? 'Receive' : 'Pay', $this->partyField() => $invoice->{$this->partyField()}, 'company_id' => $invoice->company_id,
             'posting_date' => $data['posting_date'], 'reference_no' => $data['reference_no'] ?? null, 'remarks' => $data['remarks'] ?? null,
-            'lines' => [['payment_method_id' => $data['payment_method_id'], 'amount' => $amount, 'exchange_rate' => $invoice->conversion_rate]],
+            // At the day's rate (the invoice's when none is on file): a change since the invoice is a real exchange gain or loss.
+            'lines' => [['payment_method_id' => $data['payment_method_id'], 'amount' => $amount]],
             'references' => [['reference_name' => $invoice->name, 'allocated_amount' => $amount]],
         ], fn ($v) => filled($v)), $user)->refresh(), $user));
 
@@ -382,17 +394,27 @@ abstract class InvoiceController extends TransactionController
     /** A draft return of what is left on the invoice. */
     public function makeReturn(Document $invoice, User $user): Document
     {
+        // Goods that went through a delivery note or receipt go back through stock too.
         $rows = DB::table($this->kind().'_invoice_items')->where(['parent_type' => $this->kind().'_invoice', 'parent_id' => $invoice->getKey()])
             ->whereColumn('returned_qty', '<', 'qty')->orderBy('idx')->get();
 
         return $this->documents->create(DocType::named($this->kind().'_return'), [
             $this->partyField() => $invoice->{$this->partyField()}, 'company_id' => $invoice->company_id, 'return_against_id' => $invoice->getKey(),
-            'posting_date' => now()->toDateString(), 'update_stock' => (bool) $invoice->update_stock || $rows->contains(fn ($r) => $r->dn_detail_id ?? null),
+            'posting_date' => now()->toDateString(), 'update_stock' => (bool) $invoice->update_stock || $rows->contains(fn ($r) => ($r->dn_detail_id ?? null) || ($r->pr_detail_id ?? null)),
             'items' => $rows->map(fn ($r) => array_filter([
                 'invoice_detail_id' => $r->id, 'item_id' => $r->item_id, 'qty' => bcsub((string) $r->qty, (string) $r->returned_qty, 6),
-                'warehouse_id' => $r->warehouse_id, 'batch_id' => $r->batch_id, 'serial_nos' => $r->serial_nos,
+                // Goods that left on a delivery note (or came on a receipt) go back to its warehouse.
+                'warehouse_id' => $r->warehouse_id ?? $this->chainWarehouse($r), 'batch_id' => $r->batch_id, 'serial_nos' => $r->serial_nos,
             ], fn ($v) => $v !== null))->all(),
         ], $user);
+    }
+
+    private function chainWarehouse(object $line): ?int
+    {
+        $id = ($line->dn_detail_id ?? null) ? DB::table('delivery_note_items')->where('id', $line->dn_detail_id)->value('warehouse_id')
+            : (($line->pr_detail_id ?? null) ? DB::table('purchase_receipt_items')->where('id', $line->pr_detail_id)->value('warehouse_id') : null);
+
+        return $id ? (int) $id : null;
     }
 
     protected function movesStock(object $item, array|Document $invoice): bool

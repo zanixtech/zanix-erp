@@ -87,10 +87,12 @@ class SalesReturnController extends ReturnController
                 continue;
             }
             $out = DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_detail_id' => $line->id, 'is_cancelled' => false])->where('actual_qty', '<', 0)->get();
+            $whole = (string) $line->stock_qty;
             if ($out->isEmpty() && $line->dn_detail_id) {
                 $out = DB::table('stock_ledger_entries')->where(['voucher_type' => 'delivery_note', 'voucher_detail_id' => $line->dn_detail_id, 'is_cancelled' => false])->where('actual_qty', '<', 0)->get();
+                // What left went out on the delivery note line, which may have been billed in parts: its share is of the note's quantity.
+                $whole = (string) (DB::table('delivery_note_items')->where('id', $line->dn_detail_id)->value('stock_qty') ?? $whole);
             }
-            $whole = (string) $line->stock_qty;
             foreach ($out as $sle) {
                 // Its share of what left: multiplied before divided and rounded, so returning 1 of 3 brings back exactly 1.
                 $qty = bccomp($whole, '0', 6) ? bcadd(bcdiv(bcmul(ltrim((string) $sle->actual_qty, '-'), (string) $row->stock_qty, 12), $whole, 12), '0.0000005', 6) : '0';
