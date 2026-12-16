@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowDownIcon, BanknotesIcon, ArrowPathIcon, ChevronRightIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, InformationCircleIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, BanknotesIcon, TagIcon, ArrowPathIcon, ChevronRightIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, InformationCircleIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
@@ -36,7 +36,7 @@ type Step = { label: string; confirm?: string; detail?: string; yes?: string };
 type Action = { name: string; label: string; icon: string; primary: boolean; fields: Field[] };
 
 /** The icons a doc type's button may name (DocumentAction::$icon); others show the label alone. */
-const actionIcons: Record<string, typeof BanknotesIcon> = { 'heroicon-o-banknotes': BanknotesIcon };
+const actionIcons: Record<string, typeof BanknotesIcon> = { 'heroicon-o-banknotes': BanknotesIcon, 'heroicon-o-tag': TagIcon };
 
 type Props = SharedProps & {
     docType: { name: string; label: string; submittable: boolean; module: string; totalField: string | null };

@@ -10,6 +10,7 @@ use App\Metadata\NamingRule;
 use App\Selling\Controllers\ChequeController;
 use App\Selling\Controllers\CustomerController;
 use App\Selling\Controllers\DeliveryNoteController;
+use App\Selling\Controllers\InvoiceDiscountController;
 use App\Selling\Controllers\ItemPriceController;
 use App\Selling\Controllers\LoyaltyProgramController;
 use App\Selling\Controllers\PartyGroupController;
@@ -525,6 +526,28 @@ final class SellingDocTypes
                 Field::make('base_allocated', FieldType::Currency, 'Allocated (Company Currency)')->readOnly(),
                 Field::data('reference_type', 'Invoice Type')->length(64)->readOnly(),
                 Field::make('reference_id', FieldType::Int, 'Invoice ID')->readOnly(),
+            ]));
+
+        // "Give Discount" on a submitted sales invoice (Hunar, 2026-12-16, as on NLD): what the customer owes drops, the invoice stays.
+        $registry->register('invoice_discount', fn () => DocTypeDefinition::make('invoice_discount', 'invoice_discounts')
+            ->module('accounting')->label('Invoice Discount')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('amount')->companyScoped()->submittable()
+            ->controller(InvoiceDiscountController::class)
+            ->fields([
+                Field::link('sales_invoice_id', 'sales_invoice', 'Sales Invoice')->required()->inListView()->inFilter()
+                    ->description('Use "Give Discount" on the invoice; it fills in the rest.'),
+                Field::link('customer_id', 'customer', 'Customer')->readOnly()->inListView()->inFilter()->description('The invoice\'s customer.'),
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->readOnly()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('amount', FieldType::Currency, 'Discount Amount')->required()->inListView()->description('In the invoice\'s currency; no more than it still owes.'),
+                Field::link('discount_account_id', 'account', 'Discount Account')->required()->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Empty: the territory\'s discount account.'),
+                Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::link('currency_id', 'currency', 'Currency')->readOnly()->hidden(),
+                Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')->readOnly()->hidden(),
+                Field::make('base_amount', FieldType::Currency, 'Amount (company currency)')->readOnly(),
+                Field::make('remarks', FieldType::Text, 'Reason / Remark'),
             ]));
 
         $registry->register('payment_entry', fn () => DocTypeDefinition::make('payment_entry', 'payment_entries')
