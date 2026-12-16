@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Selling;
 
+use App\Api\DocumentSerializer;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -39,7 +40,7 @@ class SellingControlsTest extends MetadataTestCase
         $roles = app(RoleManager::class);
 
         $cashierRole = $roles->create('Cashier');
-        $selling = collect(['sales_invoice', 'sales_return', 'sales_order', 'customer', 'item'])
+        $selling = collect(['sales_invoice', 'sales_return', 'sales_order', 'quotation', 'customer', 'item'])
             ->mapWithKeys(fn ($t) => [DocType::named($t)->id => ['read', 'write', 'create', 'submit']])->all();
         $roles->setPermissions($cashierRole, $selling);
         $roles->setControls($cashierRole, '10', false);
@@ -100,6 +101,39 @@ class SellingControlsTest extends MetadataTestCase
         $this->assertRefusedOnSubmit($this->draft([['item_id' => $this->service, 'qty' => '2']]), 'The customer would owe 600,000 IQD, over their credit limit of 500,000.');
     }
 
+    public function test_a_sales_order_needs_a_manager_pin_for_a_big_discount(): void
+    {
+        $order = $this->draft([['item_id' => $this->service, 'qty' => '1', 'discount_percentage' => '15']], 'sales_order');
+
+        $this->assertRefusedOnSubmit($order, 'Row 1: a 15% discount is more than your 10% limit.');
+
+        $order = $this->documents->update($order->refresh(), ['approval_pin' => '4321'], $this->cashier);
+        $this->assertSame(['Manager Hawre', null], [$order->approved_by, $order->approval_pin]);
+        $this->assertSame(1, $this->documents->submit($order, $this->cashier)->docstatus->value);
+    }
+
+    public function test_a_sales_order_over_the_credit_limit_needs_approval(): void
+    {
+        $this->documents->submit($this->draft([['item_id' => $this->service, 'qty' => '4']]), $this->cashier); // owes 400,000 of 500,000
+
+        $this->assertRefusedOnSubmit($this->draft([['item_id' => $this->service, 'qty' => '2']], 'sales_order'), 'over their credit limit of 500,000');
+    }
+
+    public function test_a_quotation_needs_a_manager_pin_for_a_big_discount(): void
+    {
+        $this->assertRefusedOnSubmit($this->draft([['item_id' => $this->service, 'qty' => '1', 'discount_percentage' => '15']], 'quotation'), 'Row 1: a 15% discount is more than your 10% limit.');
+    }
+
+    public function test_the_api_keeps_a_documents_own_status(): void
+    {
+        $serializer = app(DocumentSerializer::class);
+        $invoice = $serializer->document($this->documents->submit($this->draft([['item_id' => $this->service, 'qty' => '1']]), $this->cashier)->refresh());
+        $order = $serializer->document($this->documents->submit($this->draft([['item_id' => $this->service, 'qty' => '1']], 'sales_order'), $this->cashier)->refresh());
+
+        $this->assertSame([1, 'Unpaid'], [$invoice['docstatus'], $invoice['status']]);
+        $this->assertSame([1, 'To Bill'], [$order['docstatus'], $order['status']], 'A service has nothing to deliver');
+    }
+
     public function test_a_refund_needs_approval(): void
     {
         $invoice = $this->documents->submit($this->draft([['item_id' => $this->service, 'qty' => '1']]), $this->cashier);
@@ -156,9 +190,9 @@ class SellingControlsTest extends MetadataTestCase
         $this->assertContains('Selling below cost', array_column(session(NoticeDisplay::SESSION_KEY, []), 'title'));
     }
 
-    private function draft(array $items): Document
+    private function draft(array $items, string $type = 'sales_invoice'): Document
     {
-        return $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer, 'items' => $items], $this->cashier);
+        return $this->documents->create(DocType::named($type), ['customer_id' => $this->customer, 'items' => $items], $this->cashier);
     }
 
     private function assertRefusedOnSubmit(Document $document, string $contains): void

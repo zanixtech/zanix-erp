@@ -353,13 +353,6 @@ final class SellingDocTypes
                     Field::table('payment_schedule', 'payment_schedule', 'Payment Schedule'),
                     Field::table('advances', 'credit_allocation', 'Advances and Credit Used')->readOnly()
                         ->description('Earlier payments and return credit taken off this invoice (Use advances and credit).'),
-                    ...(in_array($name, ['quotation', 'sales_order'], true) ? [
-                        Field::section('approval_section', 'Manager Approval'),
-                        Field::make('approval_pin', FieldType::Password, 'Manager PIN')
-                            ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
-                        Field::data('approved_by', 'Approved By')->readOnly(),
-                        Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
-                    ] : []),
                     $kind === 'sales' ? Field::make('print_item_images', FieldType::Check, 'Show Item Images When Printed')->hidden()
                         ->description('Set from the Print dialog. When ticked, each line gets a small picture of its item on the print.') : null,
                     Field::make('remarks', FieldType::Text, 'Remarks'),
@@ -628,6 +621,16 @@ final class SellingDocTypes
                         ->description('Set from the Print dialog. When ticked, each line gets a small picture of its item on the print.'),
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    // A discount over the role's limit (and, on an order, a sale over the credit limit) needs a manager (spec §6.3).
+                    ...($name !== 'delivery_note' ? [
+                        Field::section('approval_section', 'Manager Approval'),
+                        Field::make('approval_pin', FieldType::Password, 'Manager PIN')
+                            ->description($name === 'sales_order'
+                                ? 'When a discount is above your limit, or the customer goes over their credit limit, a manager types their approval PIN here.'
+                                : 'When a discount is above your limit, a manager types their approval PIN here.'),
+                        Field::data('approved_by', 'Approved By')->readOnly(),
+                        Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                    ] : []),
                 ]))));
         }
 

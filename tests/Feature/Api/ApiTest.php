@@ -54,12 +54,13 @@ class ApiTest extends MetadataTestCase
         ])->assertCreated()
             ->assertJsonPath('data.name', 'ORD-0001')
             ->assertJsonPath('data.amount', '1200000.000')
-            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.docstatus', 0)
+            ->assertJsonPath('data.status', 'Draft') // the document's own status field
             ->assertJsonPath('data.items.0.item_name', 'Fridge')
             ->json('data.id');
 
         $this->api('GET', "/test_order/{$id}")->assertOk()->assertJsonPath('data.customer_name', 'Jaff Home');
-        $this->api('PATCH', "/test_order/{$id}", ['status' => 'Paid'])->assertOk()->assertJsonPath('data.status', 'draft')->assertJsonPath('data.items.0.qty', '2.000000000');
+        $this->api('PATCH', "/test_order/{$id}", ['status' => 'Paid'])->assertOk()->assertJsonPath('data.status', 'Paid')->assertJsonPath('data.items.0.qty', '2.000000000');
         $this->api('DELETE', "/test_order/{$id}")->assertNoContent();
         $this->api('GET', "/test_order/{$id}")->assertNotFound();
     }
@@ -68,10 +69,10 @@ class ApiTest extends MetadataTestCase
     {
         $id = $this->api('POST', '/test_order', ['customer_name' => 'A', 'amount' => '10'])->json('data.id');
 
-        $this->api('POST', "/test_order/{$id}/submit")->assertOk()->assertJsonPath('data.status', 'submitted');
+        $this->api('POST', "/test_order/{$id}/submit")->assertOk()->assertJsonPath('data.docstatus', 1);
         $this->api('PATCH', "/test_order/{$id}", ['notes' => 'x'])->assertUnprocessable()
             ->assertJsonPath('errors.docstatus.0', 'Test Order ORD-0001 is submitted, so it can\'t be changed. To correct it, cancel it and then amend it.');
-        $this->api('POST', "/test_order/{$id}/cancel")->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->api('POST', "/test_order/{$id}/cancel")->assertOk()->assertJsonPath('data.docstatus', 2);
         $this->api('POST', "/test_order/{$id}/amend")->assertCreated()->assertJsonPath('data.name', 'ORD-0001-1');
         $this->api('GET', "/test_order/{$id}/activity")->assertOk()->assertJsonPath('data.0.action', 'cancelled');
     }
