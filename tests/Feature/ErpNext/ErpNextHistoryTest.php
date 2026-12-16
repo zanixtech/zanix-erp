@@ -190,6 +190,38 @@ class ErpNextHistoryTest extends TenantTestCase
         $this->import()->expectsOutputToContain('1 differences from ERPNext')->expectsOutputToContain('Stock MILK in Sofia Center - S: ERPNext 5.000000, Zanix 4.000000')->assertSuccessful();
     }
 
+    public function test_running_again_settles_invoices_brought_over_before_with_the_payments_made_since(): void
+    {
+        $this->import()->assertSuccessful();
+
+        // Later in ERPNext: 20,000 more is received against the sale brought over (it owed 26,000).
+        $db = DB::connection(ErpNextFixture::CONNECTION);
+        $db->table('tabPayment Entry')->insert(['name' => 'ACC-PAY-2025-00009', 'company' => 'Sofia', 'creation' => '2025-03-20 10:00:00', 'modified' => '2025-03-20 10:00:00', 'docstatus' => 1,
+            'payment_type' => 'Receive', 'party_type' => 'Customer', 'party' => 'CUST-0002', 'posting_date' => '2025-03-20', 'paid_from' => 'Debtors - S', 'paid_to' => 'Cash - S',
+            'paid_amount' => '20000', 'received_amount' => '20000', 'base_paid_amount' => '20000', 'base_received_amount' => '20000', 'mode_of_payment' => 'Cash',
+            'total_allocated_amount' => '20000', 'unallocated_amount' => '0', 'source_exchange_rate' => '1', 'target_exchange_rate' => '1', 'paid_from_account_currency' => 'IQD',
+            'paid_to_account_currency' => 'IQD', 'reference_no' => null, 'reference_date' => null, 'difference_amount' => '0', 'remarks' => null]);
+        $db->table('tabPayment Entry Reference')->insert(['parent' => 'ACC-PAY-2025-00009', 'idx' => 1, 'reference_doctype' => 'Sales Invoice', 'reference_name' => 'ACC-SINV-2025-00005',
+            'allocated_amount' => '20000', 'outstanding_amount' => '26000', 'exchange_rate' => '1']);
+        foreach ([['Cash - S', '20000', '0', null, null], ['Debtors - S', '0', '20000', 'Customer', 'CUST-0002']] as $n => $l) {
+            $db->table('tabGL Entry')->insert(['name' => 'GL-NEW-'.$n, 'company' => 'Sofia', 'is_cancelled' => 0, 'posting_date' => '2025-03-20', 'creation' => '2025-03-20 10:00:00',
+                'voucher_type' => 'Payment Entry', 'voucher_no' => 'ACC-PAY-2025-00009', 'fiscal_year' => '2025', 'account' => $l[0], 'cost_center' => 'Main - S', 'debit' => $l[1], 'credit' => $l[2],
+                'account_currency' => 'IQD', 'debit_in_account_currency' => $l[1], 'credit_in_account_currency' => $l[2], 'remarks' => null, 'party_type' => $l[3], 'party' => $l[4]]);
+        }
+        $db->table('tabSales Invoice')->where('name', 'ACC-SINV-2025-00005')->update(['outstanding_amount' => '6000']);
+
+        $this->import()->expectsOutputToContain('✓ The books match ERPNext')->assertSuccessful();
+
+        $this->tenant()->run(function () {
+            $invoice = DB::table('sales_invoices')->where('name', 'ACC-SINV-2025-00005')->first();
+            $this->assertSame(['6000.000', 'Partly Paid'], [(string) $invoice->outstanding_amount, $invoice->status], 'As ERPNext has it now');
+            $this->assertSame(['0.000', '6000.000'], DB::table('payment_schedules')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->orderBy('idx')->pluck('outstanding')->map(fn ($v) => (string) $v)->all());
+        });
+
+        $this->import()->assertSuccessful();
+        $this->assertSame('6000.000', (string) $this->tenant()->run(fn () => DB::table('sales_invoices')->where('name', 'ACC-SINV-2025-00005')->value('outstanding_amount')), 'Not settled twice');
+    }
+
     private function import()
     {
         return $this->artisan('zanix:erpnext:import', ['subdomain' => 'sofia', '--connection' => ErpNextFixture::CONNECTION,
