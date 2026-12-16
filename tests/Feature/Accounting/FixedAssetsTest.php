@@ -6,6 +6,7 @@ use App\Accounting\Assets\Depreciation;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Models\FiscalYear;
 use App\Reports\Accounting\AssetRegisterReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -91,6 +92,62 @@ class FixedAssetsTest extends AccountingTestCase
         $register = fn (string $date) => app(AssetRegisterReport::class)->run(['company_id' => $this->company->id, 'to_date' => $date], $this->admin)->rows;
         $this->assertCount(1, $register(now()->subDay()->toDateString()));
         $this->assertCount(0, $register(now()->toDateString()));
+    }
+
+    public function test_cancelling_the_scrap_entry_brings_the_asset_back_with_the_rest_of_its_schedule(): void
+    {
+        $car = $this->asset(['gross_amount' => '60000000']);
+        $car = app(Depreciation::class)->scrap($car, now()->toDateString(), $this->account('5700')->id);
+        $scrap = Document::for(DocType::named('journal_entry'))->newQuery()->findOrFail($car->disposal_entry_id);
+
+        $this->documents->cancel($scrap, $this->admin);
+
+        $car->refresh();
+        $done = now()->month - 1;
+        $this->assertSame(['Partly Depreciated', null, bcmul((string) $done, '1000000', 3)], [$car->status, $car->disposal_entry_id, (string) $car->accumulated_depreciation]);
+        $this->assertSame([60, 60 - $done], [DB::table('asset_depreciation_schedules')->where('parent_id', $car->id)->count(),
+            DB::table('asset_depreciation_schedules')->where('parent_id', $car->id)->whereNull('journal_entry_id')->count()], 'Its remaining months are back');
+        $this->assertSame('60000000.000', (string) DB::table('asset_depreciation_schedules')->where('parent_id', $car->id)->max('accumulated'));
+        $this->assertSame(['0.000', bcmul((string) -$done, '1000000', 3), '0.000'], [$this->balance('1230'), $this->balance('1290'), $this->balance('5700')], 'Cost and depreciation back, no loss');
+    }
+
+    public function test_a_line_dated_in_a_closed_year_is_caught_up_in_the_open_year_and_does_not_hold_back_the_rest(): void
+    {
+        $y = now()->year - 1;
+        FiscalYear::query()->create(['company_id' => $this->company->id, 'year_name' => (string) $y, 'year_start_date' => "{$y}-01-01", 'year_end_date' => "{$y}-12-31", 'is_closed' => true]);
+        $car = $this->asset(['gross_amount' => '60000000', 'purchase_date' => "{$y}-11-01", 'available_for_use_date' => "{$y}-11-01"]); // registered after its year was closed
+
+        app(Depreciation::class)->postDue($car, now()->toDateString());
+
+        $dates = DB::table('journal_entries')->where(['entry_type' => 'Depreciation Entry', 'docstatus' => 1])->orderBy('posting_date')->pluck('posting_date')->map(fn ($d) => (string) $d)->all();
+        $this->assertSame(["{$y}-11-30", "{$y}-12-31"], DB::table('asset_depreciation_schedules')->where('parent_id', $car->id)->orderBy('idx')->limit(2)->pluck('schedule_date')->map(fn ($d) => (string) $d)->all());
+        $this->assertSame([now()->year.'-01-01', now()->year.'-01-01'], array_slice($dates, 0, 2), 'November and December are caught up on the first day of the open year');
+        $this->assertSame(2 + now()->month - 1, count($dates), 'And this year\'s months are posted after them');
+    }
+
+    public function test_closing_a_year_posts_the_depreciation_due_in_it_first(): void
+    {
+        $y = now()->year - 1;
+        $year = FiscalYear::query()->create(['company_id' => $this->company->id, 'year_name' => (string) $y, 'year_start_date' => "{$y}-01-01", 'year_end_date' => "{$y}-12-31"]);
+        $car = $this->asset(['gross_amount' => '60000000', 'purchase_date' => "{$y}-10-01", 'available_for_use_date' => "{$y}-10-01"]); // nothing posted yet
+
+        $this->documents->submit($this->documents->create(DocType::named('year_closing'), ['company_id' => $this->company->id, 'fiscal_year_id' => $year->id], $this->admin), $this->admin);
+
+        $this->assertSame(3, DB::table('asset_depreciation_schedules')->where('parent_id', $car->id)->where('schedule_date', '<=', "{$y}-12-31")->whereNotNull('journal_entry_id')->count(),
+            'October to December posted in their own year');
+        $this->assertSame('-3000000.000', $this->balance('1290'));
+        $this->assertSame('0.000', bcadd((string) DB::table('gl_entries')->where(['account_id' => $this->account('5900')->id, 'is_cancelled' => false])
+            ->where('posting_date', '<=', "{$y}-12-31")->sum(DB::raw('debit - credit')), '0', 3), 'and closed into the result with the rest of the year');
+    }
+
+    public function test_an_asset_already_partly_depreciated_needs_its_remaining_life(): void
+    {
+        try {
+            $this->asset(['gross_amount' => '12000000', 'opening_accumulated_depreciation' => '6000000']);
+            $this->fail('The category\'s whole life (60 months) would spread what is left too thin');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('remaining life', $e->errors()['useful_life_months'][0]);
+        }
     }
 
     public function test_settings_are_checked(): void

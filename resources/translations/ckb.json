@@ -2032,11 +2032,11 @@
     "Value and Depreciation": "بەها و داخوران",
     "Purchase Date": "بەرواری کڕین",
     "Depreciation Starts": "دەستپێکی داخوران",
-    "Usually the day it was put to use. The first period ends one period later.": "زۆرجار ئەو ڕۆژەی خرایە کار. یەکەم ماوە یەک ماوە دواتر کۆتایی دێت.",
+    "Usually the day it was put to use. For an asset already depreciated: the day that depreciation runs to. The first period ends one period later.": "زۆرجار ئەو ڕۆژەی خرایە کار. بۆ سامانێکی پێشتر داخوراو: ئەو ڕۆژەی داخورانەکە تا ئەوێ دەگات. یەکەم ماوە یەک ماوە دواتر کۆتایی دێت.",
     "Salvage Value": "بەهای پاشماوە",
     "What it will still be worth at the end. It is never depreciated.": "ئەوەی لە کۆتاییدا هێشتا بەهای دەبێت. هەرگیز داخورانی بۆ ناکرێت.",
     "Already Depreciated": "پێشتر داخوراو",
-    "For an asset you owned before Zanix: depreciation already booked. Then give the remaining life.": "بۆ سامانێک کە پێش Zanix هەتبووە: داخورانی پێشتر تۆمارکراو. پاشان تەمەنی ماوە بنووسە.",
+    "For an asset you owned before Zanix: depreciation already booked. Then give its remaining life, from \"Depreciation Starts\".": "بۆ سامانێک کە پێش Zanix هەتبووە: داخورانی پێشتر تۆمارکراو. پاشان تەمەنی ماوەی بنووسە، لە «دەستپێکی داخوران»ەوە.",
     "Empty: the category's.": "بەتاڵ: هی پۆلەکە.",
     "Written Down Value only. Empty: the category's.": "تەنها بەهای کەمبووەوە. بەتاڵ: هی پۆلەکە.",
     "Scrapped On": "لەکارخراوە لە",
@@ -2873,6 +2873,8 @@
     "Landed costs were added to this invoice's goods (:names). Cancel them first.": "تێچووی گەیشتن بۆ کاڵاکانی ئەم پسوولەیە زیاد کراوە (:names). سەرەتا ئەوانە هەڵبوەشێنەوە.",
     ":method is in another currency than the return. Choose a method in the return's currency, or give credit on account.": ":method بە دراوێکی ترە لە گەڕاندنەوەکە. شێوازێک بە دراوی گەڕاندنەوەکە هەڵبژێرە، یان وەک باڵانس لەسەر هەژمار بیدە.",
     "Set the company's stock adjustment account (Setup → Company → Stock) before receiving stock on an invoice, so cost differences can be posted.": "پێش وەرگرتنی کاڵا لەسەر پسوولە، هەژماری ڕێکخستنی کۆگای کۆمپانیا دابنێ (دامەزراندن ← کۆمپانیا ← کۆگا)، بۆ ئەوەی جیاوازیی تێچوو تۆمار بکرێت.",
-    "Set the company's stock adjustment account (Setup → Company → Stock) before returning stock, so cost differences can be posted.": "پێش گەڕاندنەوەی کاڵا، هەژماری ڕێکخستنی کۆگای کۆمپانیا دابنێ (دامەزراندن ← کۆمپانیا ← کۆگا)، بۆ ئەوەی جیاوازیی تێچوو تۆمار بکرێت."
+    "Set the company's stock adjustment account (Setup → Company → Stock) before returning stock, so cost differences can be posted.": "پێش گەڕاندنەوەی کاڵا، هەژماری ڕێکخستنی کۆگای کۆمپانیا دابنێ (دامەزراندن ← کۆمپانیا ← کۆگا)، بۆ ئەوەی جیاوازیی تێچوو تۆمار بکرێت.",
+    "This entry scrapped an asset before scrapping could be undone, so cancelling it would leave the asset scrapped with its value back in the books. Post a correcting journal entry instead.": "ئەم تۆمارە سامانێکی لەکارخست پێش ئەوەی لەکارخستن بگەڕێندرێتەوە، بۆیە هەڵوەشاندنەوەی سامانەکە بە لەکارخراوی دەهێڵێتەوە و بەهاکەی دەگەڕێتەوە ناو تۆمارەکان. لە جیاتی ئەوە تۆمارێکی ڕۆژانەی ڕاستکردنەوە تۆمار بکە.",
+    "This asset is already partly depreciated: enter its remaining life in months, from \"Depreciation Starts\".": "ئەم سامانە بەشێکی پێشتر داخوراوە: تەمەنی ماوەی بە مانگ بنووسە، لە «دەستپێکی داخوران»ەوە."
   }
 }
