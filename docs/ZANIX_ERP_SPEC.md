@@ -76,6 +76,7 @@ Requirements:
 - **Forms**: configurable form layouts.
 - **Workflows / approvals**: configurable approval workflows per company (for example purchase orders needing manager approval).
 - **Naming series**: configurable document numbering per company (for example `INV-2026-0001`).
+  - **Customer and supplier IDs (Hunar, 2026-12-16):** typed by hand, or left empty to be numbered **CUST-0001**, **SUP-0001** and on. A number already typed by hand is skipped. Every company gets these two numberings unless it set up its own.
 - **Per-user hidden fields**: each user can hide **optional** fields on any form for themselves only. **Required fields can never be hidden.**
 - **Per-user default values**: each user can set a default value for any field, filled in on new records.
   - Admins can also set defaults **per role or per company** (for example the default warehouse for all cashiers). The user's own default wins.

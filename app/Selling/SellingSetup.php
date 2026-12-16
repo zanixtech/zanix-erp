@@ -38,6 +38,14 @@ class SellingSetup
             }
         }
 
+        // Customers and suppliers are numbered CUST-0001, SUP-0001 ... when their ID is left empty (Hunar, 2026-12-16).
+        // Only where the doc type has no numbering yet, so one a company set up itself is kept.
+        foreach (['customer' => 'CUST-.####', 'supplier' => 'SUP-.####'] as $party => $pattern) {
+            if (($typeId = DB::table('doc_types')->where('name', $party)->value('id')) && ! DB::table('naming_series')->where('doc_type_id', $typeId)->exists()) {
+                DB::table('naming_series')->insert(['doc_type_id' => $typeId, 'company_id' => null, 'pattern' => $pattern, 'is_default' => true, 'created_at' => $now, 'updated_at' => $now]);
+            }
+        }
+
         foreach ([[__('Standard Selling'), true, false], [__('Standard Buying'), false, true]] as [$list, $selling, $buying]) {
             if (! DB::table('price_lists')->where(['selling' => $selling, 'buying' => $buying])->exists() && $company->default_currency_id) {
                 DB::table('price_lists')->insertOrIgnore(['price_list_name' => $list, 'currency_id' => $company->default_currency_id, 'selling' => $selling, 'buying' => $buying,

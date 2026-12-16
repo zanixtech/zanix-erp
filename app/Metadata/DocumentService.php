@@ -78,6 +78,11 @@ class DocumentService
                 $date = $docType->date_field && filled($data[$docType->date_field] ?? null)
                     ? Carbon::parse($data[$docType->date_field]) : null;
                 $data['name'] = $this->naming->next($docType, $company, $date, $namingPattern);
+                // An ID can also be typed (e.g. CUST-0003): a number already taken that way is skipped.
+                for ($tries = 0; $docType->naming_rule === NamingRule::ManualOrSeries && $tries < 1000
+                    && DB::table($docType->table_name)->where('name', $data['name'])->exists(); $tries++) {
+                    $data['name'] = $this->naming->next($docType, $company, $date, $namingPattern);
+                }
             }
 
             if ($docType->is_submittable) {
