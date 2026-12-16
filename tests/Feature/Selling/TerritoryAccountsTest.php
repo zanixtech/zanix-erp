@@ -313,6 +313,7 @@ class TerritoryAccountsTest extends MetadataTestCase
     public function test_a_submitted_invoice_shows_its_total_with_the_currency_and_in_words(): void
     {
         $this->actingAs($this->admin);
+        $this->withoutVite();
         $invoice = $this->sell($this->customer('C-5', $this->zone), '1');
 
         $totals = $this->get("http://acme.zanix.test/next/d/sales_invoice/{$invoice->getKey()}")->assertOk()->inertiaProps('extras.totals');
