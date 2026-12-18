@@ -105,6 +105,12 @@ class PaymentEntryController extends DocumentController
                     $ref['allocated_amount'] = '0.000';
                 }
             }
+            if (! is_numeric($ref['allocated_amount'])) {
+                // "1,000" or "1٬000": left for the field check, which says it must be a number.
+                $data['references'][$i] = $ref;
+
+                continue;
+            }
             $allocated = (string) $ref['allocated_amount'];
             $ref['base_allocated'] = TaxCalculator::round(bcmul($allocated, (string) $invoice->conversion_rate, 9));
             $applied = bcadd($applied, TaxCalculator::round(bcmul($allocated, $nowRate, 9)), 3);
