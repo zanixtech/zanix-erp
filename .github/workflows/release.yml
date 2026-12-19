@@ -42,7 +42,16 @@ jobs:
           # the build travels in that command's input, ahead of deploy.sh, and is removed when it ends.
           { printf "base64 -d > '%s' <<'ZANIX_BUILD_END'\n" "$BUILD"; base64 -w 76 build.tgz
             printf "ZANIX_BUILD_END\ntrap \"rm -f '%s'\" EXIT\n" "$BUILD"; cat deploy/deploy.sh; } > deploy-input.sh
-          ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new "$TARGET" \
+          # The server's firewall sometimes stops answering GitHub for a while (ssh timed out, run 50456922354).
+          # Wait for its ssh port rather than fail: only the port is tried here, so the deploy itself never runs twice.
+          HOST="${TARGET#*@}"
+          for try in $(seq 1 20); do
+            timeout 10 bash -c "exec 3<>/dev/tcp/$HOST/22" 2>/dev/null && break
+            [ "$try" = 20 ] && { echo "::error::The server did not answer on ssh for 20 minutes. Check its firewall for GitHub's address, then re-run this job."; exit 1; }
+            echo "The server does not answer on ssh yet (try $try of 20); waiting a minute."
+            sleep 60
+          done
+          ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "$TARGET" \
             "sudo -u '${{ vars.STAGING_USER }}' -H env ZANIX_UPDATE_ALL=1 ZANIX_BUILD='$BUILD' ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.STAGING_ROOT }}' '${{ github.event.release.tag_name }}'" \
             < deploy-input.sh
 
@@ -71,6 +80,15 @@ jobs:
           # the build travels in that command's input, ahead of deploy.sh, and is removed when it ends.
           { printf "base64 -d > '%s' <<'ZANIX_BUILD_END'\n" "$BUILD"; base64 -w 76 build.tgz
             printf "ZANIX_BUILD_END\ntrap \"rm -f '%s'\" EXIT\n" "$BUILD"; cat deploy/deploy.sh; } > deploy-input.sh
-          ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new "$TARGET" \
+          # The server's firewall sometimes stops answering GitHub for a while (ssh timed out, run 50456922354).
+          # Wait for its ssh port rather than fail: only the port is tried here, so the deploy itself never runs twice.
+          HOST="${TARGET#*@}"
+          for try in $(seq 1 20); do
+            timeout 10 bash -c "exec 3<>/dev/tcp/$HOST/22" 2>/dev/null && break
+            [ "$try" = 20 ] && { echo "::error::The server did not answer on ssh for 20 minutes. Check its firewall for GitHub's address, then re-run this job."; exit 1; }
+            echo "The server does not answer on ssh yet (try $try of 20); waiting a minute."
+            sleep 60
+          done
+          ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "$TARGET" \
             "sudo -u '${{ vars.PRODUCTION_USER }}' -H env ZANIX_BUILD='$BUILD' ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.PRODUCTION_ROOT }}' '${{ github.event.release.tag_name }}'" \
             < deploy-input.sh
