@@ -38,6 +38,12 @@ class StockEntryController extends DocumentController
         private readonly DocumentService $documents,
     ) {}
 
+    /** A line's unit, warehouses, accounts and (issued or moved) rate show as soon as the item is chosen. */
+    public function rowFills(): array
+    {
+        return ['items' => ['s_warehouse_id', 't_warehouse_id', 'uom_id', 'basic_rate', 'expense_account_id', 'cost_center_id']];
+    }
+
     public function prepare(array $data): array
     {
         $type = $data['stock_entry_type'] ?? T::RECEIPT;
@@ -63,8 +69,14 @@ class StockEntryController extends DocumentController
                 if ((int) ($row['t_warehouse_id'] ?? 0) !== (int) $transit) {
                     $row['final_warehouse_id'] = $row['t_warehouse_id'];
                 }
+                // Already sent to transit (the form shows it there): still going where the header says, unless the row said otherwise.
+                $row['final_warehouse_id'] = ($row['final_warehouse_id'] ?? null) ?: ($data['to_warehouse_id'] ?? null);
                 $row['t_warehouse_id'] = $transit;
             } else {
+                // No longer through transit: the goods go straight where they were going.
+                if (filled($row['final_warehouse_id'] ?? null) && $type === T::TRANSFER) {
+                    $row['t_warehouse_id'] = $row['final_warehouse_id'];
+                }
                 $row['final_warehouse_id'] = null;
             }
             $row['uom_id'] = ($row['uom_id'] ?? null) ?: $item?->stock_uom_id;
@@ -79,22 +91,36 @@ class StockEntryController extends DocumentController
                 $row['expense_account_id'] = null;
             }
             $row['cost_center_id'] = ($row['cost_center_id'] ?? null) ?: $company?->default_cost_center_id;
-            if ($type === T::RECEIPT && is_numeric($row['basic_rate'] ?? null)) {
+            if ($type === T::RECEIPT && ! is_numeric($row['basic_rate'] ?? null)) {
+                $row['basic_rate'] = null;
+                $row['amount'] = null;
+            } elseif ($type === T::RECEIPT) {
                 $row['amount'] = Valuation::round(bcmul($qty, (string) $row['basic_rate'], 9));
                 $total = bcadd($total, $row['amount'], 3);
             } elseif ($type !== T::RECEIPT) {
-                // What issued or transferred stock cost is worked out on submit (e.g. again after an amend).
-                $row['basic_rate'] = null;
-                $row['amount'] = null;
+                // What issued or transferred stock costs is worked out again on submit (e.g. after an amend);
+                // until then the line shows what it would cost at the warehouse's rate on the posting date.
+                $rate = $item && filled($row['s_warehouse_id'] ?? null) ? $this->rateAt((int) $item->id, (int) $row['s_warehouse_id'], $data['posting_date'] ?? null) : null;
+                $row['basic_rate'] = $rate === null ? null : Valuation::round(bcmul($rate, (string) $row['conversion_factor'], 9));
+                $row['amount'] = $rate === null ? null : Valuation::round(bcmul($row['transfer_qty'], $rate, 9));
+                $total = bcadd($total, (string) ($row['amount'] ?? '0'), 3);
             }
             $data['items'][$i] = $row;
         }
 
-        if ($type === T::RECEIPT) {
-            $data['total_value'] = $total;
-        }
+        $data['total_value'] = $total;
 
         return $data;
+    }
+
+    /** What one stock unit of the item is worth in the warehouse on the date (its last movement up to then), per the stock unit. */
+    private function rateAt(int $itemId, int $warehouseId, mixed $date): ?string
+    {
+        $on = filled($date) ? Carbon::parse($date)->toDateString() : now()->toDateString();
+        $rate = DB::table('stock_ledger_entries')->where(['item_id' => $itemId, 'warehouse_id' => $warehouseId, 'is_cancelled' => false])
+            ->where('posting_date', '<=', $on)->orderByDesc('posting_date')->orderByDesc('id')->value('valuation_rate');
+
+        return $rate === null ? null : (string) $rate;
     }
 
     public function validate(array $data, ?Document $existing): void
@@ -251,9 +277,10 @@ class StockEntryController extends DocumentController
             $in = collect($rowOf)->filter(fn ($v) => $v === [$r, 'in'])->keys()->first();
             $value = $out !== null ? ltrim($values[$out], '-') : $values[$in];
             $total = bcadd($total, $value, 3);
-            DB::table('stock_entry_details')->where('id', $row->getKey())->update([
-                'amount' => $value, 'basic_rate' => bccomp((string) $row->qty, '0', 6) ? bcdiv($value, (string) $row->qty, 9) : '0',
-            ]);
+            // A receipt keeps the rate typed; what was issued or moved shows what it cost (to the 3 decimals the field holds, so an amend can save it).
+            DB::table('stock_entry_details')->where('id', $row->getKey())->update(['amount' => $value] + ($out === null ? [] : [
+                'basic_rate' => bccomp((string) $row->qty, '0', 6) ? Valuation::round(bcdiv($value, (string) $row->qty, 9)) : '0',
+            ]));
 
             if (! $row->expense_account_id || bccomp($value, '0', 3) === 0) {
                 continue;

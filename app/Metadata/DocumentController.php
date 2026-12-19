@@ -37,6 +37,17 @@ abstract class DocumentController
     }
 
     /**
+     * The same for table rows: row fields the form fills from prepare() while
+     * they are left empty (e.g. a stock entry line's unit and warehouses).
+     *
+     * @return array<string, list<string>> table field => row field names
+     */
+    public function rowFills(): array
+    {
+        return [];
+    }
+
+    /**
      * After field validation on every save: rules across fields (a balanced
      * journal entry, accounts of the right company ...). Throw a
      * ValidationException keyed by field (rows as "items.1.qty").
