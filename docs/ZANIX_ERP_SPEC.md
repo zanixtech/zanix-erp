@@ -438,6 +438,7 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 
 ### 9.3 Mobile app
 - Later, in **Flutter**. Not part of the initial build, but every feature must be usable through the API.
+- The app signs in through the API (`POST /api/v1/auth/token`: email, password and the authenticator code, same lockout and security log as the web; a 90-day token, refused once the person is turned off; someone who must use an authenticator app sets it up on the web first). Beside documents, the API gives who is signed in with their restrictions and permissions (`/me`), a document's buttons (`/{doctype}/{id}/actions`), live totals without saving (`/{doctype}/calculate`) and the fixed reports (`/reports`). (Hunar, 2026-12-16)
 
 ### 9.4 ERPNext → Zanix migration tool (required)
 - Moves existing ERPNext customers onto Zanix: **masters** (customers, suppliers, items, chart of accounts and so on), **opening balances**, **open documents** (for example unpaid invoices), and **history**.
