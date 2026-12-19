@@ -8,9 +8,11 @@ use App\Forms\Input;
 use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
+use App\Metadata\DocumentActions;
 use App\Metadata\DocumentService;
 use App\Metadata\FieldDefaults;
 use App\Metadata\FieldType;
+use App\Metadata\FormCalculation;
 use App\Metadata\LinkOptions;
 use App\Metadata\NamingSeriesGenerator;
 use App\Metadata\UserFormPreferences;
@@ -28,9 +30,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -159,29 +159,19 @@ final class DocumentFormController
     }
 
     /** A button the doc type adds (e.g. "Receive" on a transfer in transit), with its questions answered. */
-    public function action(Request $request, string $subdomain, string $doctype, int $id, string $name): RedirectResponse
+    public function action(Request $request, string $subdomain, string $doctype, int $id, string $name, DocumentActions $actions): RedirectResponse
     {
         [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
         $document = $this->find($docType, $user, $id);
-        $custom = collect($docType->controllerInstance()->actions())->first(fn (DocumentAction $a) => $a->name === $name);
-        abort_unless($custom && ($custom->visible)($document, $user), 404);
+        $custom = $actions->find($docType, $document, $user, $name);
 
-        $inputs = $custom->form instanceof \Closure ? ($custom->form)($document) : $custom->form;
-        $data = collect($inputs)->mapWithKeys(fn (Input $input) => [$input->name => $input->type === Input::FILE
-            ? $this->storeUpload($request, $input)
-            : $request->input('data.'.$input->name)])->all();
-        $missing = collect($inputs)->first(fn (Input $input) => $input->required && $input->isVisible($data) && blank($data[$input->name]));
-        if ($missing) {
-            throw ValidationException::withMessages(['data.'.$missing->name => __(':attribute is required. Enter a value for it.', ['attribute' => $missing->label])]);
-        }
+        $data = $actions->answers($request, $custom, $document);
 
         $url = null;
-        $result = $this->attempt(function () use ($custom, $document, $user, $data, &$url) {
-            // All or nothing: a button's steps (e.g. using credit: allocations, then what is owed) commit together, under their locks.
-            $result = DB::transaction(fn () => ($custom->handler)($document, $user, $data));
-            is_string($result) && $url = $result;
+        $result = $this->attempt(function () use ($actions, $custom, $document, $user, $data, &$url) {
+            [$result, $url] = $actions->run($custom, $document, $user, $data);
 
-            return $result instanceof Document ? $result : $document;
+            return $result;
         }, asNotice: true);
         if (! $result instanceof Document) {
             return $result;
@@ -202,9 +192,9 @@ final class DocumentFormController
     {
         [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
         $document = $this->find($docType, $user, $id);
-        $custom = collect($docType->controllerInstance()->actions())->first(fn (DocumentAction $a) => $a->name === $name);
-        abort_unless($custom && ($custom->visible)($document, $user), 404);
-        $input = collect($custom->form instanceof \Closure ? ($custom->form)($document) : $custom->form)->first(fn (Input $i) => $i->name === $field && $i->link !== null);
+        $actions = app(DocumentActions::class);
+        $custom = $actions->find($docType, $document, $user, $name);
+        $input = collect($actions->inputs($custom, $document))->first(fn (Input $i) => $i->name === $field && $i->link !== null);
         abort_unless($input, 404);
 
         return response()->json(collect(app(LinkOptions::class)->search($input->link, (string) $request->query('q')))
@@ -230,70 +220,29 @@ final class DocumentFormController
     }
 
     /**
+     * The worked-out fields (line amounts, totals, outstanding …) for the values on the
+     * form, as saving would make them (App\Metadata\FormCalculation): read-only fields,
+     * and fields saving fills while they are empty. Nothing typed is changed.
+     */
+    public function calculate(Request $request, string $subdomain, string $doctype, FormCalculation $calculation): JsonResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        try {
+            $answer = $calculation->for($docType, $this->fromScreen($docType, (array) $request->input('values', [])), $user);
+        } catch (\Throwable) {
+            return response()->json(['values' => (object) [], 'fills' => (object) [], 'labels' => (object) []]); // not enough on the form yet: nothing to show
+        }
+
+        return response()->json(array_map(fn (array $part) => (object) $part, $answer));
+    }
+
+    /**
      * The fields filled from the record a link now points at (ERPNext's "fetch
      * from"), e.g. a sales invoice's territory from its customer: the form
      * shows them as soon as the link is chosen.
      *
      * @return JsonResponse list of {name, value, label}
      */
-    /**
-     * The worked-out fields (line amounts, totals, outstanding …) for the values on the
-     * form, as saving would make them. Only read-only fields come back, so nothing typed is changed.
-     */
-    public function calculate(Request $request, string $subdomain, string $doctype): JsonResponse
-    {
-        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
-        try {
-            $data = $this->documents->preview($docType, $this->fromScreen($docType, (array) $request->input('values', [])), $user);
-        } catch (\Throwable) {
-            return response()->json(['values' => (object) [], 'fills' => (object) [], 'labels' => (object) []]); // not enough on the form yet: nothing to show
-        }
-
-        $values = [];
-        $labels = [];
-        foreach ($docType->dataFields() as $field) {
-            if ($field->is_read_only && array_key_exists($field->fieldname, $data) && $field->fieldtype !== FieldType::Table) {
-                $values[$field->fieldname] = $data[$field->fieldname];
-                if ($field->fieldtype === FieldType::Link && filled($data[$field->fieldname])) {
-                    $labels[$field->fieldname] = [(string) $data[$field->fieldname] => app(LinkOptions::class)->label((string) $field->linkTarget(), $data[$field->fieldname])];
-                }
-            }
-        }
-        // Fields saving fills when left empty (sent empty by the form when it filled them itself).
-        $fills = [];
-        foreach ($docType->controllerInstance()->formFills() as $name) {
-            $field = $docType->field($name);
-            $fills[$name] = $data[$name] ?? null;
-            if ($field?->fieldtype === FieldType::Link && filled($fills[$name])) {
-                $labels[$name] = [(string) $fills[$name] => app(LinkOptions::class)->label((string) $field->linkTarget(), $fills[$name])];
-            }
-        }
-        $rowFills = [];
-        $rowFillNames = $docType->controllerInstance()->rowFills();
-        foreach ($docType->tableFields() as $table) {
-            $child = $docType->childDocType($table);
-            // With "is free": a free line the rules add may move, so the form pairs free and paid lines apart.
-            $readOnly = $child->dataFields()->filter(fn (DocField $f) => $f->is_read_only || $f->fieldname === 'is_free_item')->pluck('fieldname');
-            $fillNames = $rowFillNames[$table->fieldname] ?? [];
-            $rows = collect($data[$table->fieldname] ?? [])->values()->map(fn ($row) => (array) $row);
-            $values[$table->fieldname] = $rows->map(fn (array $row) => collect($row)->only($readOnly->merge($fillNames))->all())->all();
-            if ($fillNames) {
-                $rowFills[$table->fieldname] = $fillNames;
-            }
-            // Names for the links the rows show (a unit, a warehouse ...), or the form would show their numbers.
-            foreach ($child->dataFields() as $field) {
-                if ($field->fieldtype !== FieldType::Link || (! $field->is_read_only && ! in_array($field->fieldname, $fillNames, true))) {
-                    continue;
-                }
-                foreach ($rows->pluck($field->fieldname)->filter(fn ($v) => filled($v))->unique() as $id) {
-                    $labels[$table->fieldname.'.'.$field->fieldname][(string) $id] = app(LinkOptions::class)->label((string) $field->linkTarget(), $id);
-                }
-            }
-        }
-
-        return response()->json(['values' => (object) $values, 'fills' => (object) $fills, 'rowFills' => (object) $rowFills, 'labels' => (object) $labels]);
-    }
-
     public function fetched(Request $request, string $subdomain, string $doctype, string $field): JsonResponse
     {
         [$docType] = $this->open($request, $doctype, PermissionType::Read);
@@ -342,23 +291,6 @@ final class DocumentFormController
      * A file a button asks for (e.g. a bank statement's CSV): kept where the
      * question says, and handed to the button as its path there.
      */
-    private function storeUpload(Request $request, Input $input): ?string
-    {
-        $file = $request->file('data.'.$input->name);
-        if (! $file instanceof UploadedFile) {
-            return null;
-        }
-        if (! $file->isValid()) {
-            throw ValidationException::withMessages(['data.'.$input->name => __(':attribute didn\'t arrive complete. Choose the file again.', ['attribute' => $input->label])]);
-        }
-        if ($input->accept !== [] && ! in_array($file->getMimeType(), $input->accept, true) && ! in_array($file->getClientMimeType(), $input->accept, true)) {
-            throw ValidationException::withMessages(['data.'.$input->name => __(':attribute needs another kind of file (:file isn\'t one). Choose the right file.', ['attribute' => $input->label, 'file' => $file->getClientOriginalName()])]);
-        }
-        [$disk, $directory] = $input->storage ?? ['local', 'uploads'];
-
-        return $file->store($directory, $disk) ?: null;
-    }
-
     /** A record outside the user's restrictions doesn't exist for them. */
     private function find(DocType $docType, User $user, int $id): Document
     {
@@ -444,16 +376,7 @@ final class DocumentFormController
                 'amend' => $docType->is_submittable && $status === DocStatus::Cancelled && $can(PermissionType::Create) ? ['label' => __('Amend')] : null,
                 'delete' => $isDraft && $can(PermissionType::Delete) ? ['label' => __('Delete'), 'confirm' => __('Delete :doctype :name?', $what())] : null,
             ]) : [],
-            'actions' => $document ? collect($docType->controllerInstance()->actions())
-                ->filter(fn (DocumentAction $a) => ($a->visible)($document, $user))
-                ->map(fn (DocumentAction $a) => [
-                    'name' => $a->name,
-                    'label' => $a->label,
-                    'icon' => $a->icon,
-                    'primary' => $a->primary,
-                    'fields' => array_map(fn (Input $input) => $input->toArray([]) + ['value' => $input->default instanceof \Closure ? ($input->default)() : $input->default],
-                        $a->form instanceof \Closure ? ($a->form)($document) : $a->form),
-                ])->values()->all() : [],
+            'actions' => $document ? array_map(fn (DocumentAction $a) => app(DocumentActions::class)->describe($a, $document), app(DocumentActions::class)->available($docType, $document, $user)) : [],
             'extras' => $extras,
             'urls' => [
                 'list' => '/next/d/'.$docType->name,

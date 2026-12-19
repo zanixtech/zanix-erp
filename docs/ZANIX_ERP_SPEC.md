@@ -438,6 +438,7 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 
 ### 9.3 Mobile app
 - Later, in **Flutter**. Not part of the initial build, but every feature must be usable through the API.
+- The app signs in through the API (`POST /api/v1/auth/token`: email, password and the authenticator code, same lockout and security log as the web; a 90-day token, refused once the person is turned off; someone who must use an authenticator app sets it up on the web first). Beside documents, the API gives who is signed in with their restrictions and permissions (`/me`), a document's buttons (`/{doctype}/{id}/actions`), live totals without saving (`/{doctype}/calculate`) and the fixed reports (`/reports`). (Hunar, 2026-12-16)
 
 ### 9.4 ERPNext → Zanix migration tool (required)
 - Moves existing ERPNext customers onto Zanix: **masters** (customers, suppliers, items, chart of accounts and so on), **opening balances**, **open documents** (for example unpaid invoices), and **history**.
@@ -445,6 +446,7 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 - Must support **ERPNext versions 15 and 16** (the versions Aga's customers run).
 - Test against a real copy of one customer's ERPNext data (Aga will provide it when ready) before any real switch.
 - Imported documents are kept as they were in ERPNext and can't be cancelled, except **sales invoices**: these cancel like Zanix's own (payments, returns and discounts on them first), their goods go back into stock and later documents are re-costed. Corrections to anything else are made with new documents (Hunar, 2026-12-16).
+- Running the import again adds only what is new; payments and returns brought over then settle the invoices brought over before. A stock movement ERPNext left with no value (a recalculation it never finished) is repaired with `zanix:erpnext:repair-stock {subdomain} [--apply]`: it values the movement, re-costs what came after it and posts each change under its own document, on the stock account that document used in ERPNext (Hunar, 2026-12-16).
 
 ## 10. Build order
 
