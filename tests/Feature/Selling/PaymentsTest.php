@@ -141,6 +141,22 @@ class PaymentsTest extends MetadataTestCase
         $this->assertSame('100000.000', (string) DB::table('payment_schedules')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->sum('outstanding'));
     }
 
+    public function test_an_allocation_that_is_not_a_number_is_a_field_error_not_a_crash(): void
+    {
+        $invoice = $this->invoice('100000', now()->toDateString());
+
+        foreach (['1,000', '1٬000', 'all'] as $typed) {
+            try {
+                $this->pay([['payment_method_id' => $this->cash, 'amount' => '50000']], [['reference_name' => $invoice->name, 'allocated_amount' => $typed]]);
+                $this->fail("{$typed} was saved");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('references.0.allocated_amount', $e->errors(), $typed);
+                $this->assertStringContainsString('must be a number', $e->errors()['references.0.allocated_amount'][0]);
+            }
+        }
+        $this->assertSame('100000.000', (string) $invoice->refresh()->outstanding_amount);
+    }
+
     public function test_the_receivable_report_ages_by_due_date(): void
     {
         $this->invoice('100000', now()->subDays(45)->toDateString());
