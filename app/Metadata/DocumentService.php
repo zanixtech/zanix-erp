@@ -95,6 +95,26 @@ class DocumentService
         });
     }
 
+    /**
+     * What saving would work out (line amounts, totals …), without saving: the
+     * form shows it as the user types. Nothing is kept, even if a step writes.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function preview(DocType $docType, array $input, ?User $user = null): array
+    {
+        $company = $this->companyFor($docType, $input, $user);
+        $data = array_merge($this->defaults->for($docType, $user, $company), $this->writable($docType, $input));
+
+        DB::beginTransaction();
+        try {
+            return $docType->controllerInstance()->prepare($data);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
     /** @param array<string, mixed> $input */
     public function update(Document $document, array $input, ?User $user = null): Document
     {
@@ -186,7 +206,7 @@ class DocumentService
         return DB::transaction(function () use ($document, $docType, $user) {
             $document = $this->lock($document);
 
-            if (Links::imported($docType->name, (int) $document->getKey())) {
+            if (Links::locked($docType->name, (int) $document->getKey())) {
                 throw ValidationException::withMessages(['docstatus' => __(':doctype :name came over from ERPNext and is kept exactly as it was there, so it can\'t be cancelled. To correct it, make a new document, for example a return, a payment or a journal entry.', [
                     'doctype' => $docType->displayLabel(), 'name' => $document->name,
                 ])]);

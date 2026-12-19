@@ -45,12 +45,14 @@ class Referrals
     }
 
     /** The discount off a total (the invoice's lines after their own discounts). */
-    public function discount(?object $referral, string $total): string
+    public function discount(?object $referral, string $total, string $rate = '1'): string
     {
         if (! $referral || ! is_numeric($referral->discount_value) || bccomp($total, '0', 3) <= 0) {
             return '0.000';
         }
-        $discount = $referral->discount_type === 'Amount' ? bcadd((string) $referral->discount_value, '0', 3)
+        // A fixed amount is in the company's currency: in the invoice's, it is that amount at the invoice's rate.
+        $discount = $referral->discount_type === 'Amount'
+            ? (is_numeric($rate) && bccomp($rate, '0', 9) > 0 ? bcadd(bcdiv((string) $referral->discount_value, $rate, 9), '0.0005', 3) : bcadd((string) $referral->discount_value, '0', 3))
             : bcadd(bcdiv(bcmul($total, (string) $referral->discount_value, 9), '100', 9), '0.0005', 3);
 
         return bccomp($discount, $total, 3) > 0 ? $total : $discount;

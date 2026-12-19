@@ -80,6 +80,11 @@ class AssetController extends DocumentController
         if ($category) {
             $errors += self::settingsErrors($data);
         }
+        // Already partly depreciated: the life is what is left (the category's is a new asset's whole life).
+        if (is_numeric($data['opening_accumulated_depreciation'] ?? null) && bccomp((string) $data['opening_accumulated_depreciation'], '0', 3) > 0
+            && blank($data['useful_life_months'] ?? null) && ! isset($errors['useful_life_months'])) {
+            $errors['useful_life_months'] = __('This asset is already partly depreciated: enter its remaining life in months, from "Depreciation Starts".');
+        }
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }

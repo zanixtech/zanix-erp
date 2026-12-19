@@ -136,7 +136,7 @@ class SellingControlsTest extends MetadataTestCase
 
     public function test_a_refund_needs_approval(): void
     {
-        $invoice = $this->documents->submit($this->draft([['item_id' => $this->service, 'qty' => '1']]), $this->cashier);
+        $invoice = $this->paid($this->documents->submit($this->draft([['item_id' => $this->service, 'qty' => '1']]), $this->cashier));
         $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->cashier);
         $return = $this->documents->update($return, ['refund_mode' => 'Refund', 'payment_method_id' => DB::table('payment_methods')->where('method_name', 'Cash')->value('id')], $this->cashier);
 
@@ -147,9 +147,19 @@ class SellingControlsTest extends MetadataTestCase
         $this->assertSame('Submitted', $return->refresh()->status);
     }
 
-    public function test_a_manager_approves_their_own_refund(): void
+    public function test_returning_an_unpaid_sale_pays_nothing_back_so_needs_no_approval(): void
     {
         $invoice = $this->documents->submit($this->draft([['item_id' => $this->service, 'qty' => '1']]), $this->cashier);
+        $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->cashier);
+        $return = $this->documents->update($return, ['refund_mode' => 'Refund', 'payment_method_id' => DB::table('payment_methods')->where('method_name', 'Cash')->value('id')], $this->cashier);
+
+        $this->documents->submit($return, $this->cashier);
+        $this->assertSame(['Submitted', '0.000'], [$return->refresh()->status, (string) $invoice->refresh()->outstanding_amount]);
+    }
+
+    public function test_a_manager_approves_their_own_refund(): void
+    {
+        $invoice = $this->paid($this->documents->submit($this->draft([['item_id' => $this->service, 'qty' => '1']]), $this->cashier));
         $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->manager);
         $return = $this->documents->update($return, ['refund_mode' => 'Refund', 'payment_method_id' => DB::table('payment_methods')->where('method_name', 'Cash')->value('id')], $this->manager);
 
@@ -188,6 +198,16 @@ class SellingControlsTest extends MetadataTestCase
             ->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertContains('Selling below cost', array_column(session(NoticeDisplay::SESSION_KEY, []), 'title'));
+    }
+
+    /** Paid in cash: a refund pays back only what was paid (an unpaid sale just owes less). */
+    private function paid(Document $invoice): Document
+    {
+        $this->documents->submit($this->documents->create(DocType::named('payment_entry'), ['customer_id' => $this->customer,
+            'lines' => [['payment_method_id' => DB::table('payment_methods')->where('method_name', 'Cash')->value('id'), 'amount' => (string) $invoice->refresh()->outstanding_amount]],
+            'references' => [['reference_name' => $invoice->name]]], $this->admin), $this->admin);
+
+        return $invoice->refresh();
     }
 
     private function draft(array $items, string $type = 'sales_invoice'): Document

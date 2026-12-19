@@ -61,6 +61,7 @@ final class UiStrings
             'Save changes' => __('Save changes'),
             'Amended from :name' => __('Amended from :name'),
             'Some values need fixing. The fields are marked below.' => __('Some values need fixing. The fields are marked below.'),
+            'Help' => __('Help'),
             'Add row' => __('Add row'),
             'Move up' => __('Move up'),
             'Move down' => __('Move down'),

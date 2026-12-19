@@ -22,6 +22,21 @@ class OpenApiBuilder
     public function build(User $user): array
     {
         $paths = [
+            '/auth/token' => [
+                'post' => ['summary' => 'Sign in from an app: a token for 90 days', 'tags' => ['Account'], 'security' => [],
+                    'description' => 'Email and password; with an authenticator app also `code` (or `recovery_code`). Five wrong tries lock the account for 15 minutes, as on the web.',
+                    'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['type' => 'object', 'required' => ['email', 'password'], 'properties' => [
+                        'email' => ['type' => 'string'], 'password' => ['type' => 'string'], 'code' => ['type' => 'string'], 'recovery_code' => ['type' => 'string'],
+                        'device_name' => ['type' => 'string', 'description' => 'Shown in the person\'s API tokens list; default "Zanix Field"'],
+                    ]]]]],
+                    'responses' => ['201' => ['description' => '{token, expires_at, me}'], '422' => $this->error('Wrong email or password, code needed or wrong, or account locked')]],
+                'delete' => ['summary' => 'Sign out: this token stops working', 'tags' => ['Account'], 'responses' => ['200' => ['description' => 'OK']]],
+            ],
+            '/me' => ['get' => ['summary' => 'Who is signed in: company, roles, restrictions (allowed companies, branches, warehouses, cash boxes; null = all) and permissions per document type', 'tags' => ['Account'], 'responses' => ['200' => ['description' => 'OK']]]],
+            '/reports' => ['get' => ['summary' => 'Reports you can open, with their filters', 'tags' => ['Reports'], 'responses' => ['200' => ['description' => 'OK']]]],
+            '/reports/{key}' => ['get' => ['summary' => 'Run a report: filters as query parameters, defaults for the rest; every row', 'tags' => ['Reports'],
+                'parameters' => [['name' => 'key', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'example' => 'stock-balance']]],
+                'responses' => ['200' => ['description' => '{key, label, filters, columns, rows, totals, currency}'], '404' => $this->error('No such report, or not yours to open'), '422' => $this->error('A filter is wrong')]]],
             '/doctypes' => ['get' => ['summary' => 'Document types you can see, with their fields', 'tags' => ['Metadata'], 'responses' => ['200' => ['description' => 'OK']]]],
         ];
         $schemas = [
@@ -69,6 +84,18 @@ class OpenApiBuilder
                 }
             }
 
+            $paths["/{$name}/calculate"] = ['post' => ['summary' => 'Work out totals without saving (line amounts, taxes, outstanding ...)', 'tags' => $tag,
+                'description' => 'Send the document as for create. `values` holds the worked-out fields, `fills` and `rowFills` the fields saving fills while empty, `labels` the names of links among them.',
+                'requestBody' => ['content' => ['application/json' => ['schema' => $ref]]],
+                'responses' => ['200' => ['description' => '{data: {values, fills, rowFills, labels}}']] + $errors]];
+            $paths["/{$name}/{id}/actions"] = ['get' => ['summary' => 'Buttons you can press on it now (e.g. Add payment), with their questions', 'tags' => $tag,
+                'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']]],
+                'responses' => ['200' => ['description' => 'OK']] + $errors]];
+            $paths["/{$name}/{id}/actions/{action}"] = ['post' => ['summary' => 'Press a button; answers as `data`', 'tags' => $tag,
+                'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']], ['name' => 'action', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']]],
+                'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => ['data' => ['type' => 'object']]]]]],
+                'responses' => ['200' => ['description' => '{message, data, doctype, url}: the document to show next (it may be a new one, e.g. a payment)']] + $errors]];
+
             $paths["/{$name}/{id}/pdf"] = ['get' => ['summary' => 'PDF in any language', 'tags' => $tag, 'parameters' => [
                 ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
                 ['name' => 'lang', 'in' => 'query', 'schema' => ['type' => 'string', 'example' => 'ckb']],
@@ -82,7 +109,7 @@ class OpenApiBuilder
                 'title' => 'Zanix ERP API',
                 'version' => 'v1',
                 'description' => "Every document type of this company, with its custom fields.\n\n"
-                    ."Authenticate with a personal API token: `Authorization: Bearer <token>` (your menu → API tokens).\n"
+                    ."Authenticate with a personal API token: `Authorization: Bearer <token>` (your menu → API tokens), or sign in from an app with POST /auth/token.\n"
                     ."Amounts are exact decimal strings; dates are YYYY-MM-DD; links are record ids.\n"
                     .'Errors explain what failed and how to fix it, in the language of `Accept-Language` (en, ckb, ar).',
             ],

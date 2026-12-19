@@ -174,6 +174,28 @@ class StockLedgerTest extends MetadataTestCase
         $this->assertInSync();
     }
 
+    public function test_an_imported_transfer_without_row_links_passes_the_change_to_the_same_item(): void
+    {
+        $lamp = $this->documents->create(DocType::named('item'), [
+            'name' => 'LAMP', 'item_name' => 'Desk lamp', 'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Products')->value('id'), 'stock_uom_id' => $this->uom('Piece'),
+        ], $this->admin)->id;
+        $this->receive('03-01', '10', '1000');
+        $this->entry(T::RECEIPT, '03-01', [['item_id' => $lamp, 'qty' => '10', 'basic_rate' => '700', 't_warehouse_id' => $this->main]]);
+        $transfer = $this->entry(T::TRANSFER, '03-10', [
+            ['item_id' => $lamp, 'qty' => '4', 's_warehouse_id' => $this->main, 't_warehouse_id' => $this->shop],
+            ['qty' => '5', 's_warehouse_id' => $this->main, 't_warehouse_id' => $this->shop],
+        ]);
+        // Rows imported from ERPNext have no link to the document row.
+        DB::table('stock_ledger_entries')->where(['voucher_type' => 'stock_entry', 'voucher_id' => $transfer->id])->update(['voucher_detail_id' => null]);
+
+        $this->receive('02-20', '10', '500');
+
+        $this->assertBin($this->shop, '5', '2500.000');
+        $lampBin = DB::table('bins')->where(['item_id' => $lamp, 'warehouse_id' => $this->shop])->first();
+        $this->assertSame('2800.000', (string) $lampBin->stock_value, 'The lamps that arrived keep their own value');
+        $this->assertInSync();
+    }
+
     public function test_cancelling_a_receipt_that_later_stock_depends_on_is_refused(): void
     {
         $receipt = $this->receive('03-01', '10', '1000');

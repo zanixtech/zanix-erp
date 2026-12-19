@@ -156,6 +156,28 @@ abstract class TransactionController extends DocumentController
         return $this->postsReceivable();
     }
 
+    /**
+     * A line's net amount before its share of the document discount, booked as the full sale with a discount account.
+     * With a tax included in the price the share was cut from the price with tax, so only its part without tax is added back.
+     */
+    protected function beforeDiscount(object $row): string
+    {
+        $share = (string) ($row->distributed_discount_amount ?? '0') ?: '0';
+        if (bccomp($share, '0', 3) === 0) {
+            return (string) $row->net_amount;
+        }
+        $after = $this->afterDiscount($row, $share);
+        $withoutTax = bccomp($after, '0', 3) !== 0 ? TaxCalculator::round(bcdiv(bcmul($share, (string) $row->net_amount, 12), $after, 12)) : $share;
+
+        return bcadd((string) $row->net_amount, $withoutTax, 3);
+    }
+
+    /** A line's amount after its share of the document discount (an invoice line's amount is before it). */
+    protected function afterDiscount(object $row, string $share): string
+    {
+        return bcsub((string) $row->amount, $share, 3);
+    }
+
     /** Lines that take goods out of stock keep their cost-of-goods account. */
     protected function hasCogsAccount(): bool
     {
@@ -224,7 +246,9 @@ abstract class TransactionController extends DocumentController
             }
             if ($territory && $this->hasDocumentDiscount() && ! is_numeric($data['additional_discount_percentage'] ?? null) && ! is_numeric($data['discount_amount'] ?? null)) {
                 $data['additional_discount_percentage'] = $territory->discount_percentage !== null && bccomp((string) $territory->discount_percentage, '0', 9) > 0 ? $territory->discount_percentage : null;
-                $data['discount_amount'] = $territory->discount_amount !== null && bccomp((string) $territory->discount_amount, '0', 3) > 0 ? $territory->discount_amount : null;
+                // The usual amount is in the company's currency: in the document's own.
+                $data['discount_amount'] = $territory->discount_amount !== null && bccomp((string) $territory->discount_amount, '0', 3) > 0 && is_numeric($data['conversion_rate'] ?? null) && bccomp((string) $data['conversion_rate'], '0', 9) > 0
+                    ? TaxCalculator::round(bcdiv((string) $territory->discount_amount, (string) $data['conversion_rate'], 12)) : null;
             }
             // An invoice posts to the customer's receivable account and books its discount to the territory's discount account (a return: its invoice's).
             if ($this->postsReceivable() && ! $this instanceof ReturnController) {
@@ -406,13 +430,17 @@ abstract class TransactionController extends DocumentController
         }
         $territory = PartyAccounts::territory($company->id, $customer->territory_id ? (int) $customer->territory_id : null);
         $usual = fn (?string $v, int $scale) => $v !== null && bccomp($v, '0', $scale) > 0 ? $v : null;
+        // The usual amount is in the company's currency: offered when the document will be in it too (else saving converts it).
+        $list = $customer->default_price_list_id ?: DB::table('price_lists')->where(['selling' => true, 'is_enabled' => true])->orderBy('id')->value('id');
+        $listCurrency = $list ? DB::table('price_lists')->where('id', $list)->value('currency_id') : null;
+        $inCompanyCurrency = ! $listCurrency || (int) $listCurrency === (int) $company->default_currency_id;
 
         // Empty ones too: a value filled for the customer chosen before is cleared.
         return [
             'set_warehouse_id' => $territory?->warehouse_id,
             ...($this->hasDocumentDiscount() ? [
                 'additional_discount_percentage' => $usual($territory?->discount_percentage, 9),
-                'discount_amount' => $usual($territory?->discount_amount, 3),
+                'discount_amount' => $inCompanyCurrency ? $usual($territory?->discount_amount, 3) : null,
             ] : []),
             ...($this->postsReceivable() ? [
                 'receivable_account_id' => PartyAccounts::receivable($company, (int) $customer->id),

@@ -119,6 +119,9 @@ class JournalEntryController extends DocumentController
     public function beforeCancel(Document $document): void
     {
         app(FiscalYears::class)->requireOpen((int) $document->company_id, $document->posting_date, cancelling: true);
+        if (app(Depreciation::class)->isUnlinkedScrap($document)) {
+            throw ValidationException::withMessages(['docstatus' => __('This entry scrapped an asset before scrapping could be undone, so cancelling it would leave the asset scrapped with its value back in the books. Post a correcting journal entry instead.')]);
+        }
     }
 
     public function onCancel(Document $document): void

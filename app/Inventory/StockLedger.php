@@ -28,6 +28,9 @@ class StockLedger
     /** Movements whose own value change is posted by the caller, not corrected (e.g. a receipt re-costed by landed costs). */
     private array $skip = [];
 
+    /** False while the caller posts every correction itself (recalculate()). */
+    private bool $corrects = true;
+
     public function __construct(private readonly GeneralLedger $ledger) {}
 
     /**
@@ -105,6 +108,22 @@ class StockLedger
         $after = DB::table('stock_ledger_entries')->whereIn('id', array_keys($rates))->pluck('stock_value_difference', 'id');
 
         return collect($rates)->mapWithKeys(fn ($rate, $id) => [$id => bcsub((string) $after[$id], $before[$id], 3)])->all();
+    }
+
+    /**
+     * Recalculates an item's movements in a warehouse from $from on, and the other side of
+     * transfers they feed, without posting corrections: the caller posts them (e.g. a repair
+     * of imported history whose warehouses each had their own stock account in ERPNext).
+     */
+    public function recalculate(int $companyId, int $itemId, int $warehouseId, string $from): void
+    {
+        $this->lock([['item_id' => $itemId, 'warehouse_id' => $warehouseId]]);
+        $this->corrects = false;
+        try {
+            $this->repost(Company::query()->findOrFail($companyId), $itemId, $warehouseId, $from, ['', 0]);
+        } finally {
+            $this->corrects = true;
+        }
     }
 
     /** Marks the voucher's movements cancelled and recalculates what came after. */
@@ -202,8 +221,11 @@ class StockLedger
                 $this->correct($row, bcsub($difference, $oldDifference, 3), $company);
 
                 // The other side of a transfer received this value: recalculate it too.
-                $other = DB::table('stock_ledger_entries')->where(['voucher_type' => $row->voucher_type, 'voucher_id' => $row->voucher_id, 'voucher_detail_id' => $row->voucher_detail_id, 'is_cancelled' => false])
-                    ->where('id', '<>', $row->id)->where('actual_qty', '>', 0)->first();
+                // Rows imported from ERPNext carry no row link: there, the other side is the same item and quantity.
+                $other = DB::table('stock_ledger_entries')->where(['voucher_type' => $row->voucher_type, 'voucher_id' => $row->voucher_id, 'is_cancelled' => false])
+                    ->when($row->voucher_detail_id, fn ($q) => $q->where('voucher_detail_id', $row->voucher_detail_id),
+                        fn ($q) => $q->whereNull('voucher_detail_id')->where('item_id', $row->item_id)->where('actual_qty', bcmul($qty, '-1', 6)))
+                    ->where('id', '<>', $row->id)->where('actual_qty', '>', 0)->orderBy('id')->first();
                 if ($other && bccomp($qty, '0', 6) < 0) {
                     DB::table('stock_ledger_entries')->where('id', $other->id)->update(['incoming_rate' => bcdiv(bcmul($difference, '-1', 3), (string) $other->actual_qty, 9)]);
                     $cascade[] = [(int) $other->item_id, (int) $other->warehouse_id, (string) $other->posting_date];
@@ -228,7 +250,7 @@ class StockLedger
     /** A later voucher's stock value changed by $delta: post the correction under that voucher. */
     private function correct(object $row, string $delta, Company $company): void
     {
-        if (! $row->expense_account_id || ! $company->default_inventory_account_id) {
+        if (! $this->corrects || ! $row->expense_account_id || ! $company->default_inventory_account_id) {
             return; // a transfer between warehouses on the same stock account
         }
 

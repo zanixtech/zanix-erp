@@ -156,10 +156,23 @@ abstract class ReturnController extends TransactionController
             $method = DB::table('payment_methods')->find($data['payment_method_id'] ?? null);
             if (! $method || (int) $method->company_id !== (int) $data['company_id'] || ! $method->is_enabled) {
                 $errors['payment_method_id'] = __('Choose how the money is refunded (a payment method of this company).');
+            } elseif ($error = $this->refundCurrencyError($method, $data)) {
+                $errors['payment_method_id'] = $error;
             }
         }
 
         return $errors;
+    }
+
+    /** The refund is posted in the return's currency: the method's cash or bank account must be in it too. */
+    private function refundCurrencyError(object $method, array $data): ?string
+    {
+        $company = Company::query()->find($data['company_id']);
+        $accountCurrency = DB::table('accounts')->where('id', $method->account_id)->value('account_currency_id') ?: $company?->default_currency_id;
+        $returnCurrency = filled($data['currency_id'] ?? null) ? (int) $data['currency_id'] : (int) $company?->default_currency_id;
+
+        return (int) $accountCurrency !== $returnCurrency
+            ? __(':method is in another currency than the return. Choose a method in the return\'s currency, or give credit on account.', ['method' => $method->method_name]) : null;
     }
 
     private function noReceiptErrors(array $data): array
@@ -174,6 +187,8 @@ abstract class ReturnController extends TransactionController
             $method = DB::table('payment_methods')->find($data['payment_method_id'] ?? null);
             if (! $method || (int) $method->company_id !== (int) $data['company_id'] || ! $method->is_enabled) {
                 $errors['payment_method_id'] = __('Choose how the money is refunded (a payment method of this company).');
+            } elseif ($error = $this->refundCurrencyError($method, $data)) {
+                $errors['payment_method_id'] = $error;
             }
         }
 
@@ -209,15 +224,22 @@ abstract class ReturnController extends TransactionController
             DB::table($this->invoiceType().'_items')->where('id', $line->id)->update(['returned_qty' => $returned]);
         }
 
-        $this->post($document, $company, $invoice);
-
-        // Credit lowers what is still owed on the invoice first; the rest stays on the account.
+        // What comes back lowers what is still owed on the invoice first; the rest stays as credit on the account,
+        // or, refunded, is paid back: never more cash than was paid (a sale on account owes less instead).
+        // Of a purchase, the tax withheld on the invoice: its share comes back too, and isn't owed by the supplier.
+        $document->setAttribute('withheld_share', $this->withheldShare($document, $invoice));
+        $comesBack = bcsub((string) $document->grand_total, (string) $document->withheld_share, 3);
         $applied = '0.000';
-        if ($invoice && $document->refund_mode === 'Credit on account') {
-            $applied = bccomp((string) $invoice->outstanding_amount, (string) $document->grand_total, 3) < 0 ? (string) $invoice->outstanding_amount : (string) $document->grand_total;
-            $this->settleInvoice($invoice, $applied);
+        if ($invoice && in_array($document->refund_mode, ['Credit on account', 'Refund'], true)) {
+            $applied = bccomp((string) $invoice->outstanding_amount, $comesBack, 3) < 0 ? (string) $invoice->outstanding_amount : $comesBack;
+            $applied = bccomp($applied, '0', 3) > 0 ? $applied : '0.000';
         }
-        DB::table($this->kind().'_returns')->where('id', $document->getKey())->update(['applied_to_invoice' => $applied, 'status' => 'Submitted']);
+        $document->setAttribute('applied_to_invoice', $applied);
+
+        $this->post($document, $company, $invoice);
+        $invoice && $this->settleInvoice($invoice, $applied);
+        DB::table($this->kind().'_returns')->where('id', $document->getKey())->update(['applied_to_invoice' => $applied, 'status' => 'Submitted']
+            + ($this->kind() === 'purchase' ? ['withheld_share' => $document->withheld_share] : []));
     }
 
     public function onCancel(Document $document): void
@@ -254,6 +276,16 @@ abstract class ReturnController extends TransactionController
         return TaxCalculator::round(bcmul($amount, (string) $return->conversion_rate, 9));
     }
 
+    /** The returned share of the tax withheld on a purchase invoice (in its currency), in proportion to the goods coming back. */
+    protected function withheldShare(Document $return, ?object $invoice): string
+    {
+        if ($this->kind() !== 'purchase' || ! $invoice || bccomp((string) $invoice->withholding_amount, '0', 3) <= 0 || bccomp((string) $invoice->net_total, '0', 3) <= 0) {
+            return '0.000';
+        }
+
+        return TaxCalculator::round(bcdiv(bcmul((string) $invoice->withholding_amount, (string) $return->net_total, 12), (string) $invoice->net_total, 12));
+    }
+
     /** The refund leg: money paid back now (sales) or received back (purchases). */
     protected function refundLines(Document $return, Company $company, string $total, array $party, string $partyAccount): array
     {
@@ -262,10 +294,25 @@ abstract class ReturnController extends TransactionController
         }
         $account = (int) DB::table('payment_methods')->where('id', $return->payment_method_id)->value('account_id');
         $sales = $this->kind() === 'sales';
+        // The part that lowered what the invoice still owes isn't paid back.
+        $applied = (string) ($return->applied_to_invoice ?? '0');
+        if (bccomp($applied, '0', 3) > 0) {
+            $comesBack = bcsub((string) $return->grand_total, (string) ($return->withheld_share ?? '0'), 3);
+            $total = bcsub($total, bccomp($applied, $comesBack, 3) >= 0 ? $total : $this->base($applied, $return), 3);
+        }
+        if (bccomp($total, '0', 3) <= 0) {
+            return [];
+        }
 
         return [
             ['account_id' => (int) $partyAccount, 'debit' => $sales ? $total : '0', 'credit' => $sales ? '0' : $total, 'cost_center_id' => $return->cost_center_id, 'remarks' => __('Refund')] + $party,
             ['account_id' => $account, 'debit' => $sales ? '0' : $total, 'credit' => $sales ? $total : '0', 'cost_center_id' => $return->cost_center_id, 'remarks' => __('Refund')],
         ];
+    }
+
+    /** A returned line is priced after the invoice's discount already: its amount is what comes back. */
+    protected function afterDiscount(object $row, string $share): string
+    {
+        return (string) $row->amount;
     }
 }
