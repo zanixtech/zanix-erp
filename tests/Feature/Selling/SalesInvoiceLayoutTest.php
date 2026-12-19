@@ -16,11 +16,11 @@ class SalesInvoiceLayoutTest extends MetadataTestCase
 
         $main = array_map(fn (array $section) => [$section['label'], $this->names($section)], $layout[0]['sections']);
         $this->assertSame([null, [['company_id', 'posting_date'], ['customer_id', 'due_date'], ['territory_id', 'set_warehouse_id'], ['sales_person_id', 'price_list_id']]], $main[0]);
-        $this->assertSame(['Stock and Payment', [['update_stock'], ['paid_now_method_id'], ['paid_now_amount']]], $main[1], 'Stock and payment just under');
+        $this->assertSame(['Stock and Payment', [['update_stock'], ['paid_now_method_id'], ['paid_now_account_id'], ['paid_now_amount']]], $main[1], 'Stock and payment just under');
         $this->assertSame(['Items', [['items']]], $main[2]);
-        $this->assertSame(['Totals', [['remarks'], ['total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id'],
-            ['net_total', 'total_taxes', 'grand_total', 'outstanding_amount']]], $main[3], 'The discount, the accounts and the totals beside the remarks, apart from the items');
-        $this->assertSame(['Manager Approval', [['approval_pin'], ['approved_by']]], $main[4], 'The PIN stays in sight');
+        $this->assertSame(['Discount', [['additional_discount_percentage'], ['discount_amount'], ['discount_account_id']]], $main[3], 'The discount in its own section, under the items');
+        $this->assertSame(['Totals', [['remarks'], ['total', 'receivable_account_id'], ['net_total', 'total_taxes', 'grand_total', 'outstanding_amount']]], $main[4], 'The account and the totals beside the remarks');
+        $this->assertSame(['Manager Approval', [['approval_pin'], ['approved_by']]], $main[5], 'The PIN stays in sight');
 
         // Every section with fields (not only tables) has them side by side.
         foreach ($layout as $tab) {

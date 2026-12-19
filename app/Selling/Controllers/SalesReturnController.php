@@ -44,7 +44,7 @@ class SalesReturnController extends ReturnController
             $amount = $this->base((string) $row->net_amount, $return);
             $total = bcadd($total, $amount, 3);
             // The invoice booked its discount apart: the sale comes back at its full amount, the discount back out of the discount account.
-            $gross = $return->discount_account_id ? $this->base(bcadd((string) $row->net_amount, (string) ($row->distributed_discount_amount ?? '0'), 3), $return) : $amount;
+            $gross = $return->discount_account_id ? $this->base($this->beforeDiscount($row), $return) : $amount;
             $discount = bcadd($discount, bcsub($gross, $amount, 3), 3);
             $lines[] = ['account_id' => (int) $row->account_id, 'debit' => $gross, 'credit' => '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
         }

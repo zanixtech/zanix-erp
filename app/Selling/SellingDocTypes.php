@@ -346,6 +346,8 @@ final class SellingDocTypes
                     Field::section('paid_now_section', 'Paid Now'),
                     Field::link('paid_now_method_id', 'payment_method', 'Paid With')->linkFilters(['company_id' => '$company_id', 'is_enabled' => true])
                         ->description($kind === 'sales' ? 'When the customer pays now: how. Submitting makes the Payment by itself.' : 'When you pay the supplier now: how. Submitting makes the Payment by itself.'),
+                    Field::link('paid_now_account_id', 'account', 'Cash / Bank Account')->fetchFrom('paid_now_method_id.account_id')->readOnly()
+                        ->description('The account of the payment method chosen.'),
                     Field::make('paid_now_amount', FieldType::Currency, 'Amount Paid Now')->description($kind === 'sales'
                         ? 'Empty: the whole invoice. Less: the rest stays owed. An amount with "Paid With" empty: paid to the territory\'s cash payment method.'
                         : 'Empty: the whole invoice. Less: the rest stays owed.'),
@@ -833,9 +835,10 @@ final class SellingDocTypes
         $layout = [
             'company_id', 'posting_date', 'column_break_1', 'customer_id', 'due_date', Field::column('column_break_3'),
             'territory_id', 'set_warehouse_id', Field::column('column_break_4'), 'sales_person_id', 'price_list_id',
-            Field::section('stock_payment_section', 'Stock and Payment'), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_amount',
+            Field::section('stock_payment_section', 'Stock and Payment'), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_account_id', Field::column('column_break_22'), 'paid_now_amount',
             'items_section', 'items',
-            'totals_section', 'remarks', 'column_break_2', 'total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id',
+            Field::section('discount_section', 'Discount'), 'additional_discount_percentage', Field::column('column_break_20'), 'discount_amount', Field::column('column_break_21'), 'discount_account_id',
+            'totals_section', 'remarks', 'column_break_2', 'total', 'receivable_account_id',
             Field::column('column_break_9'), 'net_total', 'total_taxes', 'grand_total', 'outstanding_amount',
             'approval_section', 'approval_pin', Field::column('column_break_10'), 'approved_by', 'approved_by_id',
             Field::tab('more_tab', 'More'),

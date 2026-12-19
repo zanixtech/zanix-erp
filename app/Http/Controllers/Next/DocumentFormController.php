@@ -233,6 +233,48 @@ final class DocumentFormController
      *
      * @return JsonResponse list of {name, value, label}
      */
+    /**
+     * The worked-out fields (line amounts, totals, outstanding …) for the values on the
+     * form, as saving would make them. Only read-only fields come back, so nothing typed is changed.
+     */
+    public function calculate(Request $request, string $subdomain, string $doctype): JsonResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        try {
+            $data = $this->documents->preview($docType, $this->fromScreen($docType, (array) $request->input('values', [])), $user);
+        } catch (\Throwable) {
+            return response()->json(['values' => (object) [], 'fills' => (object) [], 'labels' => (object) []]); // not enough on the form yet: nothing to show
+        }
+
+        $values = [];
+        $labels = [];
+        foreach ($docType->dataFields() as $field) {
+            if ($field->is_read_only && array_key_exists($field->fieldname, $data) && $field->fieldtype !== FieldType::Table) {
+                $values[$field->fieldname] = $data[$field->fieldname];
+                if ($field->fieldtype === FieldType::Link && filled($data[$field->fieldname])) {
+                    $labels[$field->fieldname] = [(string) $data[$field->fieldname] => app(LinkOptions::class)->label((string) $field->linkTarget(), $data[$field->fieldname])];
+                }
+            }
+        }
+        // Fields saving fills when left empty (sent empty by the form when it filled them itself).
+        $fills = [];
+        foreach ($docType->controllerInstance()->formFills() as $name) {
+            $field = $docType->field($name);
+            $fills[$name] = $data[$name] ?? null;
+            if ($field?->fieldtype === FieldType::Link && filled($fills[$name])) {
+                $labels[$name] = [(string) $fills[$name] => app(LinkOptions::class)->label((string) $field->linkTarget(), $fills[$name])];
+            }
+        }
+        foreach ($docType->tableFields() as $table) {
+            // With "is free": a free line the rules add may move, so the form pairs free and paid lines apart.
+            $readOnly = $docType->childDocType($table)->dataFields()->filter(fn (DocField $f) => $f->is_read_only || $f->fieldname === 'is_free_item')->pluck('fieldname');
+            $values[$table->fieldname] = collect($data[$table->fieldname] ?? [])->values()
+                ->map(fn ($row) => collect((array) $row)->only($readOnly)->all())->all();
+        }
+
+        return response()->json(['values' => (object) $values, 'fills' => (object) $fills, 'labels' => (object) $labels]);
+    }
+
     public function fetched(Request $request, string $subdomain, string $doctype, string $field): JsonResponse
     {
         [$docType] = $this->open($request, $doctype, PermissionType::Read);

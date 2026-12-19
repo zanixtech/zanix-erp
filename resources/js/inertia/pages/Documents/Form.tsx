@@ -1,6 +1,6 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, EyeSlashIcon, LanguageIcon, PaperAirplaneIcon, InformationCircleIcon, PencilSquareIcon, PlusIcon, PrinterIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
 import FormField from '../../components/FormField';
@@ -28,6 +28,8 @@ type Extras = {
     print?: PrintInfo;
     send?: SendInfo;
     repeatUrl?: string | null;
+    /** The total's field, currency and words: a viewed document shows its totals as on the printed invoice. */
+    totals?: { field: string; currency: string | null; inWords: string | null } | null;
 };
 type Tool = 'print' | 'email' | 'whatsapp' | 'myForm' | { translate: DocFieldDef };
 type Step = { label: string; confirm?: string; detail?: string; yes?: string };
@@ -55,7 +57,7 @@ const badge = {
 /** New, edit or read-only form of any doc type (App\Http\Controllers\Next\DocumentFormController). */
 export default function DocumentFormPage() {
     const t = useT();
-    const { docType, document, layout, values, labels, editable, steps, actions, extras, urls } = usePage<Props>().props;
+    const { docType, document, layout, values, labels, editable, steps, actions, extras, urls, errors: pageErrors } = usePage<Props>().props;
     const form = useForm<{ values: Values; image: File | null }>({ values: keyed(values), image: null });
     const [tool, setTool] = useState<Tool | null>(null);
     const [sendMenu, setSendMenu] = useState(false);
@@ -75,12 +77,16 @@ export default function DocumentFormPage() {
     );
 
     // Fields the form filled in by itself (a territory's warehouse ...): they follow a new choice; ones the user typed are kept.
-    const [autoFilled, setAutoFilled] = useState<Set<string>>(new Set());
+    const autoFilled = useRef<Set<string>>(new Set());
+    // Only the answer to a field's latest choice is used: an earlier, slower answer would bring the old record's values back.
+    const asked = useRef<Record<string, number>>({});
 
     const set = (name: string, value: DocValue | Row[] | Translations) => {
-        form.setData('values', { ...form.data.values, [name]: value });
-        if (autoFilled.has(name)) setAutoFilled((names) => new Set([...names].filter((n) => n !== name)));
+        form.setData((data) => ({ ...data, values: { ...data.values, [name]: value } }));
+        autoFilled.current.delete(name);
+        filledByCalc.current.delete(name);
         if (!fetching.has(name)) return;
+        const ticket = (asked.current[name] = (asked.current[name] ?? 0) + 1);
         // Fields filled from the chosen record (ERPNext's "fetch from"), e.g. the customer's territory,
         // and the defaults it brings (e.g. its territory's warehouse and discount account).
         const params = new URLSearchParams({ value: value === null || value === undefined ? '' : String(value) });
@@ -89,14 +95,17 @@ export default function DocumentFormPage() {
         fetch(`${base}/fetch/${name}?${params}`, { headers: { Accept: 'application/json' } })
             .then((response) => (response.ok ? response.json() : []))
             .then((fetched: { name: string; value: DocValue; label: string | null; default?: boolean }[]) => {
-                if (fetched.length === 0) return;
-                const typed = (f: { name: string }) => {
-                    const current = form.data.values[f.name];
-                    return current !== null && current !== undefined && current !== '' && !autoFilled.has(f.name);
-                };
-                const apply = fetched.filter((f) => !f.default || !typed(f));
-                form.setData((data) => ({ ...data, values: { ...data.values, ...Object.fromEntries(apply.map((f) => [f.name, f.value])) } }));
-                setAutoFilled((names) => new Set([...names, ...apply.filter((f) => f.default).map((f) => f.name)]));
+                if (fetched.length === 0 || asked.current[name] !== ticket) return;
+                form.setData((data) => {
+                    // A default only fills a field that is empty or was filled by the form itself.
+                    const typed = (f: { name: string }) => {
+                        const current = data.values[f.name];
+                        return current !== null && current !== undefined && current !== '' && !autoFilled.current.has(f.name);
+                    };
+                    const apply = fetched.filter((f) => !f.default || !typed(f));
+                    for (const f of apply) if (f.default) autoFilled.current.add(f.name);
+                    return { ...data, values: { ...data.values, ...Object.fromEntries(apply.map((f) => [f.name, f.value])) } };
+                });
                 setFetchedLabels((known) => {
                     const more = { ...known };
                     for (const f of fetched) if (f.label && f.value !== null) more[f.name] = { ...more[f.name], [String(f.value)]: f.label };
@@ -105,17 +114,87 @@ export default function DocumentFormPage() {
             })
             .catch(() => undefined);
     };
+    // Worked-out fields (line amounts, totals …) follow what is typed: the server works them out as saving would.
+    const worked = new Set(layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.readOnly && f.type !== 'table').map((f) => f.name));
+    const workedInRows = Object.fromEntries(
+        layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.type === 'table').map((f) => [f.name, new Set((f.rowFields ?? f.columns ?? []).filter((c) => c.readOnly).map((c) => c.name))]),
+    );
+    const calculates = editable && (worked.size > 0 || Object.values(workedInRows).some((names) => names.size > 0));
+    // What was typed, without the worked-out fields, so filling them in doesn't ask again.
+    const typedValues = JSON.stringify(
+        Object.entries(form.data.values)
+            .filter(([name]) => !worked.has(name) && name !== '_translations')
+            .map(([name, v]) => [name, Array.isArray(v) ? v.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !workedInRows[name]?.has(k) && k !== '_key'))) : v]),
+    );
+    const calculating = useRef(0);
+    // Fields the form filled from what saving would do (Paid With for an amount paid now): they follow until the user picks one.
+    const filledByCalc = useRef<Set<string>>(new Set());
+    useEffect(() => {
+        if (!calculates) return;
+        const ticket = ++calculating.current;
+        const timer = setTimeout(() => {
+            fetch(`${base}/calculate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': window.document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
+                body: JSON.stringify({ values: { ...form.data.values, ...Object.fromEntries([...filledByCalc.current].map((name) => [name, null])) } }),
+            })
+                .then((response) => (response.ok ? response.json() : null))
+                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; labels: Record<string, Record<string, string>> } | null) => {
+                    if (!answer || ticket !== calculating.current) return;
+                    form.setData((data) => {
+                        const next: Values = { ...data.values };
+                        for (const [name, value] of Object.entries(answer.fills ?? {})) {
+                            if (!blank(data.values[name]) && !filledByCalc.current.has(name)) continue;
+                            next[name] = value;
+                            if (blank(value)) filledByCalc.current.delete(name);
+                            else filledByCalc.current.add(name);
+                        }
+                        for (const [name, value] of Object.entries(answer.values)) {
+                            if (!Array.isArray(value)) {
+                                if (worked.has(name)) next[name] = value;
+                                continue;
+                            }
+                            const rows = data.values[name];
+                            if (!Array.isArray(rows)) continue;
+                            // Free lines (added by pricing rules) are paired apart from paid ones.
+                            const free = (row: Record<string, DocValue>) => row.is_free_item === true || row.is_free_item === 1 || row.is_free_item === '1';
+                            const answered = { paid: value.filter((r) => !free(r)), free: value.filter(free) };
+                            const taken = { paid: 0, free: 0 };
+                            next[name] = (rows as Row[]).map((row) => {
+                                const kind = free(row) ? 'free' : 'paid';
+                                const got = answered[kind][taken[kind]++];
+                                if (!got) return row;
+                                const filled = Object.fromEntries(Object.entries(got).filter(([k]) => workedInRows[name]?.has(k)));
+                                return { ...row, ...filled };
+                            });
+                        }
+                        return { ...data, values: next };
+                    });
+                    if (Object.keys(answer.labels).length > 0) setFetchedLabels((known) => ({ ...known, ...answer.labels }));
+                })
+                .catch(() => undefined);
+        }, 400);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [typedValues, calculates]);
+
     const translations = (form.data.values._translations ?? {}) as Translations;
-    const error = (path: string) => form.errors[`values.${path}` as keyof typeof form.errors] as string | undefined;
+    // Saving fills the form's errors; submitting (and other steps) fills the page's.
+    const errors: Record<string, string> = { ...(pageErrors ?? {}), ...(form.errors as Record<string, string>) };
+    const errorKeys = Object.keys(errors).map((key) => key.replace(/^values\./, ''));
+    const error = (path: string) => errors[`values.${path}`];
+    const fieldNames = new Set(layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat().map((f) => f.name))));
+    // Messages about no field on the form (e.g. "Cancel the returns first") are shown in the banner, or nobody would see them.
+    const unplaced = [...new Set(Object.entries(errors).filter(([key]) => !fieldNames.has(key.replace(/^values\./, '').split('.')[0])).map(([, message]) => message))];
 
     // Saving with mistakes opens the tab of the first field marked, so it isn't hidden on another tab.
     useEffect(() => {
-        const marked = Object.keys(form.errors).map((key) => key.replace(/^values\./, '').split('.')[0]);
+        const marked = errorKeys.map((key) => key.split('.')[0]);
         if (marked.length === 0) return;
         const at = layout.findIndex((tb) => tb.sections.some((s) => s.columns.flat().some((f) => marked.includes(f.name))));
         if (at >= 0 && !layout[tab]?.sections.some((s) => s.columns.flat().some((f) => marked.includes(f.name)))) setTab(at);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [form.errors]);
+    }, [errorKeys.join('|')]);
 
     /** The form's own values for link filters ("$company_id"): only plain values travel. */
     const search = useCallback(
@@ -150,6 +229,9 @@ export default function DocumentFormPage() {
                     if (editable) save();
                 }}
                 onKeyDown={(e) => {
+                    // Enter in a field moves on with the work, it doesn't save the form half-filled.
+                    const target = e.target as HTMLElement;
+                    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && target instanceof HTMLInputElement && !['submit', 'button'].includes(target.type)) e.preventDefault();
                     if ((e.metaKey || e.ctrlKey) && e.key === 's') {
                         e.preventDefault();
                         if (editable) save();
@@ -242,9 +324,12 @@ export default function DocumentFormPage() {
                     />
                 )}
 
-                {Object.keys(form.errors).length > 0 && (
+                {Object.keys(errors).length > 0 && (
                     <div role="alert" className="mb-4 rounded-xl border border-zanix-red/40 bg-zanix-blush/40 p-3 text-sm text-zanix-deep-red">
-                        {t('Some values need fixing. The fields are marked below.')}
+                        {unplaced.length < Object.keys(errors).length && <p>{t('Some values need fixing. The fields are marked below.')}</p>}
+                        {unplaced.map((message) => (
+                            <p key={message}>{message}</p>
+                        ))}
                     </div>
                 )}
 
@@ -270,7 +355,13 @@ export default function DocumentFormPage() {
                         {tb.sections.map((section, s) => {
                             // Tables take the section's whole width, each on its own row; the other fields go in columns under them.
                             const tables = section.columns.flat().filter((f) => f.type === 'table');
-                            const columns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
+                            const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
+                            // Columns of ticks only (Update Stock …) become one row of switches above the other fields, as on NLD.
+                            const switches = fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
+                            const allColumns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
+                            // A submitted document's totals: the amounts on the right, the total in bold and in words (as on NLD); the other fields beside them.
+                            const totals = !editable && extras.totals && allColumns.flat().some((f) => f.name === extras.totals!.field) ? extras.totals : null;
+                            const columns = totals ? allColumns.map((column) => column.filter((f) => f.type !== 'currency')).filter((column) => column.length > 0) : allColumns;
                             // One table named like its section ("Items" › Items): the name once, as the heading.
                             const titledTable = tables.length === 1 && tables[0].label === section.label ? tables[0] : null;
                             // Three columns or more: help behind an icon, so the fields of each row line up.
@@ -292,23 +383,36 @@ export default function DocumentFormPage() {
                                             onChange={(rows) => set(field.name, rows)}
                                             disabled={!editable || field.readOnly}
                                             error={error}
+                                            errorKeys={errorKeys}
                                             labels={labels}
                                             search={(f, row) => search(f, field.name, row)}
                                         />
                                     ))}
+                                    {switches.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+                                            {switches.map((field) => (
+                                                <Labelled key={field.name} field={field} dense error={error(field.name)}>
+                                                    <DocInput id={`f-${field.name}`} field={field} value={form.data.values[field.name] as DocValue} onChange={(v) => set(field.name, v)} disabled={!editable || field.readOnly} />
+                                                </Labelled>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <div className={totals ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]' : undefined}>
                                     {columns.length > 0 && (
                                         <div className={`grid gap-4 ${gridColumns(columns.length)}`}>
                                             {columns.map((column, c) => (
                                                 <div key={c} className="space-y-4">
                                                     {column.map((field) =>
-                                                        field.readOnly && field.type === 'currency' ? (
-                                                            <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} />
+                                                        // Amounts nobody types (totals, or all of a submitted document's) as figures; other fields label beside box.
+                                                        field.type === 'currency' && (field.readOnly || !editable) ? (
+                                                            <Figure key={field.name} field={field} value={form.data.values[field.name] as DocValue} label={linkLabel(field.name, form.data.values[field.name])} />
                                                         ) : (
                                                             <Labelled
                                                                 key={field.name}
                                                                 field={field}
                                                                 dense={dense}
                                                                 beside={columns.length > 1}
+                                                                inline
                                                                 error={error(field.name)}
                                                                 translate={field.translatable && extras.languages.length > 0 ? () => setTool({ translate: field }) : undefined}
                                                             >
@@ -329,6 +433,16 @@ export default function DocumentFormPage() {
                                             ))}
                                         </div>
                                     )}
+                                    {totals && (
+                                        <TotalsBlock
+                                            fields={allColumns.flat().filter((f) => f.type === 'currency')}
+                                            values={form.data.values}
+                                            total={totals.field}
+                                            currency={totals.currency}
+                                            inWords={totals.inWords}
+                                        />
+                                    )}
+                                    </div>
                                 </section>
                             );
                         })}
@@ -377,6 +491,7 @@ function Labelled({
     translate,
     dense = false,
     beside = false,
+    inline = false,
     children,
 }: {
     field: DocFieldDef;
@@ -386,63 +501,149 @@ function Labelled({
     dense?: boolean;
     /** Next to other columns: a checkbox sits level with their inputs, not their labels. */
     beside?: boolean;
+    /** The label beside its box, not above it. */
+    inline?: boolean;
     children: ReactNode;
 }) {
     const t = useT();
+    const [showHelp, setShowHelp] = useState(false);
+    const helpId = `f-${field.name}-help`;
+    const helpIcon = dense && field.help && <HelpIcon open={showHelp} onToggle={() => setShowHelp(!showHelp)} controls={helpId} />;
+    const help = field.help && (!dense || showHelp) && (
+        <p id={helpId} className="mt-1 text-xs text-zanix-graphite">
+            {field.help}
+        </p>
+    );
     if (field.type === 'check') {
         return (
-            <div className={beside ? 'md:pt-6' : undefined}>
-                <label htmlFor={`f-${field.name}`} className={`flex items-center gap-2 text-sm font-medium ${beside ? 'md:min-h-[38px]' : ''}`}>
-                    {children}
-                    {field.label}
-                    {dense && field.help && <HelpIcon help={field.help} />}
-                </label>
-                {!dense && field.help && <p className="mt-1 text-xs text-zanix-graphite">{field.help}</p>}
+            <div className={beside && !inline ? 'md:pt-6' : undefined}>
+                <div className={`flex items-center gap-1 ${beside ? 'md:min-h-[38px]' : ''}`}>
+                    <label htmlFor={`f-${field.name}`} className="flex items-center gap-3 text-sm font-medium">
+                        {children}
+                        {field.label}
+                    </label>
+                    {helpIcon}
+                </div>
+                {help}
+                {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
+            </div>
+        );
+    }
+    if (inline) {
+        return (
+            <div>
+                <div className="flex items-center justify-between gap-3">
+                    <span className="flex shrink-0 items-center gap-1">
+                        <label htmlFor={`f-${field.name}`} className="text-sm text-zanix-graphite">
+                            {field.label}
+                            {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
+                        </label>
+                        {helpIcon}
+                        {translate && (
+                            <button type="button" onClick={translate} title={t('In other languages')} aria-label={t('In other languages')} className="rounded text-zanix-graphite hover:text-zanix-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zanix-red/50">
+                                <LanguageIcon className="size-4" />
+                            </button>
+                        )}
+                    </span>
+                    <div className="min-w-0 flex-1">{children}</div>
+                </div>
+                {help}
                 {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
             </div>
         );
     }
     return (
         <div>
-            <div className="mb-1 flex items-center gap-2">
-                <label htmlFor={`f-${field.name}`} className="flex-1 text-sm font-medium">
+            <div className="mb-1 flex items-center gap-1">
+                <label htmlFor={`f-${field.name}`} className="text-sm font-medium">
                     {field.label}
                     {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
-                    {dense && field.help && <HelpIcon help={field.help} />}
                 </label>
+                {helpIcon}
+                <span className="flex-1" />
                 {translate && (
-                    <button type="button" onClick={translate} title={t('In other languages')} aria-label={t('In other languages')} className="text-zanix-graphite hover:text-zanix-red">
+                    <button type="button" onClick={translate} title={t('In other languages')} aria-label={t('In other languages')} className="rounded text-zanix-graphite hover:text-zanix-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zanix-red/50">
                         <LanguageIcon className="size-4" />
                     </button>
                 )}
             </div>
             {children}
-            {!dense && field.help && <p className="mt-1 text-xs text-zanix-graphite">{field.help}</p>}
+            {help}
             {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
         </div>
     );
 }
 
-/** A field's help behind a small icon: shown on hover, and read out by screen readers. */
-function HelpIcon({ help }: { help: string }) {
+/** A field's help behind a small icon: hover shows it, a tap or a key opens it under the field. */
+function HelpIcon({ open, onToggle, controls }: { open: boolean; onToggle: () => void; controls: string }) {
+    const t = useT();
     return (
-        <span title={help} tabIndex={0} className="ms-1 inline-flex align-middle text-zanix-graphite hover:text-zanix-ink focus:text-zanix-ink focus:outline-none">
+        <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-controls={controls}
+            aria-label={t('Help')}
+            className={`inline-flex rounded align-middle hover:text-zanix-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zanix-red/50 ${open ? 'text-zanix-ink' : 'text-zanix-graphite'}`}
+        >
             <InformationCircleIcon aria-hidden className="size-4" />
-            <span className="sr-only">{help}</span>
-        </span>
+        </button>
     );
 }
 
-/** A worked-out amount (total, outstanding…): a number on its label's line, not a greyed-out box. */
-function Figure({ field, value }: { field: DocFieldDef; value: DocValue }) {
+/** A worked-out value (total, outstanding, status…): on its label's line, not a greyed-out box. */
+function Figure({ field, value, label }: { field: DocFieldDef; value: DocValue; label?: string }) {
     return (
         <div className="flex items-baseline justify-between gap-3 border-b border-zanix-orbit/40 pb-1.5" title={field.help ?? undefined}>
-            <span className="text-sm text-zanix-graphite">{field.label}</span>
-            <span id={`f-${field.name}`} className="text-sm font-medium tabular-nums text-zanix-ink">
-                {blank(value) ? '—' : amount(String(value))}
+            <span className="shrink-0 text-sm text-zanix-graphite">{field.label}</span>
+            <span id={`f-${field.name}`} className="min-w-0 whitespace-pre-line break-words text-end text-sm font-medium tabular-nums text-zanix-ink">
+                <Shown field={field} value={value} label={label} />
             </span>
         </div>
     );
+}
+
+/** A viewed document's totals, as on NLD's invoice: amounts with their currency, a rule, the total in bold, then in words. */
+function TotalsBlock({ fields, values, total, currency, inWords }: { fields: DocFieldDef[]; values: Values; total: string; currency: string | null; inWords: string | null }) {
+    const at = fields.findIndex((f) => f.name === total);
+    const line = (f: DocFieldDef, strong = false) => {
+        const value = values[f.name] as DocValue;
+        const zero = blank(value) || Number(value) === 0;
+        return (
+            <div key={f.name} className={`flex items-baseline justify-between gap-4 ${strong ? 'text-base' : `text-sm ${zero ? 'text-zanix-graphite/70' : 'text-zanix-ink'}`}`}>
+                <span>{f.label}</span>
+                <bdi dir="ltr" id={`f-${f.name}`} className={`tabular-nums ${strong ? 'font-semibold' : ''}`}>
+                    {money(value, currency)}
+                </bdi>
+            </div>
+        );
+    };
+    return (
+        <div className="space-y-2 lg:col-start-2">
+            {fields.slice(0, Math.max(at, 0)).map((f) => line(f))}
+            {at >= 0 && <div className="border-t border-zanix-orbit pt-3">{line(fields[at], true)}</div>}
+            {inWords && <p className="text-sm italic text-zanix-graphite">{inWords}</p>}
+            {at >= 0 && fields.length > at + 1 && <div className="space-y-2 border-t border-zanix-orbit/40 pt-3">{fields.slice(at + 1).map((f) => line(f))}</div>}
+        </div>
+    );
+}
+
+/** "IQD 1,234.50": the currency, thousands grouped, two decimals at least. */
+function money(value: DocValue, currency: string | null): string {
+    const [whole, fraction = ''] = String(blank(value) ? '0' : value).split('.');
+    const shown = `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction.replace(/0+$/, '').padEnd(2, '0')}`;
+    return currency ? `${currency} ${shown}` : shown;
+}
+
+/** A value as text: amounts grouped, a link by its name, a choice by its label, a tick as Yes or No. */
+function Shown({ field, value, label }: { field: DocFieldDef; value: DocValue; label?: string }) {
+    const t = useT();
+    if (field.type === 'check') return <>{value === true || value === 1 || value === '1' ? t('Yes') : t('No')}</>;
+    if (blank(value)) return <>—</>;
+    if (['currency', 'float', 'int'].includes(field.type)) return <bdi dir="ltr">{amount(String(value))}</bdi>;
+    if (field.type === 'link') return <>{label ?? String(value)}</>;
+    if (field.type === 'select') return <>{field.options?.find((o) => String(o.value) === String(value))?.label ?? String(value)}</>;
+    return <>{String(value)}</>;
 }
 
 function blank(value: unknown): boolean {
@@ -470,6 +671,7 @@ function ChildTable({
     onChange,
     disabled,
     error,
+    errorKeys,
     labels,
     search,
     titled = false,
@@ -481,6 +683,8 @@ function ChildTable({
     onChange: (rows: Row[]) => void;
     disabled: boolean;
     error: (path: string) => string | undefined;
+    /** Every field marked wrong ("items.2.rate"), to open the row whose mistake the table doesn't show. */
+    errorKeys: string[];
     labels: Record<string, Record<string, string>>;
     search: (field: string, row: Row) => (q: string) => Promise<Option[]>;
 }) {
@@ -489,11 +693,40 @@ function ChildTable({
     // Like ERPNext's grid: the table shows some fields; a row opens to show all of them.
     const rowFields = field.rowFields ?? columns;
     const more = rowFields.length > columns.length;
-    const [opened, setOpened] = useState<number | null>(null);
+    // The opened row follows its line when rows are moved or removed.
+    const [opened, setOpened] = useState<string | null>(null);
+    const keyOf = (row: Row, i: number) => row._key ?? String(row.id ?? i);
+    const focusNew = useRef<string | null>(null);
+    const body = useRef<HTMLTableSectionElement>(null);
+
+    useEffect(() => {
+        const hidden = errorKeys
+            .map((key) => key.match(new RegExp(`^${field.name}\\.(\\d+)\\.(.+)$`)))
+            .find((m) => m && !columns.some((c) => c.name === m[2]) && rows[Number(m[1])]);
+        if (hidden) setOpened(keyOf(rows[Number(hidden[1])], Number(hidden[1])));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [errorKeys.join('|')]);
+
+    // A new line's first field takes the cursor, so typing can go on.
+    useEffect(() => {
+        if (!focusNew.current) return;
+        body.current?.querySelector<HTMLElement>(`[data-row="${focusNew.current}"] input:not([disabled]), [data-row="${focusNew.current}"] select:not([disabled])`)?.focus();
+        focusNew.current = null;
+    }, [rows.length]);
+
     if (field.readOnly && rows.length === 0) return null;
 
     const input = (c: DocFieldDef, i: number, compact: boolean) => {
         const path = `${field.name}.${i}.${c.name}`;
+        const linkLabel = labels[`${field.name}.${c.name}`]?.[String(rows[i][c.name] ?? '')];
+        // Nothing to change (a worked-out amount, or a submitted invoice): the value as text.
+        if (disabled || c.readOnly) {
+            return (
+                <span id={`f-${path}${compact ? '' : '-open'}`} className={`block px-2 py-1.5 text-sm ${['int', 'float', 'currency'].includes(c.type) ? 'text-end tabular-nums' : ''}`}>
+                    <Shown field={c} value={rows[i][c.name]} label={linkLabel} />
+                </span>
+            );
+        }
         return (
             <>
                 <DocInput
@@ -504,7 +737,7 @@ function ChildTable({
                     disabled={disabled || c.readOnly}
                     invalid={!!error(path)}
                     search={c.type === 'link' ? search(c.name, rows[i]) : undefined}
-                    linkLabel={labels[`${field.name}.${c.name}`]?.[String(rows[i][c.name] ?? '')]}
+                    linkLabel={linkLabel}
                     compact={compact}
                 />
                 {error(path) && <p className="mt-1 text-xs text-zanix-red">{error(path)}</p>}
@@ -530,7 +763,7 @@ function ChildTable({
             {field.help && <p className="mb-1 text-xs text-zanix-graphite">{field.help}</p>}
             {error(field.name) && <p className="mb-1 text-xs text-zanix-red">{error(field.name)}</p>}
             <div className="overflow-x-auto rounded-xl border border-zanix-orbit/60">
-                <table className="w-full text-sm">
+                <table aria-label={field.label} className="w-full text-sm">
                     <thead className="bg-zanix-paper text-xs text-zanix-graphite">
                         <tr>
                             <th className="w-10 px-2 py-2 text-start">#</th>
@@ -543,10 +776,10 @@ function ChildTable({
                             {(!disabled || more) && <th className="w-24" />}
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody ref={body}>
                         {rows.map((row, i) => (
-                            <Fragment key={row._key ?? row.id ?? i}>
-                            <tr className="border-t border-zanix-orbit/40 align-top">
+                            <Fragment key={keyOf(row, i)}>
+                            <tr data-row={keyOf(row, i)} className="border-t border-zanix-orbit/40 align-top">
                                 <td className="px-2 py-2 text-zanix-graphite">{i + 1}</td>
                                 {columns.map((c) => (
                                     <td key={c.name} className={`px-1 py-1 ${c.type === 'link' ? 'min-w-56' : ['int', 'float', 'currency'].includes(c.type) ? 'min-w-28' : 'min-w-36'}`}>
@@ -556,7 +789,7 @@ function ChildTable({
                                 {(!disabled || more) && (
                                     <td className="whitespace-nowrap px-1 py-1 text-end">
                                         {more && (
-                                            <IconButton label={t('Edit row')} onClick={() => setOpened(opened === i ? null : i)} pressed={opened === i}>
+                                            <IconButton label={t('Edit row')} onClick={() => setOpened(opened === keyOf(row, i) ? null : keyOf(row, i))} expanded={opened === keyOf(row, i)}>
                                                 <PencilSquareIcon className="size-4" />
                                             </IconButton>
                                         )}
@@ -568,7 +801,7 @@ function ChildTable({
                                         <IconButton label={t('Move down')} onClick={() => move(i, 1)} disabled={i === rows.length - 1}>
                                             <ArrowDownIcon className="size-4" />
                                         </IconButton>
-                                        <IconButton label={t('Remove row')} onClick={() => { setOpened(null); onChange(rows.filter((_, r) => r !== i)); }}>
+                                        <IconButton label={t('Remove row')} onClick={() => onChange(rows.filter((_, r) => r !== i))}>
                                             <TrashIcon className="size-4" />
                                         </IconButton>
                                         </>
@@ -576,7 +809,7 @@ function ChildTable({
                                     </td>
                                 )}
                             </tr>
-                            {opened === i && (
+                            {opened === keyOf(row, i) && (
                                 <tr className="bg-zanix-paper/60">
                                     <td colSpan={columns.length + 2} className="px-4 py-4">
                                         <div className="mb-3 flex items-center justify-between">
@@ -609,7 +842,11 @@ function ChildTable({
                 <button
                     type="button"
                     className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-zanix-red hover:underline"
-                    onClick={() => onChange([...rows, { ...Object.fromEntries(rowFields.map((c) => [c.name, c.type === 'check' ? false : null])), _key: `line-${++lines}` }])}
+                    onClick={() => {
+                        const key = `line-${++lines}`;
+                        focusNew.current = key;
+                        onChange([...rows, { ...Object.fromEntries(rowFields.map((c) => [c.name, c.type === 'check' ? false : null])), _key: key }]);
+                    }}
                 >
                     <PlusIcon className="size-4" aria-hidden="true" />
                     {t('Add row')}
@@ -672,16 +909,16 @@ function ToolButton({ label, onClick, expanded, children }: { label: string; onC
     );
 }
 
-function IconButton({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: ReactNode }) {
+function IconButton({ label, onClick, disabled, expanded, children }: { label: string; onClick: () => void; disabled?: boolean; expanded?: boolean; children: ReactNode }) {
     return (
         <button
             type="button"
             aria-label={label}
             title={label}
-            aria-pressed={pressed}
+            aria-expanded={expanded}
             onClick={onClick}
             disabled={disabled}
-            className={`rounded p-1.5 hover:text-zanix-red disabled:opacity-30 ${pressed ? 'text-zanix-red' : 'text-zanix-graphite'}`}
+            className={`rounded p-1.5 hover:text-zanix-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zanix-red/50 disabled:opacity-30 ${expanded ? 'text-zanix-red' : 'text-zanix-graphite'}`}
         >
             {children}
         </button>
