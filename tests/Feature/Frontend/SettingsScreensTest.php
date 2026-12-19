@@ -46,7 +46,7 @@ class SettingsScreensTest extends MetadataTestCase
         $this->post(self::APP.'/next/settings/naming-series', ['doc_type_id' => $customer->id, 'pattern' => 'CUST'])->assertSessionHasErrors('pattern');
         $this->post(self::APP.'/next/settings/naming-series', ['doc_type_id' => $customer->id, 'company_id' => $this->company->id, 'pattern' => 'CUST-.####', 'is_default' => true])->assertSessionHasNoErrors();
 
-        $series = NamingSeries::query()->where('pattern', 'CUST-.####')->sole();
+        $series = NamingSeries::query()->where(['pattern' => 'CUST-.####', 'company_id' => $this->company->id])->sole(); // besides the default every company gets
         $this->assertSame([$this->company->id, true], [$series->company_id, $series->is_default]);
         $row = collect($this->props(self::APP.'/next/settings/naming-series')['series'])->firstWhere('id', $series->id);
         $this->assertSame(['CUST-0001', 'Acme Trading'], [$row['example'], $row['company']]);
