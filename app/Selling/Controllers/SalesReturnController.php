@@ -44,7 +44,7 @@ class SalesReturnController extends ReturnController
             $amount = $this->base((string) $row->net_amount, $return);
             $total = bcadd($total, $amount, 3);
             // The invoice booked its discount apart: the sale comes back at its full amount, the discount back out of the discount account.
-            $gross = $return->discount_account_id ? $this->base(bcadd((string) $row->net_amount, (string) ($row->distributed_discount_amount ?? '0'), 3), $return) : $amount;
+            $gross = $return->discount_account_id ? $this->base($this->beforeDiscount($row), $return) : $amount;
             $discount = bcadd($discount, bcsub($gross, $amount, 3), 3);
             $lines[] = ['account_id' => (int) $row->account_id, 'debit' => $gross, 'credit' => '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
         }
@@ -87,10 +87,12 @@ class SalesReturnController extends ReturnController
                 continue;
             }
             $out = DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_detail_id' => $line->id, 'is_cancelled' => false])->where('actual_qty', '<', 0)->get();
+            $whole = (string) $line->stock_qty;
             if ($out->isEmpty() && $line->dn_detail_id) {
                 $out = DB::table('stock_ledger_entries')->where(['voucher_type' => 'delivery_note', 'voucher_detail_id' => $line->dn_detail_id, 'is_cancelled' => false])->where('actual_qty', '<', 0)->get();
+                // What left went out on the delivery note line, which may have been billed in parts: its share is of the note's quantity.
+                $whole = (string) (DB::table('delivery_note_items')->where('id', $line->dn_detail_id)->value('stock_qty') ?? $whole);
             }
-            $whole = (string) $line->stock_qty;
             foreach ($out as $sle) {
                 // Its share of what left: multiplied before divided and rounded, so returning 1 of 3 brings back exactly 1.
                 $qty = bccomp($whole, '0', 6) ? bcadd(bcdiv(bcmul(ltrim((string) $sle->actual_qty, '-'), (string) $row->stock_qty, 12), $whole, 12), '0.0000005', 6) : '0';

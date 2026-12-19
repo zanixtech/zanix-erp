@@ -185,6 +185,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 - **Attachments** (files and images) on records, with a **storage limit configurable per customer**.
 - **Global search** across the system and **keyboard shortcuts**.
 - **Reports:** all needed fixed reports per module, **plus a user report builder**.
+  - **Customer reports from NLD (Hunar, 2026-12-16):** besides Accounts Receivable, the customer's General Ledger and Late Payers: a **Customer Ledger Summary** (each customer's opening balance, invoiced, returned, paid, discounts and closing balance for a period, from the books; filters by customer, group, territory and sales person), **Sales and Discounts** (each invoice from its discounts through returns and discounts after the sale to what was collected and is still owed) and **Free Items Given** (free rows per customer or item, at the price list and at stock cost).
 - **Data import** (for example from Excel).
 - **Open API and webhooks** for third-party developers.
 - **Home dashboards per role** with charts and to-dos; **users can rearrange them**.
@@ -322,6 +323,7 @@ Also:
 - **Territories (Hunar, 2026-12-01):** like ERPNext's Territory, a tree of areas (All Territories › Erbil › Erbil Zone 1) that can go as deep as needed. Each customer can have a territory, optional and separate from its customer group (a Cosmetics customer in Erbil and one in Slemani share the group and differ in territory). As in ERPNext, leads have one too, and quotations, sales orders, delivery notes, sales invoices and returns take the customer's territory (always the customer's, not chosen per document, Hunar 2026-12-11; a return keeps its invoice's; documents saved without one take it when their customer gets one); pricing rules can be limited to a territory and its zones; a **Sales by Territory** report and a territory filter on Accounts Receivable. Imported from ERPNext with the customers and invoices.
 - **Accounts per customer and territory (Aga and Hunar, 2026-12-01, for NLD):** as in ERPNext, each customer can have its own receivable account per company; invoices, returns and payments use it (else the company's). Each territory can have, per company, a receivable, sales, cost-of-goods and discount account (its sales and cost-of-goods accounts always go on its invoices' lines, as in NLD's ERPNext, even over one chosen on a line; Hunar, 2026-12-14), a warehouse, a cash payment method (used when a payment, an amount paid now or a refund doesn't say how; chosen by Aga and Hunar, 2026-12-02) and a usual discount (% or amount); a zone without its own uses the territory above it. New customers in a territory get its receivable account. Selling documents have a discount on the whole document; with a discount account the sale is booked at its full amount and the discount apart (ERPNext's discount accounting). Imported from ERPNext (Party Account, NLD's "Territories Account", each invoice's "Debit To").
 - **Price lists and discounts** (for example wholesale and retail prices, discounts per customer).
+- **Discount after the sale (Hunar, 2026-12-16, as on NLD):** a submitted sales invoice still owed can be given a discount ("Give Discount"). It is its own document (Invoice Discount): the discount account is debited and the invoice's receivable account credited for its customer, at the invoice's exchange rate; what the invoice owes drops and the invoice itself stays. It counts in the user's maximum discount, is refused on an invoice with taxes (a return is used instead), and blocks cancelling the invoice until it is cancelled.
 - **Pricing rules / promotions** like ERPNext (for example buy 2 get 1 free, or 10% off one brand this week).
 - **Discount and refund controls:** a **maximum discount per role**; **refunds need a manager PIN**; a **warning when selling below cost**.
 - **Returns:** the user chooses a **cash refund** or **credit kept on the customer's account**.
@@ -436,12 +438,15 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 
 ### 9.3 Mobile app
 - Later, in **Flutter**. Not part of the initial build, but every feature must be usable through the API.
+- The app signs in through the API (`POST /api/v1/auth/token`: email, password and the authenticator code, same lockout and security log as the web; a 90-day token, refused once the person is turned off; someone who must use an authenticator app sets it up on the web first). Beside documents, the API gives who is signed in with their restrictions and permissions (`/me`), a document's buttons (`/{doctype}/{id}/actions`), live totals without saving (`/{doctype}/calculate`) and the fixed reports (`/reports`). (Hunar, 2026-12-16)
 
 ### 9.4 ERPNext → Zanix migration tool (required)
 - Moves existing ERPNext customers onto Zanix: **masters** (customers, suppliers, items, chart of accounts and so on), **opening balances**, **open documents** (for example unpaid invoices), and **history**.
 - The data model must map cleanly from ERPNext doctypes.
 - Must support **ERPNext versions 15 and 16** (the versions Aga's customers run).
 - Test against a real copy of one customer's ERPNext data (Aga will provide it when ready) before any real switch.
+- Imported documents are kept as they were in ERPNext and can't be cancelled, except **sales invoices**: these cancel like Zanix's own (payments, returns and discounts on them first), their goods go back into stock and later documents are re-costed. Corrections to anything else are made with new documents (Hunar, 2026-12-16).
+- Running the import again adds only what is new; payments and returns brought over then settle the invoices brought over before. A stock movement ERPNext left with no value (a recalculation it never finished) is repaired with `zanix:erpnext:repair-stock {subdomain} [--apply]`: it values the movement, re-costs what came after it and posts each change under its own document, on the stock account that document used in ERPNext (Hunar, 2026-12-16).
 
 ## 10. Build order
 

@@ -433,6 +433,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::post('/d/{doctype}', 'store')->name('zanix.next.documents.store');
             Route::get('/d/{doctype}/links/{field}', 'links')->name('zanix.next.documents.links');
             Route::get('/d/{doctype}/fetch/{field}', 'fetched')->name('zanix.next.documents.fetch');
+            Route::post('/d/{doctype}/calculate', 'calculate')->name('zanix.next.documents.calculate');
             Route::get('/d/{doctype}/{id}', 'show')->name('zanix.next.documents.show');
             Route::put('/d/{doctype}/{id}', 'update')->name('zanix.next.documents.update');
             Route::delete('/d/{doctype}/{id}', 'destroy')->name('zanix.next.documents.destroy');

@@ -51,6 +51,31 @@ abstract class Report
         return 'reports';
     }
 
+    /**
+     * The filters to run with: what $given says (the address, or an API call),
+     * otherwise the report's defaults. A filter emptied on purpose stays empty.
+     *
+     * @param  array<string, mixed>  $given
+     * @return array<string, mixed>
+     */
+    public function values(array $given, User $user): array
+    {
+        $defaults = $this->defaults($user);
+        $values = [];
+        foreach ($this->filters($user) as $input) {
+            $default = array_key_exists($input->name, $defaults) ? $defaults[$input->name]
+                : ($input->default instanceof \Closure ? ($input->default)() : $input->default);
+            $value = array_key_exists($input->name, $given) ? $given[$input->name] : $default;
+            $values[$input->name] = match (true) {
+                $input->type === Input::TOGGLE => filter_var($value, FILTER_VALIDATE_BOOL),
+                $value === '' => null,
+                default => $value,
+            };
+        }
+
+        return $values;
+    }
+
     /** PDF orientation: P or L. */
     public function orientation(): string
     {

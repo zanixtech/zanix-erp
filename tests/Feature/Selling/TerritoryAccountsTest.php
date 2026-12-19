@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Selling;
 
+use App\Metadata\DocStatus;
 use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\GlEntry;
+use App\Notices\NoticeDisplay;
+use App\Permissions\RoleManager;
+use App\Permissions\UserManager;
 use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\SellingChain;
 use Illuminate\Support\Facades\DB;
@@ -211,6 +215,7 @@ class TerritoryAccountsTest extends MetadataTestCase
         $customer = $this->customer('C-1', $this->zone);
         $invoice = $this->sell($customer, '1', ['paid_now_amount' => '50000']);
         $this->assertSame([$this->erbilCash, '4000.000'], [(int) $invoice->paid_now_method_id, (string) $invoice->outstanding_amount], 'An amount paid now, "Paid With" empty');
+        $this->assertSame((int) DB::table('payment_methods')->where('id', $this->erbilCash)->value('account_id'), (int) $invoice->paid_now_account_id, 'Its cash account is shown');
         $paidNow = DocType::named('payment_entry')->newDocumentQuery()->where(['paid_with_type' => 'sales_invoice', 'paid_with_id' => $invoice->id])->sole();
         $this->assertSame(['50000.000', '0.000'], $this->gl($paidNow)['1115']);
 
@@ -228,6 +233,214 @@ class TerritoryAccountsTest extends MetadataTestCase
             $this->fail();
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('lines.0.payment_method_id', $e->errors(), 'Slemani has no cash payment method: the payment must say how');
+        }
+    }
+
+    public function test_an_invoice_with_a_submitted_return_cannot_be_cancelled_under_it(): void
+    {
+        $invoice = $this->sell($this->customer('C-1', $this->zone), '2', ['update_stock' => true]);
+        $return = $this->documents->submit(app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin), $this->admin);
+
+        try {
+            $this->documents->cancel($invoice->refresh(), $this->admin);
+            $this->fail('Cancelled under its return');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString($return->name, $e->errors()['docstatus'][0]);
+        }
+
+        $this->documents->cancel($return->refresh(), $this->admin);
+        $this->assertSame(DocStatus::Cancelled, $this->documents->cancel($invoice->refresh(), $this->admin)->docstatus, 'Once the return is cancelled');
+    }
+
+    public function test_the_territorys_van_takes_the_goods_out_on_the_first_save(): void
+    {
+        DB::table('warehouses')->where('id', $this->main)->update(['is_van' => true]);
+
+        $invoice = $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer('C-1', $this->zone), 'company_id' => $this->company->id,
+            'update_stock' => false, 'items' => [['item_id' => $this->fan, 'qty' => '1']]], $this->admin);
+
+        $this->assertSame([$this->main, true], [(int) $invoice->set_warehouse_id, (bool) $invoice->update_stock], 'The warehouse from the territory is a van');
+    }
+
+    public function test_the_territorys_usual_discount_amount_is_in_the_companys_currency(): void
+    {
+        DB::table('territory_accounts')->where(['parent_type' => 'territory', 'parent_id' => $this->erbil])->update(['discount_percentage' => null, 'discount_amount' => '15000']);
+        $usd = $this->currencyId('USD');
+
+        $invoice = $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer('C-1', $this->zone), 'company_id' => $this->company->id,
+            'currency_id' => $usd, 'conversion_rate' => '1500', 'items' => [['item_id' => $this->fan, 'qty' => '1', 'rate' => '40']]], $this->admin);
+
+        $this->assertSame('10.000', (string) $invoice->discount_amount, '15,000 in the company\'s currency is 10 dollars');
+    }
+
+    public function test_a_discount_booked_apart_leaves_out_a_tax_included_in_the_price(): void
+    {
+        $this->company->update(['taxes_enabled' => true]);
+        $invoice = $this->sell($this->customer('C-1', $this->zone), '1', ['taxes' => [['account_id' => $this->id('2140'), 'rate' => '10', 'included_in_price' => true]]]);
+        $this->assertSame(['6000.000', '54000.000'], [(string) $invoice->discount_amount, (string) $invoice->grand_total], '10% off 60,000 with tax');
+
+        $gl = $this->gl($invoice);
+        $this->assertSame('54000.000', $gl['1131'][0], 'The customer owes what they pay');
+        $this->assertSame('4909.091', $gl['2140'][1], 'The tax in 54,000');
+        $this->assertSame(['5454.545', '54545.454'], [$gl['5201'][0], $gl['4101'][1]], 'The sale and its discount without the tax: 60,000 and 6,000 less 10/110');
+    }
+
+    public function test_selling_below_cost_counts_the_discount_on_the_whole_invoice(): void
+    {
+        $this->actingAs($this->admin);
+        $this->flushSession();
+        // 42,000 against a cost of 40,000, less the territory's 10%: 37,800.
+        $this->post('http://acme.zanix.test/next/d/sales_invoice', ['values' => ['customer_id' => $this->customer('C-1', $this->zone), 'company_id' => $this->company->id,
+            'set_warehouse_id' => $this->main, 'items' => [['item_id' => $this->fan, 'qty' => '1', 'rate' => '42000']]]])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertContains('Selling below cost', array_column(session(NoticeDisplay::SESSION_KEY, []), 'title'));
+    }
+
+    public function test_the_form_works_out_line_amounts_and_totals_as_they_are_typed_without_saving(): void
+    {
+        $this->actingAs($this->admin);
+        $before = DB::table('sales_invoices')->count();
+        $answer = $this->postJson('http://acme.zanix.test/next/d/sales_invoice/calculate', ['values' => ['customer_id' => $this->customer('C-3', $this->slemani), 'company_id' => $this->company->id,
+            'items' => [['item_id' => $this->fan, 'qty' => '2', 'rate' => '42000']]]])->assertOk()->json('values');
+
+        $this->assertSame('84000.000', (string) $answer['items'][0]['amount'], 'Quantity × rate');
+        $this->assertArrayNotHasKey('rate', $answer['items'][0], 'What is typed is not sent back');
+        $this->assertArrayHasKey('grand_total', $answer);
+        $this->assertArrayNotHasKey('customer_id', $answer);
+        $this->assertSame($before, DB::table('sales_invoices')->count(), 'Nothing saved');
+
+        $this->postJson('http://acme.zanix.test/next/d/sales_invoice/calculate', ['values' => []])->assertOk()->assertJson(['values' => []]);
+    }
+
+    public function test_a_submitted_invoice_shows_its_total_with_the_currency_and_in_words(): void
+    {
+        $this->actingAs($this->admin);
+        $this->withoutVite();
+        $invoice = $this->sell($this->customer('C-5', $this->zone), '1');
+
+        $totals = $this->get("http://acme.zanix.test/next/d/sales_invoice/{$invoice->getKey()}")->assertOk()->inertiaProps('extras.totals');
+        $this->assertSame('grand_total', $totals['field']);
+        $this->assertSame(DB::table('currencies')->where('id', $invoice->currency_id)->value('code'), $totals['currency']);
+        $this->assertNotEmpty($totals['inWords']);
+    }
+
+    public function test_an_amount_paid_now_shows_the_territorys_cash_before_saving(): void
+    {
+        $this->actingAs($this->admin);
+        $values = ['customer_id' => $this->customer('C-4', $this->zone), 'company_id' => $this->company->id, 'items' => [['item_id' => $this->fan, 'qty' => '1', 'rate' => '42000']]];
+        $url = 'http://acme.zanix.test/next/d/sales_invoice/calculate';
+
+        $this->assertNull($this->postJson($url, ['values' => $values])->json('fills.paid_now_method_id'), 'On credit until money is entered');
+
+        $answer = $this->postJson($url, ['values' => $values + ['paid_now_amount' => '10000']])->json();
+        $this->assertSame($this->erbilCash, (int) $answer['fills']['paid_now_method_id']);
+        $this->assertSame((int) DB::table('payment_methods')->where('id', $this->erbilCash)->value('account_id'), (int) $answer['values']['paid_now_account_id']);
+    }
+
+    public function test_a_submitted_invoice_takes_a_payment_and_stays_open(): void
+    {
+        $this->actingAs($this->admin);
+        $this->withoutVite();
+        $invoice = $this->sell($this->customer('C-6', $this->zone), '1');
+        $page = "http://acme.zanix.test/next/d/sales_invoice/{$invoice->getKey()}";
+        $url = $page.'/actions/addPayment';
+
+        $action = collect($this->get($page)->assertOk()->inertiaProps('actions'))->firstWhere('name', 'addPayment');
+        $fields = collect($action['fields'])->keyBy('name');
+        $this->assertSame('54000.000', $fields['amount']['value'], 'Starts at what is still owed');
+        $this->assertSame($this->erbilCash, (int) $fields['payment_method_id']['value'], 'The territory\'s cash');
+
+        $this->from($page)->post($url, ['data' => ['amount' => '60000', 'posting_date' => now()->toDateString(), 'payment_method_id' => $this->erbilCash]])
+            ->assertSessionHasErrors(['data.amount']);
+        $this->from($page)->post($url, ['data' => ['amount' => '20000', 'posting_date' => now()->toDateString(), 'payment_method_id' => $this->erbilCash, 'reference_no' => 'R-7']])
+            ->assertRedirect($page);
+
+        $payment = DocType::named('payment_entry')->newDocumentQuery()->where('reference_no', 'R-7')->sole();
+        $this->assertSame(DocStatus::Submitted, $payment->docstatus, 'Submitted at once');
+        $this->assertSame(['20000.000', '0.000'], $this->gl($payment)['1115']);
+        $this->assertSame('34000.000', (string) $invoice->refresh()->outstanding_amount);
+
+        $this->from($page)->post($url, ['data' => ['amount' => '34000', 'posting_date' => now()->toDateString(), 'payment_method_id' => $this->erbilCash]])->assertRedirect($page);
+        $this->assertSame('0.000', (string) $invoice->refresh()->outstanding_amount);
+        $this->post($url, ['data' => []])->assertNotFound(); // paid: no longer shown
+
+        $draft = $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer('C-7', $this->zone), 'company_id' => $this->company->id,
+            'items' => [['item_id' => $this->fan, 'qty' => '1']]], $this->admin);
+        $this->post("http://acme.zanix.test/next/d/sales_invoice/{$draft->getKey()}/actions/addPayment", ['data' => []])->assertNotFound();
+    }
+
+    public function test_a_discount_after_the_sale_comes_off_the_receivable_and_what_is_owed(): void
+    {
+        $this->actingAs($this->admin);
+        $this->withoutVite();
+        $invoice = $this->sell($this->customer('C-8', $this->zone), '1'); // 60,000 less the territory's 10%: 54,000 owed
+        $page = "http://acme.zanix.test/next/d/sales_invoice/{$invoice->getKey()}";
+        $url = $page.'/actions/giveDiscount';
+
+        $action = collect($this->get($page)->assertOk()->inertiaProps('actions'))->firstWhere('name', 'giveDiscount');
+        $fields = collect($action['fields'])->keyBy('name');
+        $this->assertSame($this->id('5201'), (int) $fields['discount_account_id']['value'], 'The territory\'s discount account');
+
+        $ask = fn (array $data) => $this->from($page)->post($url, ['data' => $data + ['posting_date' => now()->toDateString(), 'discount_account_id' => $this->id('5201')]]);
+        $ask(['amount' => '54001'])->assertSessionHasErrors(['data.amount']);
+        $ask(['amount' => '100', 'posting_date' => $invoice->posting_date->copy()->subDay()->toDateString()])->assertSessionHasErrors(['data.posting_date']);
+        $ask(['amount' => '4000', 'remarks' => 'Paid early'])->assertRedirect($page);
+
+        $discount = DocType::named('invoice_discount')->newDocumentQuery()->where('sales_invoice_id', $invoice->id)->sole();
+        $this->assertSame(DocStatus::Submitted, $discount->docstatus);
+        $this->assertSame(['1131' => ['0.000', '4000.000'], '5201' => ['4000.000', '0.000']], $this->gl($discount), 'Off the receivable the invoice was booked to');
+        $this->assertSame($invoice->customer_id, (int) GlEntry::query()->where(['voucher_type' => 'invoice_discount', 'voucher_id' => $discount->id, 'account_id' => $this->erbilDebtors])->value('party_id'));
+        $invoice->refresh();
+        $this->assertSame(['50000.000', 'Partly Paid'], [(string) $invoice->outstanding_amount, $invoice->status]);
+        $this->assertContains($discount->name, collect($this->get($page)->inertiaProps('extras.summary.details'))->pluck('value')->all(), 'Listed on the invoice');
+
+        // The invoice can't be cancelled under its discount; cancelling the discount owes it again.
+        try {
+            $this->documents->cancel($invoice, $this->admin);
+            $this->fail('Cancelled under its discount');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString($discount->name, $e->errors()['docstatus'][0]);
+        }
+        $this->documents->cancel($discount, $this->admin);
+        $this->assertSame([], $this->gl($discount));
+        $this->assertSame(['54000.000', 'Unpaid'], [(string) $invoice->refresh()->outstanding_amount, $invoice->status]);
+
+        // A taxed invoice: its tax was worked out on the full amount, so no discount after the sale.
+        DB::table('sales_invoices')->where('id', $invoice->id)->update(['total_taxes' => '100']);
+        $this->post($url, ['data' => []])->assertNotFound();
+    }
+
+    public function test_a_discount_after_the_sale_counts_in_the_users_discount_limit(): void
+    {
+        $invoice = $this->sell($this->customer('C-9', $this->zone), '1'); // already 10% off
+        $roles = app(RoleManager::class);
+        $role = $roles->create('Collector');
+        $roles->setPermissions($role, [DocType::named('sales_invoice')->id => ['read'], DocType::named('invoice_discount')->id => ['read', 'create', 'submit']]);
+        $roles->setControls($role, '12', false);
+        $collector = app(UserManager::class)->create(['name' => 'Collector', 'email' => 'collector@acme.test', 'password' => 'secret-secret-1']);
+        $collector->roles()->attach($role);
+        $this->actingAs($collector);
+        $url = "http://acme.zanix.test/next/d/sales_invoice/{$invoice->getKey()}/actions/giveDiscount";
+        $data = ['posting_date' => now()->toDateString(), 'discount_account_id' => $this->id('5201')];
+
+        $this->post($url, ['data' => $data + ['amount' => '1000']])->assertSessionHasNoErrors(); // 11.67% in all
+        $this->assertSame('53000.000', (string) $invoice->refresh()->outstanding_amount);
+        $this->post($url, ['data' => $data + ['amount' => '1000']])->assertSessionHasErrors(['data.amount' => 'With this, '.$invoice->name.' would have 13.33% off in all, more than your 12% limit. Ask someone allowed a bigger discount.']);
+        $this->assertSame('53000.000', (string) $invoice->refresh()->outstanding_amount);
+        $this->assertSame(0, DB::table('invoice_discounts')->where('docstatus', 0)->count(), 'No draft left behind');
+    }
+
+    public function test_selling_from_stock_without_a_cost_of_goods_account_says_so(): void
+    {
+        $this->company->update(['default_cogs_account_id' => null]);
+        $invoice = $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer('C-2', $this->slemani), 'company_id' => $this->company->id,
+            'update_stock' => true, 'set_warehouse_id' => $this->main, 'items' => [['item_id' => $this->fan, 'qty' => '1']]], $this->admin);
+
+        try {
+            $this->documents->submit($invoice, $this->admin);
+            $this->fail('Submitted without a cost of goods account');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('cost of goods sold account', $e->errors()['company_id'][0]);
         }
     }
 

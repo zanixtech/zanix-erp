@@ -10,6 +10,7 @@ use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -98,6 +99,19 @@ class LandedCostController extends DocumentController
     public function onCancel(Document $document): void
     {
         $this->apply($document, -1, cancelling: true);
+    }
+
+    /**
+     * Submitted landed cost vouchers that added cost to these receipt lines. Their receipt can't be cancelled under them:
+     * the added cost would stay in stock with nothing to carry it, and the voucher could no longer be cancelled.
+     *
+     * @param  list<int>  $lineIds
+     */
+    public static function on(string $receiptType, array $lineIds): Collection
+    {
+        return DB::table('landed_cost_items')->join('landed_cost_vouchers', 'landed_cost_vouchers.id', '=', 'landed_cost_items.parent_id')
+            ->where(['landed_cost_items.receipt_type' => $receiptType, 'landed_cost_vouchers.docstatus' => 1])
+            ->whereIn('landed_cost_items.receipt_line_id', $lineIds)->pluck('landed_cost_vouchers.name')->unique()->values();
     }
 
     /** Adds (or, cancelled, removes) each line's share to its receipt's cost, and posts the stock and charges. */

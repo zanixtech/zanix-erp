@@ -147,6 +147,8 @@ class I18nTest extends MetadataTestCase
         }
         foreach ($file as $group => $lines) {
             foreach ($lines as $key => $kurdish) {
+                // Zanix's sentences are imported from "*" only: one left in Laravel's groups would never show.
+                $group === '*' || $this->assertMatchesRegularExpression('/^[a-z0-9_.\-]+$/', (string) $key, "\"{$key}\" belongs under \"*\", not \"{$group}\"");
                 $this->assertDoesNotMatchRegularExpression('/[٠-٩۰-۹]/u', $kurdish, "{$group} {$key}: digits are 0-9 everywhere");
             }
         }

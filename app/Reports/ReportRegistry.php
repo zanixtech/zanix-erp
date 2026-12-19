@@ -20,10 +20,13 @@ use App\Reports\Pos\PosReviewReport;
 use App\Reports\Pos\PosShiftsReport;
 use App\Reports\Selling\AccountsPayableReport;
 use App\Reports\Selling\AccountsReceivableReport;
+use App\Reports\Selling\CustomerLedgerSummaryReport;
+use App\Reports\Selling\FreeItemsReport;
 use App\Reports\Selling\LatePayersReport;
 use App\Reports\Selling\LinkedPartyBalanceReport;
 use App\Reports\Selling\LoyaltyReport;
 use App\Reports\Selling\ReferralReport;
+use App\Reports\Selling\SalesAndDiscountsReport;
 use App\Reports\Selling\SalesByTerritoryReport;
 use App\Reports\Selling\SalesCommissionReport;
 use App\Reports\Selling\VanSalesReport;
@@ -48,6 +51,9 @@ final class ReportRegistry
         AssetRegisterReport::class,
         AccountsReceivableReport::class,
         AccountsPayableReport::class,
+        CustomerLedgerSummaryReport::class,
+        SalesAndDiscountsReport::class,
+        FreeItemsReport::class,
         LinkedPartyBalanceReport::class,
         ReferralReport::class,
         LatePayersReport::class,

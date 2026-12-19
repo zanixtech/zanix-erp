@@ -34,8 +34,9 @@ class Credits
         $kind = $sales ? 'sales_return' : 'purchase_return';
         $returns = DB::table($kind.'s')
             ->where(['company_id' => $invoice->company_id, $party => $invoice->{$party}, 'docstatus' => 1, 'refund_mode' => 'Credit on account', 'currency_id' => $currency])
-            ->whereRaw('grand_total - applied_to_invoice - credit_used > 0')
-            ->get(['id', 'name', 'posting_date', DB::raw('grand_total - applied_to_invoice - credit_used as left_amount')])
+            // A purchase return's share of the tax withheld isn't the supplier's to give back.
+            ->whereRaw(($left = $sales ? 'grand_total - applied_to_invoice - credit_used' : 'grand_total - withheld_share - applied_to_invoice - credit_used').' > 0')
+            ->get(['id', 'name', 'posting_date', DB::raw($left.' as left_amount')])
             ->map(fn ($r) => [$kind, (int) $r->id, $r->name, (string) $r->posting_date, (string) $r->left_amount]);
 
         return $payments->concat($returns)->sortBy(fn ($s) => $s[3].sprintf('%012d', $s[1]))->values();
@@ -120,7 +121,7 @@ class Credits
 
         return $sourceType === 'payment_entry'
             ? bcsub((string) $source->unallocated_amount, (string) $source->advance_used, 3)
-            : bcsub(bcsub((string) $source->grand_total, (string) $source->applied_to_invoice, 3), (string) $source->credit_used, 3);
+            : bcsub(bcsub(bcsub((string) $source->grand_total, (string) ($source->withheld_share ?? '0'), 3), (string) $source->applied_to_invoice, 3), (string) $source->credit_used, 3);
     }
 
     private function table(string $sourceType): string

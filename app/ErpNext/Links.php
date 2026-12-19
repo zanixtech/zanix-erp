@@ -14,10 +14,19 @@ class Links
         'year_closing' => 'Period Closing Voucher',
     ];
 
-    /** A document brought over from ERPNext: kept exactly as it was there, so it isn't cancelled in Zanix. */
+    /** Imported documents Zanix can cancel: their stock movements carry their accounts, so what came after is re-costed in the books (Aga, 2026-12-16). */
+    private const CANCELLABLE = ['sales_invoice'];
+
+    /** A document brought over from ERPNext. */
     public static function imported(string $doctype, int $id): bool
     {
         return isset(self::DOCUMENTS[$doctype]) && DB::table('erpnext_links')->where(['doctype' => self::DOCUMENTS[$doctype], 'zanix_id' => $id])->exists();
+    }
+
+    /** A document brought over from ERPNext that is kept exactly as it was there, so it isn't cancelled in Zanix. */
+    public static function locked(string $doctype, int $id): bool
+    {
+        return ! in_array($doctype, self::CANCELLABLE, true) && self::imported($doctype, $id);
     }
 
     /** @var array<string, array<string, int>> doctype => ERPNext name => Zanix id */

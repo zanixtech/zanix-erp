@@ -55,6 +55,7 @@ class PaymentEntryController extends DocumentController
         $territoryCash = $receive && filled($data['customer_id'] ?? null)
             ? PartyAccounts::territory($company->id, (int) DB::table('customers')->where('id', $data['customer_id'])->value('territory_id') ?: null)?->payment_method_id : null;
         $paid = $fees = '0';
+        $lineRates = []; // currency => the rate its money came in at
         foreach ($data['lines'] ?? [] as $i => $line) {
             if ($territoryCash && blank($line['payment_method_id'] ?? null)) {
                 $line['payment_method_id'] = $territoryCash;
@@ -70,7 +71,11 @@ class PaymentEntryController extends DocumentController
             if ((int) $currency === (int) $company->default_currency_id) {
                 $line['exchange_rate'] = '1';
             } elseif (blank($line['exchange_rate'] ?? null)) {
-                $line['exchange_rate'] = $this->rate($company, (int) $currency, $date);
+                // No rate on file for the day: the rate of an invoice it pays in that currency.
+                $line['exchange_rate'] = $this->rate($company, (int) $currency, $date) ?? $this->invoiceRate($data, $receive, (int) $company->id, (int) $currency);
+            }
+            if (is_numeric($line['exchange_rate'] ?? null)) {
+                $lineRates[(int) $currency] ??= (string) $line['exchange_rate'];
             }
             $line['base_amount'] = is_numeric($line['amount'] ?? null) && is_numeric($line['exchange_rate'] ?? null)
                 ? TaxCalculator::round(bcmul((string) $line['amount'], (string) $line['exchange_rate'], 9)) : '0.000';
@@ -92,7 +97,9 @@ class PaymentEntryController extends DocumentController
             if (! $invoice) {
                 continue;
             }
-            $nowRate = (int) $invoice->currency_id === (int) $company->default_currency_id ? '1' : ($this->rate($company, (int) $invoice->currency_id, $date) ?? (string) $invoice->conversion_rate);
+            // Money in the invoice's own currency clears it at the rate that money came in at; otherwise at the day's rate.
+            $nowRate = (int) $invoice->currency_id === (int) $company->default_currency_id ? '1'
+                : ($lineRates[(int) $invoice->currency_id] ?? $this->rate($company, (int) $invoice->currency_id, $date) ?? (string) $invoice->conversion_rate);
             $ref['reference_type'] = $receive ? 'sales_invoice' : 'purchase_invoice';
             $ref['reference_id'] = $invoice->id;
             $ref['outstanding'] = (string) $invoice->outstanding_amount;
@@ -334,6 +341,18 @@ class PaymentEntryController extends DocumentController
     private function invoice(bool $receive, string $name, int $companyId): ?object
     {
         return DB::table($receive ? 'sales_invoices' : 'purchase_invoices')->where(['name' => trim($name), 'company_id' => $companyId, 'docstatus' => 1])->first();
+    }
+
+    private function invoiceRate(array $data, bool $receive, int $companyId, int $currency): ?string
+    {
+        foreach ($data['references'] ?? [] as $ref) {
+            $invoice = $this->invoice($receive, $ref['reference_name'] ?? '', $companyId);
+            if ($invoice && (int) $invoice->currency_id === $currency) {
+                return (string) $invoice->conversion_rate;
+            }
+        }
+
+        return null;
     }
 
     private function rate(Company $company, int $currency, string $date): ?string

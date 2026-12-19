@@ -68,6 +68,28 @@ class LandedCostTest extends MetadataTestCase
         $this->assertInSync();
     }
 
+    public function test_a_receipt_cannot_be_cancelled_under_its_landed_cost(): void
+    {
+        $receipt = $this->documents->submit($this->documents->create(DocType::named('purchase_receipt'), [
+            'supplier_id' => $this->supplier, 'posting_date' => now()->toDateString(), 'set_warehouse_id' => $this->main,
+            'items' => [['item_id' => $this->fan, 'qty' => '10', 'rate' => '30000']],
+        ], $this->admin), $this->admin);
+        $voucher = $this->documents->submit($this->documents->create(DocType::named('landed_cost_voucher'), ['posting_date' => now()->toDateString(), 'distribute_by' => 'Amount',
+            'receipts' => [['receipt_type' => 'purchase_receipt', 'receipt_name' => $receipt->name]], 'charges' => [['account_id' => $this->account('5500'), 'amount' => '20000']]], $this->admin), $this->admin);
+
+        try {
+            $this->documents->cancel($receipt->refresh(), $this->admin);
+            $this->fail('Cancelled under its landed cost: 20,000 would stay in stock with nothing to carry it');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString($voucher->name, $e->errors()['docstatus'][0]);
+        }
+
+        $this->documents->cancel($voucher->refresh(), $this->admin);
+        $this->documents->cancel($receipt->refresh(), $this->admin);
+        $this->assertSame('0.000', (string) DB::table('bins')->where(['item_id' => $this->fan])->value('stock_value'));
+        $this->assertInSync();
+    }
+
     public function test_by_quantity_and_receipts_are_checked(): void
     {
         $receipt = $this->documents->submit($this->documents->create(DocType::named('purchase_receipt'), [

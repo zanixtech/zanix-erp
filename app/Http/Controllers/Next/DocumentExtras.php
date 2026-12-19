@@ -7,12 +7,14 @@ use App\Audit\ActivityPresenter;
 use App\Audit\AuditTrail;
 use App\Documents\DocumentSummary;
 use App\Documents\FormLayout;
+use App\I18n\NumberWords;
 use App\Metadata\DefaultScope;
 use App\Metadata\DocStatus;
 use App\Metadata\FieldDefaults;
 use App\Metadata\FieldType;
 use App\Metadata\UserFormPreferences;
 use App\Models\Attachment;
+use App\Models\Company;
 use App\Models\Currency;
 use App\Models\DocField;
 use App\Models\DocType;
@@ -59,6 +61,7 @@ final class DocumentExtras
 
         return [
             'image' => isset(self::IMAGES[$docType->name]) ? $this->image($docType, $document, $canWrite) : null,
+            'totals' => $this->totals($docType, $document),
             'attachments' => [
                 'files' => app(AttachmentService::class)->for($document)->map(fn (Attachment $file) => [
                     'id' => $file->id,
@@ -208,5 +211,27 @@ final class DocumentExtras
         }
 
         return null;
+    }
+
+    /**
+     * The total's field, currency and words, for the totals of a document being viewed
+     * (as on the printed invoice: "IQD Zero only.").
+     *
+     * @return array{field: string, currency: string|null, inWords: string|null}|null
+     */
+    private function totals(DocType $docType, Document $document): ?array
+    {
+        if (! $docType->total_field) {
+            return null;
+        }
+        $currency = ($docType->field('currency_id') && $document->getAttribute('currency_id') ? Currency::query()->find($document->getAttribute('currency_id')) : null)
+            ?? ($docType->field('company_id') && $document->getAttribute('company_id') ? Company::query()->find($document->getAttribute('company_id'))?->defaultCurrency : null);
+        $total = $document->getAttribute($docType->total_field);
+
+        return [
+            'field' => $docType->total_field,
+            'currency' => $currency?->code,
+            'inWords' => filled($total) ? app(NumberWords::class)->spell((string) $total, app()->getLocale(), $currency) : null,
+        ];
     }
 }

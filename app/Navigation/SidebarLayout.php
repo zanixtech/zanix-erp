@@ -42,7 +42,7 @@ final class SidebarLayout
         // Buying
         'purchase_invoice', 'purchase_order', 'purchase_receipt', 'purchase_request', 'purchase_return', 'supplier', 'supplier_group',
         // Accounting
-        'payment_entry', 'journal_entry', 'chart_of_accounts', 'report:general-ledger', 'cheque', 'bank_statement', 'petty_cash_voucher', 'petty_cash_box',
+        'payment_entry', 'invoice_discount', 'journal_entry', 'chart_of_accounts', 'report:general-ledger', 'cheque', 'bank_statement', 'petty_cash_voucher', 'petty_cash_box',
         'currency_exchange', 'asset', 'asset_category', 'budget', 'partner', 'payment_method', 'tax_template', 'item_tax_template',
         'tax_withholding_category', 'payment_terms_template', 'cost_center', 'fiscal_year', 'year_closing',
         // CRM

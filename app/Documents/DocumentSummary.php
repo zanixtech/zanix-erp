@@ -160,7 +160,7 @@ class DocumentSummary
                     .' ('.__('rate :rate', ['rate' => self::plain((string) $document->getAttribute('conversion_rate'))]).')'] : null,
         ], fn ($d) => $d !== null && filled($d['value']));
 
-        // What came after it: returns against it and payments allocated to it.
+        // What came after it: returns against it, payments allocated to it and discounts given on it.
         $kind = $docType->name;
         if (in_array($kind, ['sales_invoice', 'purchase_invoice'], true)) {
             foreach (DB::table(str_replace('invoice', 'return', $kind).'s')->where(['return_against_id' => $document->getKey(), 'docstatus' => 1])->get(['id', 'name', 'grand_total']) as $r) {
@@ -171,6 +171,11 @@ class DocumentSummary
                 ->orderBy('p.posting_date')->get(['p.id', 'p.name', 'p.posting_date', 'r.allocated_amount']);
             foreach ($payments as $p) {
                 $details[] = ['label' => __('Payment'), 'value' => $p->name, 'sub' => $money($p->allocated_amount).' · '.Carbon::parse($p->posting_date)->toDateString(), 'url' => DocumentUrls::edit('payment_entry', $p->id)];
+            }
+            if ($kind === 'sales_invoice') {
+                foreach (DB::table('invoice_discounts')->where(['sales_invoice_id' => $document->getKey(), 'docstatus' => 1])->orderBy('posting_date')->get(['id', 'name', 'posting_date', 'amount']) as $d) {
+                    $details[] = ['label' => __('Discount'), 'value' => $d->name, 'sub' => $money($d->amount).' · '.Carbon::parse($d->posting_date)->toDateString(), 'url' => DocumentUrls::edit('invoice_discount', $d->id)];
+                }
             }
         }
 
