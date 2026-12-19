@@ -202,8 +202,11 @@ class StockLedger
                 $this->correct($row, bcsub($difference, $oldDifference, 3), $company);
 
                 // The other side of a transfer received this value: recalculate it too.
-                $other = DB::table('stock_ledger_entries')->where(['voucher_type' => $row->voucher_type, 'voucher_id' => $row->voucher_id, 'voucher_detail_id' => $row->voucher_detail_id, 'is_cancelled' => false])
-                    ->where('id', '<>', $row->id)->where('actual_qty', '>', 0)->first();
+                // Rows imported from ERPNext carry no row link: there, the other side is the same item and quantity.
+                $other = DB::table('stock_ledger_entries')->where(['voucher_type' => $row->voucher_type, 'voucher_id' => $row->voucher_id, 'is_cancelled' => false])
+                    ->when($row->voucher_detail_id, fn ($q) => $q->where('voucher_detail_id', $row->voucher_detail_id),
+                        fn ($q) => $q->whereNull('voucher_detail_id')->where('item_id', $row->item_id)->where('actual_qty', bcmul($qty, '-1', 6)))
+                    ->where('id', '<>', $row->id)->where('actual_qty', '>', 0)->orderBy('id')->first();
                 if ($other && bccomp($qty, '0', 6) < 0) {
                     DB::table('stock_ledger_entries')->where('id', $other->id)->update(['incoming_rate' => bcdiv(bcmul($difference, '-1', 3), (string) $other->actual_qty, 9)]);
                     $cascade[] = [(int) $other->item_id, (int) $other->warehouse_id, (string) $other->posting_date];

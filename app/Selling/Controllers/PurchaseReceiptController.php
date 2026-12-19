@@ -5,6 +5,7 @@ namespace App\Selling\Controllers;
 use App\Accounting\GeneralLedger;
 use App\Accounting\Taxes\TaxCalculator;
 use App\Inventory\BatchSerial;
+use App\Inventory\Controllers\LandedCostController;
 use App\Inventory\StockLedger;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
@@ -138,6 +139,9 @@ class PurchaseReceiptController extends TransactionController
             ->whereIn('pr_detail_id', $rows)->where('purchase_invoices.docstatus', 1)->pluck('purchase_invoices.name')->unique();
         if ($invoices->isNotEmpty()) {
             throw ValidationException::withMessages(['docstatus' => __('This receipt was already invoiced (:names). Cancel the invoices first.', ['names' => $invoices->join(', ')])]);
+        }
+        if (($vouchers = LandedCostController::on('purchase_receipt', $rows->all()))->isNotEmpty()) {
+            throw ValidationException::withMessages(['docstatus' => __('Landed costs were added to this receipt (:names). Cancel them first.', ['names' => $vouchers->join(', ')])]);
         }
     }
 

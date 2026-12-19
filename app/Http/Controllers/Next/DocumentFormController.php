@@ -30,6 +30,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -176,7 +177,8 @@ final class DocumentFormController
 
         $url = null;
         $result = $this->attempt(function () use ($custom, $document, $user, $data, &$url) {
-            $result = ($custom->handler)($document, $user, $data);
+            // All or nothing: a button's steps (e.g. using credit: allocations, then what is owed) commit together, under their locks.
+            $result = DB::transaction(fn () => ($custom->handler)($document, $user, $data));
             is_string($result) && $url = $result;
 
             return $result instanceof Document ? $result : $document;

@@ -8,6 +8,7 @@ use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Notifications\InstalmentsDue;
+use App\Reports\Selling\AccountsReceivableReport;
 use App\Reports\Selling\LatePayersReport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -77,6 +78,18 @@ class InstalmentsTest extends MetadataTestCase
 
         $row = app(LatePayersReport::class)->run(['company_id' => $this->company->id, 'instalments_only' => true], $this->admin)->rows[0];
         $this->assertSame(['Sara Ahmed', '07501234567', $invoice->name, '2', '200000.000', '600000.000'], [$row['customer'], $row['phone'], $row['invoice'], $row['count'], $row['late'], $row['still_owed']]);
+    }
+
+    public function test_the_aging_report_ages_each_instalment_by_its_own_due_date(): void
+    {
+        $this->travelTo(now()->subDays(75));
+        $invoice = $this->sell('600000', ['instalment_count' => 6]); // monthly from a month after: two are late, four not yet due
+        $this->travelBack();
+
+        $row = collect(app(AccountsReceivableReport::class)->run(['company_id' => $this->company->id], $this->admin)->rows)->firstWhere('voucher', $invoice->name);
+        $this->assertSame(['600000.000', '400000.000', '100000.000', '100000.000', '0', '0'], [$row['outstanding'], $row['not_due'], $row['b30'], $row['b60'], $row['b90'], $row['b90p']],
+            'Not all 600,000 is "not due": two instalments are late');
+        $this->assertSame((int) now()->subDays(75)->addMonthNoOverflow()->startOfDay()->diffInDays(now()->startOfDay()), (int) $row['days'], 'Late since the oldest unpaid instalment');
     }
 
     public function test_instalments_are_checked(): void

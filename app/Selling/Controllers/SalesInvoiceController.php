@@ -84,7 +84,7 @@ class SalesInvoiceController extends InvoiceController
         $referral = app(Referrals::class)->find($data['referral_code'] ?? null, (int) ($data['company_id'] ?? 0));
         $data['referral_code'] = filled($data['referral_code'] ?? null) ? trim((string) $data['referral_code']) : null;
         $data['referral_code_id'] = $referral?->id;
-        $data['referral_discount'] = app(Referrals::class)->discount($referral, bcsub($gross, $discount, 3));
+        $data['referral_discount'] = app(Referrals::class)->discount($referral, bcsub($gross, $discount, 3), (string) ($data['conversion_rate'] ?? '1'));
 
         return [$data, bcadd($discount, $data['referral_discount'], 3)];
     }

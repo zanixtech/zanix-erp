@@ -77,8 +77,8 @@ class ErpNextHistoryTest extends TenantTestCase
 
             // Kept as it was in ERPNext.
             try {
-                app(DocumentService::class)->cancel(Document::for(DocType::named('sales_invoice'))->newQuery()->findOrFail($invoice->id), User::query()->firstOrFail());
-                $this->fail('An imported invoice is not cancelled');
+                app(DocumentService::class)->cancel(Document::for(DocType::named('stock_entry'))->newQuery()->where('name', 'MAT-STE-2025-00002')->sole(), User::query()->firstOrFail());
+                $this->fail('An imported stock entry is not cancelled');
             } catch (ValidationException $e) {
                 $this->assertStringContainsString('came over from ERPNext and is kept exactly as it was there', $e->errors()['docstatus'][0]);
             }
@@ -112,6 +112,69 @@ class ErpNextHistoryTest extends TenantTestCase
                 ->first(['actual_qty', 'stock_value_difference'])), 'Back into stock at the cost it left at');
             $this->assertSame(['11000.000'], DB::table('gl_entries')->join('accounts', 'accounts.id', '=', 'account_id')
                 ->where(['voucher_type' => 'sales_return', 'voucher_id' => $return->id, 'accounts.account_name' => 'Cost of Goods Sold'])->pluck('credit')->all());
+        });
+    }
+
+    public function test_imported_stock_movements_get_the_accounts_a_later_recalculation_posts_to(): void
+    {
+        $this->import()->assertSuccessful();
+
+        $this->tenant()->run(function () {
+            $account = fn (string $type, string $name) => DB::table('stock_ledger_entries')->leftJoin('accounts', 'accounts.id', '=', 'stock_ledger_entries.expense_account_id')
+                ->where(['voucher_type' => $type, 'voucher_no' => $name])->pluck('accounts.account_name')->all();
+            $this->assertSame(['Cost of Goods Sold'], $account('sales_invoice', 'ACC-SINV-2025-00005'), 'Where ERPNext posted its cost');
+            $this->assertSame([null, null], $account('stock_entry', 'MAT-STE-2025-00002'), 'A transfer keeps its value in stock');
+            $this->assertSame(['Stock Adjustment'], $account('stock_reconciliation', 'MAT-RECO-2025-00001'), 'The count\'s difference account');
+            $this->assertNotNull(DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_no' => 'ACC-SINV-2025-00005'])->value('cost_center_id'));
+
+            // An earlier, cheaper receipt lowers the average cost, and the imported sale's cost is corrected in the books.
+            $user = User::query()->firstOrFail();
+            $this->actingAs($user);
+            $documents = app(DocumentService::class);
+            $documents->submit($documents->create(DocType::named('stock_entry'), [
+                'stock_entry_type' => 'Material Receipt', 'posting_date' => '2025-01-15',
+                'items' => [['item_id' => DB::table('items')->where('name', 'MILK')->value('id'), 'qty' => '10', 'basic_rate' => '5000', 'batch_id' => DB::table('batches')->where('batch_no', 'B-001')->value('id'),
+                    't_warehouse_id' => DB::table('warehouses')->where('warehouse_name', 'Sofia Center - S')->value('id')]],
+            ], $user), $user);
+
+            $invoiceId = DB::table('sales_invoices')->where('name', 'ACC-SINV-2025-00005')->value('id');
+            $cost = DB::table('gl_entries')->join('accounts', 'accounts.id', '=', 'account_id')
+                ->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoiceId, 'accounts.account_name' => 'Cost of Goods Sold', 'gl_entries.is_cancelled' => false])->selectRaw('sum(debit) - sum(credit) as b')->value('b');
+            $sold = DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoiceId])->value('stock_value_difference');
+            $this->assertSame('-32000.000', (string) $sold, 'Average cost: (10 × 5,000 + 10 × 11,000) / 20 = 8,000');
+            $this->assertSame('32000.000', (string) $cost, 'ERPNext\'s 44,000 corrected to 4 × 8,000');
+            $stock = DB::table('gl_entries')->join('accounts', 'accounts.id', '=', 'account_id')->where(['accounts.account_type' => 'Stock', 'gl_entries.is_cancelled' => false])->selectRaw('sum(debit) - sum(credit) as b')->value('b');
+            $this->assertSame(0, bccomp((string) $stock, (string) DB::table('stock_ledger_entries')->where('is_cancelled', false)->sum('stock_value_difference'), 3), 'The stock accounts still equal the stock');
+        });
+    }
+
+    public function test_an_imported_sales_invoice_can_be_cancelled_and_the_books_follow(): void
+    {
+        $this->import()->assertSuccessful();
+
+        $this->tenant()->run(function () {
+            $user = User::query()->firstOrFail();
+            $this->actingAs($user);
+            $invoice = Document::for(DocType::named('sales_invoice'))->newQuery()->where('name', 'ACC-SINV-2025-00005')->sole();
+            $documents = app(DocumentService::class);
+
+            try {
+                $documents->cancel($invoice, $user);
+                $this->fail('Its payment comes first');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('Payments are allocated to this invoice', $e->errors()['docstatus'][0]);
+            }
+
+            // As if it had never been paid or returned against (those imported documents stay as they are).
+            DB::table('payment_entry_references')->where(['reference_type' => 'sales_invoice', 'reference_id' => $invoice->id])->delete();
+            DB::table('sales_returns')->where('return_against_id', $invoice->id)->update(['return_against_id' => null]);
+            $documents->cancel($invoice->refresh(), $user);
+
+            $this->assertSame('Cancelled', DB::table('sales_invoices')->where('id', $invoice->id)->value('status'));
+            $this->assertFalse(DB::table('gl_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoice->id, 'is_cancelled' => false])->exists(), 'Its entries are reversed');
+            $this->assertFalse(DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoice->id, 'is_cancelled' => false])->exists(), 'Its goods are back in stock');
+            $stock = DB::table('gl_entries')->join('accounts', 'accounts.id', '=', 'account_id')->where(['accounts.account_type' => 'Stock', 'gl_entries.is_cancelled' => false])->selectRaw('sum(debit) - sum(credit) as b')->value('b');
+            $this->assertSame(0, bccomp((string) $stock, (string) DB::table('stock_ledger_entries')->where('is_cancelled', false)->sum('stock_value_difference'), 3), 'Later documents re-costed in the books');
         });
     }
 

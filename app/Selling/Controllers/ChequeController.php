@@ -69,6 +69,8 @@ class ChequeController extends DocumentController
 
     public function clear(Document $cheque, User $user, string $date): Document
     {
+        // Read again under a lock: two clicks must not clear (and post) it twice.
+        $cheque->status = (string) DB::table('cheques')->where('id', $cheque->getKey())->lockForUpdate()->value('status');
         if ($cheque->status !== self::IN_HAND) {
             throw ValidationException::withMessages(['status' => __('Cheque :no is :status; only a cheque in hand can clear.', ['no' => $cheque->cheque_no, 'status' => __($cheque->status)])]);
         }
