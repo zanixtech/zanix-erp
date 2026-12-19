@@ -9,6 +9,7 @@ use App\Models\Document;
 use App\Models\GlEntry;
 use App\Reports\Selling\AccountsReceivableReport;
 use App\Selling\Controllers\PaymentEntryController;
+use App\Selling\Controllers\SalesInvoiceController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\Feature\Metadata\MetadataTestCase;
@@ -84,6 +85,37 @@ class PaymentsTest extends MetadataTestCase
         $this->assertSame('146000.000', $gl[$this->account('1130')]->credit, 'Cleared at the booked rate');
         $this->assertSame('2000.000', $gl[$this->account('5800')]->credit, 'The difference is a gain');
         $this->assertSame('100.000', $gl[$bank->id]->debit_in_account_currency, 'The USD account received 100 dollars');
+    }
+
+    public function test_dollars_paid_at_the_invoices_own_rate_clear_it_with_no_exchange_difference(): void
+    {
+        [$usd, $usdCash, $bank] = $this->usdCash();
+        $this->rate($usd, now()->subDays(10)->toDateString(), '1460');
+        $invoice = $this->invoice('100', now()->subDays(10)->toDateString(), ['currency_id' => $usd]);
+        $this->rate($usd, now()->toDateString(), '1480');
+
+        // The money came in at 1,460 (e.g. "paid now" on the invoice): no gain, no loss and no advance left over.
+        $payment = $this->pay([['payment_method_id' => $usdCash, 'amount' => '100', 'exchange_rate' => '1460']], [['reference_name' => $invoice->name]]);
+
+        $this->assertSame(['146000.000', '0.000', '0.000'], [$payment->total_paid, $payment->exchange_difference, $payment->unallocated_amount]);
+        $this->assertSame('Paid', $invoice->refresh()->status);
+        $this->assertSame('0.000', $this->partyBalance());
+    }
+
+    public function test_add_payment_on_a_dollar_invoice_takes_the_days_rate_and_books_the_real_gain(): void
+    {
+        $this->actingAs($this->admin);
+        [$usd, $usdCash] = $this->usdCash();
+        $this->rate($usd, now()->subDays(10)->toDateString(), '1460');
+        $invoice = $this->invoice('100', now()->subDays(10)->toDateString(), ['currency_id' => $usd]);
+        $this->rate($usd, now()->toDateString(), '1480');
+
+        app(SalesInvoiceController::class)->addPayment($invoice->refresh(), $this->admin,
+            ['amount' => '100', 'posting_date' => now()->toDateString(), 'payment_method_id' => $usdCash]);
+
+        $payment = DocType::named('payment_entry')->newDocumentQuery()->where('customer_id', $this->customer)->sole();
+        $this->assertSame(['148000.000', '2000.000', '0.000'], [$payment->total_paid, $payment->exchange_difference, $payment->unallocated_amount]);
+        $this->assertSame('0.000', $this->partyBalance(), 'No advance left behind');
     }
 
     public function test_a_payment_in_two_currencies(): void
@@ -182,6 +214,16 @@ class PaymentsTest extends MetadataTestCase
         return $this->documents->submit($this->documents->create(DocType::named('payment_entry'), $extra + [
             'customer_id' => $this->customer, 'posting_date' => now()->toDateString(), 'lines' => $lines, 'references' => $references,
         ], $this->admin), $this->admin)->refresh();
+    }
+
+    /** @return array{0: int, 1: int, 2: Account} */
+    private function usdCash(): array
+    {
+        $usd = (int) DB::table('currencies')->where('code', 'USD')->value('id');
+        $bank = Account::query()->create(['company_id' => $this->company->id, 'account_number' => '1123', 'account_name' => 'Cash USD',
+            'parent_account_id' => Account::query()->where(['company_id' => $this->company->id, 'account_number' => '1120'])->value('id'), 'root_type' => 'Asset', 'account_currency_id' => $usd]);
+
+        return [$usd, $this->documents->create(DocType::named('payment_method'), ['method_name' => 'Cash USD', 'account_id' => $bank->id, 'company_id' => $this->company->id], $this->admin)->id, $bank];
     }
 
     private function rate(int $currency, string $date, string $rate): void

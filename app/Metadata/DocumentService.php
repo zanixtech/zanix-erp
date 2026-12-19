@@ -211,7 +211,7 @@ class DocumentService
         return DB::transaction(function () use ($document, $docType, $user) {
             $document = $this->lock($document);
 
-            if (Links::imported($docType->name, (int) $document->getKey())) {
+            if (Links::locked($docType->name, (int) $document->getKey())) {
                 throw ValidationException::withMessages(['docstatus' => __(':doctype :name came over from ERPNext and is kept exactly as it was there, so it can\'t be cancelled. To correct it, make a new document, for example a return, a payment or a journal entry.', [
                     'doctype' => $docType->displayLabel(), 'name' => $document->name,
                 ])]);

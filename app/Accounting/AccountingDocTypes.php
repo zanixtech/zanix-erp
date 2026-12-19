@@ -138,11 +138,11 @@ final class AccountingDocTypes
                 Field::section('value_section', 'Value and Depreciation'),
                 Field::make('purchase_date', FieldType::Date, 'Purchase Date')->required()->default('Today')->inListView(),
                 Field::make('available_for_use_date', FieldType::Date, 'Depreciation Starts')->required()->default('Today')
-                    ->description('Usually the day it was put to use. The first period ends one period later.'),
+                    ->description('Usually the day it was put to use. For an asset already depreciated: the day that depreciation runs to. The first period ends one period later.'),
                 Field::make('gross_amount', FieldType::Currency, 'Cost')->required()->inListView(),
                 Field::make('salvage_value', FieldType::Currency, 'Salvage Value')->description('What it will still be worth at the end. It is never depreciated.'),
                 Field::make('opening_accumulated_depreciation', FieldType::Currency, 'Already Depreciated')
-                    ->description('For an asset you owned before Zanix: depreciation already booked. Then give the remaining life.'),
+                    ->description('For an asset you owned before Zanix: depreciation already booked. Then give its remaining life, from "Depreciation Starts".'),
                 Field::column('column_break_2'),
                 Field::select('depreciation_method', ['Straight Line', 'Written Down Value'], 'Method')->description('Empty: the category\'s.'),
                 Field::make('useful_life_months', FieldType::Int, 'Useful Life (Months)')->description('Empty: the category\'s.'),
