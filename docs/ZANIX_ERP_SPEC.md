@@ -185,6 +185,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 - **Attachments** (files and images) on records, with a **storage limit configurable per customer**.
 - **Global search** across the system and **keyboard shortcuts**.
 - **Reports:** all needed fixed reports per module, **plus a user report builder**.
+  - **Customer reports from NLD (Hunar, 2026-12-16):** besides Accounts Receivable, the customer's General Ledger and Late Payers: a **Customer Ledger Summary** (each customer's opening balance, invoiced, returned, paid, discounts and closing balance for a period, from the books; filters by customer, group, territory and sales person), **Sales and Discounts** (each invoice from its discounts through returns and discounts after the sale to what was collected and is still owed) and **Free Items Given** (free rows per customer or item, at the price list and at stock cost).
 - **Data import** (for example from Excel).
 - **Open API and webhooks** for third-party developers.
 - **Home dashboards per role** with charts and to-dos; **users can rearrange them**.
