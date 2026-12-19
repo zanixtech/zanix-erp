@@ -2340,6 +2340,8 @@
     "Total Quantity": "کۆی بڕ",
     "Manager Approval": "ڕەزامەندی بەڕێوەبەر",
     "When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.": "کاتێک داشکاندنێک لە سنوورەکەت زیاترە، کڕیارەکە لە سنووری قەرزەکەی تێدەپەڕێت، یان پارە دەگەڕێندرێتەوە، بەڕێوەبەرێک PIN ی ڕەزامەندی خۆی لێرە دەنووسێت.",
+    "When a discount is above your limit, or the customer goes over their credit limit, a manager types their approval PIN here.": "کاتێک داشکاندنێک لە سنوورەکەت زیاترە، یان کڕیارەکە لە سنووری قەرزەکەی تێدەپەڕێت، بەڕێوەبەرێک PIN ی ڕەزامەندی خۆی لێرە دەنووسێت.",
+    "When a discount is above your limit, a manager types their approval PIN here.": "کاتێک داشکاندنێک لە سنوورەکەت زیاترە، بەڕێوەبەرێک PIN ی ڕەزامەندی خۆی لێرە دەنووسێت.",
     "Approved By": "ڕەزامەندی دراوە لەلایەن",
     "Approved By (User)": "ڕەزامەندی دراوە لەلایەن (بەکارهێنەر)",
     "Till Review": "پێداچوونەوەی سندووق",
