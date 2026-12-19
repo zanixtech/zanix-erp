@@ -114,11 +114,20 @@ class Approvals
         if ($type === 'sales_return' && $document->without_receipt) {
             $reasons[] = __('The customer has no receipt.');
         }
-        if ($type === 'sales_return' && $document->refund_mode === 'Refund') {
-            $reasons[] = __('A refund of :amount is paid back.', ['amount' => Money::format((string) $document->grand_total, (int) (Company::query()->find($document->company_id)?->defaultCurrency?->fraction_digits ?? 0))]);
+        if ($type === 'sales_return' && $document->refund_mode === 'Refund' && bccomp($refund = $this->refund($document), '0', 3) > 0) {
+            $reasons[] = __('A refund of :amount is paid back.', ['amount' => Money::format($refund, (int) (Company::query()->find($document->company_id)?->defaultCurrency?->fraction_digits ?? 0))]);
         }
 
         return $reasons;
+    }
+
+    /** Cash a refund pays back: what the invoice still owes is lowered first (ReturnController::onSubmit). */
+    private function refund(Document $return): string
+    {
+        $owed = $return->return_against_id ? (string) (DB::table('sales_invoices')->where('id', $return->return_against_id)->value('outstanding_amount') ?? '0') : '0';
+        $left = bcsub((string) $return->grand_total, bccomp($owed, '0', 3) > 0 ? $owed : '0', 3);
+
+        return bccomp($left, '0', 3) > 0 ? $left : '0';
     }
 
     /** The line's discount in %: the one typed, or what a lower rate than the price list gives. */
@@ -147,7 +156,9 @@ class Approvals
         if (filled($document->pos_paid_amount ?? null)) {
             $after = bcsub($after, bcmul((string) $document->pos_paid_amount, (string) $document->conversion_rate, 3), 3);
         } elseif ($document->paid_now_method_id ?? null) {
-            $paid = filled($document->paid_now_amount) ? bcmul((string) $document->paid_now_amount, (string) $document->conversion_rate, 3) : (string) $document->base_grand_total;
+            // An instalment sale takes only its down payment now (InvoiceController::payNow).
+            $now = filled($document->paid_now_amount) ? (string) $document->paid_now_amount : ($document->instalment_count ? (string) ($document->down_payment ?? '0') : null);
+            $paid = $now !== null ? bcmul($now, (string) $document->conversion_rate, 3) : (string) $document->base_grand_total;
             $after = bcsub($after, $paid, 3);
         }
 

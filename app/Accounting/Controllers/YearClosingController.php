@@ -2,6 +2,7 @@
 
 namespace App\Accounting\Controllers;
 
+use App\Accounting\Assets\Depreciation;
 use App\Accounting\GeneralLedger;
 use App\Accounting\YearClosing;
 use App\Metadata\DocumentController;
@@ -69,6 +70,9 @@ class YearClosingController extends DocumentController
         if ($earlier) {
             throw ValidationException::withMessages(['fiscal_year_id' => __('Fiscal year :earlier is still open. Years are closed in order, so close :earlier first.', ['earlier' => $earlier->year_name])]);
         }
+
+        // Depreciation due in the year belongs in its result: post what is still waiting before working the result out.
+        app(Depreciation::class)->postDueForYear($year);
 
         // Pick the result account again (the result may have changed sign since the draft was saved),
         // then check the receivers, so a wrong setting is reported before anything is posted.

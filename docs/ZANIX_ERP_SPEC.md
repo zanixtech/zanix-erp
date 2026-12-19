@@ -185,6 +185,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 - **Attachments** (files and images) on records, with a **storage limit configurable per customer**.
 - **Global search** across the system and **keyboard shortcuts**.
 - **Reports:** all needed fixed reports per module, **plus a user report builder**.
+  - **Customer reports from NLD (Hunar, 2026-12-16):** besides Accounts Receivable, the customer's General Ledger and Late Payers: a **Customer Ledger Summary** (each customer's opening balance, invoiced, returned, paid, discounts and closing balance for a period, from the books; filters by customer, group, territory and sales person), **Sales and Discounts** (each invoice from its discounts through returns and discounts after the sale to what was collected and is still owed) and **Free Items Given** (free rows per customer or item, at the price list and at stock cost).
 - **Data import** (for example from Excel).
 - **Open API and webhooks** for third-party developers.
 - **Home dashboards per role** with charts and to-dos; **users can rearrange them**.
@@ -444,6 +445,8 @@ Target is **all industries**. Industry-specific features decided so far: restaur
 - The data model must map cleanly from ERPNext doctypes.
 - Must support **ERPNext versions 15 and 16** (the versions Aga's customers run).
 - Test against a real copy of one customer's ERPNext data (Aga will provide it when ready) before any real switch.
+- Imported documents are kept as they were in ERPNext and can't be cancelled, except **sales invoices**: these cancel like Zanix's own (payments, returns and discounts on them first), their goods go back into stock and later documents are re-costed. Corrections to anything else are made with new documents (Hunar, 2026-12-16).
+- Running the import again adds only what is new; payments and returns brought over then settle the invoices brought over before. A stock movement ERPNext left with no value (a recalculation it never finished) is repaired with `zanix:erpnext:repair-stock {subdomain} [--apply]`: it values the movement, re-costs what came after it and posts each change under its own document, on the stock account that document used in ERPNext (Hunar, 2026-12-16).
 
 ## 10. Build order
 

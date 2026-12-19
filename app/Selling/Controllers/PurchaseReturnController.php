@@ -6,6 +6,7 @@ use App\Inventory\BatchSerial;
 use App\Models\Company;
 use App\Models\Document;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /** Purchase Return (debit note): goods back to the supplier, what is owed to them lowered or refunded. */
 class PurchaseReturnController extends ReturnController
@@ -23,6 +24,15 @@ class PurchaseReturnController extends ReturnController
     protected function partyType(): string
     {
         return 'supplier';
+    }
+
+    public function beforeSubmit(Document $document): void
+    {
+        parent::beforeSubmit($document);
+        // Goods sent back leave at their current cost; the difference from the price paid is posted to stock adjustment.
+        if ($document->update_stock && ! Company::query()->whereKey($document->company_id)->value('stock_adjustment_account_id')) {
+            throw ValidationException::withMessages(['company_id' => __('Set the company\'s stock adjustment account (Setup → Company → Stock) before returning stock, so cost differences can be posted.')]);
+        }
     }
 
     protected function post(Document $return, Company $company, ?object $invoice): void
@@ -64,7 +74,10 @@ class PurchaseReturnController extends ReturnController
                     $lines[] = ['account_id' => (int) $company->stock_adjustment_account_id, 'debit' => bccomp($rest, '0', 3) < 0 ? ltrim($rest, '-') : '0', 'credit' => bccomp($rest, '0', 3) > 0 ? $rest : '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey()];
                 }
             } else {
-                $lines[] = ['account_id' => (int) $row->account_id, 'debit' => '0', 'credit' => $amount, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
+                // Without Update Stock it is a price-only debit note: a stock item's goods stay, so their account (stock, or received
+                // not billed, already cleared) isn't touched; the difference goes to stock adjustment.
+                $stockItem = (bool) DB::table('items')->where('id', $row->item_id)->value('is_stock_item');
+                $lines[] = ['account_id' => (int) ($stockItem && $company->stock_adjustment_account_id ? $company->stock_adjustment_account_id : $row->account_id), 'debit' => '0', 'credit' => $amount, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
             }
         }
         foreach ($this->documents->rows($return, 'taxes') as $tax) {
@@ -72,8 +85,16 @@ class PurchaseReturnController extends ReturnController
             $total = bcadd($total, $amount, 3);
             $lines[] = ['account_id' => (int) $tax->account_id, 'debit' => '0', 'credit' => $amount, 'cost_center_id' => $return->cost_center_id, 'remarks' => $tax->description];
         }
-        $lines[] = ['account_id' => (int) $company->default_payable_account_id, 'debit' => $total, 'credit' => '0', 'cost_center_id' => $return->cost_center_id] + $party;
-        $lines = [...$lines, ...$this->refundLines($return, $company, $total, $party, (string) $company->default_payable_account_id)];
+        // The tax withheld on the invoice for these goods is no longer owed to the tax office; only the rest comes off the supplier.
+        $withheld = $this->base((string) ($return->withheld_share ?? '0'), $return);
+        if (bccomp($withheld, '0', 3) > 0) {
+            $account = DB::table('suppliers')->join('tax_withholding_categories', 'tax_withholding_categories.id', '=', 'suppliers.tax_withholding_category_id')
+                ->where('suppliers.id', $return->supplier_id)->value('tax_withholding_categories.account_id');
+            $lines[] = ['account_id' => (int) $account, 'debit' => $withheld, 'credit' => '0', 'cost_center_id' => $return->cost_center_id, 'remarks' => __('Tax withheld')];
+        }
+        $owed = bcsub($total, $withheld, 3);
+        $lines[] = ['account_id' => (int) $company->default_payable_account_id, 'debit' => $owed, 'credit' => '0', 'cost_center_id' => $return->cost_center_id] + $party;
+        $lines = [...$lines, ...$this->refundLines($return, $company, $owed, $party, (string) $company->default_payable_account_id)];
 
         $this->ledger->post($return, $company->id, $date, array_values(array_filter($lines, fn ($l) => bccomp($l['debit'], '0', 3) || bccomp($l['credit'], '0', 3))), auth()->user());
         DB::table('purchase_returns')->where('id', $return->getKey())->update(['base_grand_total' => $total]);
