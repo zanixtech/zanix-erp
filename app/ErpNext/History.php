@@ -40,12 +40,21 @@ class History
     /** @var array<int, int> account id => payment method id, for payments from accounts with no method in ERPNext */
     private array $methods = [];
 
+    /** @var array<string, array<int, true>> invoices brought over by an earlier run, by table */
+    private array $earlier = [];
+
+    /** @var array<string, array<int, string>> what this run's payments and returns settle on those invoices, by table and id */
+    private array $settled = [];
+
     public function __construct(private readonly Source $source, private readonly Links $links, private readonly ImportReport $report) {}
 
     public function import(Company $company): void
     {
         $this->companyId = $company->id;
         $this->erpCompany = $this->source->companyRow()->name;
+        foreach (['Sales Invoice' => 'sales_invoices', 'Purchase Invoice' => 'purchase_invoices'] as $doctype => $table) {
+            $this->earlier[$table] = array_fill_keys(DB::table('erpnext_links')->where('doctype', $doctype)->pluck('zanix_id')->map(fn ($id) => (int) $id)->all(), true);
+        }
 
         $this->invoices('Sales Invoice', 'sales', 'customer', 'Sales Taxes and Charges', 'income_account');
         $this->invoices('Purchase Invoice', 'purchase', 'supplier', 'Purchase Taxes and Charges', 'expense_account');
@@ -54,7 +63,48 @@ class History
         $this->stockEntries();
         $this->stockCounts();
         $this->yearClosings();
+        $this->settleEarlier();
         $this->leftBehind();
+    }
+
+    /**
+     * Run again later, an invoice brought over before still says what it owed then. The payments and
+     * returns brought over now settle it, as they did in ERPNext: what it owes, its status and its instalments.
+     */
+    private function settle(string $table, ?int $id, mixed $amount): void
+    {
+        if ($id && isset($this->earlier[$table][$id]) && bccomp((string) $amount, '0', 3) > 0) {
+            $this->settled[$table][$id] = bcadd($this->settled[$table][$id] ?? '0', Masters::amount($amount), 3);
+        }
+    }
+
+    private function settleEarlier(): void
+    {
+        foreach ($this->settled as $table => $amounts) {
+            $type = $table === 'sales_invoices' ? 'sales_invoice' : 'purchase_invoice';
+            DB::transaction(function () use ($table, $type, $amounts) {
+                foreach ($amounts as $id => $amount) {
+                    $invoice = DB::table($table)->where('id', $id)->lockForUpdate()->first();
+                    if (! $invoice || (int) $invoice->docstatus !== 1) {
+                        continue;
+                    }
+                    $left = bcsub((string) $invoice->outstanding_amount, $amount, 3);
+                    $left = bccomp($left, '0', 3) < 0 ? '0.000' : $left;
+                    DB::table($table)->where('id', $id)->update(['outstanding_amount' => $left, 'status' => $this->status($left, $invoice->grand_total), 'updated_at' => now()]);
+
+                    // The earliest instalments are paid first.
+                    $paid = $amount;
+                    foreach (DB::table('payment_schedules')->where(['parent_type' => $type, 'parent_id' => $id])->orderBy('due_date')->orderBy('idx')->get() as $row) {
+                        if (bccomp($paid, '0', 3) <= 0) {
+                            break;
+                        }
+                        $take = bccomp((string) $row->outstanding, $paid, 3) < 0 ? (string) $row->outstanding : $paid;
+                        DB::table('payment_schedules')->where('id', $row->id)->update(['outstanding' => bcsub((string) $row->outstanding, $take, 3)]);
+                        $paid = bcsub($paid, $take, 3);
+                    }
+                }
+            });
+        }
     }
 
     /** Sales or purchase invoices, and their returns (ERPNext keeps both as invoices; Zanix has return documents). */
@@ -95,6 +145,7 @@ class History
                         'applied_to_invoice' => $r->return_against ? $applied : '0', 'status' => 'Submitted',
                     ]);
                     $this->links->put($doctype.' Return', $r->name, $id);
+                    $this->settle("{$kind}_invoices", $against, $r->return_against ? $applied : 0);
                 } else {
                     $id = $this->insert("{$kind}_invoices", $common + ($kind === 'sales' ? [
                         // Its salesperson (the largest share of its Sales Team) and ERPNext's commission.
@@ -162,6 +213,7 @@ class History
                 ]]));
                 $this->rows('payment_entry', $id, 'references', ($references[$p->name] ?? collect())->map(function ($ref) {
                     [$type, $refId] = $this->voucher($ref->reference_doctype, $ref->reference_name);
+                    in_array($type, ['sales_invoice', 'purchase_invoice'], true) && $this->settle($type.'s', $refId, $ref->allocated_amount);
 
                     return [
                         'reference_type' => $type ?? $ref->reference_doctype, 'reference_name' => $ref->reference_name, 'reference_id' => $refId,
