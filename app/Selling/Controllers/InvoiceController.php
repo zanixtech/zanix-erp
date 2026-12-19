@@ -4,6 +4,8 @@ namespace App\Selling\Controllers;
 
 use App\Accounting\GeneralLedger;
 use App\Accounting\Taxes\TaxCalculator;
+use App\Documents\DocumentUrls;
+use App\Forms\Input;
 use App\Inventory\BatchSerial;
 use App\Inventory\StockLedger;
 use App\Metadata\DocStatus;
@@ -17,6 +19,7 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\Credits;
+use App\Selling\PartyAccounts;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -236,6 +239,11 @@ abstract class InvoiceController extends TransactionController
         if ($payments->isNotEmpty()) {
             throw ValidationException::withMessages(['docstatus' => __('Payments are allocated to this invoice (:names). Cancel them first.', ['names' => $payments->join(', ')])]);
         }
+        // A discount given after the sale lowered what it owes: cancelling the invoice under it would leave the discount booked alone.
+        $discounts = $this->kind() === 'sales' ? DB::table('invoice_discounts')->where(['sales_invoice_id' => $document->getKey(), 'docstatus' => 1])->pluck('name') : collect();
+        if ($discounts->isNotEmpty()) {
+            throw ValidationException::withMessages(['docstatus' => __('Discounts were given on this invoice (:names). Cancel them first.', ['names' => $discounts->join(', ')])]);
+        }
         // A submitted return has already taken goods and money back from this invoice: cancelling the invoice under it would count them twice.
         $returns = DB::table($this->kind().'_returns')->where(['return_against_id' => $document->getKey(), 'docstatus' => 1])->pluck('name');
         if ($returns->isNotEmpty()) {
@@ -263,12 +271,25 @@ abstract class InvoiceController extends TransactionController
     {
         $type = $this->kind().'_return';
 
-        return [new DocumentAction('makeReturn', __('Make Return'), 'heroicon-o-arrow-uturn-left',
-            fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted
-                && DB::table($this->kind().'_invoice_items')->where(['parent_type' => $this->kind().'_invoice', 'parent_id' => $d->getKey()])->whereColumn('returned_qty', '<', 'qty')->exists()
-                && app(Permissions::class)->can($u, DocType::named($type), PermissionType::Create),
-            fn (Document $d, User $u) => $this->makeReturn($d, $u),
-            __('Return created as a draft with everything that can still be returned. Lower the quantities if only part comes back.')),
+        return [new DocumentAction('addPayment', __('Add Payment'), 'heroicon-o-banknotes',
+            fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted && bccomp((string) $d->outstanding_amount, '0', 3) > 0
+                && app(Permissions::class)->can($u, DocType::named('payment_entry'), PermissionType::Create),
+            fn (Document $d, User $u, array $data) => $this->addPayment($d, $u, $data),
+            __('Payment recorded against the invoice; what is still owed is updated.'),
+            form: fn (Document $d) => $this->paymentForm($d), primary: true),
+            ...($this->kind() === 'sales' ? [new DocumentAction('giveDiscount', __('Give Discount'), 'heroicon-o-tag',
+                fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted && bccomp((string) $d->outstanding_amount, '0', 3) > 0
+                    && bccomp((string) $d->total_taxes, '0', 3) === 0
+                    && app(Permissions::class)->can($u, DocType::named('invoice_discount'), PermissionType::Create),
+                fn (Document $d, User $u, array $data) => $this->giveDiscount($d, $u, $data),
+                __('Discount given: what the customer owes is lower; the invoice stays as it was.'),
+                form: fn (Document $d) => $this->discountForm($d))] : []),
+            new DocumentAction('makeReturn', __('Make Return'), 'heroicon-o-arrow-uturn-left',
+                fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted
+                    && DB::table($this->kind().'_invoice_items')->where(['parent_type' => $this->kind().'_invoice', 'parent_id' => $d->getKey()])->whereColumn('returned_qty', '<', 'qty')->exists()
+                    && app(Permissions::class)->can($u, DocType::named($type), PermissionType::Create),
+                fn (Document $d, User $u) => $this->makeReturn($d, $u),
+                __('Return created as a draft with everything that can still be returned. Lower the quantities if only part comes back.')),
             new DocumentAction('useCredit', __('Use advances and credit'), 'heroicon-o-banknotes',
                 fn (Document $d, User $u) => $d->docstatus === DocStatus::Submitted && bccomp((string) $d->outstanding_amount, '0', 3) > 0
                     && app(Permissions::class)->can($u, DocType::named('payment_entry'), PermissionType::Create)
@@ -276,6 +297,86 @@ abstract class InvoiceController extends TransactionController
                 fn (Document $d, User $u) => app(Credits::class)->apply($d),
                 __('The party\'s earlier payments and return credit were taken off this invoice, oldest first. See "Advances and Credit Used".')),
         ];
+    }
+
+    /** The questions of "Add Payment": how much (all that is owed to start with), when, and into which cash or bank. */
+    private function paymentForm(Document $invoice): array
+    {
+        $company = Company::query()->find($invoice->company_id);
+        $methods = DB::table('payment_methods')->join('accounts', 'accounts.id', '=', 'payment_methods.account_id')
+            ->where(['payment_methods.company_id' => $invoice->company_id, 'payment_methods.is_enabled' => true])
+            ->orderBy('payment_methods.method_name')
+            ->get(['payment_methods.id', 'payment_methods.method_name', 'payment_methods.account_id', 'accounts.account_currency_id'])
+            ->filter(fn ($m) => (int) ($m->account_currency_id ?: $company?->default_currency_id) === (int) $invoice->currency_id);
+        $accounts = Account::query()->whereIn('id', $methods->pluck('account_id'))->get()->keyBy('id');
+        $options = $methods->mapWithKeys(fn ($m) => [$m->id => $m->method_name.' · '.$accounts[$m->account_id]->label()])->all();
+        $territory = filled($invoice->territory_id ?? null) ? PartyAccounts::territory((int) $invoice->company_id, (int) $invoice->territory_id) : null;
+        $default = $territory?->payment_method_id && isset($options[$territory->payment_method_id]) ? $territory->payment_method_id : (count($options) === 1 ? array_key_first($options) : null);
+
+        return [
+            Input::number('amount', __('Amount'))->required()->min(0.001)->default((string) $invoice->outstanding_amount)
+                ->help(__('Still owed: :amount. Less leaves the rest owed.', ['amount' => (string) $invoice->outstanding_amount])),
+            Input::date('posting_date', __('Date'))->required()->default(now()->toDateString()),
+            Input::select('payment_method_id', __('Paid With'), $options)->required()->default($default)
+                ->help(__('The cash or bank account it goes into comes with the payment method.')),
+            Input::text('reference_no', __('Reference No.')),
+            Input::textarea('remarks', __('Remarks'), 2),
+        ];
+    }
+
+    /** "Add Payment" on a submitted invoice: the Payment against it, made and submitted; the user stays on the invoice. */
+    public function addPayment(Document $invoice, User $user, array $data): string
+    {
+        $left = (string) DB::table($this->kind().'_invoices')->where('id', $invoice->getKey())->value('outstanding_amount');
+        $amount = (string) ($data['amount'] ?? '');
+        if (! is_numeric($amount) || bccomp($amount, '0', 3) <= 0 || bccomp($amount, $left, 3) > 0) {
+            throw ValidationException::withMessages(['data.amount' => __('The amount must be more than 0 and no more than the :left still owed.', ['left' => $left])]);
+        }
+        // One step: a Payment that fails to submit leaves no draft behind.
+        $payment = DB::transaction(fn () => $this->documents->submit($this->documents->create(DocType::named('payment_entry'), array_filter([
+            'payment_type' => $this->kind() === 'sales' ? 'Receive' : 'Pay', $this->partyField() => $invoice->{$this->partyField()}, 'company_id' => $invoice->company_id,
+            'posting_date' => $data['posting_date'], 'reference_no' => $data['reference_no'] ?? null, 'remarks' => $data['remarks'] ?? null,
+            'lines' => [['payment_method_id' => $data['payment_method_id'], 'amount' => $amount, 'exchange_rate' => $invoice->conversion_rate]],
+            'references' => [['reference_name' => $invoice->name, 'allocated_amount' => $amount]],
+        ], fn ($v) => filled($v)), $user)->refresh(), $user));
+
+        return DocumentUrls::edit('payment_entry', $payment->getKey());
+    }
+
+    /** The questions of "Give Discount", as on NLD: how much, when, which discount account and cost center, and why. */
+    private function discountForm(Document $invoice): array
+    {
+        $accounts = Account::query()->where(['company_id' => $invoice->company_id, 'is_group' => false])->whereIn('root_type', ['Income', 'Expense'])
+            ->orderBy('account_number')->get()->mapWithKeys(fn (Account $a) => [$a->id => $a->label()])->all();
+        $territory = filled($invoice->territory_id ?? null) ? PartyAccounts::territory((int) $invoice->company_id, (int) $invoice->territory_id) : null;
+        $centers = DB::table('cost_centers')->where(['company_id' => $invoice->company_id, 'is_group' => false])->orderBy('cost_center_name')->pluck('cost_center_name', 'id')->all();
+
+        return [
+            Input::number('amount', __('Discount Amount'))->required()->min(0.001)
+                ->help(__('Still owed: :amount. The customer will owe that less the discount.', ['amount' => (string) $invoice->outstanding_amount])),
+            Input::date('posting_date', __('Date'))->required()->default(now()->toDateString()),
+            Input::select('discount_account_id', __('Discount Account'), $accounts)->required()->searchable()
+                ->default($territory?->discount_account_id ?? $invoice->discount_account_id),
+            Input::select('cost_center_id', __('Cost Center'), $centers)->default($invoice->cost_center_id ?: Company::query()->find($invoice->company_id)?->default_cost_center_id),
+            Input::textarea('remarks', __('Reason / Remark'), 2)->default(__('Collection discount on :name', ['name' => $invoice->name])),
+        ];
+    }
+
+    /** "Give Discount": the Invoice Discount made and submitted in one step; the user stays on the invoice. */
+    public function giveDiscount(Document $invoice, User $user, array $data): string
+    {
+        try {
+            $discount = DB::transaction(fn () => $this->documents->submit($this->documents->create(DocType::named('invoice_discount'), array_filter([
+                'sales_invoice_id' => $invoice->getKey(), 'amount' => $data['amount'] ?? null, 'posting_date' => $data['posting_date'] ?? null,
+                'discount_account_id' => $data['discount_account_id'] ?? null, 'cost_center_id' => $data['cost_center_id'] ?? null, 'remarks' => $data['remarks'] ?? null,
+            ], fn ($v) => filled($v)), $user)->refresh(), $user));
+        } catch (ValidationException $e) {
+            // Its own questions' messages go under them in the dialog.
+            $asked = ['amount', 'posting_date', 'discount_account_id', 'cost_center_id', 'remarks'];
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $key) => [(in_array($key, $asked, true) ? 'data.' : '').$key => $m])->all());
+        }
+
+        return DocumentUrls::edit('invoice_discount', $discount->getKey());
     }
 
     /** A draft return of what is left on the invoice. */

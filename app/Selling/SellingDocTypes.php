@@ -10,6 +10,7 @@ use App\Metadata\NamingRule;
 use App\Selling\Controllers\ChequeController;
 use App\Selling\Controllers\CustomerController;
 use App\Selling\Controllers\DeliveryNoteController;
+use App\Selling\Controllers\InvoiceDiscountController;
 use App\Selling\Controllers\ItemPriceController;
 use App\Selling\Controllers\LoyaltyProgramController;
 use App\Selling\Controllers\PartyGroupController;
@@ -527,6 +528,28 @@ final class SellingDocTypes
                 Field::make('reference_id', FieldType::Int, 'Invoice ID')->readOnly(),
             ]));
 
+        // "Give Discount" on a submitted sales invoice (Hunar, 2026-12-16, as on NLD): what the customer owes drops, the invoice stays.
+        $registry->register('invoice_discount', fn () => DocTypeDefinition::make('invoice_discount', 'invoice_discounts')
+            ->module('accounting')->label('Invoice Discount')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('amount')->companyScoped()->submittable()
+            ->controller(InvoiceDiscountController::class)
+            ->fields([
+                Field::link('sales_invoice_id', 'sales_invoice', 'Sales Invoice')->required()->inListView()->inFilter()
+                    ->description('Use "Give Discount" on the invoice; it fills in the rest.'),
+                Field::link('customer_id', 'customer', 'Customer')->readOnly()->inListView()->inFilter()->description('The invoice\'s customer.'),
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->readOnly()->inFilter(),
+                Field::column('column_break_1'),
+                Field::make('amount', FieldType::Currency, 'Discount Amount')->required()->inListView()->description('In the invoice\'s currency; no more than it still owes.'),
+                Field::link('discount_account_id', 'account', 'Discount Account')->required()->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Empty: the territory\'s discount account.'),
+                Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::link('currency_id', 'currency', 'Currency')->readOnly()->hidden(),
+                Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')->readOnly()->hidden(),
+                Field::make('base_amount', FieldType::Currency, 'Amount (company currency)')->readOnly(),
+                Field::make('remarks', FieldType::Text, 'Reason / Remark'),
+            ]));
+
         $registry->register('payment_entry', fn () => DocTypeDefinition::make('payment_entry', 'payment_entries')
             ->module('accounting')->label('Payment')->naming(NamingRule::Series)
             ->dateField('posting_date')->totalField('total_paid')->companyScoped()->submittable()
@@ -833,13 +856,16 @@ final class SellingDocTypes
             $byName[$field->fieldname] = $field;
         }
         $layout = [
+            // As on NLD's field app: the invoice's details in four columns, then (with no heading of its own) the
+            // stock switch and the payment; the items with their totals box (discount included); then the remarks.
+            Field::section('details_section', 'Invoice Details'),
             'company_id', 'posting_date', 'column_break_1', 'customer_id', 'due_date', Field::column('column_break_3'),
             'territory_id', 'set_warehouse_id', Field::column('column_break_4'), 'sales_person_id', 'price_list_id',
-            Field::section('stock_payment_section', 'Stock and Payment'), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_account_id', Field::column('column_break_22'), 'paid_now_amount',
+            Field::section('stock_payment_section', ''), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_account_id', Field::column('column_break_22'), 'paid_now_amount',
             'items_section', 'items',
-            Field::section('discount_section', 'Discount'), 'additional_discount_percentage', Field::column('column_break_20'), 'discount_amount', Field::column('column_break_21'), 'discount_account_id',
-            'totals_section', 'remarks', 'column_break_2', 'total', 'receivable_account_id',
-            Field::column('column_break_9'), 'net_total', 'total_taxes', 'grand_total', 'outstanding_amount',
+            'totals_section', 'total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id',
+            'column_break_2', 'net_total', 'total_taxes', 'grand_total', Field::column('column_break_9'), 'outstanding_amount',
+            Field::section('remarks_section', 'Remarks'), 'remarks',
             'approval_section', 'approval_pin', Field::column('column_break_10'), 'approved_by', 'approved_by_id',
             Field::tab('more_tab', 'More'),
             'currency_id', 'conversion_rate', 'tax_template_id', Field::column('column_break_7'), 'payment_terms_template_id', 'cost_center_id',

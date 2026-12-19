@@ -37,7 +37,8 @@ final class FormLayout
 
             match ($field->fieldtype) {
                 FieldType::TabBreak => $tabs[] = ['label' => $field->displayLabel(), 'sections' => [['label' => null, 'columns' => [[]]]]],
-                FieldType::SectionBreak => $tabs[$t]['sections'][] = ['label' => $field->displayLabel(), 'columns' => [[]]],
+                // A section with a blank label has no heading: it carries on the one before (e.g. the invoice's payment under its details).
+                FieldType::SectionBreak => $tabs[$t]['sections'][] = ['label' => collect((array) $field->label)->filter(fn ($l) => filled($l))->isEmpty() ? '' : $field->displayLabel(), 'columns' => [[]]],
                 FieldType::ColumnBreak => $tabs[$t]['sections'][$s]['columns'][] = [],
                 default => self::isVisible($field, $hiddenForUser)
                     ? $tabs[$t]['sections'][$s]['columns'][$c][] = $field->fieldtype === FieldType::Table ? self::table($docType, $field) : self::field($field)
