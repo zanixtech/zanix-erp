@@ -268,14 +268,30 @@ final class DocumentFormController
                 $labels[$name] = [(string) $fills[$name] => app(LinkOptions::class)->label((string) $field->linkTarget(), $fills[$name])];
             }
         }
+        $rowFills = [];
+        $rowFillNames = $docType->controllerInstance()->rowFills();
         foreach ($docType->tableFields() as $table) {
+            $child = $docType->childDocType($table);
             // With "is free": a free line the rules add may move, so the form pairs free and paid lines apart.
-            $readOnly = $docType->childDocType($table)->dataFields()->filter(fn (DocField $f) => $f->is_read_only || $f->fieldname === 'is_free_item')->pluck('fieldname');
-            $values[$table->fieldname] = collect($data[$table->fieldname] ?? [])->values()
-                ->map(fn ($row) => collect((array) $row)->only($readOnly)->all())->all();
+            $readOnly = $child->dataFields()->filter(fn (DocField $f) => $f->is_read_only || $f->fieldname === 'is_free_item')->pluck('fieldname');
+            $fillNames = $rowFillNames[$table->fieldname] ?? [];
+            $rows = collect($data[$table->fieldname] ?? [])->values()->map(fn ($row) => (array) $row);
+            $values[$table->fieldname] = $rows->map(fn (array $row) => collect($row)->only($readOnly->merge($fillNames))->all())->all();
+            if ($fillNames) {
+                $rowFills[$table->fieldname] = $fillNames;
+            }
+            // Names for the links the rows show (a unit, a warehouse ...), or the form would show their numbers.
+            foreach ($child->dataFields() as $field) {
+                if ($field->fieldtype !== FieldType::Link || (! $field->is_read_only && ! in_array($field->fieldname, $fillNames, true))) {
+                    continue;
+                }
+                foreach ($rows->pluck($field->fieldname)->filter(fn ($v) => filled($v))->unique() as $id) {
+                    $labels[$table->fieldname.'.'.$field->fieldname][(string) $id] = app(LinkOptions::class)->label((string) $field->linkTarget(), $id);
+                }
+            }
         }
 
-        return response()->json(['values' => (object) $values, 'fills' => (object) $fills, 'labels' => (object) $labels]);
+        return response()->json(['values' => (object) $values, 'fills' => (object) $fills, 'rowFills' => (object) $rowFills, 'labels' => (object) $labels]);
     }
 
     public function fetched(Request $request, string $subdomain, string $doctype, string $field): JsonResponse

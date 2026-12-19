@@ -71,6 +71,8 @@ export default function DocumentFormPage() {
     const options = { preserveScroll: true, preserveState: 'errors' as const };
 
     const [fetchedLabels, setFetchedLabels] = useState<Record<string, Record<string, string>>>({});
+    // Row links' names: from the page, then the ones the form filled in since.
+    const rowLabels = Object.fromEntries([...new Set([...Object.keys(labels), ...Object.keys(fetchedLabels)])].map((k) => [k, { ...labels[k], ...fetchedLabels[k] }]));
     const linkLabel = (name: string, value: unknown) => fetchedLabels[name]?.[String(value ?? '')] ?? labels[name]?.[String(value ?? '')];
     const fetching = new Set(
         layout
@@ -123,11 +125,22 @@ export default function DocumentFormPage() {
         layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.type === 'table').map((f) => [f.name, new Set((f.rowFields ?? f.columns ?? []).filter((c) => c.readOnly).map((c) => c.name))]),
     );
     const calculates = editable && (worked.size > 0 || Object.values(workedInRows).some((names) => names.size > 0));
-    // What was typed, without the worked-out fields, so filling them in doesn't ask again.
+    // Row fields the form filled from what saving would do (a line's unit, warehouses …), by table, line and field.
+    // They follow later changes (a new item, the header's warehouse) until the user types over them.
+    const rowFilled = useRef<Record<string, DocValue>>({});
+    const rowSlot = (table: string, row: Row, k: string) => `${table}|${row._key ?? row.id ?? ''}|${k}`;
+    const autoInRow = (table: string, row: Row, k: string) => {
+        const slot = rowSlot(table, row, k);
+        return slot in rowFilled.current && rowFilled.current[slot] === row[k];
+    };
+    // What was typed, without the worked-out (or filled-in) fields, so filling them in doesn't ask again.
     const typedValues = JSON.stringify(
         Object.entries(form.data.values)
             .filter(([name]) => !worked.has(name) && name !== '_translations')
-            .map(([name, v]) => [name, Array.isArray(v) ? v.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !workedInRows[name]?.has(k) && k !== '_key'))) : v]),
+            .map(([name, v]) => [
+                name,
+                Array.isArray(v) ? v.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !workedInRows[name]?.has(k) && k !== '_key' && !autoInRow(name, row, k)))) : v,
+            ]),
     );
     const calculating = useRef(0);
     // Fields the form filled from what saving would do (Paid With for an amount paid now): they follow until the user picks one.
@@ -139,10 +152,18 @@ export default function DocumentFormPage() {
             fetch(`${base}/calculate`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': window.document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
-                body: JSON.stringify({ values: { ...form.data.values, ...Object.fromEntries([...filledByCalc.current].map((name) => [name, null])) } }),
+                body: JSON.stringify({
+                    values: Object.fromEntries(
+                        Object.entries({ ...form.data.values, ...Object.fromEntries([...filledByCalc.current].map((name) => [name, null])) }).map(([name, v]) => [
+                            name,
+                            // What the form filled in goes back empty, so it is worked out again from what changed.
+                            Array.isArray(v) ? v.map((row) => Object.fromEntries(Object.entries(row).map(([k, x]) => [k, autoInRow(name, row, k) ? null : x]))) : v,
+                        ]),
+                    ),
+                }),
             })
                 .then((response) => (response.ok ? response.json() : null))
-                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; labels: Record<string, Record<string, string>> } | null) => {
+                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>> } | null) => {
                     if (!answer || ticket !== calculating.current) return;
                     form.setData((data) => {
                         const next: Values = { ...data.values };
@@ -167,13 +188,20 @@ export default function DocumentFormPage() {
                                 const kind = free(row) ? 'free' : 'paid';
                                 const got = answered[kind][taken[kind]++];
                                 if (!got) return row;
-                                const filled = Object.fromEntries(Object.entries(got).filter(([k]) => workedInRows[name]?.has(k)));
+                                const filled: Row = Object.fromEntries(Object.entries(got).filter(([k]) => workedInRows[name]?.has(k)));
+                                for (const k of answer.rowFills?.[name] ?? []) {
+                                    if (!(k in got) || (!blank(row[k]) && !autoInRow(name, row, k))) continue;
+                                    filled[k] = got[k];
+                                    if (blank(got[k])) delete rowFilled.current[rowSlot(name, row, k)];
+                                    else rowFilled.current[rowSlot(name, row, k)] = got[k];
+                                }
                                 return { ...row, ...filled };
                             });
                         }
                         return { ...data, values: next };
                     });
-                    if (Object.keys(answer.labels).length > 0) setFetchedLabels((known) => ({ ...known, ...answer.labels }));
+                    if (Object.keys(answer.labels).length > 0)
+                        setFetchedLabels((known) => ({ ...known, ...Object.fromEntries(Object.entries(answer.labels).map(([k, v]) => [k, { ...known[k], ...v }])) }));
                 })
                 .catch(() => undefined);
         }, 400);
@@ -375,7 +403,7 @@ export default function DocumentFormPage() {
                         disabled={!editable || field.readOnly}
                         error={error}
                         errorKeys={errorKeys}
-                        labels={labels}
+                        labels={rowLabels}
                         search={(f, row) => search(f, field.name, row)}
                     />
                 ))}
