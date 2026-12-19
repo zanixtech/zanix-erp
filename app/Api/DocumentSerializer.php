@@ -48,7 +48,10 @@ class DocumentSerializer
 
         if ($docType->is_submittable && $document->docstatus instanceof DocStatus) {
             $data['docstatus'] = $document->docstatus->value;
-            $data['status'] = strtolower($document->docstatus->name);
+            // A document type with its own status ("Unpaid", "To Deliver and Bill") keeps it; docstatus says draft, submitted or cancelled.
+            if (! array_key_exists('status', $data)) {
+                $data['status'] = strtolower($document->docstatus->name);
+            }
             $data['amended_from'] = $document->getAttribute('amended_from');
         }
 

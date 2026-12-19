@@ -173,7 +173,8 @@ final class Screens
 
         return collect(ReportRegistry::all())
             ->filter(fn (Report $report) => ReportRegistry::canOpen($user, $report))
-            ->map(fn (Report $report, string $key) => new Screen('report:'.$key, 'reports', $report->label(), null, ReactUrl::to('reports/'.$key), -1))
+            ->map(fn (Report $report, string $key) => new Screen('report:'.$key, $report->module(), $report->label(), null, ReactUrl::to('reports/'.$key),
+                $report->module() === 'reports' ? -1 : SidebarLayout::itemSort('report:'.$key)))
             ->values()->all();
     }
 

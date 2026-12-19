@@ -154,7 +154,9 @@ class OpenApiBuilder
         }
 
         if ($docType->is_submittable) {
-            $properties['status'] = ['type' => 'string', 'enum' => ['draft', 'submitted', 'cancelled'], 'readOnly' => true];
+            $properties['docstatus'] = ['type' => 'integer', 'enum' => [0, 1, 2], 'description' => '0 draft, 1 submitted, 2 cancelled', 'readOnly' => true];
+            // Its own status field when it has one (e.g. "Unpaid"); otherwise the document's state.
+            $properties['status'] ??= ['type' => 'string', 'enum' => ['draft', 'submitted', 'cancelled'], 'readOnly' => true];
         }
 
         return array_filter(['type' => 'object', 'description' => $docType->displayLabel(), 'properties' => $properties, 'required' => $required ?: null]);

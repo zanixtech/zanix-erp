@@ -5,11 +5,14 @@ namespace Tests\Feature\Accounting;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\FiscalYear;
+use App\Models\GlEntry;
+use App\Navigation\Screens;
 use App\Permissions\UserManager;
 use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\Accounting\TrialBalanceReport;
 use App\Reports\ReportExporter;
 use App\Reports\ReportResult;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 class ReportsTest extends AccountingTestCase
@@ -43,6 +46,36 @@ class ReportsTest extends AccountingTestCase
         $this->assertSame('350000.000', $result->totals['credit']);
         $this->assertStringStartsWith('JV-', $result->rows[1]['voucher']);
         $this->assertStringContainsString('/d/journal_entry/', $result->rows[1]['_url']);
+    }
+
+    public function test_the_general_ledger_shows_a_party_type_or_one_party(): void
+    {
+        $group = ['customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')];
+        $customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-1', 'customer_name' => 'Ahmad Store'] + $group, $this->admin);
+        $other = $this->documents->create(DocType::named('customer'), ['name' => 'C-2', 'customer_name' => 'Other Store'] + $group, $this->admin);
+        $supplier = $this->documents->create(DocType::named('supplier'), ['name' => 'S-1', 'supplier_name' => 'Fan Factory',
+            'supplier_group_id' => DB::table('supplier_groups')->where('supplier_group_name', 'Local')->value('id')], $this->admin);
+        $party = fn ($entry, string $type, int $id) => GlEntry::query()->where(['voucher_type' => 'journal_entry', 'voucher_id' => $entry->getKey(), 'account_id' => $this->account('1110')->id])
+            ->update(['party_type' => $type, 'party_id' => $id]);
+        $party($this->postEntry('01-10', [['1110', '1000', '0'], ['4100', '0', '1000']]), 'customer', $customer->getKey());
+        $party($this->postEntry('01-11', [['1110', '0', '400'], ['5300', '400', '0']]), 'supplier', $supplier->getKey());
+
+        $customers = $this->gl(['party_type' => 'customer']);
+        $this->assertCount(3, $customers->rows, 'Opening, the customer\'s line, closing');
+        $this->assertSame(['Customer', 'Ahmad Store', '1000.000'], [$customers->rows[1]['party_type'], $customers->rows[1]['party'], $customers->rows[1]['debit']]);
+        $this->assertSame('1000.000', $customers->totals['debit']);
+
+        $this->assertCount(3, $this->gl(['party_type' => 'customer', 'customer_id' => $customer->getKey()])->rows);
+        $this->assertCount(2, $this->gl(['party_type' => 'customer', 'customer_id' => $other->getKey()])->rows, 'Another customer: no lines');
+        $this->assertSame('Fan Factory', $this->gl(['party_type' => 'supplier', 'supplier_id' => $supplier->getKey()])->rows[1]['party']);
+        $this->assertSame('Fan Factory', $this->gl(['party_type' => 'supplier', 'customer_id' => $customer->getKey()])->rows[1]['party'], 'A customer picked before switching to suppliers is ignored: every supplier');
+    }
+
+    public function test_the_general_ledger_is_listed_under_accounting(): void
+    {
+        $screen = collect(Screens::app($this->admin))->firstWhere('key', 'report:general-ledger');
+        $this->assertSame('accounting', $screen->module);
+        $this->assertSame('reports', collect(Screens::app($this->admin))->firstWhere('key', 'report:trial-balance')->module, 'Other reports stay under Reports');
     }
 
     public function test_a_group_account_includes_every_account_inside_it(): void
