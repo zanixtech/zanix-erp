@@ -9,6 +9,14 @@ use Illuminate\Support\Facades\ParallelTesting;
 
 abstract class TestCase extends BaseTestCase
 {
+    private static int $phones = 0;
+
+    /** A phone no other test customer has: every customer needs their own (spec, "Customer phone"). */
+    protected static function uniquePhone(): string
+    {
+        return sprintf('0750 1%02d %04d', intdiv(++self::$phones, 10000) % 100, self::$phones % 10000);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

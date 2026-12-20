@@ -113,7 +113,7 @@ class SettingsScreensTest extends MetadataTestCase
     public function test_staff_who_change_customers_manage_portal_users(): void
     {
         $group = DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id');
-        $customer = app(DocumentService::class)->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home', 'customer_group_id' => $group], $this->admin);
+        $customer = app(DocumentService::class)->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home', 'customer_group_id' => $group], $this->admin);
         $rebwar = PortalUser::query()->create(['customer_id' => $customer->id, 'name' => 'Rebwar', 'email' => 'rebwar@jaffhome.example', 'is_active' => true]);
         PortalUser::query()->create(['customer_id' => $customer->id, 'name' => 'Sara', 'email' => 'sara@jaffhome.example', 'is_active' => true]);
 
