@@ -5,11 +5,17 @@ namespace Tests\Feature\Selling;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Permissions\RoleManager;
+use App\Permissions\UserManager;
+use App\Reports\Accounting\GeneralLedgerReport;
+use App\Reports\ReportRegistry;
 use App\Reports\Selling\CustomerLedgerSummaryReport;
+use App\Reports\Selling\CustomerStatementReport;
 use App\Reports\Selling\FreeItemsReport;
 use App\Reports\Selling\SalesAndDiscountsReport;
 use App\Selling\Controllers\SalesInvoiceController;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 class CustomerReportsTest extends MetadataTestCase
@@ -90,6 +96,54 @@ class CustomerReportsTest extends MetadataTestCase
     }
 
     /** 4 fans at 60,000 (65,000 on the list), 100,000 paid, 1 returned, 5,000 discount after the sale: 75,000 still owed. */
+    public function test_the_statement_lists_one_customers_account_line_by_line(): void
+    {
+        $this->history();
+        $this->sell($this->other, [['qty' => '1', 'rate' => '60000']]);
+        $today = now()->toDateString();
+
+        $statement = app(CustomerStatementReport::class)->run(['company_id' => $this->company->id, 'from_date' => $today, 'to_date' => $today, 'customer_id' => $this->customer], $this->admin);
+
+        $this->assertSame(['posting_date', 'voucher', 'voucher_type', 'debit', 'credit', 'balance', 'remarks'], array_column($statement->columns, 'key'), 'No accounts, cost centers or other parties');
+        $lines = array_map(fn ($r) => [$r['debit'] ?? null, $r['credit'] ?? null, $r['balance']], $statement->rows);
+        $this->assertSame([
+            [null, null, '0.000'],                     // opening balance
+            ['240000.000', null, '240000.000'],        // the invoice
+            [null, '100000.000', '140000.000'],        // paid
+            [null, '60000.000', '80000.000'],          // one fan returned
+            [null, '5000.000', '75000.000'],           // discount after the sale
+            ['75000.000', null, '75000.000'],          // closing balance: still owed
+        ], $lines);
+        $rows = $statement->rows;
+        $this->assertSame(['Opening balance', 'Closing balance'], [$rows[0]['voucher'], $rows[count($rows) - 1]['voucher']]);
+        $this->assertSame(['240000.000', '165000.000'], [$statement->totals['debit'], $statement->totals['credit']]);
+        $this->assertArrayNotHasKey('account', $statement->rows[1]);
+    }
+
+    public function test_a_sales_rep_who_may_see_customers_opens_the_statement_but_not_the_ledger(): void
+    {
+        $roles = app(RoleManager::class);
+        $role = $roles->create('Sale Rep');
+        $roles->setPermissions($role, [DB::table('doc_types')->where('name', 'customer')->value('id') => ['read']]);
+        $rep = app(UserManager::class)->create(['name' => 'Rep', 'email' => 'rep@acme.test', 'password' => 'secret-secret-1', 'default_company_id' => $this->company->id]);
+        $rep->roles()->attach($role);
+
+        $this->assertTrue(ReportRegistry::canOpen($rep, app(CustomerStatementReport::class)));
+        $this->assertFalse(ReportRegistry::canOpen($rep, app(GeneralLedgerReport::class)), 'The books stay closed');
+
+        $this->sell($this->customer, [['qty' => '1', 'rate' => '60000']]);
+        $today = now()->toDateString();
+        $rows = app(CustomerStatementReport::class)->run(['company_id' => $this->company->id, 'from_date' => $today, 'to_date' => $today, 'customer_id' => $this->customer], $rep)->rows;
+        $this->assertSame('60000.000', $rows[1]['debit']);
+
+        try {
+            app(CustomerStatementReport::class)->run(['company_id' => $this->company->id, 'from_date' => $today, 'to_date' => $today], $rep);
+            $this->fail('A statement needs its customer');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('customer_id', $e->errors());
+        }
+    }
+
     private function history(): Document
     {
         $invoice = $this->sell($this->customer, [['qty' => '4', 'rate' => '60000']]);

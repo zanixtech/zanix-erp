@@ -2753,7 +2753,10 @@
     "Invoiced": "پسوولەکراو",
     "Discounts": "داشکاندنەکان",
     "Collected": "کۆکراوە",
-    "Charged": "وەرگیراو"
+    "Charged": "وەرگیراو",
+    "Customer Statement": "کەشفی هەژماری کڕیار",
+    "One customer's account, line by line: what they were invoiced, paid and returned, with the balance after each.": "هەژماری یەک کڕیار، دێڕ بە دێڕ: ئەوەی پسوولەی بۆ کراوە، داویەتی و گەڕاندوویەتییەوە، لەگەڵ باڵانس دوای هەر یەکێک.",
+    "Choose the customer whose statement you want to see.": "ئەو کڕیارە هەڵبژێرە کە دەتەوێت کەشفی هەژمارەکەی ببینیت."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",
