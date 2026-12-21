@@ -2756,7 +2756,13 @@
     "Charged": "وەرگیراو",
     "Customer Statement": "کەشفی هەژماری کڕیار",
     "One customer's account, line by line: what they were invoiced, paid and returned, with the balance after each.": "هەژماری یەک کڕیار، دێڕ بە دێڕ: ئەوەی پسوولەی بۆ کراوە، داویەتی و گەڕاندوویەتییەوە، لەگەڵ باڵانس دوای هەر یەکێک.",
-    "Choose the customer whose statement you want to see.": "ئەو کڕیارە هەڵبژێرە کە دەتەوێت کەشفی هەژمارەکەی ببینیت."
+    "Choose the customer whose statement you want to see.": "ئەو کڕیارە هەڵبژێرە کە دەتەوێت کەشفی هەژمارەکەی ببینیت.",
+    "Type the phone number with its digits, e.g. 0750 123 4567.": "ژمارەی تەلەفۆنەکە بە ژمارەکانییەوە بنووسە، بۆ نموونە 0750 123 4567.",
+    ":phone is already the phone of :customer (:id). Each customer needs their own number: check the number, or open :id instead of adding the customer again.": ":phone پێشتر تەلەفۆنی :customer (:id)ە. هەر کڕیارێک پێویستی بە ژمارەی تایبەتی خۆی هەیە: ژمارەکە بپشکنە، یان لە جیاتی زیادکردنەوەی کڕیارەکە :id بکەرەوە.",
+    "Required, and each customer has their own number: 0750 123 4567 and +964 750 123 4567 count as the same.": "پێویستە، و هەر کڕیارێک ژمارەی تایبەتی خۆی هەیە: 0750 123 4567 و ‎+964 750 123 4567 وەک یەک ژمارە هەژمار دەکرێن.",
+    "Walk-in (no phone)": "کڕیاری ڕاستەوخۆ (بێ تەلەفۆن)",
+    "Only for the till's walk-in customer, who has no number. Every other customer needs a phone.": "تەنها بۆ کڕیاری ڕاستەوخۆی سندووق، کە ژمارەی نییە. هەموو کڕیارێکی تر پێویستی بە تەلەفۆن هەیە.",
+    "Phone is required: enter the customer's number. Only the till's walk-in customer can go without one; for it, tick \"Walk-in (no phone)\".": "تەلەفۆن پێویستە: ژمارەی کڕیارەکە بنووسە. تەنها کڕیاری ڕاستەوخۆی سندووق دەتوانێت بێ ژمارە بێت؛ بۆ ئەو، «کڕیاری ڕاستەوخۆ (بێ تەلەفۆن)» دیاری بکە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

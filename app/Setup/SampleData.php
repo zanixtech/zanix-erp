@@ -74,7 +74,7 @@ class SampleData
         foreach ([['WALK-IN', 'Walk-in customer', 'Individual', null], ['C-JAFF', 'Jaff Home Furnishing', 'Commercial', '07501234567'],
             ['C-NAZ', 'Naz Hotel', 'Commercial', '07701112233'], ['C-SARA', 'Sara Ahmed', 'Individual', '07509876543']] as [$code, $name, $group, $phone]) {
             $customers[$code] = $make('customer', array_filter(['name' => $code, 'customer_name' => $name, 'customer_group_id' => $customerGroup($group),
-                'party_type' => $group === 'Commercial' ? 'Company' : 'Individual', 'phone' => $phone]));
+                'party_type' => $group === 'Commercial' ? 'Company' : 'Individual', 'phone' => $phone, 'is_walk_in' => $phone === null]));
         }
 
         Setting::put(self::KEY, array_merge(Setting::get(self::KEY, []), $made));

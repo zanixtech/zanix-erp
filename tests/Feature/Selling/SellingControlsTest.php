@@ -55,7 +55,7 @@ class SellingControlsTest extends MetadataTestCase
         $this->manager->roles()->attach($managerRole);
         $this->manager->forceFill(['approval_pin' => Hash::make('4321')])->save();
 
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id'),
             'credit_limits' => [['company_id' => $this->company->id, 'credit_limit' => '500000']]], $this->admin)->id;
         $this->service = $this->documents->create(DocType::named('item'), ['name' => 'INSTALL', 'item_name' => 'Installation', 'is_stock_item' => false,

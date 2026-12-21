@@ -452,7 +452,7 @@ class TerritoryAccountsTest extends MetadataTestCase
 
     private function customer(string $code, ?int $territory = null, array $accounts = []): int
     {
-        return $this->documents->create(DocType::named('customer'), ['name' => $code, 'customer_name' => "{$code} shop", 'territory_id' => $territory, 'accounts' => $accounts,
+        return $this->documents->create(DocType::named('customer'), ['name' => $code, 'phone' => self::uniquePhone(), 'customer_name' => "{$code} shop", 'territory_id' => $territory, 'accounts' => $accounts,
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
     }
 

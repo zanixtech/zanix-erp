@@ -96,7 +96,7 @@ class PartiesPricesTest extends MetadataTestCase
 
     public function test_ledger_lines_can_name_their_party_and_reversals_keep_it(): void
     {
-        $customer = $this->documents->create(DocType::named('customer'), ['name' => 'C1', 'customer_name' => 'One',
+        $customer = $this->documents->create(DocType::named('customer'), ['name' => 'C1', 'phone' => self::uniquePhone(), 'customer_name' => 'One',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Individual')->value('id')], $this->admin);
         $entry = $this->documents->create(DocType::named('journal_entry'), ['accounts' => [
             ['account_id' => Account::query()->where(['company_id' => $this->company->id, 'account_number' => '1130'])->value('id'), 'debit_in_account_currency' => '1000'],

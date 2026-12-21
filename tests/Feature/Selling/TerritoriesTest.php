@@ -199,7 +199,7 @@ class TerritoriesTest extends MetadataTestCase
 
     private function customer(string $code, ?int $territory = null): int
     {
-        return $this->documents->create(DocType::named('customer'), ['name' => $code, 'customer_name' => "{$code} shop", 'customer_group_id' => $this->cosmetics,
+        return $this->documents->create(DocType::named('customer'), ['name' => $code, 'phone' => self::uniquePhone(), 'customer_name' => "{$code} shop", 'customer_group_id' => $this->cosmetics,
             'territory_id' => $territory], $this->admin)->id;
     }
 

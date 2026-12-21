@@ -24,7 +24,7 @@ class DocumentSummaryTest extends MetadataTestCase
     public function test_an_invoice_shows_its_status_amounts_with_discounts_details_and_timestamps_beside_the_form(): void
     {
         $documents = app(DocumentService::class);
-        $customer = $documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $customer = $documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $service = $documents->create(DocType::named('item'), ['name' => 'INSTALL', 'item_name' => 'Installation', 'is_stock_item' => false,
             'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Services')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Hour')->value('id')], $this->admin)->id;
@@ -61,7 +61,7 @@ class DocumentSummaryTest extends MetadataTestCase
     public function test_paid_is_only_money_and_a_line_above_its_list_price_does_not_hide_another_lines_discount(): void
     {
         $documents = app(DocumentService::class);
-        $customer = $documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $customer = $documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $service = $documents->create(DocType::named('item'), ['name' => 'INSTALL', 'item_name' => 'Installation', 'is_stock_item' => false,
             'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Services')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Hour')->value('id')], $this->admin)->id;
@@ -88,7 +88,7 @@ class DocumentSummaryTest extends MetadataTestCase
     public function test_a_foreign_currency_invoice_shows_its_amount_in_the_company_currency_with_its_decimals(): void
     {
         $documents = app(DocumentService::class);
-        $customer = $documents->create(DocType::named('customer'), ['name' => 'C-USD', 'customer_name' => 'Dollar Buyer',
+        $customer = $documents->create(DocType::named('customer'), ['name' => 'C-USD', 'phone' => self::uniquePhone(), 'customer_name' => 'Dollar Buyer',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $service = $documents->create(DocType::named('item'), ['name' => 'INSTALL', 'item_name' => 'Installation', 'is_stock_item' => false,
             'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Services')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Hour')->value('id')], $this->admin)->id;

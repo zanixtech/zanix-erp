@@ -36,8 +36,8 @@ class CustomerReportsTest extends MetadataTestCase
 
         $this->documents = app(DocumentService::class);
         $group = DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id');
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home', 'customer_group_id' => $group], $this->admin)->id;
-        $this->other = $this->documents->create(DocType::named('customer'), ['name' => 'C-RAWA', 'customer_name' => 'Rawa Market', 'customer_group_id' => $group], $this->admin)->id;
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home', 'customer_group_id' => $group], $this->admin)->id;
+        $this->other = $this->documents->create(DocType::named('customer'), ['name' => 'C-RAWA', 'phone' => self::uniquePhone(), 'customer_name' => 'Rawa Market', 'customer_group_id' => $group], $this->admin)->id;
         $supplier = $this->documents->create(DocType::named('supplier'), ['name' => 'S-ALI', 'supplier_name' => 'Ali Trading',
             'supplier_group_id' => DB::table('supplier_groups')->where('supplier_group_name', 'Local')->value('id')], $this->admin)->id;
         $this->fan = $this->documents->create(DocType::named('item'), ['name' => 'FAN', 'item_name' => 'Ceiling fan',
