@@ -10,6 +10,7 @@ use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
+use App\Support\Decimal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -41,7 +42,7 @@ class LandedCostController extends DocumentController
             }
         }
 
-        $total = collect($data['charges'] ?? [])->reduce(fn (string $s, $c) => bcadd($s, is_numeric($c['amount'] ?? null) ? (string) $c['amount'] : '0', 3), '0');
+        $total = collect($data['charges'] ?? [])->reduce(fn (string $s, $c) => bcadd($s, Decimal::is($c['amount'] ?? null) ? (string) $c['amount'] : '0', 3), '0');
         $basis = ($data['distribute_by'] ?? 'Amount') === 'Quantity' ? 'qty' : 'amount';
         $sum = collect($lines)->reduce(fn (string $s, $l) => bcadd($s, (string) $l[$basis], 6), '0');
         $left = $total;
@@ -78,7 +79,7 @@ class LandedCostController extends DocumentController
             if (! $account || $account->company_id !== $companyId || $account->is_group) {
                 $errors["charges.{$i}.account_id"] = __('Row :n: choose an account of this company that is not a group.', ['n' => $i + 1]);
             }
-            if (! is_numeric($charge['amount'] ?? null) || bccomp((string) $charge['amount'], '0', 3) <= 0) {
+            if (! Decimal::is($charge['amount'] ?? null) || bccomp((string) $charge['amount'], '0', 3) <= 0) {
                 $errors["charges.{$i}.amount"] = __('Row :n: the amount must be more than 0.', ['n' => $i + 1]);
             }
         }

@@ -2,6 +2,7 @@
 
 namespace App\Selling;
 
+use App\Support\Decimal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -52,10 +53,10 @@ class PricingRules
     public function applyDiscount(array $row, object $item, array $context, string $listToDocument): array
     {
         $plr = $row['price_list_rate'] ?? null;
-        $rule = $plr !== null && bccomp((string) $plr, '0', 3) > 0 ? $this->best($context, $item, (string) ($row['stock_qty'] ?? '0'), false) : null;
-        $fromRule = filled($row['pricing_rule_id'] ?? null) && is_numeric($row['discount_percentage'] ?? null) && is_numeric($row['rule_discount'] ?? null)
+        $rule = Decimal::is($plr) && bccomp((string) $plr, '0', 3) > 0 ? $this->best($context, $item, (string) ($row['stock_qty'] ?? '0'), false) : null;
+        $fromRule = filled($row['pricing_rule_id'] ?? null) && Decimal::is($row['discount_percentage'] ?? null) && Decimal::is($row['rule_discount'] ?? null)
             && bccomp((string) $row['discount_percentage'], (string) $row['rule_discount'], 6) === 0;
-        $untouched = blank($row['discount_percentage'] ?? null) && (blank($row['rate'] ?? null) || ($plr !== null && bccomp((string) $row['rate'], (string) $plr, 3) === 0));
+        $untouched = blank($row['discount_percentage'] ?? null) && (blank($row['rate'] ?? null) || ($plr !== null && Decimal::is($row['rate']) && Decimal::is($plr) && bccomp((string) $row['rate'], (string) $plr, 3) === 0));
 
         if (! $rule) {
             if ($fromRule) {
@@ -104,7 +105,7 @@ class PricingRules
         $free = [];
         foreach ($rows as $row) {
             $item = $items->get($row['item_id'] ?? null);
-            if (! $item || ! is_numeric($row['qty'] ?? null)) {
+            if (! $item || ! Decimal::is($row['qty'] ?? null)) {
                 continue;
             }
             $factor = blank($row['uom_id'] ?? null) || (int) $row['uom_id'] === (int) $item->stock_uom_id ? '1'

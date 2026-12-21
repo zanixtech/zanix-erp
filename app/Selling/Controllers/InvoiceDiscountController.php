@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Selling\Approvals;
 use App\Selling\Credits;
 use App\Selling\PartyAccounts;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -43,7 +44,7 @@ class InvoiceDiscountController extends DocumentController
         if (blank($data['cost_center_id'] ?? null)) {
             $data['cost_center_id'] = $invoice->cost_center_id ?: Company::query()->find($invoice->company_id)?->default_cost_center_id;
         }
-        $data['base_amount'] = is_numeric($data['amount'] ?? null) ? bcadd(bcmul((string) $data['amount'], (string) $invoice->conversion_rate, 9), '0.0005', 3) : '0';
+        $data['base_amount'] = Decimal::is($data['amount'] ?? null) ? bcadd(bcmul((string) $data['amount'], (string) $invoice->conversion_rate, 9), '0.0005', 3) : '0';
 
         return $data;
     }
@@ -60,7 +61,7 @@ class InvoiceDiscountController extends DocumentController
             $errors['sales_invoice_id'] = __(':name has taxes, which a discount after the sale would leave too high. Make a return for the amount instead.', ['name' => $invoice->name]);
         }
         $amount = (string) ($data['amount'] ?? '');
-        if (! is_numeric($amount) || bccomp($amount, '0', 3) <= 0 || bccomp($amount, (string) $invoice->outstanding_amount, 3) > 0) {
+        if (! Decimal::is($amount) || bccomp($amount, '0', 3) <= 0 || bccomp($amount, (string) $invoice->outstanding_amount, 3) > 0) {
             $errors['amount'] = __('The discount must be more than 0 and no more than the :left still owed on :name.', ['left' => (string) $invoice->outstanding_amount, 'name' => $invoice->name]);
         }
         if (filled($data['posting_date'] ?? null) && $data['posting_date'] < $invoice->posting_date) {

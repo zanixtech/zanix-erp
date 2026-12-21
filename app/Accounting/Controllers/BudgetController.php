@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\CostCenter;
 use App\Models\Document;
 use App\Models\FiscalYear;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,7 +17,7 @@ class BudgetController extends DocumentController
     public function prepare(array $data): array
     {
         $data['total_budget'] = collect($data['accounts'] ?? [])
-            ->reduce(fn (string $sum, $row) => bcadd($sum, is_numeric($row['budget_amount'] ?? null) ? (string) $row['budget_amount'] : '0', 3), '0');
+            ->reduce(fn (string $sum, $row) => bcadd($sum, Decimal::is($row['budget_amount'] ?? null) ? (string) $row['budget_amount'] : '0', 3), '0');
 
         return $data;
     }
@@ -45,7 +46,7 @@ class BudgetController extends DocumentController
             } else {
                 $seen[$account->id] = $n;
             }
-            if (! is_numeric($row['budget_amount'] ?? null) || bccomp((string) $row['budget_amount'], '0', 3) <= 0) {
+            if (! Decimal::is($row['budget_amount'] ?? null) || bccomp((string) $row['budget_amount'], '0', 3) <= 0) {
                 $errors["accounts.{$i}.budget_amount"] = __('Row :n: the budget must be more than 0.', ['n' => $n]);
             }
         }

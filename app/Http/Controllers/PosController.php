@@ -12,6 +12,7 @@ use App\Pos\PosCatalogue;
 use App\Pos\PosSales;
 use App\Printing\Money;
 use App\Support\Code128;
+use App\Support\Decimal;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -95,7 +96,7 @@ class PosController
             'payments' => DB::table('payment_entry_lines as l')->join('payment_entries as p', fn ($j) => $j->on('p.id', '=', 'l.parent_id')->where('l.parent_type', 'payment_entry'))
                 ->join('payment_methods as m', 'm.id', '=', 'l.payment_method_id')->where(['p.paid_with_type' => 'sales_invoice', 'p.paid_with_id' => $doc->getKey(), 'p.docstatus' => 1])
                 ->get(['m.method_name', 'l.amount']),
-            'change' => is_numeric($request->query('change')) ? (string) $request->query('change') : '0',
+            'change' => Decimal::is($request->query('change')) ? (string) $request->query('change') : '0',
             'barcode' => Code128::svg($doc->name),
             'cashier' => DB::table('pos_shifts')->where('id', $doc->pos_shift_id)->value('cashier'),
             'rtl' => in_array(app()->getLocale(), ['ckb', 'ar'], true),

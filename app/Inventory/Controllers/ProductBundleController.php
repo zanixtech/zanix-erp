@@ -4,6 +4,7 @@ namespace App\Inventory\Controllers;
 
 use App\Metadata\DocumentController;
 use App\Models\Document;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -41,7 +42,7 @@ class ProductBundleController extends DocumentController
             } else {
                 $seen[$item->id] = $n;
             }
-            if (! is_numeric($row['qty'] ?? null) || bccomp((string) $row['qty'], '0', 9) <= 0) {
+            if (! Decimal::is($row['qty'] ?? null) || bccomp((string) $row['qty'], '0', 9) <= 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: the quantity must be more than 0.', ['n' => $n]);
             }
         }

@@ -178,6 +178,26 @@ class InvoicesTest extends MetadataTestCase
         $this->assertSame(0, GlEntry::query()->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoice->id, 'is_cancelled' => false])->count());
     }
 
+    public function test_odd_numbers_are_field_errors_not_a_crash(): void
+    {
+        // is_numeric() takes these, and the money math used to crash on them before the field checks ran.
+        foreach ([
+            'items.0.qty' => [['qty' => '1e3'], []],
+            'items.0.rate' => [['qty' => '1', 'rate' => ' 5'], []],
+            'items.0.discount_percentage' => [['qty' => '1', 'discount_percentage' => '10 '], []],
+            'additional_discount_percentage' => [['qty' => '1'], ['additional_discount_percentage' => '1e1']],
+            'discount_amount' => [['qty' => '1'], ['discount_amount' => ' 500']],
+        ] as $field => [$row, $extra]) {
+            try {
+                $this->sell([['item_id' => $this->fan] + $row], $extra);
+                $this->fail("{$field} was saved");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey($field, $e->errors(), $field.': '.json_encode($e->errors()));
+            }
+        }
+        $this->assertSame(0, DB::table('sales_invoices')->count());
+    }
+
     private function sell(array $rows, array $extra = []): Document
     {
         return $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), $extra + [

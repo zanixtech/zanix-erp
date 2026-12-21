@@ -18,6 +18,7 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\Credits;
 use App\Selling\PartyAccounts;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -79,19 +80,19 @@ class PaymentEntryController extends DocumentController
                 // No rate on file for the day: the rate of an invoice it pays in that currency.
                 $line['exchange_rate'] = $this->rate($company, (int) $currency, $date) ?? $this->invoiceRate($data, $receive, (int) $company->id, (int) $currency);
             }
-            $rate = self::number($line['exchange_rate'] ?? null);
+            $rate = Decimal::of($line['exchange_rate'] ?? null);
             if ($rate !== null && bccomp($rate, '0', 9) > 0) {
                 $lineRates[(int) $currency] ??= $rate;
             }
-            $amount = self::number($line['amount'] ?? null);
+            $amount = Decimal::of($line['amount'] ?? null);
             $line['base_amount'] = $amount !== null && $rate !== null ? TaxCalculator::round(bcmul($amount, $rate, 9)) : '0.000';
             $paid = bcadd($paid, $line['base_amount'], 3);
-            $fee = self::number($line['fee'] ?? null);
+            $fee = Decimal::of($line['fee'] ?? null);
             $line['base_fee'] = $fee !== null && bccomp($fee, '0', 3) !== 0 && $rate !== null ? TaxCalculator::round(bcmul($fee, $rate, 9)) : null;
             $fees = bcadd($fees, $line['base_fee'] ?? '0', 3);
             $data['lines'][$i] = $line;
         }
-        $withheld = bcadd(self::number($data['withholding_amount'] ?? null) ?? '0', '0', 3);
+        $withheld = bcadd(Decimal::of($data['withholding_amount'] ?? null) ?? '0', '0', 3);
         $data['total_paid'] = $paid;
         $data['total_fees'] = $fees;
 
@@ -106,7 +107,7 @@ class PaymentEntryController extends DocumentController
             // Money in the invoice's own currency clears it at the rate that money came in at; otherwise at the day's rate.
             $nowRate = (int) $invoice->currency_id === (int) $company->default_currency_id ? '1'
                 : ($lineRates[(int) $invoice->currency_id] ?? $this->rate($company, (int) $invoice->currency_id, $date) ?? (string) $invoice->conversion_rate);
-            if (self::number($nowRate) === null || bccomp($nowRate, '0', 9) <= 0) {
+            if (Decimal::of($nowRate) === null || bccomp($nowRate, '0', 9) <= 0) {
                 $nowRate = (string) $invoice->conversion_rate;
             }
             $ref['reference_type'] = $receive ? 'sales_invoice' : 'purchase_invoice';
@@ -121,7 +122,7 @@ class PaymentEntryController extends DocumentController
                     $ref['allocated_amount'] = '0.000';
                 }
             }
-            $allocated = self::number($ref['allocated_amount']);
+            $allocated = Decimal::of($ref['allocated_amount']);
             if ($allocated === null || bccomp($nowRate, '0', 9) <= 0) {
                 // "1,000", "1e3" or " 100": left for the field check, which says it must be a number.
                 $data['references'][$i] = $ref;
@@ -156,18 +157,18 @@ class PaymentEntryController extends DocumentController
             if (! $method || (int) $method->company_id !== $company->id || ! $method->is_enabled) {
                 $errors["lines.{$i}.payment_method_id"] = __('Row :n: choose an enabled payment method of this company.', ['n' => $i + 1]);
             }
-            if (! is_numeric($line['amount'] ?? null) || bccomp((string) $line['amount'], '0', 3) <= 0) {
+            if (! Decimal::is($line['amount'] ?? null) || bccomp((string) $line['amount'], '0', 3) <= 0) {
                 $errors["lines.{$i}.amount"] = __('Row :n: the amount must be more than 0.', ['n' => $i + 1]);
             }
-            if (is_numeric($line['fee'] ?? null) && bccomp((string) $line['fee'], '0', 3) < 0) {
+            if (Decimal::is($line['fee'] ?? null) && bccomp((string) $line['fee'], '0', 3) < 0) {
                 $errors["lines.{$i}.fee"] = __('Row :n: the fee can\'t be negative.', ['n' => $i + 1]);
-            } elseif (is_numeric($line['fee'] ?? null) && bccomp((string) $line['fee'], '0', 3) > 0 && $method && ! $method->fee_account_id) {
+            } elseif (Decimal::is($line['fee'] ?? null) && bccomp((string) $line['fee'], '0', 3) > 0 && $method && ! $method->fee_account_id) {
                 $errors["lines.{$i}.fee"] = __('Row :n: :method has no fee account. Set one on the payment method (Accounting → Payment Method), for example Bank Charges.', ['n' => $i + 1, 'method' => $method->method_name]);
             }
             if (filled($line['cheque_no'] ?? null) && (int) ($line['currency_id'] ?? 0) !== (int) $company->default_currency_id) {
                 $errors["lines.{$i}.cheque_no"] = __('Row :n: cheques are kept in the company\'s currency. Choose a payment method in that currency, or leave the cheque number empty.', ['n' => $i + 1]);
             }
-            if (! is_numeric($line['exchange_rate'] ?? null)) {
+            if (! Decimal::is($line['exchange_rate'] ?? null)) {
                 $errors["lines.{$i}.exchange_rate"] = __('Row :n: there is no exchange rate for this currency today. Enter it here or under Accounting → Currency Exchange.', ['n' => $i + 1]);
             } elseif (bccomp((string) $line['exchange_rate'], '0', 9) <= 0) {
                 $errors["lines.{$i}.exchange_rate"] = __('Row :n: the exchange rate must be more than 0, e.g. 1460 for a dollar.', ['n' => $i + 1]);
@@ -193,7 +194,7 @@ class PaymentEntryController extends DocumentController
                     'n' => $n, 'name' => $invoice->name, 'account' => DB::table('accounts')->where('id', $invoice->receivable_account_id)->value('account_name')]);
             }
             $allocated = (string) ($ref['allocated_amount'] ?? '0');
-            if (! is_numeric($ref['allocated_amount'] ?? null) || bccomp($allocated, '0', 3) <= 0) {
+            if (! Decimal::is($ref['allocated_amount'] ?? null) || bccomp($allocated, '0', 3) <= 0) {
                 $errors["references.{$i}.allocated_amount"] = __('Row :n: nothing is left of the payment for this invoice. Remove the row or pay more.', ['n' => $n]);
             } elseif (bccomp($allocated, (string) $invoice->outstanding_amount, 3) > 0) {
                 $errors["references.{$i}.allocated_amount"] = __('Row :n: only :left is outstanding on :name.', ['n' => $n, 'left' => (string) $invoice->outstanding_amount, 'name' => $invoice->name]);
@@ -364,7 +365,7 @@ class PaymentEntryController extends DocumentController
         $added = 0;
         $first = count($rows);
         foreach ($invoices as $k => $name) {
-            $amount = self::number($allocated[$first + $k]['allocated_amount'] ?? null);
+            $amount = Decimal::of($allocated[$first + $k]['allocated_amount'] ?? null);
             if ($amount !== null && bccomp($amount, '0', 3) > 0) {
                 $rows[] = ['reference_name' => $name];
                 $added++;
@@ -375,19 +376,6 @@ class PaymentEntryController extends DocumentController
         }
 
         return $this->documents->update($payment, ['references' => $rows], $user);
-    }
-
-    /** A well-formed decimal as bcmath takes it ("1500", "-2.5"), else null: " 100", "1e3" and "1,000" are left to the field checks. */
-    private static function number(mixed $value): ?string
-    {
-        if (is_int($value)) {
-            return (string) $value;
-        }
-        if (is_float($value) && is_finite($value)) {
-            return rtrim(rtrim(sprintf('%.9F', $value), '0'), '.'); // a JSON number from the API
-        }
-
-        return is_string($value) && preg_match('/^[+-]?(\d+(\.\d*)?|\.\d+)$/', $value) ? $value : null;
     }
 
     /** A record id, or null for anything else (a name typed into an API call, say). */

@@ -2757,7 +2757,8 @@
     "Row :n: the exchange rate must be more than 0, e.g. 1460 for a dollar.": "ڕیزی :n: نرخی ئاڵوگۆڕ دەبێت لە 0 زیاتر بێت، بۆ نموونە 1460 بۆ دۆلارێک.",
     "This customer has no other unpaid invoices in this company.": "ئەم کڕیارە هیچ پسوولەیەکی نەدراوی تری لەم کۆمپانیایەدا نییە.",
     "This supplier has no other unpaid invoices in this company.": "ئەم دابینکەرە هیچ پسوولەیەکی نەدراوی تری لەم کۆمپانیایەدا نییە.",
-    "Nothing is left of the payment for more invoices: all its money is on the invoices already listed. Add money under Money and save, then get the outstanding invoices again.": "هیچ شتێک لە پارەدانەکە بۆ پسوولەی زیاتر نەماوە: هەموو پارەکەی لەسەر ئەو پسوولانەیە کە پێشتر ڕیزکراون. لە بەشی پارە پارە زیاد بکە و پاشەکەوتی بکە، پاشان دووبارە پسوولە ماوەکان بهێنە."
+    "Nothing is left of the payment for more invoices: all its money is on the invoices already listed. Add money under Money and save, then get the outstanding invoices again.": "هیچ شتێک لە پارەدانەکە بۆ پسوولەی زیاتر نەماوە: هەموو پارەکەی لەسەر ئەو پسوولانەیە کە پێشتر ڕیزکراون. لە بەشی پارە پارە زیاد بکە و پاشەکەوتی بکە، پاشان دووبارە پسوولە ماوەکان بهێنە.",
+    "Line :n: the quantity must be a number, e.g. 2 or 1.5.": "دێڕی :n: بڕەکە دەبێت ژمارە بێت، بۆ نموونە 2 یان 1.5."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

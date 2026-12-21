@@ -13,6 +13,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -51,7 +52,7 @@ class AssetController extends DocumentController
             }
         }
         if ($settings['method'] === 'Written Down Value' && ($merge || $data['depreciation_method'] === 'Written Down Value')
-            && (! is_numeric($settings['rate']) || bccomp($settings['rate'], '0', 9) <= 0 || bccomp($settings['rate'], '100', 9) >= 0)) {
+            && (! Decimal::is($settings['rate']) || bccomp($settings['rate'], '0', 9) <= 0 || bccomp($settings['rate'], '100', 9) >= 0)) {
             $errors['depreciation_rate'] = __('Written Down Value needs a yearly rate between 0 and 100%, here or on the category.');
         }
 
@@ -66,7 +67,7 @@ class AssetController extends DocumentController
             $errors['asset_category_id'] = __('Choose an asset category of this company.');
         }
         $gross = (string) ($data['gross_amount'] ?? '0');
-        if (! is_numeric($gross) || bccomp($gross, '0', 3) <= 0) {
+        if (! Decimal::is($gross) || bccomp($gross, '0', 3) <= 0) {
             $errors['gross_amount'] = __('The cost must be more than 0.');
         } elseif (bccomp(bcadd((string) ($data['salvage_value'] ?? '0'), (string) ($data['opening_accumulated_depreciation'] ?? '0'), 3), $gross, 3) > 0) {
             $errors['salvage_value'] = __('Salvage value plus what is already depreciated can\'t be more than the cost.');
@@ -81,7 +82,7 @@ class AssetController extends DocumentController
             $errors += self::settingsErrors($data);
         }
         // Already partly depreciated: the life is what is left (the category's is a new asset's whole life).
-        if (is_numeric($data['opening_accumulated_depreciation'] ?? null) && bccomp((string) $data['opening_accumulated_depreciation'], '0', 3) > 0
+        if (Decimal::is($data['opening_accumulated_depreciation'] ?? null) && bccomp((string) $data['opening_accumulated_depreciation'], '0', 3) > 0
             && blank($data['useful_life_months'] ?? null) && ! isset($errors['useful_life_months'])) {
             $errors['useful_life_months'] = __('This asset is already partly depreciated: enter its remaining life in months, from "Depreciation Starts".');
         }

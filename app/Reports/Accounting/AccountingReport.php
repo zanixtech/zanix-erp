@@ -13,6 +13,7 @@ use App\Models\GlEntry;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Reports\Report;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -188,7 +189,7 @@ abstract class AccountingReport extends Report
         }
 
         $from = $company->defaultCurrency?->code;
-        if (is_numeric($filters['conversion_rate'] ?? null) && bccomp((string) $filters['conversion_rate'], '0', 9) > 0) {
+        if (Decimal::is($filters['conversion_rate'] ?? null) && bccomp((string) $filters['conversion_rate'], '0', 9) > 0) {
             $rate = (string) $filters['conversion_rate'];
             $note = __('Converted from :from to :to at 1 :from = :rate :to (rate typed for this report).', ['from' => $from, 'to' => $target->code, 'rate' => $rate]);
         } else {

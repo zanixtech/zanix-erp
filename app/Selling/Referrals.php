@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -47,12 +48,12 @@ class Referrals
     /** The discount off a total (the invoice's lines after their own discounts). */
     public function discount(?object $referral, string $total, string $rate = '1'): string
     {
-        if (! $referral || ! is_numeric($referral->discount_value) || bccomp($total, '0', 3) <= 0) {
+        if (! $referral || ! Decimal::is($referral->discount_value) || bccomp($total, '0', 3) <= 0) {
             return '0.000';
         }
         // A fixed amount is in the company's currency: in the invoice's, it is that amount at the invoice's rate.
         $discount = $referral->discount_type === 'Amount'
-            ? (is_numeric($rate) && bccomp($rate, '0', 9) > 0 ? bcadd(bcdiv((string) $referral->discount_value, $rate, 9), '0.0005', 3) : bcadd((string) $referral->discount_value, '0', 3))
+            ? (Decimal::is($rate) && bccomp($rate, '0', 9) > 0 ? bcadd(bcdiv((string) $referral->discount_value, $rate, 9), '0.0005', 3) : bcadd((string) $referral->discount_value, '0', 3))
             : bcadd(bcdiv(bcmul($total, (string) $referral->discount_value, 9), '100', 9), '0.0005', 3);
 
         return bccomp($discount, $total, 3) > 0 ? $total : $discount;
@@ -117,7 +118,7 @@ class Referrals
     public function setAmount(Document $reward, string $amount): Document
     {
         $this->expect($reward, 'Pending');
-        if (! is_numeric($amount) || bccomp($amount, '0', 3) <= 0) {
+        if (! Decimal::is($amount) || bccomp($amount, '0', 3) <= 0) {
             throw ValidationException::withMessages(['amount' => __('Enter an amount more than 0.')]);
         }
         DB::transaction(function () use ($reward, $amount) {

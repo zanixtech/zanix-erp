@@ -7,6 +7,7 @@ use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
 use App\Models\Document;
 use App\Models\User;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -51,7 +52,7 @@ class PosShiftController extends DocumentController
         }
         foreach ($data['counts'] as $i => $row) {
             foreach (['opening_amount', 'counted_amount'] as $field) {
-                if (filled($row[$field] ?? null) && (! is_numeric($row[$field]) || bccomp((string) $row[$field], '0', 3) < 0)) {
+                if (filled($row[$field] ?? null) && (! Decimal::is($row[$field]) || bccomp((string) $row[$field], '0', 3) < 0)) {
                     $errors["counts.{$i}.{$field}"] = __('Row :n: enter an amount of 0 or more.', ['n' => $i + 1]);
                 }
             }
@@ -108,7 +109,7 @@ class PosShiftController extends DocumentController
             $method = (int) $row['payment_method_id'];
             $expected = bcsub(bcadd(bcadd((string) ($row['opening_amount'] ?? '0'), '0', 3), (string) ($moved[$method] ?? '0'), 3), (string) ($refunds[$method] ?? '0'), 3);
             $data['counts'][$i]['expected_amount'] = $expected;
-            $data['counts'][$i]['difference'] = is_numeric($row['counted_amount'] ?? null) ? bcsub((string) $row['counted_amount'], $expected, 3) : null;
+            $data['counts'][$i]['difference'] = Decimal::is($row['counted_amount'] ?? null) ? bcsub((string) $row['counted_amount'], $expected, 3) : null;
             $difference = bcadd($difference, $data['counts'][$i]['difference'] ?? '0', 3);
         }
         $sales = $shiftId ? DB::table('sales_invoices')->where(['pos_shift_id' => $shiftId, 'docstatus' => 1]) : null;

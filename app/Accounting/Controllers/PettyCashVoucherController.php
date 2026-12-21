@@ -8,6 +8,7 @@ use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -28,7 +29,7 @@ class PettyCashVoucherController extends DocumentController
             if (blank($line['cost_center_id'] ?? null)) {
                 $data['expenses'][$i]['cost_center_id'] = $box?->cost_center_id;
             }
-            $total = bcadd($total, is_numeric($line['amount'] ?? null) ? (string) $line['amount'] : '0', 3);
+            $total = bcadd($total, Decimal::is($line['amount'] ?? null) ? (string) $line['amount'] : '0', 3);
         }
         $data['total'] = $total;
 
@@ -47,7 +48,7 @@ class PettyCashVoucherController extends DocumentController
             if (! $account || $account->company_id !== (int) $box->company_id || $account->is_group || $account->root_type !== 'Expense') {
                 $errors["expenses.{$i}.account_id"] = __('Row :n: choose an expense account of the box\'s company (not a group).', ['n' => $i + 1]);
             }
-            if (! is_numeric($line['amount'] ?? null) || bccomp((string) $line['amount'], '0', 3) <= 0) {
+            if (! Decimal::is($line['amount'] ?? null) || bccomp((string) $line['amount'], '0', 3) <= 0) {
                 $errors["expenses.{$i}.amount"] = __('Row :n: the amount must be more than 0.', ['n' => $i + 1]);
             }
         }

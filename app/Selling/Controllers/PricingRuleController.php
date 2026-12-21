@@ -4,6 +4,7 @@ namespace App\Selling\Controllers;
 
 use App\Metadata\DocumentController;
 use App\Models\Document;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -37,11 +38,11 @@ class PricingRuleController extends DocumentController
         if (filled($data['valid_from'] ?? null) && filled($data['valid_upto'] ?? null) && $data['valid_upto'] < $data['valid_from']) {
             $errors['valid_upto'] = __('"Valid Until" must be on or after "Valid From".');
         }
-        $positive = fn (string $field) => is_numeric($data[$field] ?? null) && bccomp((string) $data[$field], '0', 9) > 0;
+        $positive = fn (string $field) => Decimal::is($data[$field] ?? null) && bccomp((string) $data[$field], '0', 9) > 0;
         match ($data['rule_type']) {
             'Discount %' => $positive('discount_percentage') && bccomp((string) $data['discount_percentage'], '100', 9) <= 0 ?: $errors['discount_percentage'] = __('Enter a discount from 0 to 100%.'),
             'Discount Amount' => $positive('discount_amount') ?: $errors['discount_amount'] = __('Enter the amount off each unit.'),
-            'Fixed Rate' => is_numeric($data['fixed_rate'] ?? null) && bccomp((string) $data['fixed_rate'], '0', 3) >= 0 ?: $errors['fixed_rate'] = __('Enter the price per unit.'),
+            'Fixed Rate' => Decimal::is($data['fixed_rate'] ?? null) && bccomp((string) $data['fixed_rate'], '0', 3) >= 0 ?: $errors['fixed_rate'] = __('Enter the price per unit.'),
             'Free Item' => null,
         };
         if ($data['rule_type'] === 'Free Item') {
