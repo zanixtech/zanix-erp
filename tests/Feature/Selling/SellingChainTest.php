@@ -31,7 +31,7 @@ class SellingChainTest extends MetadataTestCase
 
         $this->documents = app(DocumentService::class);
         $this->chain = app(SellingChain::class);
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $group = DB::table('item_groups')->where('item_group_name', 'Products')->value('id');
         $piece = DB::table('uoms')->where('uom_name', 'Piece')->value('id');
@@ -134,7 +134,7 @@ class SellingChainTest extends MetadataTestCase
             $this->assertSame('Row 1: these goods already left stock with their delivery note. Untick "Update Stock".', $e->errors()['items.0.item_id'][0]);
         }
 
-        $other = $this->documents->create(DocType::named('customer'), ['name' => 'C-OTHER', 'customer_name' => 'Other',
+        $other = $this->documents->create(DocType::named('customer'), ['name' => 'C-OTHER', 'phone' => self::uniquePhone(), 'customer_name' => 'Other',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         try {
             $this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $other, 'update_stock' => false,

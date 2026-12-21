@@ -35,7 +35,7 @@ class ItemImagesTest extends MetadataTestCase
         $this->documents = app(DocumentService::class);
         $this->fan = $this->documents->create(DocType::named('item'), ['name' => 'FAN', 'item_name' => 'Ceiling fan', 'is_stock_item' => false,
             'item_group_id' => DB::table('item_groups')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Piece')->value('id')], $this->admin);
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->value('id')], $this->admin)->id;
     }
 

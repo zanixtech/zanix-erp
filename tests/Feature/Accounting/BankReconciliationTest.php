@@ -26,7 +26,7 @@ class BankReconciliationTest extends AccountingTestCase
         parent::setUp();
 
         $this->documents = app(DocumentService::class);
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $this->bank = $this->documents->create(DocType::named('payment_method'), ['method_name' => 'RT Bank', 'company_id' => $this->company->id,
             'account_id' => $this->account('1121')->id], $this->admin)->id;
