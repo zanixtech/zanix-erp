@@ -2758,7 +2758,9 @@
     "This customer has no other unpaid invoices in this company.": "ئەم کڕیارە هیچ پسوولەیەکی نەدراوی تری لەم کۆمپانیایەدا نییە.",
     "This supplier has no other unpaid invoices in this company.": "ئەم دابینکەرە هیچ پسوولەیەکی نەدراوی تری لەم کۆمپانیایەدا نییە.",
     "Nothing is left of the payment for more invoices: all its money is on the invoices already listed. Add money under Money and save, then get the outstanding invoices again.": "هیچ شتێک لە پارەدانەکە بۆ پسوولەی زیاتر نەماوە: هەموو پارەکەی لەسەر ئەو پسوولانەیە کە پێشتر ڕیزکراون. لە بەشی پارە پارە زیاد بکە و پاشەکەوتی بکە، پاشان دووبارە پسوولە ماوەکان بهێنە.",
-    "Line :n: the quantity must be a number, e.g. 2 or 1.5.": "دێڕی :n: بڕەکە دەبێت ژمارە بێت، بۆ نموونە 2 یان 1.5."
+    "Line :n: the quantity must be a number, e.g. 2 or 1.5.": "دێڕی :n: بڕەکە دەبێت ژمارە بێت، بۆ نموونە 2 یان 1.5.",
+    ":attribute is too large: at most :digits digits before the decimal point. Check it for extra zeros.": ":attribute زۆر گەورەیە: لانیزۆر :digits ژمارە پێش خاڵی دەیی. بپشکنە بزانە سفری زیادەی تێدا نییە.",
+    "A number on this document is too large to keep, perhaps an amount times its exchange rate. Check the amounts and quantities for extra zeros.": "ژمارەیەک لەم بەڵگەنامەیەدا زۆر گەورەیە بۆ پاشەکەوتکردن، لەوانەیە بڕێکی پارە جاران نرخی ئاڵوگۆڕەکەی. بڕی پارە و بڕەکان بپشکنە بزانە سفری زیادەیان تێدا نییە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",
