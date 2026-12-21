@@ -27,6 +27,8 @@ class ChequesTest extends MetadataTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Cheques are dated days ahead; mid-year keeps those dates inside the company's one fiscal year (late December they fell into the next).
+        $this->travelTo(now()->setDate(now()->year, 6, 15)->startOfDay());
 
         $this->documents = app(DocumentService::class);
         $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
