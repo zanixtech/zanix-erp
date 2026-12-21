@@ -44,7 +44,7 @@ class PartyIdsTest extends MetadataTestCase
 
     private function customer(string $name, ?string $id = null): string
     {
-        return app(DocumentService::class)->create(DocType::named('customer'), array_filter(['name' => $id, 'customer_name' => $name,
+        return app(DocumentService::class)->create(DocType::named('customer'), array_filter(['name' => $id, 'phone' => self::uniquePhone(), 'customer_name' => $name,
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')]), $this->admin)->name;
     }
 }

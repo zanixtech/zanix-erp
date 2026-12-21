@@ -27,7 +27,7 @@ class LoyaltyTest extends MetadataTestCase
         $this->documents = app(DocumentService::class);
         $program = $this->documents->create(DocType::named('loyalty_program'), ['program_name' => 'Zanix Club', 'company_id' => $this->company->id, 'amount_per_point' => '10000',
             'point_value' => '100', 'expiry_days' => 30, 'expense_account_id' => DB::table('accounts')->where(['company_id' => $this->company->id, 'account_number' => '5700'])->value('id')], $this->admin)->id;
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-SARA', 'customer_name' => 'Sara Ahmed', 'loyalty_program_id' => $program,
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-SARA', 'phone' => self::uniquePhone(), 'customer_name' => 'Sara Ahmed', 'loyalty_program_id' => $program,
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Individual')->value('id') ?? DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $this->service = $this->documents->create(DocType::named('item'), ['name' => 'INSTALL', 'item_name' => 'Installation', 'is_stock_item' => false,
             'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Services')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Hour')->value('id')], $this->admin)->id;

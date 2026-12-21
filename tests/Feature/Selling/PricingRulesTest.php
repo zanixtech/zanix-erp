@@ -28,7 +28,7 @@ class PricingRulesTest extends MetadataTestCase
         parent::setUp();
 
         $this->documents = app(DocumentService::class);
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $this->bosch = $this->documents->create(DocType::named('brand'), ['brand_name' => 'Bosch'], $this->admin)->id;
         $this->drill = $this->documents->create(DocType::named('item'), ['name' => 'DRILL', 'item_name' => 'Drill', 'is_stock_item' => false, 'brand_id' => $this->bosch,
