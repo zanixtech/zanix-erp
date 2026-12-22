@@ -65,6 +65,24 @@ class ItemVariantsPageTest extends MetadataTestCase
         $this->assertSame([['list' => 'Resellers', 'rate' => '350'], ['list' => 'Standard Selling', 'rate' => '400']], $page['variants'][1]['prices'], 'By price list name');
     }
 
+    public function test_values_typed_on_the_items_own_attributes_table_dont_hide_any_value(): void
+    {
+        // As on production: the item's Attributes table had "15" and "enterprise" typed in, matching no value.
+        $users = $this->attribute('Users', ['Two', 'Ten', 'Fifteen'], several: true);
+        $modules = $this->attribute('Modules', ['Accounting · Stock', 'Accounting · Stock · POS']);
+        $erp = $this->documents->create(DocType::named('item'), ['name' => '1', 'item_name' => 'Zanix ERP', 'is_stock_item' => false, 'has_variants' => true,
+            'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Products')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Piece')->value('id'),
+            'attributes' => [['attribute_id' => $users, 'attribute_value' => '15'], ['attribute_id' => $modules, 'attribute_value' => 'enterprise']]], $this->admin);
+
+        $page = $this->variants->page($erp);
+        $this->assertArrayNotHasKey('limits', $page, 'Every value is offered');
+        $this->assertSame(['Two', 'Ten', 'Fifteen'], array_column(collect($page['attributes'])->firstWhere('id', $users)['values'], 'value'));
+
+        $this->variants->save($erp, [$users, $modules], [['name' => 'Starter', 'values' => [$users => ['Two'], $modules => ['Accounting · Stock']]]], $this->admin);
+        $this->assertSame(['Two', 'Accounting · Stock'], $this->values((int) DB::table('items')->where('name', '1-STARTER')->value('id'), [$users, $modules]));
+        $this->assertSame([null, null], DB::table('item_variant_attributes')->where(['parent_type' => 'item', 'parent_id' => $erp->id])->orderBy('idx')->pluck('attribute_value')->all(), 'The old typed values are cleared');
+    }
+
     public function test_a_variant_without_a_name_is_named_and_coded_after_its_values(): void
     {
         $colour = $this->attribute('Colour', [['Red', 'RED'], ['Blue', null]]);

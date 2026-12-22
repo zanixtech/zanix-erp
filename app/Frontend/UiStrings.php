@@ -63,6 +63,7 @@ final class UiStrings
             'Some values need fixing. The fields are marked below.' => __('Some values need fixing. The fields are marked below.'),
             'Help' => __('Help'),
             'Add row' => __('Add row'),
+            'This attribute has no values yet. Add them under Items → Item Attribute.' => __('This attribute has no values yet. Add them under Items → Item Attribute.'),
             'Variants of :item' => __('Variants of :item'),
             'Items' => __('Items'),
             'Variants' => __('Variants'),

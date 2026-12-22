@@ -16,7 +16,6 @@ type Props = SharedProps & {
     item: { id: number; code: string; name: string; url: string };
     attributes: Attribute[];
     chosen: number[];
-    limits: Record<number, string[]>;
     used: number[];
     priceLists: PriceList[];
     variants: Variant[];
@@ -34,13 +33,13 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  */
 export default function ItemVariantsPage() {
     const t = useT();
-    const { item, attributes, chosen: savedChosen, limits, used, priceLists, variants, saveUrl, newAttributeUrl } = usePage<Props>().props;
+    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl } = usePage<Props>().props;
     const form = useForm<{ attributes: number[]; rows: Row[] }>({ attributes: savedChosen, rows: variants.length === 0 ? [newRow()] : [] });
     const [combining, setCombining] = useState(false);
     const byId = Object.fromEntries(attributes.map((a) => [a.id, a]));
     const columns = form.data.attributes.map((id) => byId[id]).filter((a): a is Attribute => !!a);
-    // A template keeps to the values its row lists; otherwise every value of the attribute.
-    const allowed = (a: Attribute) => (limits[a.id]?.length ? a.values.filter((v) => limits[a.id].some((l) => same(l, v.value))) : a.values);
+    // Every value of the attribute ("Fill in every combination" lets the user leave some out).
+    const allowed = (a: Attribute) => a.values;
     const errors = form.errors as Record<string, string | undefined>;
     const title = t('Variants of :item', { item: item.name });
 
@@ -347,6 +346,7 @@ function SeveralValues({ label, options, value, onChange }: { label: string; opt
             </button>
             {open && (
                 <div className="absolute z-20 mt-1 max-h-64 w-full min-w-48 overflow-auto rounded-lg border border-zanix-orbit bg-white py-1 shadow-lg" onMouseLeave={() => setOpen(false)}>
+                    {options.length === 0 && <p className="px-3 py-2 text-sm text-zanix-graphite">{t('This attribute has no values yet. Add them under Items → Item Attribute.')}</p>}
                     {options.map((o) => (
                         <label key={o} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-zanix-orbit/30">
                             <input type="checkbox" className="size-4 accent-zanix-red" checked={value.some((v) => same(v, o))} onChange={(e) => onChange(e.target.checked ? [...value, o] : value.filter((v) => !same(v, o)))} />
