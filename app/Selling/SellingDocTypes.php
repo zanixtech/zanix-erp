@@ -514,7 +514,10 @@ final class SellingDocTypes
         $registry->register('payment_entry_reference', fn () => DocTypeDefinition::make('payment_entry_reference', 'payment_entry_references')
             ->module('accounting')->label('Payment Allocation')->child()
             ->fields([
-                Field::data('reference_name', 'Invoice')->required()->inListView()->description('The invoice number, e.g. ACC-SINV-2026-00001.'),
+                Field::data('reference_name', 'Invoice')->required()->inListView()
+                    ->description('Choose one of the customer\'s (or supplier\'s) unpaid invoices, or type its number, e.g. ACC-SINV-2026-00001.'),
+                Field::make('invoice_total', FieldType::Currency, 'Invoice Total')->readOnly()->inListView(),
+                Field::link('currency_id', 'currency', 'Currency')->readOnly()->inListView(),
                 Field::make('outstanding', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
                 Field::make('allocated_amount', FieldType::Currency, 'Allocated')->inListView()
                     ->description('In the invoice\'s currency. Empty: as much as the payment covers, oldest first.'),
@@ -555,6 +558,9 @@ final class SellingDocTypes
                     ->description('Receive: money from a customer. Pay: money to a supplier.'),
                 Field::link('customer_id', 'customer', 'Customer')->inListView()->inFilter(),
                 Field::link('supplier_id', 'supplier', 'Supplier')->inListView()->inFilter(),
+                Field::make('party_outstanding', FieldType::Currency, 'Outstanding Balance')->readOnly()
+                    ->description('What the customer (or supplier) still owes on their invoices, in the company\'s currency, before this payment.'),
+                Field::make('open_invoices', FieldType::Int, 'Open Invoices')->readOnly()->description('How many of their invoices are unpaid or partly paid.'),
                 Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
                 Field::link('company_id', 'company', 'Company')->required()->inFilter(),
                 Field::column('column_break_1'),
@@ -567,12 +573,13 @@ final class SellingDocTypes
                     ->description('One row per method and currency, e.g. $100 in cash and 50,000 IQD by FIB.'),
                 Field::section('allocation_section', 'Invoices'),
                 Field::table('references', 'payment_entry_reference', 'Invoices')
-                    ->description('What this payment settles. Whatever is left is an advance on the account.'),
+                    ->description('What this payment settles. Whatever is left stays on their account as credit, to use on invoices later.'),
                 Field::section('totals_section', 'Totals'),
-                Field::make('total_paid', FieldType::Currency, 'Total Paid')->readOnly()->inListView(),
+                Field::make('total_paid', FieldType::Currency, 'Received / Paid')->readOnly()->inListView()->description('All the money on this payment, in the company\'s currency.'),
                 Field::make('total_allocated', FieldType::Currency, 'Allocated')->readOnly(),
                 Field::column('column_break_2'),
-                Field::make('unallocated_amount', FieldType::Currency, 'Advance (Not Allocated)')->readOnly(),
+                Field::make('unallocated_amount', FieldType::Currency, 'Unallocated')->readOnly()
+                    ->description('Stays as the customer\'s (or supplier\'s) credit. Use it on invoices later with "Allocate credit to invoices".'),
                 Field::make('exchange_difference', FieldType::Currency, 'Exchange Difference')->readOnly(),
                 Field::make('total_fees', FieldType::Currency, 'Transfer Fees')->readOnly(),
                 Field::data('paid_with', 'Made From Invoice')->readOnly()->description('Made by "Paid Now" on this invoice; cancelling the invoice cancels it.'),

@@ -81,6 +81,60 @@ class Credits
         return $invoice->refresh();
     }
 
+    /**
+     * Uses what is left of a payment (its unallocated money, the party's credit) on the party's
+     * unpaid invoices, oldest due first, then oldest invoice: the last one reached may be partly
+     * paid. Like apply(), it posts nothing (the money is already on the party's account) and
+     * keeps to invoices in the company's currency. Returns how many invoices it paid.
+     */
+    public function applySource(string $sourceType, int $sourceId): int
+    {
+        return DB::transaction(function () use ($sourceType, $sourceId) {
+            $source = DB::table($this->table($sourceType))->where('id', $sourceId)->first();
+            if (! $source || (int) $source->docstatus !== 1) {
+                throw ValidationException::withMessages(['docstatus' => __('Only a submitted payment\'s credit can be used on invoices.')]);
+            }
+            $sales = $sourceType === 'payment_entry' ? $source->payment_type === 'Receive' : $sourceType === 'sales_return';
+            $type = $sales ? 'sales_invoice' : 'purchase_invoice';
+            $party = $sales ? 'customer_id' : 'supplier_id';
+            $currency = Company::query()->whereKey($source->company_id)->value('default_currency_id');
+
+            // Invoices first, then the payment: the same order as apply(), so the two never deadlock.
+            $ids = DB::table($type.'s')
+                ->where(['company_id' => $source->company_id, $party => $source->{$party}, 'docstatus' => 1, 'currency_id' => $currency])
+                ->where('outstanding_amount', '>', 0)->orderBy('id')->lockForUpdate()->pluck('id');
+            if ($ids->isEmpty()) {
+                throw ValidationException::withMessages(['docstatus' => __('There is nothing to use the credit on: the :party has no unpaid invoices in the company\'s currency.', ['party' => $sales ? __('customer') : __('supplier')])]);
+            }
+            $left = $this->left($sourceType, $sourceId);
+            if (bccomp($left, '0', 3) <= 0) {
+                throw ValidationException::withMessages(['docstatus' => __('This payment has no credit left to use.')]);
+            }
+
+            $paid = 0;
+            $invoices = DB::table($type.'s')->whereIn('id', $ids)
+                ->orderByRaw('coalesce(due_date, posting_date)')->orderBy('posting_date')->orderBy('id')->get(['id', 'outstanding_amount']);
+            foreach ($invoices as $invoice) {
+                if (bccomp($left, '0', 3) <= 0) {
+                    break;
+                }
+                $amount = bccomp($left, (string) $invoice->outstanding_amount, 3) < 0 ? $left : (string) $invoice->outstanding_amount;
+                DB::table('credit_allocations')->insert([
+                    'parent_type' => $type, 'parent_id' => $invoice->id, 'parent_field' => 'advances',
+                    'idx' => (int) DB::table('credit_allocations')->where(['parent_type' => $type, 'parent_id' => $invoice->id])->max('idx') + 1,
+                    'source_type' => $sourceType, 'source_id' => $sourceId, 'source_name' => $source->name,
+                    'posting_date' => now()->toDateString(), 'amount' => $amount, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+                DB::table($this->table($sourceType))->where('id', $sourceId)->increment($this->usedColumn($sourceType), $amount);
+                self::settle($type, (int) $invoice->id, $amount);
+                $left = bcsub($left, $amount, 3);
+                $paid++;
+            }
+
+            return $paid;
+        });
+    }
+
     /** A cancelled invoice gives back the advances and credit it used. */
     public function releaseInvoice(string $invoiceType, int $invoiceId): void
     {
