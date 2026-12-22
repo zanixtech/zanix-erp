@@ -27,7 +27,7 @@ class SalesCommissionTest extends MetadataTestCase
 
         $this->documents = app(DocumentService::class);
         $this->karwan = $this->documents->create(DocType::named('sales_person'), ['person_name' => 'Karwan', 'commission_rate' => '5'], $this->admin)->id;
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home', 'sales_person_id' => $this->karwan,
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home', 'sales_person_id' => $this->karwan,
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $this->service = $this->documents->create(DocType::named('item'), ['name' => 'INSTALL', 'item_name' => 'Installation', 'is_stock_item' => false,
             'item_group_id' => DB::table('item_groups')->where('item_group_name', 'Services')->value('id'), 'stock_uom_id' => DB::table('uoms')->where('uom_name', 'Hour')->value('id')], $this->admin)->id;

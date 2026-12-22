@@ -18,7 +18,7 @@ class DashboardExportTest extends MetadataTestCase
     public function test_a_full_export_has_every_record_the_users_without_secrets_and_the_files_even_when_read_only(): void
     {
         Storage::fake('local');
-        app(DocumentService::class)->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'جاف هۆم',
+        app(DocumentService::class)->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'جاف هۆم',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin);
         Storage::disk('local')->put('attachments/contract.pdf', '%PDF-1.4 test');
         DB::table('attachments')->insert(['doc_type_id' => DocType::named('company')->id, 'document_id' => $this->company->id, 'path' => 'attachments/contract.pdf',

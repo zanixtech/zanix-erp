@@ -109,7 +109,7 @@ class DocumentToolsTest extends MetadataTestCase
 
     public function test_show_item_images_is_remembered_on_the_document_and_trade_documents_get_a_summary(): void
     {
-        $customer = app(DocumentService::class)->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $customer = app(DocumentService::class)->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->value('id')], $this->admin);
         $invoice = app(DocumentService::class)->create(DocType::named('sales_invoice'), ['customer_id' => $customer->id, 'posting_date' => now()->toDateString(),
             'items' => [['item_id' => $this->fan->id, 'qty' => '1', 'rate' => '60000']]], $this->admin);

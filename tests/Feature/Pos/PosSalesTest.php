@@ -38,7 +38,7 @@ class PosSalesTest extends MetadataTestCase
         $wallet = Account::query()->create(['company_id' => $this->company->id, 'account_number' => '1117', 'account_name' => 'FIB Wallet',
             'parent_account_id' => Account::query()->where(['company_id' => $this->company->id, 'account_number' => '1110'])->value('parent_account_id'), 'root_type' => 'Asset', 'account_type' => 'Bank']);
         $this->fib = $this->documents->create(DocType::named('payment_method'), ['method_name' => 'FIB', 'company_id' => $this->company->id, 'account_id' => $wallet->id], $this->admin)->id;
-        $walkIn = $this->documents->create(DocType::named('customer'), ['name' => 'WALK-IN', 'customer_name' => 'Walk-in',
+        $walkIn = $this->documents->create(DocType::named('customer'), ['name' => 'WALK-IN', 'is_walk_in' => true, 'customer_name' => 'Walk-in',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $this->main = (int) DB::table('warehouses')->where('warehouse_name', 'like', 'Main Store%')->value('id');
         $this->profile = $this->documents->create(DocType::named('pos_profile'), ['profile_name' => 'Erbil till 1', 'company_id' => $this->company->id,

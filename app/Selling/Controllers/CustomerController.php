@@ -15,6 +15,7 @@ use App\Portal\PortalInvites;
 use App\Selling\PartyAccounts;
 use App\Selling\Territories;
 use App\Support\Decimal;
+use App\Support\Phones;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -87,6 +88,10 @@ class CustomerController extends DocumentController
             }
         }
 
+        if ($error = $this->phoneError($data, $existing)) {
+            $errors['phone'] = $error;
+        }
+
         if (filled($data['linked_supplier_id'] ?? null)) {
             $other = DB::table('customers')->where('linked_supplier_id', $data['linked_supplier_id'])->when($existing, fn ($q) => $q->where('id', '!=', $existing->getKey()))->value('customer_name');
             if ($other) {
@@ -97,6 +102,32 @@ class CustomerController extends DocumentController
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /**
+     * Each customer has a phone of their own (Hunar, 2026-12-20): required
+     * (on a new customer, and on an old one the next time it is saved) and
+     * not another customer's, however it is written. The till's walk-in
+     * customer, ticked "Walk-in (no phone)", may have none.
+     */
+    private function phoneError(array $data, ?Document $existing): ?string
+    {
+        if (blank($data['phone'] ?? null)) {
+            return filter_var($data['is_walk_in'] ?? false, FILTER_VALIDATE_BOOLEAN) ? null
+                : __('Phone is required: enter the customer\'s number. Only the till\'s walk-in customer can go without one; for it, tick "Walk-in (no phone)".');
+        }
+        $key = Phones::key((string) $data['phone']);
+        if ($key === null) {
+            return __('Type the phone number with its digits, e.g. 0750 123 4567.');
+        }
+        $other = DB::table('customers')
+            ->whereRaw(Phones::sqlKey('phone').' = ?', [$key])
+            ->when($existing, fn ($q) => $q->where('id', '!=', $existing->getKey()))
+            ->orderBy('id')->first(['name', 'customer_name', 'phone']);
+
+        return $other ? __(':phone is already the phone of :customer (:id). Each customer needs their own number: check the number, or open :id instead of adding the customer again.', [
+            'phone' => $other->phone, 'customer' => $other->customer_name, 'id' => $other->name,
+        ]) : null;
     }
 
     public function actions(): array

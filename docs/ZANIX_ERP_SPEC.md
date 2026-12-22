@@ -187,6 +187,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 - **Global search** across the system and **keyboard shortcuts**.
 - **Reports:** all needed fixed reports per module, **plus a user report builder**.
   - **Customer reports from NLD (Hunar, 2026-12-16):** besides Accounts Receivable, the customer's General Ledger and Late Payers: a **Customer Ledger Summary** (each customer's opening balance, invoiced, returned, paid, discounts and closing balance for a period, from the books; filters by customer, group, territory and sales person), **Sales and Discounts** (each invoice from its discounts through returns and discounts after the sale to what was collected and is still owed) and **Free Items Given** (free rows per customer or item, at the price list and at stock cost).
+  - **Customer Statement (Hunar, 2026-12-20):** one customer's account line by line (each invoice, payment, return and discount, with the opening, running and closing balance), from the books like the General Ledger. It opens for anyone who may see customers, so a sales rep can show a customer their statement without seeing the rest of the accounts.
 - **Data import** (for example from Excel).
 - **Open API and webhooks** for third-party developers.
 - **Home dashboards per role** with charts and to-dos; **users can rearrange them**.
@@ -328,6 +329,7 @@ Also:
 - **Pricing rules / promotions** like ERPNext (for example buy 2 get 1 free, or 10% off one brand this week).
 - **Discount and refund controls:** a **maximum discount per role**; **refunds need a manager PIN**; a **warning when selling below cost**.
 - **Returns:** the user chooses a **cash refund** or **credit kept on the customer's account**.
+- **Customer phone (Hunar, 2026-12-20):** every customer has a phone, and no two customers share one. 0750 123 4567, +964 750 123 4567 and 00964 7501234567 count as the same number (spaces, dashes and Iraq's country code or leading 0 are ignored). Required on a new customer, and on an existing one the next time it is saved, in the web, the app and the API alike. The one exception is the till's walk-in customer: ticked "Walk-in (no phone)", it may have none (a till's existing walk-in customer is ticked automatically). The ERPNext import doesn't make an exception: a customer without a phone, or with another's, is refused and listed in its report.
 - **Customer credit limits:** per customer, either a number or unlimited; **sales over the limit are blocked**, unless a **manager approves the sale** (the override is logged).
 - **Instalment sales:** a sale can be paid by instalment plan with a **down payment**, a **monthly schedule**, **reminders before each due date**, and a **list of late payers** (for example a 1.2M IQD fridge with 200K now and 10 monthly payments of 100K). Built on payment terms (§6.1).
 - **Van sales:** each sales van is a **warehouse**, and its sales rep can sell from it and **collect payments**. Routes, visit plans and GPS tracking come later with the mobile app.

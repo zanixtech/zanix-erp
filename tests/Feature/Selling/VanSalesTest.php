@@ -45,7 +45,7 @@ class VanSalesTest extends MetadataTestCase
     {
         $this->documents->submit($this->documents->create(DocType::named('stock_entry'), ['stock_entry_type' => 'Material Transfer', 'posting_date' => now()->toDateString(),
             'items' => [['item_id' => $this->fan, 'qty' => '6', 's_warehouse_id' => $this->main, 't_warehouse_id' => $this->van->id]]], $this->admin), $this->admin);
-        $customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-SHOP', 'customer_name' => 'Corner Shop',
+        $customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-SHOP', 'phone' => self::uniquePhone(), 'customer_name' => 'Corner Shop',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
 
         $invoice = $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $customer, 'set_warehouse_id' => $this->van->id,
