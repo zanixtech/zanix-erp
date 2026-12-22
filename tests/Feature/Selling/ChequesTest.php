@@ -43,6 +43,8 @@ class ChequesTest extends MetadataTestCase
 
     public function test_a_received_cheque_waits_then_clears_into_the_bank(): void
     {
+        // The cheque clears 11 days later: stay mid-year, so in late December that isn't in a year the company has no fiscal year for.
+        $this->travelTo(now()->startOfYear()->addMonths(6));
         $payment = $this->receiveCheque('125', now()->addDays(10)->toDateString());
 
         $this->assertSame(['0.000', 'Paid'], [(string) $this->invoice->refresh()->outstanding_amount, $this->invoice->status], 'The invoice is paid by the cheque');
