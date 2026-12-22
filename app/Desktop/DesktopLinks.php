@@ -72,8 +72,8 @@ class DesktopLinks
                 'key' => 'new:'.$docType->name,
                 'label' => __('New :doctype', ['doctype' => $docType->displayLabel()]),
                 'url' => DocumentUrls::create($docType->name),
-                'module' => DocType::moduleLabel($docType->module),
-                'icon' => SidebarLayout::icon($docType->module),
+                'module' => SidebarLayout::label(SidebarLayout::moduleOf($docType)),
+                'icon' => SidebarLayout::icon(SidebarLayout::moduleOf($docType)),
             ]])
             ->sortBy(fn (array $action, string $key) => SidebarLayout::itemSort(substr($key, 4)))
             ->all();

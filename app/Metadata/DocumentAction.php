@@ -20,6 +20,7 @@ final class DocumentAction
      * @param  Closure(Document, User, array<string, mixed>): (Document|string|null)  $handler
      * @param  list<Input>|Closure(Document): list<Input>  $form
      * @param  bool  $primary  the page's main next step (e.g. "Add Payment" on an invoice still owed), shown filled
+     * @param  bool  $navigate  the URL the handler returns is a page of Zanix to go to (e.g. an item's variants), not a file to offer
      */
     public function __construct(
         public readonly string $name,
@@ -30,5 +31,6 @@ final class DocumentAction
         public readonly string $success = '',
         public readonly array|Closure $form = [],
         public readonly bool $primary = false,
+        public readonly bool $navigate = false,
     ) {}
 }

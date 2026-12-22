@@ -82,11 +82,11 @@ class VariantsBundlesTest extends MetadataTestCase
     {
         $shirt = $this->template('SHIRT', 'Shirt', [[$this->size, null]]);
 
+        // It opens the item's variants page (ItemVariantsPageTest), where the variants are made.
         $this->withoutVite();
         $this->post('http://acme.zanix.test/next/d/item/'.$shirt->id.'/actions/createVariants')
-            ->assertRedirect()->assertSessionHasNoErrors();
-
-        $this->assertSame(2, DB::table('items')->where('variant_of_id', $shirt->id)->count());
+            ->assertRedirect('/next/items/'.$shirt->id.'/variants')->assertSessionHasNoErrors();
+        $this->assertSame(0, DB::table('items')->where('variant_of_id', $shirt->id)->count());
     }
 
     public function test_a_bundle_has_no_stock_and_holds_stock_items(): void

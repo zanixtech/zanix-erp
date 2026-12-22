@@ -173,6 +173,9 @@ final class DocumentFormController
 
             return $result;
         }, asNotice: true);
+        if ($custom->navigate && is_string($url)) {
+            return redirect()->to($url);
+        }
         if (! $result instanceof Document) {
             return $result;
         }
@@ -352,7 +355,7 @@ final class DocumentFormController
 
         return Inertia::render('Documents/Form', [
             'docType' => ['name' => $docType->name, 'label' => $docType->displayLabel(), 'submittable' => (bool) $docType->is_submittable,
-                'module' => SidebarLayout::label((string) $docType->module), 'totalField' => $docType->total_field],
+                'module' => SidebarLayout::label(SidebarLayout::moduleOf($docType)), 'totalField' => $docType->total_field],
             'document' => $document ? [
                 'id' => (int) $document->getKey(),
                 'title' => $document->title(),

@@ -159,7 +159,7 @@ final class Screens
 
         return DocType::query()->where('is_child', false)->where('name', '!=', 'account')->orderBy('module')->orderBy('id')->get()
             ->filter(fn (DocType $docType) => $permissions->can($user, $docType, PermissionType::Read))
-            ->map(fn (DocType $docType) => new Screen('doctype:'.$docType->name, $docType->module, $docType->displayLabel(), null,
+            ->map(fn (DocType $docType) => new Screen('doctype:'.$docType->name, SidebarLayout::moduleOf($docType), $docType->displayLabel(), null,
                 ReactUrl::to('d/'.$docType->name), SidebarLayout::itemSort($docType->name)))
             ->values()->all();
     }
