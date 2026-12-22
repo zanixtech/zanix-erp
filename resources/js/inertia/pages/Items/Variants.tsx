@@ -1,6 +1,6 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ChevronRightIcon, PlusIcon, Squares2X2Icon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Shell from '../../components/Shell';
 import { control } from '../../components/DocInput';
 import { Button, Dialog } from '../../components/ui';
@@ -36,6 +36,12 @@ export default function ItemVariantsPage() {
     const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl } = usePage<Props>().props;
     const form = useForm<{ attributes: number[]; rows: Row[] }>({ attributes: savedChosen, rows: variants.length === 0 ? [newRow()] : [] });
     const [combining, setCombining] = useState(false);
+    // "New attribute" opens in another tab: coming back here brings the attributes made there.
+    useEffect(() => {
+        const refresh = () => router.reload({ only: ['attributes'] });
+        window.addEventListener('focus', refresh);
+        return () => window.removeEventListener('focus', refresh);
+    }, []);
     const byId = Object.fromEntries(attributes.map((a) => [a.id, a]));
     const columns = form.data.attributes.map((id) => byId[id]).filter((a): a is Attribute => !!a);
     // Every value of the attribute ("Fill in every combination" lets the user leave some out).
@@ -319,12 +325,13 @@ export default function ItemVariantsPage() {
                     allowed={allowed}
                     onClose={() => setCombining(false)}
                     onAdd={(combos) => {
-                        // Leave out combinations already made, or already in the table.
+                        // Leave out combinations already made, or already in the table: the same values for the attributes combined (several in any order).
+                        const set = (values: string[] | undefined) => (values ?? []).map((v) => v.trim().toLowerCase()).filter(Boolean).sort().join('|');
                         const taken = [
-                            ...variants.map((v) => Object.fromEntries(columns.map((a) => [a.id, [v.values[a.id] ?? '']]))),
+                            ...variants.map((v) => Object.fromEntries(columns.map((a) => [a.id, (v.values[a.id] ?? '').split(',')]))),
                             ...form.data.rows.map((r) => r.values),
                         ];
-                        const fresh = combos.filter((combo) => !taken.some((t) => Object.entries(combo).every(([id, vs]) => same((t[Number(id)] ?? [])[0] ?? '', vs[0]))));
+                        const fresh = combos.filter((combo) => !taken.some((t) => Object.entries(combo).every(([id, vs]) => set(t[Number(id)]) === set(vs))));
                         const blank = (r: Row) => !r.name && !r.barcode && Object.values(r.values).every((v) => v.length === 0);
                         form.setData('rows', [...form.data.rows.filter((r) => !blank(r)), ...fresh.map((values) => newRow(values))]);
                         setCombining(false);
@@ -359,19 +366,38 @@ function SeveralValues({ label, options, value, onChange }: { label: string; opt
     );
 }
 
-/** "Fill in every combination": tick the values to combine; a row is added for each combination not made yet. */
+/** The most rows "Fill in every combination" adds at once, so a big choice can't freeze the page. */
+const MAX_COMBINATIONS = 500;
+
+/**
+ * "Fill in every combination": tick the values to combine; a row is added for each combination not made yet.
+ * Attributes with one value each start with every value ticked; those that allow several start empty (filled in
+ * on each row), and a value ticked there makes rows with that one value.
+ */
 function Combinations({ columns, allowed, onClose, onAdd }: { columns: Attribute[]; allowed: (a: Attribute) => Attribute['values']; onClose: () => void; onAdd: (combos: Record<number, string[]>[]) => void }) {
     const t = useT();
-    const single = columns.filter((a) => !a.several);
-    const [picked, setPicked] = useState<Record<number, string[]>>(Object.fromEntries(single.map((a) => [a.id, allowed(a).map((v) => v.value)])));
-    const combos = single.reduce<Record<number, string[]>[]>((all, a) => all.flatMap((combo) => (picked[a.id] ?? []).map((v) => ({ ...combo, [a.id]: [v] }))), [{}]);
-    const count = single.length === 0 ? 0 : combos.length;
+    const [picked, setPicked] = useState<Record<number, string[]>>(Object.fromEntries(columns.map((a) => [a.id, a.several ? [] : allowed(a).map((v) => v.value)])));
+    const combined = columns.filter((a) => (picked[a.id] ?? []).length > 0);
+    const count = combined.length === 0 ? 0 : combined.reduce((n, a) => n * (picked[a.id] ?? []).length, 1);
+    const combos = () => combined.reduce<Record<number, string[]>[]>((all, a) => all.flatMap((combo) => (picked[a.id] ?? []).map((v) => ({ ...combo, [a.id]: [v] }))), [{}]);
+    const tooMany = count > MAX_COMBINATIONS;
     return (
-        <Dialog title={t('Fill in every combination')} detail={t('Tick the values to combine. A row is added for each combination not made yet; remove the ones you don\'t sell.')} yes={t('Add :count rows', { count })} busy={count === 0} onYes={() => onAdd(combos)} onNo={onClose}>
+        <Dialog
+            title={t('Fill in every combination')}
+            detail={t('Tick the values to combine. A row is added for each combination not made yet; remove the ones you don\'t sell.')}
+            yes={t('Add :count rows', { count })}
+            busy={count === 0 || tooMany}
+            onYes={() => onAdd(combos())}
+            onNo={onClose}
+        >
             <div className="max-h-80 space-y-4 overflow-auto">
-                {single.map((a) => (
+                {columns.map((a) => (
                     <fieldset key={a.id}>
-                        <legend className="mb-1 text-sm font-medium">{a.name}</legend>
+                        <legend className="mb-1 text-sm font-medium">
+                            {a.name}
+                            {a.several && <span className="ms-1 text-xs font-normal text-zanix-graphite">({t('several values: leave empty to fill in on each row')})</span>}
+                        </legend>
+                        {allowed(a).length === 0 && <p className="text-xs text-zanix-graphite">{t('This attribute has no values yet. Add them under Items → Item Attribute.')}</p>}
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                             {allowed(a).map((v) => (
                                 <label key={v.value} className="flex items-center gap-1.5 text-sm">
@@ -387,8 +413,9 @@ function Combinations({ columns, allowed, onClose, onAdd }: { columns: Attribute
                         </div>
                     </fieldset>
                 ))}
-                {columns.some((a) => a.several) && <p className="text-xs text-zanix-graphite">{t('Attributes with several values are filled in on each row.')}</p>}
             </div>
+            {count === 0 && <p className="mt-3 text-sm text-zanix-graphite">{t('Tick at least one value to combine.')}</p>}
+            {tooMany && <p className="mt-3 text-sm text-zanix-red">{t('That makes :count rows, more than :max at once. Untick some values.', { count, max: MAX_COMBINATIONS })}</p>}
         </Dialog>
     );
 }
