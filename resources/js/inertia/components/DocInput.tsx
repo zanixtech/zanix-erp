@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../lib/i18n';
-import type { DocFieldDef, Option } from '../lib/types';
+import type { DocFieldDef, Found, Option } from '../lib/types';
 
 export type DocValue = string | number | boolean | null | undefined;
 
@@ -15,8 +15,8 @@ type Props = {
     onChange: (value: DocValue) => void;
     disabled: boolean;
     invalid?: boolean;
-    /** For link fields: where to search, and the chosen record's title. */
-    search?: (q: string) => Promise<Option[]>;
+    /** For link fields (and fields whose choices the doc type lists): where to search, and the chosen record's title. */
+    search?: (q: string) => Promise<Found>;
     linkLabel?: string;
     compact?: boolean;
 };
@@ -36,6 +36,11 @@ export default function DocInput({ id, field, value, onChange, disabled, invalid
         'aria-label': compact ? field.label : undefined,
         className: `${control} ${invalid ? 'border-zanix-red' : ''}`,
     };
+
+    // Text whose choices the doc type lists (a payment's open invoices): the same dropdown, keeping the chosen text.
+    if (field.listed && search && field.type !== 'link') {
+        return <LinkInput {...common} value={text} label={linkLabel} search={search} onChange={(v) => onChange(v)} />;
+    }
 
     switch (field.type) {
         case 'check':
@@ -109,7 +114,7 @@ function LinkInput({
     id: string;
     value: string;
     label?: string;
-    search: (q: string) => Promise<Option[]>;
+    search: (q: string) => Promise<Found>;
     onChange: (value: string | null, label?: string) => void;
     disabled: boolean;
     className: string;
@@ -120,6 +125,8 @@ function LinkInput({
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [found, setFound] = useState<Option[] | null>(null);
+    // What the doc type says when there is nothing to choose ("Select a customer first").
+    const [empty, setEmpty] = useState<string | null>(null);
     const [active, setActive] = useState(-1);
     const [chosen, setChosen] = useState<string | undefined>(label);
     useEffect(() => setChosen(label), [label]);
@@ -133,8 +140,14 @@ function LinkInput({
         const wait = window.setTimeout(() => {
             searchRef
                 .current(query)
-                .then((options) => live && (setFound(options), setActive(options.length > 0 ? 0 : -1)))
-                .catch(() => live && setFound([]));
+                .then((answer) => {
+                    if (!live) return;
+                    const options = Array.isArray(answer) ? answer : answer.options;
+                    setEmpty(Array.isArray(answer) ? null : (answer.empty ?? null));
+                    setFound(options);
+                    setActive(options.length > 0 ? 0 : -1);
+                })
+                .catch(() => live && (setEmpty(null), setFound([])));
         }, 250);
         return () => {
             live = false;
@@ -153,7 +166,7 @@ function LinkInput({
     };
     const choose = (option: Option | null) => {
         close();
-        setChosen(option?.label);
+        setChosen(option?.display ?? option?.label);
         onChange(option?.value ?? null);
     };
     const shown = value ? (chosen ?? value) : '';
@@ -281,7 +294,7 @@ function LinkInput({
                         </li>
                     ))}
                     {found === null && <li className="px-3 py-2 text-zanix-graphite">{t('Loading')}</li>}
-                    {found?.length === 0 && <li className="px-3 py-2 text-zanix-graphite">{t('No matches')}</li>}
+                    {found?.length === 0 && <li className="px-3 py-2 text-zanix-graphite">{empty ?? t('No matches')}</li>}
                 </ul>,
                 document.body,
             )}

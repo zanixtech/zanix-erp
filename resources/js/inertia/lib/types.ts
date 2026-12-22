@@ -37,7 +37,9 @@ export type SharedProps = {
 
 /** A field described by the server (App\Forms\Input::toArray), with its current value. */
 export type FieldValue = string | number | boolean | File | null;
-export type Option = { value: string; label: string };
+export type Option = { value: string; label: string; /** What the field shows once chosen, when shorter than the label. */ display?: string };
+/** What a search answers: the choices, and for choices a doc type lists itself, what to say when there are none. */
+export type Found = Option[] | { options: Option[]; empty?: string | null };
 export type Field = {
     type: 'text' | 'textarea' | 'email' | 'number' | 'date' | 'select' | 'toggle' | 'file';
     name: string;
@@ -79,6 +81,10 @@ export type DocFieldDef = {
     columns?: DocFieldDef[];
     /** A table's every field, shown when a row is opened (the columns are some of them). */
     rowFields?: DocFieldDef[];
+    /** Its choices come from the doc type (e.g. a payment's open invoices): a dropdown even for text. */
+    listed?: boolean;
+    /** Buttons over a table that work on the unsaved form (e.g. "Auto allocate"). */
+    actions?: { name: string; label: string }[];
 };
 export type FormSection = { label: string | null; columns: DocFieldDef[][] };
 export type FormTab = { label: string | null; sections: FormSection[] };

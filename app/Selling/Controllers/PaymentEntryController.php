@@ -9,6 +9,8 @@ use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
+use App\Metadata\FormAction;
+use App\Metadata\LinkOptions;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\DocType;
@@ -16,6 +18,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Printing\Money;
 use App\Selling\Credits;
 use App\Selling\PartyAccounts;
 use App\Support\Decimal;
@@ -102,6 +105,8 @@ class PaymentEntryController extends DocumentController
         foreach ($data['references'] ?? [] as $i => $ref) {
             $invoice = $this->invoice($receive, $ref['reference_name'] ?? '', (int) $company->id);
             if (! $invoice) {
+                $data['references'][$i] = ['invoice_total' => null, 'currency_id' => null, 'outstanding' => null] + $ref;
+
                 continue;
             }
             // Money in the invoice's own currency clears it at the rate that money came in at; otherwise at the day's rate.
@@ -112,6 +117,8 @@ class PaymentEntryController extends DocumentController
             }
             $ref['reference_type'] = $receive ? 'sales_invoice' : 'purchase_invoice';
             $ref['reference_id'] = $invoice->id;
+            $ref['invoice_total'] = (string) $invoice->grand_total;
+            $ref['currency_id'] = (int) $invoice->currency_id;
             $ref['outstanding'] = (string) $invoice->outstanding_amount;
             $ref['invoice_rate'] = (string) $invoice->conversion_rate;
             if (blank($ref['allocated_amount'] ?? null)) {
@@ -138,7 +145,140 @@ class PaymentEntryController extends DocumentController
         $data['exchange_difference'] = bcsub($applied, $cleared, 3);
         $data['unallocated_amount'] = bcsub($available, $applied, 3);
 
+        // What the party still owes on its invoices, before this payment (spec §6.3: payment on account).
+        $party = self::id($data[$receive ? 'customer_id' : 'supplier_id'] ?? null);
+        $open = $party ? $this->openInvoices($receive, (int) $company->id, $party)->reorder()
+            ->selectRaw('count(*) as n, coalesce(sum(round(i.outstanding_amount * i.conversion_rate, 3)), 0) as owed')->first() : null;
+        $data['party_outstanding'] = $open ? bcadd((string) $open->owed, '0', 3) : null;
+        $data['open_invoices'] = $open ? (int) $open->n : null;
+
         return $data;
+    }
+
+    /** Fields whose choices a payment lists itself: its invoice rows offer the party's open invoices. */
+    public function optionFields(): array
+    {
+        return ['references.reference_name'];
+    }
+
+    /**
+     * The party's unpaid and partly paid invoices of this company, oldest first, that no other row
+     * has chosen: number, date, total, outstanding and currency, as soon as the field is focused.
+     */
+    public function fieldOptions(string $field, string $search, array $row, array $values, array $taken, User $user): array
+    {
+        if ($field !== 'references.reference_name') {
+            return ['options' => []];
+        }
+        $receive = ($values['payment_type'] ?? 'Receive') !== 'Pay';
+        $party = self::id($values[$receive ? 'customer_id' : 'supplier_id'] ?? null);
+        $company = self::id($values['company_id'] ?? null);
+        if (! $party || ! $company) {
+            return ['options' => [], 'empty' => $receive ? __('Select a customer first.') : __('Select a supplier first.')];
+        }
+
+        $invoiceType = DocType::named($receive ? 'sales_invoice' : 'purchase_invoice');
+        $permissions = app(Permissions::class);
+        if (! $permissions->can($user, $invoiceType, PermissionType::Read)) {
+            return ['options' => [], 'empty' => __('You don\'t have permission to see :doctype. Ask an administrator for it, or type the invoice number.', ['doctype' => $invoiceType->displayLabel()])];
+        }
+        $query = $this->openInvoices($receive, $company, $party)->whereNotIn('i.name', $taken);
+        if (($allowed = $permissions->allowedIds($user, $invoiceType)) !== null) {
+            $query->whereIn('i.id', $allowed);
+        }
+        if (filled($search)) {
+            $query->where('i.name', 'ilike', '%'.addcslashes(trim($search), '%_\\').'%');
+        }
+        $invoices = $query->limit(LinkOptions::LIMIT)
+            ->get(['i.name', 'i.posting_date', 'i.grand_total', 'i.outstanding_amount', 'c.code', 'c.fraction_digits']);
+
+        if ($invoices->isEmpty()) {
+            if (filled($search)) {
+                return ['options' => []];
+            }
+            $none = ! $this->openInvoices($receive, $company, $party)->exists();
+
+            return ['options' => [], 'empty' => match (true) {
+                ! $none => __('Every unpaid invoice of theirs is already in the table.'),
+                $receive => __('This customer has nothing outstanding: no unpaid or partly paid invoices.'),
+                default => __('Nothing is owed to this supplier: no unpaid or partly paid invoices.'),
+            }];
+        }
+
+        return ['options' => $invoices->map(fn ($i) => [
+            'value' => $i->name,
+            'display' => $i->name,
+            'label' => __(':name · :date · total :total · outstanding :outstanding :currency', [
+                'name' => $i->name, 'date' => Carbon::parse($i->posting_date)->toDateString(),
+                'total' => Money::format((string) $i->grand_total, (int) $i->fraction_digits),
+                'outstanding' => Money::format((string) $i->outstanding_amount, (int) $i->fraction_digits), 'currency' => $i->code,
+            ]),
+        ])->values()->all()];
+    }
+
+    /** A new customer or supplier (or payment type) means other invoices: the rows go, once the user agrees. */
+    public function clearsOnChange(): array
+    {
+        return ['customer_id' => ['references'], 'supplier_id' => ['references'], 'payment_type' => ['references']];
+    }
+
+    public function tableActions(): array
+    {
+        return ['references' => [new FormAction('autoAllocate', __('Auto allocate'), fn (array $values, User $user) => $this->autoAllocate($values))]];
+    }
+
+    /**
+     * Shares the money received over the party's open invoices, oldest due first (then oldest
+     * invoice), as far as it goes: the last one reached may be partly paid, and what is left
+     * stays unallocated, as the party's credit. Replaces the invoice rows; nothing is saved.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array{values: array<string, mixed>, message: string}
+     */
+    private function autoAllocate(array $values): array
+    {
+        $receive = ($values['payment_type'] ?? 'Receive') !== 'Pay';
+        $party = self::id($values[$receive ? 'customer_id' : 'supplier_id'] ?? null);
+        $company = ($companyId = self::id($values['company_id'] ?? null)) ? Company::query()->find($companyId) : null;
+        if (! $party || ! $company) {
+            throw ValidationException::withMessages(['references' => $receive ? __('Select a customer first.') : __('Select a supplier first.')]);
+        }
+
+        $draft = ['references' => []] + $values;
+        $draft['references'] = [];
+        $money = $this->prepare($draft);
+        $available = bcadd((string) $money['total_paid'], Decimal::of($money['withholding_amount'] ?? null) ?? '0', 3);
+        if (bccomp($available, '0', 3) <= 0) {
+            throw ValidationException::withMessages(['references' => __('Enter the amount received under Money first: Auto allocate shares it out over the oldest invoices.')]);
+        }
+        $names = $this->openInvoices($receive, (int) $company->id, $party)->pluck('i.name');
+        if ($names->isEmpty()) {
+            throw ValidationException::withMessages(['references' => $receive
+                ? __('This customer has nothing outstanding: no unpaid or partly paid invoices.') : __('Nothing is owed to this supplier: no unpaid or partly paid invoices.')]);
+        }
+
+        // prepare() allocates rows left empty oldest first, as far as the money goes, as saving would.
+        $draft['references'] = $names->map(fn ($name) => ['reference_name' => $name])->all();
+        $prepared = $this->prepare($draft);
+        $rows = collect($prepared['references'])
+            ->filter(fn (array $r) => ($a = Decimal::of($r['allocated_amount'] ?? null)) !== null && bccomp($a, '0', 3) > 0)
+            // As typed by hand: 1200, not 1200.000.
+            ->map(fn (array $r) => ['reference_name' => $r['reference_name'], 'allocated_amount' => str_contains((string) $r['allocated_amount'], '.') ? rtrim(rtrim((string) $r['allocated_amount'], '0'), '.') : (string) $r['allocated_amount']])->values()->all();
+        $decimals = (int) DB::table('currencies')->where('id', $company->default_currency_id)->value('fraction_digits');
+        $left = (string) $prepared['unallocated_amount'];
+
+        return ['values' => ['references' => $rows], 'message' => trim(trans_choice('Allocated to :count invoice, oldest first.|Allocated to :count invoices, oldest first.', count($rows))
+            .(bccomp($left, '0', 3) > 0 ? ' '.__(':left stays unallocated, as credit to use on invoices later.', ['left' => Money::format($left, $decimals)]) : ''))];
+    }
+
+    /** The party's submitted invoices of the company with something still owed, oldest due first, then oldest invoice. */
+    private function openInvoices(bool $receive, int $companyId, int $partyId)
+    {
+        return DB::table(($receive ? 'sales_invoices' : 'purchase_invoices').' as i')
+            ->join('currencies as c', 'c.id', '=', 'i.currency_id')
+            ->where(['i.company_id' => $companyId, $receive ? 'i.customer_id' : 'i.supplier_id' => $partyId, 'i.docstatus' => 1])
+            ->where('i.outstanding_amount', '>', 0)
+            ->orderByRaw('coalesce(i.due_date, i.posting_date)')->orderBy('i.posting_date')->orderBy('i.id');
     }
 
     public function validate(array $data, ?Document $existing): void
@@ -229,8 +369,9 @@ class PaymentEntryController extends DocumentController
         if (bccomp((string) $document->exchange_difference, '0', 3) !== 0 && (! $company->exchange_gain_account_id || ! $company->exchange_loss_account_id)) {
             throw ValidationException::withMessages(['company_id' => __('Set the company\'s exchange gain and loss accounts (Setup → Company → Selling and Buying) first.')]);
         }
-        // Someone may have paid these invoices meanwhile: check again under a lock.
-        foreach ($this->documents->rows($document, 'references') as $ref) {
+        // Someone may have paid these invoices meanwhile: check again under a lock. Locks are taken in
+        // invoice order, so two payments of the same invoices wait for each other instead of deadlocking.
+        foreach ($this->documents->rows($document, 'references')->sortBy('reference_id') as $ref) {
             $outstanding = DB::table($ref->reference_type.'s')->where('id', $ref->reference_id)->lockForUpdate()->value('outstanding_amount');
             if (bccomp((string) $ref->allocated_amount, (string) $outstanding, 3) > 0) {
                 throw ValidationException::withMessages(['references' => __(':name has only :left outstanding now; it may have been paid meanwhile. Save again to refresh.', ['name' => $ref->reference_name, 'left' => (string) $outstanding])]);
@@ -326,14 +467,20 @@ class PaymentEntryController extends DocumentController
 
     public function actions(): array
     {
+        // Unallocated money stays the party's credit; this uses it on their oldest unpaid invoices, posting nothing again.
         return [new DocumentAction(
-            name: 'getOutstanding',
-            label: __('Get outstanding invoices'),
-            icon: 'heroicon-o-document-magnifying-glass',
-            visible: fn (Document $d, User $user) => $d->docstatus === DocStatus::Draft && ($d->customer_id || $d->supplier_id)
-                && app(Permissions::class)->can($user, DocType::named('payment_entry'), PermissionType::Write),
-            handler: fn (Document $d, User $user) => $this->fetchOutstanding($d, $user),
-            success: __('The unpaid invoices were added, oldest due first, and the payment allocated to them.'),
+            name: 'allocateCredit',
+            label: __('Allocate credit to invoices'),
+            icon: 'heroicon-o-banknotes',
+            visible: fn (Document $d, User $user) => $d->docstatus === DocStatus::Submitted
+                && bccomp(bcsub((string) $d->unallocated_amount, (string) $d->advance_used, 3), '0', 3) > 0
+                && app(Permissions::class)->can($user, DocType::named('payment_entry'), PermissionType::Submit),
+            handler: function (Document $d) {
+                app(Credits::class)->applySource('payment_entry', (int) $d->getKey());
+
+                return $d->refresh();
+            },
+            success: __('The payment\'s credit was used on the oldest unpaid invoices.'),
         )];
     }
 
@@ -350,7 +497,7 @@ class PaymentEntryController extends DocumentController
 
         $invoices = DB::table($receive ? 'sales_invoices' : 'purchase_invoices')
             ->where(['company_id' => $payment->company_id, $receive ? 'customer_id' : 'supplier_id' => $receive ? $payment->customer_id : $payment->supplier_id, 'docstatus' => 1])
-            ->where('outstanding_amount', '>', 0)->orderBy('due_date')->orderBy('id')->pluck('name')
+            ->where('outstanding_amount', '>', 0)->orderByRaw('coalesce(due_date, posting_date)')->orderBy('posting_date')->orderBy('id')->pluck('name')
             ->reject(fn ($name) => in_array($name, $have, true))->values();
         if ($invoices->isEmpty()) {
             throw ValidationException::withMessages(['references' => $receive

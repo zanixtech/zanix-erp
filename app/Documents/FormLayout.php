@@ -3,6 +3,7 @@
 namespace App\Documents;
 
 use App\Metadata\FieldType;
+use App\Metadata\FormAction;
 use App\Metadata\NamingRule;
 use App\Models\DocField;
 use App\Models\DocType;
@@ -26,6 +27,9 @@ final class FormLayout
     public static function for(DocType $docType, string $operation, array $hiddenForUser = [], array $namingPatterns = []): array
     {
         $tabs = [['label' => null, 'sections' => [['label' => null, 'columns' => [[]]]]]];
+        $controller = $docType->controllerInstance();
+        $listed = $controller->optionFields(); // fields whose choices the doc type lists itself
+        $tableActions = $controller->tableActions();
 
         foreach ($docType->fields as $field) {
             if ($field->is_archived) {
@@ -41,7 +45,9 @@ final class FormLayout
                 FieldType::SectionBreak => $tabs[$t]['sections'][] = ['label' => collect((array) $field->label)->filter(fn ($l) => filled($l))->isEmpty() ? '' : $field->displayLabel(), 'columns' => [[]]],
                 FieldType::ColumnBreak => $tabs[$t]['sections'][$s]['columns'][] = [],
                 default => self::isVisible($field, $hiddenForUser)
-                    ? $tabs[$t]['sections'][$s]['columns'][$c][] = $field->fieldtype === FieldType::Table ? self::table($docType, $field) : self::field($field)
+                    ? $tabs[$t]['sections'][$s]['columns'][$c][] = $field->fieldtype === FieldType::Table
+                        ? self::table($docType, $field, $listed, $tableActions[$field->fieldname] ?? [])
+                        : self::field($field, in_array($field->fieldname, $listed, true))
                     : null,
             };
         }
@@ -67,8 +73,11 @@ final class FormLayout
         return $tabs;
     }
 
-    /** @return array<string, mixed> one input */
-    public static function field(DocField $field): array
+    /**
+     * @param  bool  $listed  its choices come from the doc type (DocumentController::fieldOptions): a dropdown even for text
+     * @return array<string, mixed> one input
+     */
+    public static function field(DocField $field, bool $listed = false): array
     {
         return array_filter([
             'name' => $field->fieldname,
@@ -84,11 +93,17 @@ final class FormLayout
             'link' => $field->linkTarget(),
             'fetchFrom' => $field->fetch_from,
             'translatable' => (bool) $field->is_translatable,
+            'listed' => $listed,
         ], fn ($v) => $v !== null && $v !== false) + ['required' => (bool) $field->is_required, 'readOnly' => (bool) $field->is_read_only];
     }
 
-    /** Child rows as an editable table; the columns come from the child doc type. */
-    private static function table(DocType $docType, DocField $field): array
+    /**
+     * Child rows as an editable table; the columns come from the child doc type.
+     *
+     * @param  list<string>  $listed  DocumentController::optionFields()
+     * @param  list<FormAction>  $actions  buttons over the table
+     */
+    private static function table(DocType $docType, DocField $field, array $listed = [], array $actions = []): array
     {
         $child = $docType->childDocType($field);
         $fields = $child->dataFields()->reject(fn (DocField $f) => $f->is_hidden)->values();
@@ -97,10 +112,12 @@ final class FormLayout
         // opens to show all its fields.
         $columns = $fields->contains('in_list_view', true) ? $fields->filter(fn (DocField $f) => $f->in_list_view || $f->is_required)->values() : $fields;
 
+        $isListed = fn (DocField $f) => in_array($field->fieldname.'.'.$f->fieldname, $listed, true);
+
         return self::field($field) + [
-            'columns' => $columns->map(fn (DocField $f) => self::field($f))->all(),
-            'rowFields' => $fields->map(fn (DocField $f) => self::field($f))->all(),
-        ];
+            'columns' => $columns->map(fn (DocField $f) => self::field($f, $isListed($f)))->all(),
+            'rowFields' => $fields->map(fn (DocField $f) => self::field($f, $isListed($f)))->all(),
+        ] + ($actions ? ['actions' => array_map(fn (FormAction $a) => ['name' => $a->name, 'label' => $a->label], $actions)] : []);
     }
 
     /** Required fields are always shown; optional ones can be hidden globally or by the user. */

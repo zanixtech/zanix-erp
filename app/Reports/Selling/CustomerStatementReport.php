@@ -6,8 +6,10 @@ use App\Forms\Input;
 use App\Models\DocType;
 use App\Models\User;
 use App\Permissions\Permissions;
+use App\Printing\Money;
 use App\Reports\Accounting\GeneralLedgerReport;
 use App\Reports\ReportResult;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -74,10 +76,15 @@ class CustomerStatementReport extends GeneralLedgerReport
         ], $user, $limit);
 
         $keep = array_flip([...self::COLUMNS, '_bold', '_url']);
-        $rows = array_map(function (array $row) use ($keep) {
+        $covered = $this->coveredInvoices($customer, $ledger->rows);
+        $rows = array_map(function (array $row) use ($keep, $covered) {
             // The opening and closing lines name themselves in the account column.
             if (! empty($row['_bold']) && isset($row['account'])) {
                 $row['voucher'] = $row['account'];
+            }
+            // A payment is one line at its full amount; it says which invoices it paid.
+            if (empty($row['_bold']) && isset($covered[$row['voucher'] ?? ''])) {
+                $row['remarks'] = trim(($row['remarks'] ?? '').' '.$covered[$row['voucher']]);
             }
 
             return array_intersect_key($row, $keep);
@@ -92,5 +99,33 @@ class CustomerStatementReport extends GeneralLedgerReport
             notes: $ledger->notes,
             subtitle: $ledger->subtitle,
         );
+    }
+
+    /**
+     * For each of the customer's payments on the statement: the invoices it paid and how much of
+     * each, when it was made and later from its credit ("Invoices: ACC-SINV-1 (1,200), ...").
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array<string, string> payment number => text
+     */
+    private function coveredInvoices(int $customer, array $rows): array
+    {
+        $names = collect($rows)->filter(fn (array $r) => empty($r['_bold']) && filled($r['voucher'] ?? null))->pluck('voucher')->unique()->values();
+        $payments = DB::table('payment_entries')->where('customer_id', $customer)->whereIn('name', $names)->pluck('name', 'id');
+        if ($payments->isEmpty()) {
+            return [];
+        }
+        $paid = DB::table('payment_entry_references as r')->join('sales_invoices as i', 'i.id', '=', 'r.reference_id')
+            ->join('currencies as c', 'c.id', '=', 'i.currency_id')
+            ->where(['r.parent_type' => 'payment_entry', 'r.parent_field' => 'references', 'r.reference_type' => 'sales_invoice'])->whereIn('r.parent_id', $payments->keys())
+            ->where('r.allocated_amount', '>', 0)
+            ->get(['r.parent_id as payment', 'r.idx as idx', 'i.name', 'r.allocated_amount as amount', 'c.fraction_digits'])
+            ->concat(DB::table('credit_allocations as a')->join('sales_invoices as i', 'i.id', '=', 'a.parent_id')->join('currencies as c', 'c.id', '=', 'i.currency_id')
+                ->where(['a.source_type' => 'payment_entry', 'a.parent_type' => 'sales_invoice'])->whereIn('a.source_id', $payments->keys())
+                ->get(['a.source_id as payment', DB::raw('1000000 + a.id as idx'), 'i.name', 'a.amount', 'c.fraction_digits']));
+
+        return $paid->sortBy(fn ($p) => [$p->payment, $p->idx])->groupBy('payment')
+            ->mapWithKeys(fn ($lines, $id) => [$payments[$id] => __('Invoices: :list', ['list' => $lines->map(fn ($l) => $l->name.' ('.Money::format((string) $l->amount, (int) $l->fraction_digits).')')->join(', ')])])
+            ->all();
     }
 }
