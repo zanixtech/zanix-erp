@@ -21,6 +21,7 @@ use App\Reports\Pos\PosShiftsReport;
 use App\Reports\Selling\AccountsPayableReport;
 use App\Reports\Selling\AccountsReceivableReport;
 use App\Reports\Selling\CustomerLedgerSummaryReport;
+use App\Reports\Selling\CustomerStatementReport;
 use App\Reports\Selling\FreeItemsReport;
 use App\Reports\Selling\LatePayersReport;
 use App\Reports\Selling\LinkedPartyBalanceReport;
@@ -52,6 +53,7 @@ final class ReportRegistry
         AccountsReceivableReport::class,
         AccountsPayableReport::class,
         CustomerLedgerSummaryReport::class,
+        CustomerStatementReport::class,
         SalesAndDiscountsReport::class,
         FreeItemsReport::class,
         LinkedPartyBalanceReport::class,
