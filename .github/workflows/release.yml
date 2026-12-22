@@ -7,6 +7,15 @@
 # server) and DEPLOY_SSH_TARGET (user@host); variables STAGING_ROOT,
 # STAGING_USER, and, once production is ready, PRODUCTION_ROOT, PRODUCTION_USER.
 # The "production" environment can require an approval before it deploys.
+#
+# Through Tailscale (2026-12-22): the server's provider often drops GitHub's
+# addresses on its public ssh port. With the secrets TS_OAUTH_CLIENT_ID and
+# TS_OAUTH_SECRET (an OAuth client allowed to make auth keys for
+# tag:zanix-deploy) and the variable DEPLOY_TAILSCALE_HOST (the server's
+# Tailscale address), each deploy joins the tailnet as a temporary device and
+# reaches the server's ssh on port 2222, which only the tailnet can reach (the
+# policy lets tag:zanix-deploy reach nothing else). Same key, same user, same
+# deploy-only command. Without them it uses DEPLOY_SSH_TARGET as before.
 name: Release
 
 on:
@@ -21,17 +30,27 @@ jobs:
     needs: tests
     runs-on: ubuntu-24.04
     if: vars.STAGING_ROOT != ''
+    env:
+      TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: frontend-build
           path: public/build
+      - name: Join the tailnet (a temporary device, removed when the job ends)
+        if: env.TS_OAUTH_CLIENT_ID != '' && vars.DEPLOY_TAILSCALE_HOST != ''
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:zanix-deploy
       - name: Deploy to staging
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
           NOTES: ${{ github.event.release.body }}
+          TAILSCALE_HOST: ${{ vars.DEPLOY_TAILSCALE_HOST }}
         run: |
           install -m 600 /dev/null ~/.ssh_key && printf '%s\n' "$SSH_KEY" > ~/.ssh_key
           NOTES_B64=$(printf '%s' "$NOTES" | base64 -w0)
@@ -42,16 +61,20 @@ jobs:
           # the build travels in that command's input, ahead of deploy.sh, and is removed when it ends.
           { printf "base64 -d > '%s' <<'ZANIX_BUILD_END'\n" "$BUILD"; base64 -w 76 build.tgz
             printf "ZANIX_BUILD_END\ntrap \"rm -f '%s'\" EXIT\n" "$BUILD"; cat deploy/deploy.sh; } > deploy-input.sh
-          # The server's firewall sometimes stops answering GitHub for a while (ssh timed out, run 50456922354).
+          # Through the tailnet when it was joined above (port 2222, tailnet only); else the public address, port 22.
+          HOST="${TARGET#*@}"; PORT=22
+          if [ -n "$TS_OAUTH_CLIENT_ID" ] && [ -n "$TAILSCALE_HOST" ]; then
+            TARGET="${TARGET%@*}@$TAILSCALE_HOST"; HOST="$TAILSCALE_HOST"; PORT=2222
+          fi
+          # The server may not answer at once (on the public address its provider sometimes drops GitHub, run 50456922354).
           # Wait for its ssh port rather than fail: only the port is tried here, so the deploy itself never runs twice.
-          HOST="${TARGET#*@}"
           for try in $(seq 1 20); do
-            timeout 10 bash -c "exec 3<>/dev/tcp/$HOST/22" 2>/dev/null && break
-            [ "$try" = 20 ] && { echo "::error::The server did not answer on ssh for 20 minutes. Check its firewall for GitHub's address, then re-run this job."; exit 1; }
+            timeout 10 bash -c "exec 3<>/dev/tcp/$HOST/$PORT" 2>/dev/null && break
+            [ "$try" = 20 ] && { echo "::error::The server did not answer on ssh ($HOST port $PORT) for 20 minutes. Check that it is in the tailnet and its firewall, then re-run this job."; exit 1; }
             echo "The server does not answer on ssh yet (try $try of 20); waiting a minute."
             sleep 60
           done
-          ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "$TARGET" \
+          ssh -i ~/.ssh_key -p "$PORT" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "$TARGET" \
             "sudo -u '${{ vars.STAGING_USER }}' -H env ZANIX_UPDATE_ALL=1 ZANIX_BUILD='$BUILD' ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.STAGING_ROOT }}' '${{ github.event.release.tag_name }}'" \
             < deploy-input.sh
 
@@ -60,17 +83,27 @@ jobs:
     runs-on: ubuntu-24.04
     if: vars.PRODUCTION_ROOT != ''
     environment: production
+    env:
+      TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: frontend-build
           path: public/build
+      - name: Join the tailnet (a temporary device, removed when the job ends)
+        if: env.TS_OAUTH_CLIENT_ID != '' && vars.DEPLOY_TAILSCALE_HOST != ''
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:zanix-deploy
       - name: Deploy to production (customers stay on their version)
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
           NOTES: ${{ github.event.release.body }}
+          TAILSCALE_HOST: ${{ vars.DEPLOY_TAILSCALE_HOST }}
         run: |
           install -m 600 /dev/null ~/.ssh_key && printf '%s\n' "$SSH_KEY" > ~/.ssh_key
           NOTES_B64=$(printf '%s' "$NOTES" | base64 -w0)
@@ -80,15 +113,19 @@ jobs:
           # the build travels in that command's input, ahead of deploy.sh, and is removed when it ends.
           { printf "base64 -d > '%s' <<'ZANIX_BUILD_END'\n" "$BUILD"; base64 -w 76 build.tgz
             printf "ZANIX_BUILD_END\ntrap \"rm -f '%s'\" EXIT\n" "$BUILD"; cat deploy/deploy.sh; } > deploy-input.sh
-          # The server's firewall sometimes stops answering GitHub for a while (ssh timed out, run 50456922354).
+          # Through the tailnet when it was joined above (port 2222, tailnet only); else the public address, port 22.
+          HOST="${TARGET#*@}"; PORT=22
+          if [ -n "$TS_OAUTH_CLIENT_ID" ] && [ -n "$TAILSCALE_HOST" ]; then
+            TARGET="${TARGET%@*}@$TAILSCALE_HOST"; HOST="$TAILSCALE_HOST"; PORT=2222
+          fi
+          # The server may not answer at once (on the public address its provider sometimes drops GitHub, run 50456922354).
           # Wait for its ssh port rather than fail: only the port is tried here, so the deploy itself never runs twice.
-          HOST="${TARGET#*@}"
           for try in $(seq 1 20); do
-            timeout 10 bash -c "exec 3<>/dev/tcp/$HOST/22" 2>/dev/null && break
-            [ "$try" = 20 ] && { echo "::error::The server did not answer on ssh for 20 minutes. Check its firewall for GitHub's address, then re-run this job."; exit 1; }
+            timeout 10 bash -c "exec 3<>/dev/tcp/$HOST/$PORT" 2>/dev/null && break
+            [ "$try" = 20 ] && { echo "::error::The server did not answer on ssh ($HOST port $PORT) for 20 minutes. Check that it is in the tailnet and its firewall, then re-run this job."; exit 1; }
             echo "The server does not answer on ssh yet (try $try of 20); waiting a minute."
             sleep 60
           done
-          ssh -i ~/.ssh_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "$TARGET" \
+          ssh -i ~/.ssh_key -p "$PORT" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "$TARGET" \
             "sudo -u '${{ vars.PRODUCTION_USER }}' -H env ZANIX_BUILD='$BUILD' ZANIX_NOTES_B64='$NOTES_B64' ZANIX_RELEASE_URL='${{ github.event.release.html_url }}' bash -s '${{ vars.PRODUCTION_ROOT }}' '${{ github.event.release.tag_name }}'" \
             < deploy-input.sh
