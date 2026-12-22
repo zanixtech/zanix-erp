@@ -3,6 +3,7 @@
 namespace App\Metadata;
 
 use App\Models\Document;
+use App\Models\User;
 
 /**
  * Business rules of one doc type (ERPNext's doctype controller). Modules
@@ -85,6 +86,48 @@ abstract class DocumentController
 
     /** @return list<DocumentAction> extra buttons on the document page */
     public function actions(): array
+    {
+        return [];
+    }
+
+    /**
+     * Fields whose choices this doc type lists itself, instead of the usual link
+     * search (e.g. a payment's open invoices): "field", or "table.field" in rows.
+     * Such a field is a dropdown even when it stores plain text.
+     *
+     * @return list<string>
+     */
+    public function optionFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * The choices for one of optionFields(), as the user focuses or types.
+     *
+     * @param  array<string, mixed>  $row  the row's values, for a field in a table
+     * @param  array<string, mixed>  $values  the form's plain values
+     * @param  list<string>  $taken  what the table's other rows already chose
+     * @return array{options: list<array{value: string, label: string, display?: string}>, empty?: ?string} empty: what to say when there is nothing to choose
+     */
+    public function fieldOptions(string $field, string $search, array $row, array $values, array $taken, User $user): array
+    {
+        return ['options' => []];
+    }
+
+    /**
+     * Tables a field empties when it changes, after the user confirms, because their
+     * rows belong to its old value (e.g. a payment's invoices to its customer).
+     *
+     * @return array<string, list<string>> field => tables
+     */
+    public function clearsOnChange(): array
+    {
+        return [];
+    }
+
+    /** @return array<string, list<FormAction>> table field => buttons over that table, working on the unsaved form */
+    public function tableActions(): array
     {
         return [];
     }

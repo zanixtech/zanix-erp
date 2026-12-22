@@ -12,6 +12,7 @@ use App\Metadata\DocumentActions;
 use App\Metadata\DocumentService;
 use App\Metadata\FieldDefaults;
 use App\Metadata\FieldType;
+use App\Metadata\FormAction;
 use App\Metadata\FormCalculation;
 use App\Metadata\LinkOptions;
 use App\Metadata\NamingSeriesGenerator;
@@ -209,14 +210,44 @@ final class DocumentFormController
         $owner = is_string($table) && ($tableField = $docType->field($table)) && $tableField->fieldtype === FieldType::Table
             ? $docType->childDocType($tableField) : $docType;
         $link = $owner->field($field);
-        abort_unless($link && $link->fieldtype === FieldType::Link && ($owner === $docType || $table), 404);
-
         $row = (array) $request->query('row', []);
         $values = (array) $request->query('values', []);
+
+        // Choices the doc type lists itself (a payment's open invoices): {options, empty}.
+        $controller = $docType->controllerInstance();
+        if ($link && ($owner === $docType || $table) && in_array(($owner === $docType ? '' : $table.'.').$field, $controller->optionFields(), true)) {
+            $taken = array_values(array_filter(array_map('strval', array_filter((array) $request->query('taken', []), 'is_scalar')), 'filled'));
+            $answer = $controller->fieldOptions(($owner === $docType ? '' : $table.'.').$field, (string) $request->query('q'), $row, $values, $taken, $request->user());
+
+            return response()->json(['options' => $answer['options'], 'empty' => $answer['empty'] ?? null]);
+        }
+        abort_unless($link && $link->fieldtype === FieldType::Link && ($owner === $docType || $table), 404);
         $filters = $link->resolvedLinkFilters(fn (string $name) => $row[$name] ?? $values[$name] ?? null);
 
         return response()->json(collect(app(LinkOptions::class)->search((string) $link->linkTarget(), (string) $request->query('q'), $filters))
             ->map(fn ($label, $value) => ['value' => (string) $value, 'label' => (string) $label])->values());
+    }
+
+    /**
+     * A button over one of the form's tables (DocumentController::tableActions), run on what
+     * is typed: answers the values to put on the form. Nothing is saved.
+     */
+    public function tableAction(Request $request, string $subdomain, string $doctype, string $table, string $name): JsonResponse
+    {
+        [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
+        $action = collect($docType->controllerInstance()->tableActions()[$table] ?? [])->first(fn (FormAction $a) => $a->name === $name);
+        abort_unless($action !== null, 404);
+        abort_unless($this->permissions->can($user, $docType, PermissionType::Create) || $this->permissions->can($user, $docType, PermissionType::Write), 403);
+
+        try {
+            $answer = ($action->handler)($this->fromScreen($docType, (array) $request->input('values', [])), $user);
+        } catch (ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
+        }
+        // Only what the button answered goes back: the form keeps everything else as typed.
+        $values = array_intersect_key($this->forScreen($docType, $answer['values']), $answer['values']);
+
+        return response()->json(['values' => $values, 'labels' => $this->labels($docType, $values), 'message' => $answer['message'] ?? null]);
     }
 
     /**
@@ -378,6 +409,8 @@ final class DocumentFormController
             ]) : [],
             'actions' => $document ? array_map(fn (DocumentAction $a) => app(DocumentActions::class)->describe($a, $document), app(DocumentActions::class)->available($docType, $document, $user)) : [],
             'extras' => $extras,
+            // Tables a field empties when it changes (after the user confirms): its rows belong to the old choice.
+            'clears' => (object) $docType->controllerInstance()->clearsOnChange(),
             'urls' => [
                 'list' => '/next/d/'.$docType->name,
             ],

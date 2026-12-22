@@ -434,6 +434,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::get('/d/{doctype}/links/{field}', 'links')->name('zanix.next.documents.links');
             Route::get('/d/{doctype}/fetch/{field}', 'fetched')->name('zanix.next.documents.fetch');
             Route::post('/d/{doctype}/calculate', 'calculate')->name('zanix.next.documents.calculate');
+            Route::post('/d/{doctype}/tables/{table}/{name}', 'tableAction')->where(['table' => '[a-z0-9_]+', 'name' => '[A-Za-z0-9_]+'])->name('zanix.next.documents.table-action');
             Route::get('/d/{doctype}/{id}', 'show')->name('zanix.next.documents.show');
             Route::put('/d/{doctype}/{id}', 'update')->name('zanix.next.documents.update');
             Route::delete('/d/{doctype}/{id}', 'destroy')->name('zanix.next.documents.destroy');

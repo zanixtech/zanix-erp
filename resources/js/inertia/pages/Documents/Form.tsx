@@ -8,7 +8,7 @@ import { Button, Dialog } from '../../components/ui';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
 import { useT } from '../../lib/i18n';
-import type { DocFieldDef, Field, FieldValue, FormSection, FormTab, Option, SharedProps } from '../../lib/types';
+import type { DocFieldDef, Field, FieldValue, FormSection, FormTab, Found, SharedProps } from '../../lib/types';
 
 type Row = Record<string, DocValue> & { id?: number | null; _key?: string };
 
@@ -48,6 +48,8 @@ type Props = SharedProps & {
     steps: Partial<Record<'submit' | 'cancel' | 'amend' | 'delete', Step>>;
     actions: Action[];
     extras: Extras;
+    /** Tables a field empties when it changes (DocumentController::clearsOnChange): field => tables. */
+    clears: Record<string, string[]>;
     urls: { list: string };
 };
 
@@ -60,7 +62,7 @@ const badge = {
 /** New, edit or read-only form of any doc type (App\Http\Controllers\Next\DocumentFormController). */
 export default function DocumentFormPage() {
     const t = useT();
-    const { docType, document, layout, values, labels, editable, steps, actions, extras, urls, errors: pageErrors } = usePage<Props>().props;
+    const { docType, document, layout, values, labels, editable, steps, actions, extras, clears, urls, errors: pageErrors } = usePage<Props>().props;
     const form = useForm<{ values: Values; image: File | null }>({ values: keyed(values), image: null });
     const [tool, setTool] = useState<Tool | null>(null);
     const [sendMenu, setSendMenu] = useState(false);
@@ -227,19 +229,56 @@ export default function DocumentFormPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [errorKeys.join('|')]);
 
-    /** The form's own values for link filters ("$company_id"): only plain values travel. */
+    /** The form's own values for link filters ("$company_id"): only plain values travel; in a table, also what the other rows chose. */
     const search = useCallback(
         (field: string, table?: string, row?: Row) =>
-            async (q: string): Promise<Option[]> => {
+            async (q: string): Promise<Found> => {
                 const params = new URLSearchParams({ q });
                 if (table) params.set('table', table);
                 for (const [k, v] of Object.entries(form.data.values)) if (v !== null && v !== undefined && typeof v !== 'object') params.set(`values[${k}]`, String(v));
                 for (const [k, v] of Object.entries(row ?? {})) if (v !== null && v !== undefined) params.set(`row[${k}]`, String(v));
+                const others = table && Array.isArray(form.data.values[table]) ? (form.data.values[table] as Row[]).filter((r) => r !== row) : [];
+                for (const other of others) if (!blank(other[field])) params.append('taken[]', String(other[field]));
                 const response = await fetch(`${base}/links/${field}?${params}`, { headers: { Accept: 'application/json' } });
                 return response.ok ? response.json() : [];
             },
         [base, form.data.values],
     );
+
+    // A field whose change empties tables (a payment's customer and its invoices): ask first, when they have rows.
+    const [clearing, setClearing] = useState<{ name: string; value: DocValue; tables: string[] } | null>(null);
+    const change = (name: string, value: DocValue) => {
+        const current = form.data.values[name];
+        const tables = (clears?.[name] ?? []).filter((table) => Array.isArray(form.data.values[table]) && (form.data.values[table] as Row[]).length > 0);
+        if (tables.length > 0 && String(current ?? '') !== String(value ?? '')) setClearing({ name, value, tables });
+        else set(name, value);
+    };
+
+    // A button over a table (Auto allocate): the server works on what is typed and answers the rows; nothing is saved.
+    const [tableNotes, setTableNotes] = useState<Record<string, { message: string; error: boolean } | undefined>>({});
+    const [tableBusy, setTableBusy] = useState<string | null>(null);
+    const runTableAction = (table: string, name: string) => {
+        setTableBusy(table);
+        setTableNotes((n) => ({ ...n, [table]: undefined }));
+        fetch(`${base}/tables/${table}/${name}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': window.document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
+            body: JSON.stringify({ values: form.data.values }),
+        })
+            .then(async (response) => {
+                const answer: { values?: Values; labels?: Record<string, Record<string, string>>; message?: string | null } = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    setTableNotes((n) => ({ ...n, [table]: { message: answer.message ?? t('Unexpected error'), error: true } }));
+                    return;
+                }
+                if (answer.values) form.setData((data) => ({ ...data, values: { ...data.values, ...keyed(answer.values!) } }));
+                if (answer.labels && Object.keys(answer.labels).length > 0)
+                    setFetchedLabels((known) => ({ ...known, ...Object.fromEntries(Object.entries(answer.labels!).map(([k, v]) => [k, { ...known[k], ...v }])) }));
+                if (answer.message) setTableNotes((n) => ({ ...n, [table]: { message: answer.message!, error: false } }));
+            })
+            .catch(() => setTableNotes((n) => ({ ...n, [table]: { message: t('Unexpected error'), error: true } })))
+            .finally(() => setTableBusy(null));
+    };
 
     const save = () => (document ? form.put(`${base}/${document.id}`, options) : form.post(base, options));
 
@@ -270,10 +309,10 @@ export default function DocumentFormPage() {
             id={`f-${field.name}`}
             field={field}
             value={valueOf(field.name)}
-            onChange={(v) => set(field.name, v)}
+            onChange={(v) => change(field.name, v)}
             disabled={!editable || field.readOnly}
             invalid={!!error(field.name)}
-            search={field.type === 'link' ? search(field.name) : undefined}
+            search={field.type === 'link' || field.listed ? search(field.name) : undefined}
             linkLabel={linkLabel(field.name, form.data.values[field.name])}
             compact={compact}
         />
@@ -405,13 +444,16 @@ export default function DocumentFormPage() {
                         errorKeys={errorKeys}
                         labels={rowLabels}
                         search={(f, row) => search(f, field.name, row)}
+                        onAction={(name) => runTableAction(field.name, name)}
+                        busy={tableBusy === field.name}
+                        note={tableNotes[field.name]}
                     />
                 ))}
                 {switches.length > 0 && (
                     <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
                         {switches.map((field) => (
                             <Labelled key={field.name} field={field} dense error={error(field.name)}>
-                                <DocInput id={`f-${field.name}`} field={field} value={valueOf(field.name)} onChange={(v) => set(field.name, v)} disabled={!editable || field.readOnly} />
+                                <DocInput id={`f-${field.name}`} field={field} value={valueOf(field.name)} onChange={(v) => change(field.name, v)} disabled={!editable || field.readOnly} />
                             </Labelled>
                         ))}
                     </div>
@@ -650,6 +692,24 @@ export default function DocumentFormPage() {
                     onNo={() => setAsking(null)}
                 />
             )}
+            {clearing && (
+                <Dialog
+                    title={t('Change :field?', { field: layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).find((f) => f.name === clearing.name)?.label ?? clearing.name })}
+                    detail={t('The rows in :tables belong to the old choice, so they are removed.', {
+                        tables: clearing.tables.map((name) => layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).find((f) => f.name === name)?.label ?? name).join(', '),
+                    })}
+                    yes={t('Change and remove the rows')}
+                    danger
+                    onYes={() => {
+                        const { name, value, tables } = clearing;
+                        setClearing(null);
+                        set(name, value);
+                        for (const table of tables) set(table, []);
+                        setTableNotes((n) => ({ ...n, ...Object.fromEntries(tables.map((table) => [table, undefined])) }));
+                    }}
+                    onNo={() => setClearing(null)}
+                />
+            )}
             {asking && 'action' in asking && document && <ActionDialog action={asking.action} url={`${base}/${document.id}/actions/${asking.action.name}`} onClose={() => setAsking(null)} />}
             {tool === 'print' && document && extras.print && <PrintDialog info={extras.print} title={document.title} base={`${base}/${document.id}`} onClose={() => setTool(null)} />}
             {tool === 'email' && document && extras.send && <EmailDialog info={extras.send.email} title={document.title} base={`${base}/${document.id}`} onClose={() => setTool(null)} />}
@@ -874,6 +934,9 @@ function ChildTable({
     errorKeys,
     labels,
     search,
+    onAction,
+    busy = false,
+    note,
     title,
     flush = false,
 }: {
@@ -889,7 +952,12 @@ function ChildTable({
     /** Every field marked wrong ("items.2.rate"), to open the row whose mistake the table doesn't show. */
     errorKeys: string[];
     labels: Record<string, Record<string, string>>;
-    search: (field: string, row: Row) => (q: string) => Promise<Option[]>;
+    search: (field: string, row: Row) => (q: string) => Promise<Found>;
+    /** Runs one of the table's buttons (field.actions) on the unsaved form. */
+    onAction?: (name: string) => void;
+    busy?: boolean;
+    /** What the last button said. */
+    note?: { message: string; error: boolean };
 }) {
     const t = useT();
     const columns = field.columns ?? [];
@@ -939,7 +1007,7 @@ function ChildTable({
                     onChange={(v) => change(i, c.name, v)}
                     disabled={disabled || c.readOnly}
                     invalid={!!error(path)}
-                    search={c.type === 'link' ? search(c.name, rows[i]) : undefined}
+                    search={c.type === 'link' || c.listed ? search(c.name, rows[i]) : undefined}
                     linkLabel={linkLabel}
                     compact={compact}
                 />
@@ -971,20 +1039,39 @@ function ChildTable({
                     </div>
                 )}
                 {!disabled && (
-                    <button
-                        type="button"
-                        className="inline-flex h-8 items-center gap-1 rounded-xl border border-zanix-orbit px-3 text-xs text-zanix-graphite hover:border-zanix-red hover:text-zanix-red"
-                        onClick={() => {
-                            const key = `line-${++lines}`;
-                            focusNew.current = key;
-                            onChange([...rows, { ...Object.fromEntries(rowFields.map((c) => [c.name, c.type === 'check' ? false : null])), _key: key }]);
-                        }}
-                    >
-                        <PlusIcon className="size-4" aria-hidden="true" />
-                        {t('Add row')}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {(field.actions ?? []).map((action) => (
+                            <button
+                                key={action.name}
+                                type="button"
+                                disabled={busy}
+                                className="inline-flex h-8 items-center gap-1 rounded-xl border border-zanix-orbit px-3 text-xs text-zanix-graphite hover:border-zanix-red hover:text-zanix-red disabled:opacity-50"
+                                onClick={() => onAction?.(action.name)}
+                            >
+                                <ArrowPathIcon className={`size-4 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />
+                                {action.label}
+                            </button>
+                        ))}
+                        <button
+                            type="button"
+                            className="inline-flex h-8 items-center gap-1 rounded-xl border border-zanix-orbit px-3 text-xs text-zanix-graphite hover:border-zanix-red hover:text-zanix-red"
+                            onClick={() => {
+                                const key = `line-${++lines}`;
+                                focusNew.current = key;
+                                onChange([...rows, { ...Object.fromEntries(rowFields.map((c) => [c.name, c.type === 'check' ? false : null])), _key: key }]);
+                            }}
+                        >
+                            <PlusIcon className="size-4" aria-hidden="true" />
+                            {t('Add row')}
+                        </button>
+                    </div>
                 )}
             </div>
+            {note && (
+                <p role="status" className={`mb-2 text-xs ${note.error ? 'text-zanix-red' : 'text-zanix-graphite'} ${flush ? 'px-6 pt-3' : ''}`}>
+                    {note.message}
+                </p>
+            )}
             {field.help && <p className={`mb-2 text-xs text-zanix-graphite ${flush ? 'px-6 pt-3' : ''}`}>{field.help}</p>}
             {error(field.name) && <p className={`mb-2 text-xs text-zanix-red ${flush ? 'px-6 pt-3' : ''}`}>{error(field.name)}</p>}
             <div className={`overflow-x-auto ${flush ? '' : 'rounded-xl border border-zanix-orbit/60'}`}>
