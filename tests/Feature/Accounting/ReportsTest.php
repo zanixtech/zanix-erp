@@ -51,8 +51,8 @@ class ReportsTest extends AccountingTestCase
     public function test_the_general_ledger_shows_a_party_type_or_one_party(): void
     {
         $group = ['customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')];
-        $customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-1', 'customer_name' => 'Ahmad Store'] + $group, $this->admin);
-        $other = $this->documents->create(DocType::named('customer'), ['name' => 'C-2', 'customer_name' => 'Other Store'] + $group, $this->admin);
+        $customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-1', 'phone' => self::uniquePhone(), 'customer_name' => 'Ahmad Store'] + $group, $this->admin);
+        $other = $this->documents->create(DocType::named('customer'), ['name' => 'C-2', 'phone' => self::uniquePhone(), 'customer_name' => 'Other Store'] + $group, $this->admin);
         $supplier = $this->documents->create(DocType::named('supplier'), ['name' => 'S-1', 'supplier_name' => 'Fan Factory',
             'supplier_group_id' => DB::table('supplier_groups')->where('supplier_group_name', 'Local')->value('id')], $this->admin);
         $party = fn ($entry, string $type, int $id) => GlEntry::query()->where(['voucher_type' => 'journal_entry', 'voucher_id' => $entry->getKey(), 'account_id' => $this->account('1110')->id])

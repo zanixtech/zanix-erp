@@ -135,7 +135,10 @@ final class SellingDocTypes
                 Field::select('party_type', ['Company', 'Individual'], 'Type')->required()->default('Company')->inFilter(),
                 Field::data('tax_id', 'Tax ID')->length(40)->inSearch()->description('The unified tax number issued by the tax office. Printed on invoices.'),
                 Field::column('column_break_1'),
-                Field::make('phone', FieldType::Phone, 'Phone')->length(40)->inListView()->inSearch(),
+                Field::make('phone', FieldType::Phone, 'Phone')->length(40)->inListView()->inSearch()
+                    ->description('Required, and each customer has their own number: 0750 123 4567 and +964 750 123 4567 count as the same.'),
+                Field::make('is_walk_in', FieldType::Check, 'Walk-in (no phone)')->default('0')
+                    ->description('Only for the till\'s walk-in customer, who has no number. Every other customer needs a phone.'),
                 Field::make('email', FieldType::Email, 'Email'),
                 Field::make('address', FieldType::Text, 'Address'),
                 Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),

@@ -34,7 +34,7 @@ class PosOfflineTest extends MetadataTestCase
         $this->documents = app(DocumentService::class);
         $this->main = (int) DB::table('warehouses')->where('warehouse_name', 'like', 'Main Store%')->value('id');
         $this->cash = (int) DB::table('payment_methods')->where('method_name', 'Cash')->value('id');
-        $walkIn = $this->documents->create(DocType::named('customer'), ['name' => 'WALK-IN', 'customer_name' => 'Walk-in',
+        $walkIn = $this->documents->create(DocType::named('customer'), ['name' => 'WALK-IN', 'is_walk_in' => true, 'customer_name' => 'Walk-in',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $profile = $this->documents->create(DocType::named('pos_profile'), ['profile_name' => 'Till', 'company_id' => $this->company->id,
             'warehouse_id' => $this->main, 'customer_id' => $walkIn, 'cash_method_id' => $this->cash], $this->admin);

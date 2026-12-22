@@ -130,7 +130,7 @@ class OldAddressesTest extends TenantTestCase
     public function test_the_customer_portal_addresses_lead_to_the_react_screen(): void
     {
         $admin = User::query()->firstOrFail();
-        $customer = app(DocumentService::class)->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $customer = app(DocumentService::class)->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $admin);
         $rebwar = PortalUser::query()->create(['customer_id' => $customer->id, 'name' => 'Rebwar', 'email' => 'rebwar@jaffhome.example', 'is_active' => true]);
         $this->actingAs($rebwar, 'portal');

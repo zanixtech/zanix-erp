@@ -77,7 +77,7 @@ class LinkedPartiesAndFeesTest extends AccountingTestCase
 
     private function customer(string $code, array $extra): int
     {
-        return $this->documents->create(DocType::named('customer'), $extra + ['name' => $code, 'customer_name' => 'Jaff Home',
+        return $this->documents->create(DocType::named('customer'), $extra + ['name' => $code, 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
     }
 }

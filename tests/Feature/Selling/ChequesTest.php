@@ -31,7 +31,7 @@ class ChequesTest extends MetadataTestCase
         $this->travelTo(now()->setDate(now()->year, 6, 15)->startOfDay());
 
         $this->documents = app(DocumentService::class);
-        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'customer_name' => 'Jaff Home',
+        $this->customer = $this->documents->create(DocType::named('customer'), ['name' => 'C-JAFF', 'phone' => self::uniquePhone(), 'customer_name' => 'Jaff Home',
             'customer_group_id' => DB::table('customer_groups')->where('customer_group_name', 'Commercial')->value('id')], $this->admin)->id;
         $this->bank = $this->documents->create(DocType::named('payment_method'), ['method_name' => 'RT Bank', 'company_id' => $this->company->id,
             'account_id' => $this->account('1121')], $this->admin)->id;
@@ -43,6 +43,8 @@ class ChequesTest extends MetadataTestCase
 
     public function test_a_received_cheque_waits_then_clears_into_the_bank(): void
     {
+        // The cheque clears 11 days later: stay mid-year, so in late December that isn't in a year the company has no fiscal year for.
+        $this->travelTo(now()->startOfYear()->addMonths(6));
         $payment = $this->receiveCheque('125', now()->addDays(10)->toDateString());
 
         $this->assertSame(['0.000', 'Paid'], [(string) $this->invoice->refresh()->outstanding_amount, $this->invoice->status], 'The invoice is paid by the cheque');
