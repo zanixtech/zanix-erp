@@ -2839,7 +2839,10 @@
     "Add :count rows": "زیادکردنی :count ڕیز",
     "Attributes with several values are filled in on each row.": "تایبەتمەندییەکانی چەند بەهایی لە هەر ڕیزێکدا پڕ دەکرێنەوە.",
     "Remove :name": "لابردنی :name",
-    "This attribute has no values yet. Add them under Items → Item Attribute.": "ئەم تایبەتمەندییە هێشتا هیچ بەهایەکی نییە. لە کاڵاکان ← تایبەتمەندی کاڵا زیادیان بکە."
+    "This attribute has no values yet. Add them under Items → Item Attribute.": "ئەم تایبەتمەندییە هێشتا هیچ بەهایەکی نییە. لە کاڵاکان ← تایبەتمەندی کاڵا زیادیان بکە.",
+    "several values: leave empty to fill in on each row": "چەند بەها: بەتاڵی بهێڵەوە بۆ پڕکردنەوە لە هەر ڕیزێکدا",
+    "Tick at least one value to combine.": "لانیکەم یەک بەها نیشانە بکە بۆ تێکەڵکردن.",
+    "That makes :count rows, more than :max at once. Untick some values.": "ئەمە :count ڕیز دروست دەکات، زیاتر لە :max لە یەک جاردا. هەندێک بەها لابەرە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",
