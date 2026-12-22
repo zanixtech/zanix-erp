@@ -36,8 +36,6 @@ class ItemVariants
         return [
             'attributes' => $this->attributes(),
             'chosen' => $chosen->map(fn ($c) => (int) $c->attribute_id)->all(),
-            // Values a template keeps to (its row lists some, separated by commas); empty: all of them.
-            'limits' => $chosen->mapWithKeys(fn ($c) => [(int) $c->attribute_id => array_values(array_filter(array_map('trim', explode(',', (string) $c->attribute_value)), 'strlen'))])->all(),
             'used' => $used,
             'priceLists' => DB::table('price_lists as l')->join('currencies as c', 'c.id', '=', 'l.currency_id')->where('l.is_enabled', true)
                 ->orderBy('l.price_list_name')->get(['l.id', 'l.price_list_name', 'c.code'])
@@ -67,10 +65,10 @@ class ItemVariants
                 throw ValidationException::withMessages(['attributes' => __('Choose at least one attribute for the variants, for example Size or Plan.')]);
             }
 
-            // The item becomes (or stays) a template with these attributes; a template keeps any values it was limited to.
-            $limits = DB::table('item_variant_attributes')->where(['parent_type' => 'item', 'parent_id' => $item->getKey()])->pluck('attribute_value', 'attribute_id');
+            // The item becomes (or stays) a template with these attributes. Every value of each is offered here,
+            // so a value typed on the item's own Attributes table (the old way to limit them) is cleared.
             try {
-                $item = $this->documents->update($item, ['has_variants' => true, 'attributes' => array_map(fn (int $id) => ['attribute_id' => $id, 'attribute_value' => $limits[$id] ?? null], $attributeIds)], $user);
+                $item = $this->documents->update($item, ['has_variants' => true, 'attributes' => array_map(fn (int $id) => ['attribute_id' => $id, 'attribute_value' => null], $attributeIds)], $user);
             } catch (ValidationException $e) {
                 throw ValidationException::withMessages(['attributes' => collect($e->errors())->flatten()->first()]);
             }

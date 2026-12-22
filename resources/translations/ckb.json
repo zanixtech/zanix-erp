@@ -2838,7 +2838,8 @@
     "Tick the values to combine. A row is added for each combination not made yet; remove the ones you don't sell.": "ئەو بەهایانە نیشانە بکە کە تێکەڵ دەکرێن. بۆ هەر تێکەڵەیەک کە هێشتا دروست نەکراوە ڕیزێک زیاد دەکرێت؛ ئەوانەی نایانفرۆشیت لایانبەرە.",
     "Add :count rows": "زیادکردنی :count ڕیز",
     "Attributes with several values are filled in on each row.": "تایبەتمەندییەکانی چەند بەهایی لە هەر ڕیزێکدا پڕ دەکرێنەوە.",
-    "Remove :name": "لابردنی :name"
+    "Remove :name": "لابردنی :name",
+    "This attribute has no values yet. Add them under Items → Item Attribute.": "ئەم تایبەتمەندییە هێشتا هیچ بەهایەکی نییە. لە کاڵاکان ← تایبەتمەندی کاڵا زیادیان بکە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",
