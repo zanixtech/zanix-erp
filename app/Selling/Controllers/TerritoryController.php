@@ -5,6 +5,7 @@ namespace App\Selling\Controllers;
 use App\Inventory\TreeRules;
 use App\Metadata\DocumentController;
 use App\Models\Document;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -39,10 +40,10 @@ class TerritoryController extends DocumentController
             if ($method && (int) $method->company_id !== $company) {
                 $errors["accounts.{$i}.payment_method_id"] = __('Row :n: choose a payment method of that company.', ['n' => $n]);
             }
-            if (is_numeric($row['discount_percentage'] ?? null) && (bccomp((string) $row['discount_percentage'], '0', 9) < 0 || bccomp((string) $row['discount_percentage'], '100', 9) > 0)) {
+            if (Decimal::is($row['discount_percentage'] ?? null) && (bccomp((string) $row['discount_percentage'], '0', 9) < 0 || bccomp((string) $row['discount_percentage'], '100', 9) > 0)) {
                 $errors["accounts.{$i}.discount_percentage"] = __('Row :n: the discount is a percentage from 0 to 100.', ['n' => $n]);
             }
-            if (is_numeric($row['discount_percentage'] ?? null) && bccomp((string) $row['discount_percentage'], '0', 9) > 0 && is_numeric($row['discount_amount'] ?? null) && bccomp((string) $row['discount_amount'], '0', 3) > 0) {
+            if (Decimal::is($row['discount_percentage'] ?? null) && bccomp((string) $row['discount_percentage'], '0', 9) > 0 && Decimal::is($row['discount_amount'] ?? null) && bccomp((string) $row['discount_amount'], '0', 3) > 0) {
                 $errors["accounts.{$i}.discount_amount"] = __('Row :n: give either a discount % or an amount, not both.', ['n' => $n]);
             }
         }

@@ -5,6 +5,7 @@ namespace App\Billing;
 use App\Billing\Gateways\PaymentGateway;
 use App\Models\SubscriptionPayment;
 use App\Models\Tenant;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -27,7 +28,7 @@ class Payments
         if (! isset($this->gateways()[$gateway])) {
             throw ValidationException::withMessages(['gateway' => __('Choose how it was paid.')]);
         }
-        if (! is_numeric($amount) || bccomp($amount, '0', 2) <= 0 || $months < 1 || $months > 36) {
+        if (! Decimal::is($amount) || bccomp($amount, '0', 2) <= 0 || $months < 1 || $months > 36) {
             throw ValidationException::withMessages(['amount' => __('Enter the amount paid and the months it covers (1 to 36).')]);
         }
         $from = $tenant->paid_until && $tenant->paid_until->isFuture() ? $tenant->paid_until->copy()->addDay() : now()->startOfDay();

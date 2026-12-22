@@ -15,6 +15,7 @@ use App\Selling\Approvals;
 use App\Selling\PartyAccounts;
 use App\Selling\PriceLookup;
 use App\Selling\PricingRules;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -127,11 +128,14 @@ abstract class TransactionController extends DocumentController
         if (! $this->hasDocumentDiscount()) {
             return [$data, '0'];
         }
-        $percent = is_numeric($data['additional_discount_percentage'] ?? null) && bccomp((string) $data['additional_discount_percentage'], '0', 9) > 0
+        $percent = Decimal::is($data['additional_discount_percentage'] ?? null) && bccomp((string) $data['additional_discount_percentage'], '0', 9) > 0
             ? (string) $data['additional_discount_percentage'] : null;
+        if ($percent === null && filled($data['discount_amount'] ?? null) && ! Decimal::is($data['discount_amount'])) {
+            return [$data, '0']; // "1,000" or " 500": kept as typed, so the field check says what is wrong rather than it becoming 0
+        }
         $amount = $percent !== null
             ? TaxCalculator::round(bcdiv(bcmul($gross, $percent, 12), '100', 12))
-            : (is_numeric($data['discount_amount'] ?? null) ? bcadd((string) $data['discount_amount'], '0', 3) : '0.000');
+            : (Decimal::is($data['discount_amount'] ?? null) ? bcadd((string) $data['discount_amount'], '0', 3) : '0.000');
         $amount = bccomp($amount, '0', 3) > 0 ? (bccomp($amount, $gross, 3) > 0 ? $gross : $amount) : '0.000';
         $data['discount_amount'] = $amount; // kept even when 0, so the territory's usual discount isn't filled in again
 
@@ -244,10 +248,10 @@ abstract class TransactionController extends DocumentController
             if ($territory?->warehouse_id && blank($data['set_warehouse_id'] ?? null)) {
                 $data['set_warehouse_id'] = $territory->warehouse_id;
             }
-            if ($territory && $this->hasDocumentDiscount() && ! is_numeric($data['additional_discount_percentage'] ?? null) && ! is_numeric($data['discount_amount'] ?? null)) {
+            if ($territory && $this->hasDocumentDiscount() && ! Decimal::is($data['additional_discount_percentage'] ?? null) && ! Decimal::is($data['discount_amount'] ?? null)) {
                 $data['additional_discount_percentage'] = $territory->discount_percentage !== null && bccomp((string) $territory->discount_percentage, '0', 9) > 0 ? $territory->discount_percentage : null;
                 // The usual amount is in the company's currency: in the document's own.
-                $data['discount_amount'] = $territory->discount_amount !== null && bccomp((string) $territory->discount_amount, '0', 3) > 0 && is_numeric($data['conversion_rate'] ?? null) && bccomp((string) $data['conversion_rate'], '0', 9) > 0
+                $data['discount_amount'] = $territory->discount_amount !== null && bccomp((string) $territory->discount_amount, '0', 3) > 0 && Decimal::is($data['conversion_rate'] ?? null) && bccomp((string) $data['conversion_rate'], '0', 9) > 0
                     ? TaxCalculator::round(bcdiv((string) $territory->discount_amount, (string) $data['conversion_rate'], 12)) : null;
             }
             // An invoice posts to the customer's receivable account and books its discount to the territory's discount account (a return: its invoice's).
@@ -300,7 +304,7 @@ abstract class TransactionController extends DocumentController
             $row['uom_id'] = ($row['uom_id'] ?? null) ?: $item->stock_uom_id;
             $row['conversion_factor'] = (int) $row['uom_id'] === (int) $item->stock_uom_id ? '1'
                 : (string) (DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'uom_id' => $row['uom_id']])->value('conversion_factor') ?? '1');
-            $qty = is_numeric($row['qty'] ?? null) ? (string) $row['qty'] : '0';
+            $qty = Decimal::is($row['qty'] ?? null) ? (string) $row['qty'] : '0';
             $row['stock_qty'] = bcmul($qty, $row['conversion_factor'], 6);
 
             $price = $data['price_list_id'] ? app(PriceLookup::class)->rate($item->id, (int) $data['price_list_id'], (int) $row['uom_id'], $date) : null;
@@ -308,12 +312,12 @@ abstract class TransactionController extends DocumentController
             if ($rules && empty($row['is_free_item'])) {
                 $row = $rules->applyDiscount($row, $item, $context, $listToInvoice ?: '1');
             }
-            if (is_numeric($row['discount_percentage'] ?? null) && $row['price_list_rate'] !== null) {
+            if (Decimal::is($row['discount_percentage'] ?? null) && $row['price_list_rate'] !== null) {
                 $row['rate'] = TaxCalculator::round(bcdiv(bcmul($row['price_list_rate'], bcsub('100', (string) $row['discount_percentage'], 9), 9), '100', 9));
             } elseif (blank($row['rate'] ?? null)) {
                 $row['rate'] = $row['price_list_rate'];
             }
-            $row['amount'] = is_numeric($row['rate'] ?? null) ? TaxCalculator::round(bcmul($qty, (string) $row['rate'], 9)) : '0.000';
+            $row['amount'] = Decimal::is($row['rate'] ?? null) ? TaxCalculator::round(bcmul($qty, (string) $row['rate'], 9)) : '0.000';
 
             $row['warehouse_id'] = ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $defaults?->default_warehouse_id);
             $row['cost_center_id'] = ($row['cost_center_id'] ?? null) ?: $data['cost_center_id'];
@@ -340,7 +344,7 @@ abstract class TransactionController extends DocumentController
         }
 
         $result = app(TaxCalculator::class)->compute($company, $lines, array_map(fn ($t) => [
-            'account_id' => (int) ($t['account_id'] ?? 0), 'rate' => is_numeric($t['rate'] ?? null) ? (string) $t['rate'] : '0',
+            'account_id' => (int) ($t['account_id'] ?? 0), 'rate' => Decimal::is($t['rate'] ?? null) ? (string) $t['rate'] : '0',
             'description' => $t['description'] ?? null, 'included_in_price' => ! empty($t['included_in_price']),
         ], $data['taxes'] ?? []));
         foreach ($data['items'] ?? [] as $i => $row) {
@@ -351,7 +355,7 @@ abstract class TransactionController extends DocumentController
         }
 
         $data['total'] = $gross;
-        $data['total_qty'] = array_reduce($data['items'] ?? [], fn (string $s, $r) => bcadd($s, is_numeric($r['qty'] ?? null) ? (string) $r['qty'] : '0', 6), '0');
+        $data['total_qty'] = array_reduce($data['items'] ?? [], fn (string $s, $r) => bcadd($s, Decimal::is($r['qty'] ?? null) ? (string) $r['qty'] : '0', 6), '0');
         $data['net_total'] = $result['net_total'];
         $data['total_taxes'] = $result['total_taxes'];
         $data['grand_total'] = $result['grand_total'];
@@ -370,7 +374,7 @@ abstract class TransactionController extends DocumentController
         if (! $party || ! $party->is_enabled) {
             $errors[$this->partyField()] = __('Choose an enabled :party.', ['party' => __($this->partyType())]);
         }
-        if (! is_numeric($data['conversion_rate'] ?? null) || bccomp((string) $data['conversion_rate'], '0', 9) <= 0) {
+        if (! Decimal::is($data['conversion_rate'] ?? null) || bccomp((string) $data['conversion_rate'], '0', 9) <= 0) {
             $errors['conversion_rate'] = __('There is no exchange rate from this currency for :date. Enter it here or under Accounting → Currency Exchange.', ['date' => Carbon::parse($data['posting_date'])->toDateString()]);
         }
 
@@ -382,7 +386,7 @@ abstract class TransactionController extends DocumentController
             }
             $qty = (string) ($row['qty'] ?? '0');
             $uom = DB::table('uoms')->find($row['uom_id'] ?? null);
-            if (! is_numeric($row['qty'] ?? null) || bccomp($qty, '0', 6) <= 0) {
+            if (! Decimal::is($row['qty'] ?? null) || bccomp($qty, '0', 6) <= 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: the quantity must be more than 0.', ['n' => $n]);
             } elseif ($uom && $uom->must_be_whole_number && bccomp($qty, bcadd($qty, '0', 0), 6) !== 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: :uom is counted in whole numbers, so the quantity can\'t have decimals.', ['n' => $n, 'uom' => $uom->uom_name]);
@@ -391,10 +395,10 @@ abstract class TransactionController extends DocumentController
                 $errors["items.{$i}.uom_id"] = __('Row :n: :item has no conversion for this unit. Add it under the item\'s Other Units, or use its stock unit.', ['n' => $n, 'item' => $item->item_name]);
             }
             // A missing price is only refused on submit (a draft order from a request is priced by the buyer).
-            if (is_numeric($row['rate'] ?? null) && bccomp((string) $row['rate'], '0', 3) < 0) {
+            if (Decimal::is($row['rate'] ?? null) && bccomp((string) $row['rate'], '0', 3) < 0) {
                 $errors["items.{$i}.rate"] = __('Row :n: the rate can\'t be negative.', ['n' => $n]);
             }
-            if (is_numeric($row['discount_percentage'] ?? null) && (bccomp((string) $row['discount_percentage'], '0', 9) < 0 || bccomp((string) $row['discount_percentage'], '100', 9) > 0)) {
+            if (Decimal::is($row['discount_percentage'] ?? null) && (bccomp((string) $row['discount_percentage'], '0', 9) < 0 || bccomp((string) $row['discount_percentage'], '100', 9) > 0)) {
                 $errors["items.{$i}.discount_percentage"] = __('Row :n: a discount is a percentage from 0 to 100.', ['n' => $n]);
             }
             $errors += $this->rowErrors($i, $n, $item, $row, $data, $company);

@@ -9,6 +9,7 @@ use App\Models\GlEntry;
 use App\Models\User;
 use App\Permissions\SecurityLog;
 use App\Printing\Money;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -133,7 +134,7 @@ class Approvals
     /** The line's discount in %: the one typed, or what a lower rate than the price list gives. */
     public function discount(object $row): string
     {
-        $typed = is_numeric($row->discount_percentage ?? null) ? (string) $row->discount_percentage : '0';
+        $typed = Decimal::is($row->discount_percentage ?? null) ? (string) $row->discount_percentage : '0';
         $plr = (string) ($row->price_list_rate ?? '0');
         $implied = bccomp($plr, '0', 3) > 0 && $row->rate !== null && bccomp((string) $row->rate, $plr, 3) < 0
             ? bcdiv(bcmul(bcsub($plr, (string) $row->rate, 9), '100', 9), $plr, 9) : '0';

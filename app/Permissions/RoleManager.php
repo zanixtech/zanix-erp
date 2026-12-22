@@ -5,6 +5,7 @@ namespace App\Permissions;
 use App\Models\DocType;
 use App\Models\Role;
 use App\Models\RolePermission;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -67,7 +68,7 @@ class RoleManager
      */
     public function setControls(Role $role, mixed $maxDiscount, bool $canApprove): void
     {
-        $max = is_numeric($maxDiscount) ? (string) $maxDiscount : null;
+        $max = Decimal::is($maxDiscount) ? (string) $maxDiscount : null;
         if ($max !== null && (bccomp($max, '0', 9) < 0 || bccomp($max, '100', 9) > 0)) {
             throw ValidationException::withMessages(['max_discount' => __('The maximum discount is a percentage from 0 to 100, or empty for no limit.')]);
         }

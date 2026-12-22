@@ -14,6 +14,7 @@ use App\Selling\Loyalty;
 use App\Selling\Referrals;
 use App\Selling\SellingChain;
 use App\Selling\StockOut;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -70,7 +71,7 @@ class SalesInvoiceController extends InvoiceController
         $data['loyalty_balance'] = $program ? $loyalty->balance((int) $data['customer_id'], Carbon::parse($data['posting_date'] ?? now())->toDateString()) : null;
         $data['loyalty_amount'] = $program && (int) ($data['redeem_points'] ?? 0) > 0 ? bcmul((string) (int) $data['redeem_points'], (string) $program->point_value, 3) : '0.000';
 
-        $data['total_commission'] = $person && is_numeric($data['commission_rate'] ?? null)
+        $data['total_commission'] = $person && Decimal::is($data['commission_rate'] ?? null)
             ? bcadd(bcdiv(bcmul(bcmul((string) ($data['net_total'] ?? '0'), (string) ($data['conversion_rate'] ?: '1'), 9), (string) $data['commission_rate'], 9), '100', 9), '0.0005', 3)
             : '0.000';
 
@@ -113,7 +114,7 @@ class SalesInvoiceController extends InvoiceController
                 default => [],
             };
         }
-        if (filled($data['commission_rate'] ?? null) && (! is_numeric($data['commission_rate']) || bccomp((string) $data['commission_rate'], '0', 9) < 0 || bccomp((string) $data['commission_rate'], '100', 9) > 0)) {
+        if (filled($data['commission_rate'] ?? null) && (! Decimal::is($data['commission_rate']) || bccomp((string) $data['commission_rate'], '0', 9) < 0 || bccomp((string) $data['commission_rate'], '100', 9) > 0)) {
             $errors['commission_rate'] = __('The commission is a percentage from 0 to 100.');
         }
         if (filled($data['referral_code'] ?? null) && ($error = app(Referrals::class)->error((string) $data['referral_code'],
@@ -135,7 +136,7 @@ class SalesInvoiceController extends InvoiceController
         $afterReferral = bccomp((string) ($data['total'] ?? '0'), '0', 3) > 0
             ? bcdiv(bcsub((string) $data['total'], $off, 9), (string) $data['total'], 9) : '1';
         foreach ($data['items'] ?? [] as $i => $row) {
-            if (! empty($row['is_free_item']) || blank($row['warehouse_id'] ?? null) || ! is_numeric($row['rate'] ?? null) || ! is_numeric($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) === 0) {
+            if (! empty($row['is_free_item']) || blank($row['warehouse_id'] ?? null) || ! Decimal::is($row['rate'] ?? null) || ! Decimal::is($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) === 0) {
                 continue;
             }
             $cost = DB::table('bins')->where(['item_id' => $row['item_id'], 'warehouse_id' => $row['warehouse_id']])->value('valuation_rate');

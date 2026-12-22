@@ -21,6 +21,7 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\Credits;
 use App\Selling\PartyAccounts;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -174,7 +175,7 @@ abstract class InvoiceController extends TransactionController
     private function instalments(array $data, string $date, string $payable): array
     {
         $count = (int) $data['instalment_count'];
-        $down = is_numeric($data['down_payment'] ?? null) ? bcadd((string) $data['down_payment'], '0', 3) : '0.000';
+        $down = Decimal::is($data['down_payment'] ?? null) ? bcadd((string) $data['down_payment'], '0', 3) : '0.000';
         $decimals = (int) (DB::table('currencies')->where('id', $data['currency_id'] ?? 0)->value('fraction_digits') ?? 0);
         $rest = bcsub($payable, $down, 3);
         $each = bcadd(bcdiv($rest, (string) $count, 9), '0.'.str_repeat('0', $decimals).'5', $decimals);
@@ -205,7 +206,7 @@ abstract class InvoiceController extends TransactionController
             if (! ctype_digit((string) $data['instalment_count']) || (int) $data['instalment_count'] < 1 || (int) $data['instalment_count'] > 120) {
                 return ['instalment_count' => __('Enter the number of monthly instalments, from 1 to 120.')];
             }
-            if (is_numeric($data['down_payment'] ?? null) && (bccomp((string) $data['down_payment'], '0', 3) < 0 || bccomp((string) $data['down_payment'], (string) $data['outstanding_amount'], 3) >= 0)) {
+            if (Decimal::is($data['down_payment'] ?? null) && (bccomp((string) $data['down_payment'], '0', 3) < 0 || bccomp((string) $data['down_payment'], (string) $data['outstanding_amount'], 3) >= 0)) {
                 return ['down_payment' => __('The down payment must be less than the invoice total, leaving something for the instalments.')];
             }
             if (filled($data['instalment_start'] ?? null) && $data['instalment_start'] < Carbon::parse($data['posting_date'])->toDateString()) {
@@ -224,7 +225,7 @@ abstract class InvoiceController extends TransactionController
         if ((int) ($method->account_currency_id ?: $company?->default_currency_id) !== (int) ($data['currency_id'] ?? 0)) {
             return ['paid_now_method_id' => __(':method is in another currency than the invoice. Choose a method in the invoice\'s currency, or record a Payment afterwards.', ['method' => $method->method_name])];
         }
-        if (filled($data['paid_now_amount'] ?? null) && (! is_numeric($data['paid_now_amount']) || bccomp((string) $data['paid_now_amount'], '0', 3) <= 0
+        if (filled($data['paid_now_amount'] ?? null) && (! Decimal::is($data['paid_now_amount']) || bccomp((string) $data['paid_now_amount'], '0', 3) <= 0
             || bccomp((string) $data['paid_now_amount'], (string) ($data['grand_total'] ?? '0'), 3) > 0)) {
             return ['paid_now_amount' => __('The amount paid now must be more than 0 and no more than the invoice total. Leave it empty for the whole invoice.')];
         }
@@ -340,7 +341,7 @@ abstract class InvoiceController extends TransactionController
     {
         $left = (string) DB::table($this->kind().'_invoices')->where('id', $invoice->getKey())->value('outstanding_amount');
         $amount = (string) ($data['amount'] ?? '');
-        if (! is_numeric($amount) || bccomp($amount, '0', 3) <= 0 || bccomp($amount, $left, 3) > 0) {
+        if (! Decimal::is($amount) || bccomp($amount, '0', 3) <= 0 || bccomp($amount, $left, 3) > 0) {
             throw ValidationException::withMessages(['data.amount' => __('The amount must be more than 0 and no more than the :left still owed.', ['left' => $left])]);
         }
         // One step: a Payment that fails to submit leaves no draft behind.

@@ -15,6 +15,7 @@ use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Language;
+use App\Support\Decimal;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -135,11 +136,11 @@ class PrintContext
     private function second(Document $document, ?Company $company, ?Currency $currency, array $raw, string $code): ?array
     {
         $target = Currency::query()->where('code', $code)->first();
-        if (! $target || ! $company || ! $currency || $target->id === $currency->id || ! is_numeric($raw['grand_total'] ?? null)) {
+        if (! $target || ! $company || ! $currency || $target->id === $currency->id || ! Decimal::is($raw['grand_total'] ?? null)) {
             return null;
         }
         $date = (string) ($raw['posting_date'] ?? now()->toDateString());
-        $toCompany = (string) (is_numeric($raw['conversion_rate'] ?? null) && (float) $raw['conversion_rate'] > 0 ? $raw['conversion_rate'] : '1');
+        $toCompany = (string) (Decimal::is($raw['conversion_rate'] ?? null) && (float) $raw['conversion_rate'] > 0 ? $raw['conversion_rate'] : '1');
 
         try {
             $onward = app(ExchangeRates::class)->rate($company->id, $company->default_currency_id, $target->id, $date)['rate'];

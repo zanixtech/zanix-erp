@@ -14,6 +14,7 @@ use App\Permissions\PermissionType;
 use App\Portal\PortalInvites;
 use App\Selling\PartyAccounts;
 use App\Selling\Territories;
+use App\Support\Decimal;
 use App\Support\Phones;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -69,7 +70,7 @@ class CustomerController extends DocumentController
                 $errors["credit_limits.{$i}.company_id"] = __('Row :n: this company already has a limit in row :first.', ['n' => $i + 1, 'first' => $seen[$company]]);
             }
             $seen[$company] = $i + 1;
-            if (is_numeric($row['credit_limit'] ?? null) && bccomp((string) $row['credit_limit'], '0', 3) < 0) {
+            if (Decimal::is($row['credit_limit'] ?? null) && bccomp((string) $row['credit_limit'], '0', 3) < 0) {
                 $errors["credit_limits.{$i}.credit_limit"] = __('Row :n: a credit limit can\'t be negative (leave it empty for unlimited).', ['n' => $i + 1]);
             }
         }

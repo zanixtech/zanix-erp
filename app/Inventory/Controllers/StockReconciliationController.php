@@ -15,6 +15,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -47,8 +48,8 @@ class StockReconciliationController extends DocumentController
                 [$qty, $rate, $value] = $this->inBooks((int) $row['item_id'], (int) $row['warehouse_id'], $date, $data['name'] ?? null);
                 $row['current_qty'] = $qty;
                 $row['current_valuation_rate'] = $rate;
-                if (is_numeric($row['qty'] ?? null)) {
-                    $newRate = is_numeric($row['valuation_rate'] ?? null) ? (string) $row['valuation_rate'] : $rate;
+                if (Decimal::is($row['qty'] ?? null)) {
+                    $newRate = Decimal::is($row['valuation_rate'] ?? null) ? (string) $row['valuation_rate'] : $rate;
                     $row['amount_difference'] = bcsub(bcadd(bcmul((string) $row['qty'], $newRate, 9), '0.0005', 3), $value, 3);
                     $total = bcadd($total, $row['amount_difference'], 3);
                 }
@@ -91,10 +92,10 @@ class StockReconciliationController extends DocumentController
             }
             $seen[$key] = $n;
 
-            if (! is_numeric($row['qty'] ?? null) || bccomp((string) $row['qty'], '0', 6) < 0) {
+            if (! Decimal::is($row['qty'] ?? null) || bccomp((string) $row['qty'], '0', 6) < 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: the counted quantity must be 0 or more.', ['n' => $n]);
             }
-            if (is_numeric($row['valuation_rate'] ?? null) && bccomp((string) $row['valuation_rate'], '0', 9) < 0) {
+            if (Decimal::is($row['valuation_rate'] ?? null) && bccomp((string) $row['valuation_rate'], '0', 9) < 0) {
                 $errors["items.{$i}.valuation_rate"] = __('Row :n: the valuation rate can\'t be negative.', ['n' => $n]);
             }
         }
