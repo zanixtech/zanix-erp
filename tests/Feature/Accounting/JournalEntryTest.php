@@ -53,6 +53,8 @@ class JournalEntryTest extends AccountingTestCase
         $this->assertRefused(fn () => $this->journal([['5000', '1000', '0'], ['1110', '0', '1000']]), 'accounts.0.account_id',
             'Row 1: 5000 · Expenses is a group; choose an account inside it.');
         $this->assertRefused(fn () => $this->journal([['1110', '1000', '0']]), 'accounts', 'A journal entry needs at least two lines');
+        $this->assertRefused(fn () => $this->journal([['5300', '1e3', '0'], ['1110', '0', '1000']]), 'accounts.0.debit_in_account_currency', 'Debit');
+        $this->assertRefused(fn () => $this->journal([['5300', '1000', '0'], ['1110', '0', '1000 ']]), 'accounts.1.credit_in_account_currency', 'Credit');
     }
 
     public function test_foreign_currency_accounts_convert_at_the_companys_daily_rate(): void

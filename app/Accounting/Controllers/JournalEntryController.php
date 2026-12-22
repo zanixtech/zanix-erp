@@ -11,6 +11,7 @@ use App\Metadata\DocumentService;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
+use App\Support\Decimal;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -34,12 +35,12 @@ class JournalEntryController extends DocumentController
 
         foreach ($data['accounts'] ?? [] as $i => $row) {
             $account = $accounts->get($row['account_id'] ?? null);
-            $debit = is_numeric($row['debit_in_account_currency'] ?? null) ? (string) $row['debit_in_account_currency'] : '0';
-            $credit = is_numeric($row['credit_in_account_currency'] ?? null) ? (string) $row['credit_in_account_currency'] : '0';
+            $debit = Decimal::is($row['debit_in_account_currency'] ?? null) ? (string) $row['debit_in_account_currency'] : '0';
+            $credit = Decimal::is($row['credit_in_account_currency'] ?? null) ? (string) $row['credit_in_account_currency'] : '0';
 
             $rate = '1';
             if ($company && $account && $account->account_currency_id && $account->account_currency_id !== $company->default_currency_id) {
-                $rate = is_numeric($row['exchange_rate'] ?? null) && bccomp((string) $row['exchange_rate'], '0', 9) > 0
+                $rate = Decimal::is($row['exchange_rate'] ?? null) && bccomp((string) $row['exchange_rate'], '0', 9) > 0
                     ? (string) $row['exchange_rate']
                     : $this->rates->rate($company->id, $account->account_currency_id, $company->default_currency_id, $data['posting_date'] ?? now(), "accounts.{$i}.exchange_rate")['rate'];
             }

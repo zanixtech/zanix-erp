@@ -107,6 +107,12 @@ class BankReconciliationTest extends AccountingTestCase
         } catch (ValidationException $e) {
             $this->assertStringContainsString('needs a Date column', $e->errors()['file'][0]);
         }
+        try {
+            app(BankStatementController::class)->import($statement, "Date,Amount\n25/10/2026,about 5\n", $this->admin);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertSame('Line 2: "about5" isn\'t an amount.', $e->errors()['file'][0], 'Checked before it is compared, which used to crash');
+        }
     }
 
     public function test_the_csv_is_uploaded_from_the_statement_page(): void

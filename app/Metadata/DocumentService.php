@@ -65,7 +65,7 @@ class DocumentService
         $docType->controllerInstance()->validate($data, null);
         $this->checkAccess($docType, $data, $user, null);
 
-        return DB::transaction(function () use ($docType, $data, $company, $namingPattern, $user, $translations) {
+        return $this->transaction(function () use ($docType, $data, $company, $namingPattern, $user, $translations) {
             if ($docType->naming_rule === NamingRule::ManualOrSeries && blank($data['name'] ?? null)
                 && ! $this->naming->seriesFor($docType, $company, $namingPattern)) {
                 throw ValidationException::withMessages([
@@ -159,7 +159,7 @@ class DocumentService
         $docType->controllerInstance()->validate($data, $document);
         $this->checkAccess($docType, $data, $user, $current);
 
-        return DB::transaction(function () use ($document, $docType, $data, $current, $user, $translations) {
+        return $this->transaction(function () use ($document, $docType, $data, $current, $user, $translations) {
             $document->fill($this->emptyToDefault($docType->table_name, $this->parentOnly($docType, $data)))->save();
             $this->saveRows($document, $data);
             $this->translations->save($docType, $document->getKey(), $translations);
@@ -181,7 +181,7 @@ class DocumentService
         $docType = $this->ensureSubmittable($document);
         $user && $this->permissions->authorize($user, $docType, PermissionType::Submit);
 
-        return DB::transaction(function () use ($document, $docType, $user) {
+        return $this->transaction(function () use ($document, $docType, $user) {
             $document = $this->lock($document);
             $this->ensureDraft($document, 'submit');
 
@@ -209,7 +209,7 @@ class DocumentService
         $docType = $this->ensureSubmittable($document);
         $user && $this->permissions->authorize($user, $docType, PermissionType::Cancel);
 
-        return DB::transaction(function () use ($document, $docType, $user) {
+        return $this->transaction(function () use ($document, $docType, $user) {
             $document = $this->lock($document);
 
             if (Links::locked($docType->name, (int) $document->getKey())) {
@@ -248,7 +248,7 @@ class DocumentService
             throw ValidationException::withMessages(['docstatus' => __('Only cancelled documents can be amended. Cancel :name first.', ['name' => $document->name])]);
         }
 
-        return DB::transaction(function () use ($document, $docType, $user) {
+        return $this->transaction(function () use ($document, $docType, $user) {
             $copy = Document::for($docType);
             $copy->fill(Arr::except($document->getAttributes(), ['id', 'name', 'docstatus', 'amended_from', 'created_at', 'updated_at']));
             $copy->forceFill([
@@ -294,6 +294,24 @@ class DocumentService
             throw ValidationException::withMessages(['id' => __(':doctype :title is used by other records, so it can\'t be deleted. Remove those references first, or keep it.', [
                 'doctype' => $document->docType()->displayLabel(), 'title' => $document->title(),
             ])]);
+        }
+    }
+
+    /**
+     * A save, submit or cancel in one transaction. A total worked out from the
+     * amounts (an amount times its exchange rate, say) can be too large for its
+     * column even when each amount fits: say so instead of crashing.
+     */
+    private function transaction(callable $work): mixed
+    {
+        try {
+            return DB::transaction($work);
+        } catch (QueryException $e) {
+            if ($e->getCode() !== '22003') { // numeric value out of range
+                throw $e;
+            }
+
+            throw ValidationException::withMessages(['id' => __('A number on this document is too large to keep, perhaps an amount times its exchange rate. Check the amounts and quantities for extra zeros.')]);
         }
     }
 

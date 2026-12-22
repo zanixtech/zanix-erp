@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\Document;
 use App\Selling\Credits;
 use App\Selling\PartyAccounts;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -148,7 +149,7 @@ abstract class ReturnController extends TransactionController
                 continue;
             }
             $left = bcsub((string) $line->qty, (string) $line->returned_qty, 6);
-            if (is_numeric($row['qty'] ?? null) && bccomp((string) $row['qty'], $left, 6) > 0) {
+            if (Decimal::is($row['qty'] ?? null) && bccomp((string) $row['qty'], $left, 6) > 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: only :left can still be returned (:sold on the invoice).', ['n' => $i + 1, 'left' => rtrim(rtrim($left, '0'), '.') ?: '0', 'sold' => rtrim(rtrim((string) $line->qty, '0'), '.')]);
             }
         }

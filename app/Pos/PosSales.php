@@ -10,6 +10,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Selling\Controllers\SalesInvoiceController;
 use App\Selling\PricingRules;
+use App\Support\Decimal;
 use App\Support\ErrorReference;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +62,7 @@ class PosSales
 
         return DB::transaction(function () use ($shift, $cart, $user, $profile, $allowed) {
             $quote = $this->quote($shift, $cart);
-            $payments = collect($cart['payments'] ?? [])->filter(fn ($p) => is_numeric($p['amount'] ?? null) && bccomp((string) $p['amount'], '0', 3) > 0)->values();
+            $payments = collect($cart['payments'] ?? [])->filter(fn ($p) => Decimal::is($p['amount'] ?? null) && bccomp((string) $p['amount'], '0', 3) > 0)->values();
             foreach ($payments as $p) {
                 if (! in_array((int) $p['payment_method_id'], $allowed, true)) {
                     throw ValidationException::withMessages(['payments' => __('This till doesn\'t take that payment method.')]);
@@ -253,7 +254,7 @@ class PosSales
             return $this->refundWithoutReceipt($shift, $request, $user);
         }
         $invoice = Document::for(DocType::named('sales_invoice'))->newQuery()->where(['company_id' => $shift->company_id, 'docstatus' => 1])->findOrFail($request['invoice_id']);
-        $wanted = collect($request['lines'] ?? [])->filter(fn ($l) => is_numeric($l['qty'] ?? null) && bccomp((string) $l['qty'], '0', 6) > 0)->keyBy(fn ($l) => (int) $l['invoice_detail_id']);
+        $wanted = collect($request['lines'] ?? [])->filter(fn ($l) => Decimal::is($l['qty'] ?? null) && bccomp((string) $l['qty'], '0', 6) > 0)->keyBy(fn ($l) => (int) $l['invoice_detail_id']);
         if ($wanted->isEmpty()) {
             throw ValidationException::withMessages(['lines' => __('Choose what comes back and how many.')]);
         }
@@ -302,7 +303,10 @@ class PosSales
     {
         $today = now()->toDateString();
         $out = [];
-        foreach (array_values($cart['lines'] ?? []) as $line) {
+        foreach (array_values($cart['lines'] ?? []) as $n => $line) {
+            if (! Decimal::is($line['qty'] ?? null)) {
+                throw ValidationException::withMessages(['lines' => __('Line :n: the quantity must be a number, e.g. 2 or 1.5.', ['n' => $n + 1])]);
+            }
             $item = DB::table('items')->find((int) $line['item_id']);
             $base = array_filter(['item_id' => (int) $line['item_id'], 'discount_percentage' => $line['discount_percentage'] ?? null, 'warehouse_id' => $profile->warehouse_id,
                 'serial_nos' => ! empty($line['serial_nos']) ? implode("\n", (array) $line['serial_nos']) : null], fn ($v) => $v !== null);

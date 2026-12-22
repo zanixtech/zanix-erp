@@ -19,6 +19,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -83,7 +84,7 @@ class StockEntryController extends DocumentController
             $row['batch_id'] = $item && ! $item->has_batch_no ? null : ($row['batch_id'] ?? null);
             $row['serial_nos'] = $item && ! $item->has_serial_no ? null : (implode("\n", BatchSerial::parse($row['serial_nos'] ?? null)) ?: null);
             $row['conversion_factor'] = $item ? $this->factor($item, (int) $row['uom_id']) : '1';
-            $qty = is_numeric($row['qty'] ?? null) ? (string) $row['qty'] : '0';
+            $qty = Decimal::is($row['qty'] ?? null) ? (string) $row['qty'] : '0';
             $row['transfer_qty'] = bcmul($qty, (string) ($row['conversion_factor'] ?? '1'), 6);
             if ($type !== T::TRANSFER) {
                 $row['expense_account_id'] = ($row['expense_account_id'] ?? null) ?: $company?->stock_adjustment_account_id;
@@ -91,7 +92,7 @@ class StockEntryController extends DocumentController
                 $row['expense_account_id'] = null;
             }
             $row['cost_center_id'] = ($row['cost_center_id'] ?? null) ?: $company?->default_cost_center_id;
-            if ($type === T::RECEIPT && ! is_numeric($row['basic_rate'] ?? null)) {
+            if ($type === T::RECEIPT && ! Decimal::is($row['basic_rate'] ?? null)) {
                 $row['basic_rate'] = null;
                 $row['amount'] = null;
             } elseif ($type === T::RECEIPT) {
@@ -159,7 +160,7 @@ class StockEntryController extends DocumentController
 
             $qty = (string) ($row['qty'] ?? '0');
             $uom = DB::table('uoms')->find($row['uom_id']);
-            if (! is_numeric($row['qty'] ?? null) || bccomp($qty, '0', 6) <= 0) {
+            if (! Decimal::is($row['qty'] ?? null) || bccomp($qty, '0', 6) <= 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: the quantity must be more than 0.', ['n' => $n]);
             } elseif ($uom && $uom->must_be_whole_number && bccomp($qty, bcadd($qty, '0', 0), 6) !== 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: :uom is counted in whole numbers, so the quantity can\'t have decimals.', ['n' => $n, 'uom' => $uom->uom_name]);
@@ -170,7 +171,7 @@ class StockEntryController extends DocumentController
 
             $errors += app(BatchSerial::class)->rowErrors("items.{$i}", $i + 1, $item, $row + ['qty_in_stock_unit' => $row['transfer_qty'] ?? '0', 'from_warehouse_id' => $row['s_warehouse_id'] ?? null], Carbon::parse($data['posting_date'])->toDateString());
 
-            if ($type === T::RECEIPT && (! is_numeric($row['basic_rate'] ?? null) || bccomp((string) $row['basic_rate'], '0', 9) <= 0)) {
+            if ($type === T::RECEIPT && (! Decimal::is($row['basic_rate'] ?? null) || bccomp((string) $row['basic_rate'], '0', 9) <= 0)) {
                 $errors["items.{$i}.basic_rate"] = __('Row :n: enter the cost per unit of what is received.', ['n' => $n]);
             }
             if ($type !== T::TRANSFER) {

@@ -3,6 +3,7 @@
 namespace App\Accounting\Taxes;
 
 use App\Models\Account;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -23,7 +24,7 @@ final class TaxAccounts
             } else {
                 $seen[$account->id] = $n;
             }
-            if (! is_numeric($row['rate'] ?? null) || bccomp((string) $row['rate'], '0', 9) < 0 || bccomp((string) $row['rate'], '100', 9) > 0) {
+            if (! Decimal::is($row['rate'] ?? null) || bccomp((string) $row['rate'], '0', 9) < 0 || bccomp((string) $row['rate'], '100', 9) > 0) {
                 $errors["{$table}.{$i}.rate"] = __('Row :n: the rate is a percentage from 0 to 100.', ['n' => $n]);
             }
         }

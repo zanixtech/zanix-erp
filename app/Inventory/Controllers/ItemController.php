@@ -12,6 +12,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -55,7 +56,7 @@ class ItemController extends DocumentController
             }
             $units[$uom] = $n;
 
-            if (! is_numeric($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) <= 0) {
+            if (! Decimal::is($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) <= 0) {
                 $errors["uoms.{$i}.conversion_factor"] = __('Row :n: the conversion factor must be more than 0.', ['n' => $n]);
             }
         }

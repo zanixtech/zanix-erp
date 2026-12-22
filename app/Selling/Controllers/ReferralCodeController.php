@@ -4,6 +4,7 @@ namespace App\Selling\Controllers;
 
 use App\Metadata\DocumentController;
 use App\Models\Document;
+use App\Support\Decimal;
 use Illuminate\Validation\ValidationException;
 
 /** A referral code (spec §6.3): where it comes from, its discount and its owner's reward. */
@@ -23,14 +24,14 @@ class ReferralCodeController extends DocumentController
         $data['source_type'] === 'Customer'
             ? (filled($data['customer_id'] ?? null) ?: $errors['customer_id'] = __('Choose the customer the code comes from.'))
             : (filled($data['source_name'] ?? null) ?: $errors['source_name'] = __('Enter the person, partner or campaign the code comes from.'));
-        if (filled($data['discount_value'] ?? null) && (! is_numeric($data['discount_value']) || bccomp((string) $data['discount_value'], '0', 9) < 0
+        if (filled($data['discount_value'] ?? null) && (! Decimal::is($data['discount_value']) || bccomp((string) $data['discount_value'], '0', 9) < 0
             || ($data['discount_type'] === 'Percentage' && bccomp((string) $data['discount_value'], '100', 9) > 0))) {
             $errors['discount_value'] = __('Enter a discount from 0 to 100%, or a positive amount.');
         }
         if (filled($data['valid_from'] ?? null) && filled($data['valid_upto'] ?? null) && $data['valid_upto'] < $data['valid_from']) {
             $errors['valid_upto'] = __('"Valid Until" must be on or after "Valid From".');
         }
-        $positive = fn (string $field) => is_numeric($data[$field] ?? null) && bccomp((string) $data[$field], '0', 9) > 0;
+        $positive = fn (string $field) => Decimal::is($data[$field] ?? null) && bccomp((string) $data[$field], '0', 9) > 0;
         $reward = $data['reward_type'];
         if ($reward === 'Product') {
             $positive('reward_qty') && filled($data['reward_item_id'] ?? null) ?: $errors['reward_item_id'] = __('Choose the reward product and its quantity.');

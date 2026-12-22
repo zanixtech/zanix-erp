@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\SellingChain;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -35,7 +36,7 @@ class PurchaseRequestController extends DocumentController
     {
         $errors = [];
         foreach ($data['items'] ?? [] as $i => $row) {
-            if (! is_numeric($row['qty'] ?? null) || bccomp((string) $row['qty'], '0', 6) <= 0) {
+            if (! Decimal::is($row['qty'] ?? null) || bccomp((string) $row['qty'], '0', 6) <= 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: the quantity must be more than 0.', ['n' => $i + 1]);
             }
         }

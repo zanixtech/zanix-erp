@@ -13,6 +13,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Support\Decimal;
 use App\Support\Digits;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -42,8 +43,8 @@ class BankStatementController extends DocumentController
         $unmatched = 0;
         $used = [];
         foreach ($data['lines'] ?? [] as $i => $line) {
-            $deposits = bcadd($deposits, is_numeric($line['deposit'] ?? null) ? (string) $line['deposit'] : '0', 3);
-            $withdrawals = bcadd($withdrawals, is_numeric($line['withdrawal'] ?? null) ? (string) $line['withdrawal'] : '0', 3);
+            $deposits = bcadd($deposits, Decimal::is($line['deposit'] ?? null) ? (string) $line['deposit'] : '0', 3);
+            $withdrawals = bcadd($withdrawals, Decimal::is($line['withdrawal'] ?? null) ? (string) $line['withdrawal'] : '0', 3);
             $line['matched_voucher'] = filled($line['matched_voucher'] ?? null) ? trim((string) $line['matched_voucher']) : null;
             $entry = $line['matched_voucher'] && filled($data['account_id'] ?? null)
                 ? $this->free((int) $data['account_id'], self::amount($line), (int) ($data['id'] ?? 0), $used)->where('voucher_no', $line['matched_voucher'])->first() : null;
@@ -73,8 +74,8 @@ class BankStatementController extends DocumentController
         }
         foreach ($data['lines'] ?? [] as $i => $line) {
             $n = $i + 1;
-            $in = is_numeric($line['deposit'] ?? null) && bccomp((string) $line['deposit'], '0', 3) > 0;
-            $out = is_numeric($line['withdrawal'] ?? null) && bccomp((string) $line['withdrawal'], '0', 3) > 0;
+            $in = Decimal::is($line['deposit'] ?? null) && bccomp((string) $line['deposit'], '0', 3) > 0;
+            $out = Decimal::is($line['withdrawal'] ?? null) && bccomp((string) $line['withdrawal'], '0', 3) > 0;
             if ($in === $out) {
                 $errors["lines.{$i}.deposit"] = __('Row :n: enter either a deposit or a withdrawal (more than 0).', ['n' => $n]);
             }
@@ -205,13 +206,14 @@ class BankStatementController extends DocumentController
                 throw ValidationException::withMessages(['file' => __('Line :n: ":value" isn\'t a date. Use 2026-10-25 or 25/10/2026.', ['n' => $i + 2, 'value' => $cell('date')])]);
             }
             [$deposit, $withdrawal] = [$number($cell('deposit')), $number($cell('withdrawal'))];
-            if ($map['amount'] !== null && ($amount = $number($cell('amount'))) !== null) {
-                [$deposit, $withdrawal] = bccomp($amount, '0', 3) >= 0 ? [$amount, null] : [null, ltrim($amount, '-')];
-            }
-            foreach ([$deposit, $withdrawal] as $value) {
-                if ($value !== null && ! is_numeric($value)) {
+            $amount = $map['amount'] !== null ? $number($cell('amount')) : null;
+            foreach ([$deposit, $withdrawal, $amount] as $value) {
+                if ($value !== null && ! Decimal::is($value)) {
                     throw ValidationException::withMessages(['file' => __('Line :n: ":value" isn\'t an amount.', ['n' => $i + 2, 'value' => $value])]);
                 }
+            }
+            if ($amount !== null) {
+                [$deposit, $withdrawal] = bccomp($amount, '0', 3) >= 0 ? [$amount, null] : [null, ltrim($amount, '-')];
             }
             $rows[] = ['posting_date' => $date, 'description' => mb_substr($cell('description'), 0, 255) ?: null, 'reference' => $cell('reference') ?: null,
                 'deposit' => $deposit !== null && bccomp($deposit, '0', 3) > 0 ? $deposit : null, 'withdrawal' => $withdrawal !== null && bccomp($withdrawal, '0', 3) > 0 ? $withdrawal : null];
@@ -223,8 +225,8 @@ class BankStatementController extends DocumentController
     /** Money in is positive, money out negative: the same sign as debit − credit on the bank account. */
     private static function amount(array $line): string
     {
-        $in = is_numeric($line['deposit'] ?? null) ? (string) $line['deposit'] : '0';
-        $out = is_numeric($line['withdrawal'] ?? null) ? (string) $line['withdrawal'] : '0';
+        $in = Decimal::is($line['deposit'] ?? null) ? (string) $line['deposit'] : '0';
+        $out = Decimal::is($line['withdrawal'] ?? null) ? (string) $line['withdrawal'] : '0';
 
         return bcsub(bcadd($in, '0', 3), bcadd($out, '0', 3), 3);
     }

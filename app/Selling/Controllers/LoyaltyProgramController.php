@@ -5,6 +5,7 @@ namespace App\Selling\Controllers;
 use App\Metadata\DocumentController;
 use App\Models\Account;
 use App\Models\Document;
+use App\Support\Decimal;
 use Illuminate\Validation\ValidationException;
 
 /** A loyalty program (spec §6.3): how points are earned, what they are worth, when they expire. */
@@ -14,7 +15,7 @@ class LoyaltyProgramController extends DocumentController
     {
         $errors = [];
         foreach (['amount_per_point' => __('Enter how much must be spent for 1 point.'), 'point_value' => __('Enter what 1 point is worth.')] as $field => $message) {
-            if (! is_numeric($data[$field] ?? null) || bccomp((string) $data[$field], '0', 3) <= 0) {
+            if (! Decimal::is($data[$field] ?? null) || bccomp((string) $data[$field], '0', 3) <= 0) {
                 $errors[$field] = $message;
             }
         }
