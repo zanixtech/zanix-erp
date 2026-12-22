@@ -573,7 +573,7 @@ final class SellingDocTypes
                     ->description('One row per method and currency, e.g. $100 in cash and 50,000 IQD by FIB.'),
                 Field::section('allocation_section', 'Invoices'),
                 Field::table('references', 'payment_entry_reference', 'Invoices')
-                    ->description('What this payment settles. Whatever is left is an advance on the account.'),
+                    ->description('What this payment settles. Whatever is left stays on their account as credit, to use on invoices later.'),
                 Field::section('totals_section', 'Totals'),
                 Field::make('total_paid', FieldType::Currency, 'Received / Paid')->readOnly()->inListView()->description('All the money on this payment, in the company\'s currency.'),
                 Field::make('total_allocated', FieldType::Currency, 'Allocated')->readOnly(),

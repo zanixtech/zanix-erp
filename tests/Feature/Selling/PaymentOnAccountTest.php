@@ -49,7 +49,7 @@ class PaymentOnAccountTest extends MetadataTestCase
         // 3,000 on account: Auto allocate shares it out, oldest first; the third is reached in part.
         $values = $this->form('3000');
         $answer = $this->autoAllocate($values);
-        $this->assertSame([[$a->name, '1200.000'], [$b->name, '1000.000'], [$c->name, '800.000']], $this->rows($answer['values']['references']));
+        $this->assertSame([[$a->name, '1200'], [$b->name, '1000'], [$c->name, '800']], $this->rows($answer['values']['references']));
         $this->assertSame('Allocated to 3 invoices, oldest first.', $answer['message']);
 
         $payment = $this->documents->create(DocType::named('payment_entry'), ['references' => $answer['values']['references']] + $values, $this->admin);
@@ -63,7 +63,7 @@ class PaymentOnAccountTest extends MetadataTestCase
 
         // The rest, later: 2,000 clears both.
         $answer = $this->autoAllocate($this->form('2000'));
-        $this->assertSame([[$c->name, '700.000'], [$d->name, '1300.000']], $this->rows($answer['values']['references']));
+        $this->assertSame([[$c->name, '700'], [$d->name, '1300']], $this->rows($answer['values']['references']));
         $this->documents->submit($this->documents->create(DocType::named('payment_entry'), ['references' => $answer['values']['references']] + $this->form('2000'), $this->admin), $this->admin);
         $this->assertSame([['Paid', '0.000'], ['Paid', '0.000'], ['Paid', '0.000'], ['Paid', '0.000']], $this->owed([$a, $b, $c, $d]));
         $this->assertSame('0.000', $this->balance());
@@ -80,7 +80,7 @@ class PaymentOnAccountTest extends MetadataTestCase
     {
         $invoice = $this->invoice('1000', 10);
         $answer = $this->autoAllocate($this->form('1500'));
-        $this->assertSame([[$invoice->name, '1000.000']], $this->rows($answer['values']['references']));
+        $this->assertSame([[$invoice->name, '1000']], $this->rows($answer['values']['references']));
         $this->assertSame('Allocated to 1 invoice, oldest first. 500 stays unallocated, as credit to use on invoices later.', $answer['message']);
 
         $payment = $this->documents->submit($this->documents->create(DocType::named('payment_entry'), ['references' => $answer['values']['references']] + $this->form('1500'), $this->admin), $this->admin);
@@ -200,7 +200,7 @@ class PaymentOnAccountTest extends MetadataTestCase
         // Auto allocate from the unsaved form; nothing is saved.
         $count = DB::table('payment_entries')->count();
         $this->postJson('http://acme.zanix.test/next/d/payment_entry/tables/references/autoAllocate', ['values' => $this->form('1500')])->assertOk()
-            ->assertJsonPath('values.references.0.reference_name', $old->name)->assertJsonPath('values.references.1.allocated_amount', '300.000');
+            ->assertJsonPath('values.references.0.reference_name', $old->name)->assertJsonPath('values.references.1.allocated_amount', '300');
         $this->postJson('http://acme.zanix.test/next/d/payment_entry/tables/references/autoAllocate', ['values' => ['customer_id' => $this->customer] + $this->form('0')])
             ->assertStatus(422)->assertJsonPath('message', 'Enter the amount received under Money first: Auto allocate shares it out over the oldest invoices.');
         $this->assertSame($count, DB::table('payment_entries')->count());

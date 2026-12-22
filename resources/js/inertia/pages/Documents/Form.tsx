@@ -1094,7 +1094,7 @@ function ChildTable({
                             <tr data-row={keyOf(row, i)} className="border-t border-zanix-orbit/40 align-top">
                                 <td className="px-2 py-2 text-zanix-graphite">{i + 1}</td>
                                 {columns.map((c) => (
-                                    <td key={c.name} className={`px-1 py-1 ${c.type === 'link' ? 'min-w-56' : ['int', 'float', 'currency'].includes(c.type) ? 'min-w-28' : 'min-w-36'}`}>
+                                    <td key={c.name} className={`px-1 py-1 ${c.type === 'link' || c.listed ? 'min-w-56' : ['int', 'float', 'currency'].includes(c.type) ? 'min-w-28' : 'min-w-36'}`}>
                                         {input(c, i, true)}
                                     </td>
                                 ))}

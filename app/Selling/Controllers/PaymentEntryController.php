@@ -262,7 +262,8 @@ class PaymentEntryController extends DocumentController
         $prepared = $this->prepare($draft);
         $rows = collect($prepared['references'])
             ->filter(fn (array $r) => ($a = Decimal::of($r['allocated_amount'] ?? null)) !== null && bccomp($a, '0', 3) > 0)
-            ->map(fn (array $r) => ['reference_name' => $r['reference_name'], 'allocated_amount' => $r['allocated_amount']])->values()->all();
+            // As typed by hand: 1200, not 1200.000.
+            ->map(fn (array $r) => ['reference_name' => $r['reference_name'], 'allocated_amount' => str_contains((string) $r['allocated_amount'], '.') ? rtrim(rtrim((string) $r['allocated_amount'], '0'), '.') : (string) $r['allocated_amount']])->values()->all();
         $decimals = (int) DB::table('currencies')->where('id', $company->default_currency_id)->value('fraction_digits');
         $left = (string) $prepared['unallocated_amount'];
 

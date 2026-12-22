@@ -129,15 +129,16 @@ On an item, **Defaults per Company** sets, for each company, the item's usual **
 
 ## Payments
 
-**Accounting → Payment → New.** Choose **Receive** (money from a customer) or **Pay** (money to a supplier), and the customer or supplier.
+**Accounting → Payment → New.** Choose **Receive** (money from a customer) or **Pay** (money to a supplier), and the customer or supplier. The form shows their **Outstanding Balance** (what they still owe on their invoices, in the company's currency) and how many **Open Invoices** they have.
 
 - **Money:** one row per payment method and currency. For example a customer pays $100 in cash and 50,000 IQD by FIB: two rows. Each method's account decides its currency; amounts in another currency are converted at your rate for the day (or the rate you type).
-- **Invoices:** click **Get outstanding invoices** (after saving) to add everything the party still owes, oldest due first; the payment is allocated to them in that order. You can also type invoice numbers and amounts yourself, settle part of an invoice, or leave invoices out: whatever isn't allocated stays on the party's account as an **advance**.
+- **Invoices:** click **Auto allocate** to share the money out over their unpaid invoices, oldest due first (then oldest invoice): it adds the rows itself, and the last invoice it reaches may be paid in part. Or add rows yourself: the **Invoice** field lists their unpaid and partly paid invoices as soon as you click it, with each one's date, total, outstanding amount and currency, and fills in the total and outstanding when you choose one. You can change any amount, or add and remove rows. **Received / Paid**, **Allocated** and **Unallocated** follow as you type. Changing the customer asks first, then empties the rows, since they belong to the old customer.
+- **Paying on account:** a customer often pays part of what they owe, not a particular invoice. For example they owe 5,000 across eleven invoices and pay 3,000 now: enter 3,000 and click **Auto allocate**. Whatever isn't allocated stays on their account as **credit**. To use it later, open the submitted payment and click **Allocate credit to invoices**: it pays their oldest unpaid invoices (in the company's currency) without recording the money a second time. The invoice's **Use advances and credit** does the same from the invoice.
 - **Tax withheld by the customer:** when a customer pays less because they withheld tax (for example 3.3%), enter it here. It counts towards the invoices and goes to the customer's withholding account.
 
 When you submit, the invoices' **Outstanding** amounts go down and they show **Partly Paid** or **Paid**; the payment schedule is paid oldest part first. An invoice in another currency is settled at the rate it was invoiced at; if today's rate gives more or less in the company's currency, the difference goes to the company's **exchange gain** or **exchange loss** account (in the Iraqi chart, 4355 and 3355).
 
-An invoice can't be cancelled while payments are allocated to it; cancel the payments first, and the invoice becomes unpaid again.
+An invoice can't be cancelled while payments are allocated to it; cancel the payments first, and the invoice becomes unpaid again. Cancelling a payment gives back everything it paid, including credit used later. The **Customer Statement** shows each payment once, at its full amount, with the invoices it paid.
 
 Every company starts with a **Cash** payment method on its cash account. Add others (FIB, ZainCash, bank transfer…) under **Accounting → Payment Method**.
 
