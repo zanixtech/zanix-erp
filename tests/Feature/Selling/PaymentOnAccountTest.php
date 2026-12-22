@@ -153,6 +153,7 @@ class PaymentOnAccountTest extends MetadataTestCase
 
     public function test_the_invoice_field_lists_the_customers_open_invoices_as_soon_as_it_is_focused(): void
     {
+        $this->withoutVite(); // CI's test job doesn't build the front end
         $this->actingAs($this->admin);
         $old = $this->invoice('1200', 40);
         $partly = $this->invoice('1000', 30);
