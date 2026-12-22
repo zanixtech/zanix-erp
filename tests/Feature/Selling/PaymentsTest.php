@@ -247,6 +247,21 @@ class PaymentsTest extends MetadataTestCase
         $this->assertSame(['30000.500', '30000.000', '0.500'], [(string) $payment->total_paid, (string) $payment->total_allocated, (string) $payment->unallocated_amount]);
     }
 
+    public function test_an_amount_too_large_to_keep_is_explained_not_a_crash(): void
+    {
+        // 19 digits: more than decimal(21, 3) holds.
+        $errors = $this->refused(fn () => $this->pay([['payment_method_id' => $this->cash, 'amount' => '1234567890123456789']]));
+        $this->assertSame('Amount in row 1 of Money is too large: at most 18 digits before the decimal point. Check it for extra zeros.', $errors['lines.0.amount'][0]);
+        $this->assertNotNull($this->pay([['payment_method_id' => $this->cash, 'amount' => '999999999999999999']])->id, '18 digits fit');
+
+        // The amount fits, but not once it is worked out in dinars: 10^15 dollars at 1,460.
+        [$usd, $usdCash] = $this->usdCash();
+        $this->rate($usd, now()->toDateString(), '1460');
+        $errors = $this->refused(fn () => $this->pay([['payment_method_id' => $usdCash, 'amount' => '1000000000000000']]));
+        $this->assertStringStartsWith('Amount (Company Currency) in row 1 of Money is too large', $errors['lines.0.base_amount'][0]);
+        $this->assertSame(1, DB::table('payment_entries')->count(), 'Nothing more was saved');
+    }
+
     public function test_the_receivable_report_ages_by_due_date(): void
     {
         $this->invoice('100000', now()->subDays(45)->toDateString());
