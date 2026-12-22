@@ -20,7 +20,7 @@ class DesktopTest extends MetadataTestCase
         $this->assertContains('Accounts Receivable', array_column($desk['shortcuts'], 'label'));
 
         $modules = array_column($desk['modules'], 'label');
-        $this->assertSame(['Selling', 'POS', 'Stock', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $modules, 'Modules in the sidebar order');
+        $this->assertSame(['Selling', 'POS', 'Stock', 'Items', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $modules, 'Modules in the sidebar order');
     }
 
     public function test_each_user_picks_and_orders_their_own_actions_and_shortcuts(): void

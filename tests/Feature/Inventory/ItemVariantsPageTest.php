@@ -62,7 +62,7 @@ class ItemVariantsPageTest extends MetadataTestCase
         $page = $this->variants->page($erp);
         $this->assertSame([$users, $storage, $modules], $page['chosen']);
         $this->assertSame([$users, $storage, $modules], $page['used']);
-        $this->assertSame([['list' => 'Resellers', 'rate' => '350.000'], ['list' => 'Standard Selling', 'rate' => '400.000']], $page['variants'][1]['prices'], 'By price list name');
+        $this->assertSame([['list' => 'Resellers', 'rate' => '350'], ['list' => 'Standard Selling', 'rate' => '400']], $page['variants'][1]['prices'], 'By price list name');
     }
 
     public function test_a_variant_without_a_name_is_named_and_coded_after_its_values(): void
@@ -103,7 +103,7 @@ class ItemVariantsPageTest extends MetadataTestCase
         $this->assertStringContainsString('already has these values', $errors['rows.0.values'][0]);
         $this->assertStringContainsString('needs one value for each', $errors['rows.1.values'][0]);
         $this->assertStringContainsString('"99" isn\'t a value of Users', $errors['rows.2.values'][0]);
-        $this->assertArrayHasKey('rows.3.barcode', $errors);
+        $this->assertStringStartsWith('barcode 111 belongs to item ZANIX-ERP-STARTER', $errors['rows.3.barcode'][0], 'Without the item\'s own "Row 1:"');
         $this->assertArrayHasKey('rows.4.name', $errors);
         $this->assertStringContainsString('can\'t be negative', $errors['rows.5.prices.0'][0]);
         $this->assertSame($before, DB::table('items')->count(), 'All or nothing');

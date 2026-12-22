@@ -48,7 +48,8 @@ export default function ItemVariantsPage() {
     const autoName = (row: Row) => columns.map((a) => (row.values[a.id] ?? []).join(', ')).filter(Boolean).join(' / ');
     const save = () => {
         form.transform((data) => ({ attributes: data.attributes, rows: data.rows.map((r) => ({ name: r.name, values: r.values, barcode: r.barcode, prices: r.prices })) }));
-        form.post(saveUrl, { preserveScroll: true });
+        // Saved rows move up to "Variants made"; the table starts empty again.
+        form.post(saveUrl, { preserveScroll: true, onSuccess: () => form.setData('rows', []) });
     };
 
     return (
@@ -132,14 +133,14 @@ export default function ItemVariantsPage() {
                             <tbody>
                                 {variants.map((v) => (
                                     <tr key={v.id} className="border-t border-zanix-orbit/40">
-                                        <td className="px-3 py-2">
+                                        <td className="whitespace-nowrap px-3 py-2">
                                             <Link href={v.url} className="text-zanix-red hover:underline">
                                                 {v.code}
                                             </Link>
                                         </td>
                                         <td className="px-3 py-2">{v.name}</td>
                                         {columns.map((a) => (
-                                            <td key={a.id} className="px-3 py-2">
+                                            <td key={a.id} className="px-3 py-2" dir="auto">
                                                 {v.values[a.id] ?? '—'}
                                             </td>
                                         ))}
@@ -244,14 +245,15 @@ export default function ItemVariantsPage() {
                                             <input aria-label={t('Barcode')} dir="ltr" className={control} value={row.barcode} onChange={(e) => setRow(i, { barcode: e.target.value })} />
                                             {errors[`rows.${i}.barcode`] && <p className="mt-1 text-xs text-zanix-red">{errors[`rows.${i}.barcode`]}</p>}
                                         </td>
-                                        <td className="min-w-72 px-1 py-2">
+                                        <td className="min-w-80 px-1 py-2">
                                             <div className="space-y-2">
                                                 {row.prices.map((price, p) => (
                                                     <div key={p}>
                                                         <div className="flex items-center gap-1">
                                                             <select
                                                                 aria-label={t('Price list')}
-                                                                className={`${control} min-w-0 flex-1`}
+                                                                className={`${control} shrink-0`}
+                                                                style={{ width: '11rem' }}
                                                                 value={price.price_list_id}
                                                                 onChange={(e) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? { ...x, price_list_id: e.target.value } : x)) })}
                                                             >
@@ -266,7 +268,7 @@ export default function ItemVariantsPage() {
                                                                 aria-label={t('Price')}
                                                                 inputMode="decimal"
                                                                 dir="ltr"
-                                                                className={`${control} w-28 text-right tabular-nums rtl:text-left`}
+                                                                className={`${control} min-w-0 flex-1 text-right tabular-nums rtl:text-left`}
                                                                 value={price.rate}
                                                                 onChange={(e) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? { ...x, rate: e.target.value } : x)) })}
                                                             />

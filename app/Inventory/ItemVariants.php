@@ -46,7 +46,7 @@ class ItemVariants
                 'id' => (int) $v->getKey(), 'code' => $v->name, 'name' => $v->item_name, 'url' => DocumentUrls::edit('item', $v->getKey()),
                 'values' => ($values[$v->getKey()] ?? collect())->mapWithKeys(fn ($r) => [(int) $r->attribute_id => (string) $r->attribute_value])->all(),
                 'barcode' => ($barcodes[$v->getKey()] ?? collect())->pluck('barcode')->join(', '),
-                'prices' => ($prices[$v->getKey()] ?? collect())->map(fn ($p) => ['list' => $p->price_list_name, 'rate' => (string) $p->price_list_rate])->values()->all(),
+                'prices' => ($prices[$v->getKey()] ?? collect())->map(fn ($p) => ['list' => $p->price_list_name, 'rate' => self::plain((string) $p->price_list_rate)])->values()->all(),
             ])->all(),
         ];
     }
@@ -101,11 +101,12 @@ class ItemVariants
                     $created = $this->documents->create(DocType::named('item'), $variant, $user);
                 } catch (ValidationException $e) {
                     foreach ($e->errors() as $key => $messages) {
+                        // The item's own row numbers ("Row 1:" of its barcodes or attributes) mean nothing on this page.
                         $errors[match (true) {
                             str_starts_with($key, 'barcodes') => "rows.{$i}.barcode",
                             $key === 'attributes' || str_starts_with($key, 'attributes.') => "rows.{$i}.values",
                             default => "rows.{$i}.name",
-                        }] = $messages[0];
+                        }] = preg_replace('/^[^:]{1,20}\d+:\s*/u', '', $messages[0]) ?? $messages[0];
                     }
 
                     continue;
@@ -129,6 +130,12 @@ class ItemVariants
 
             return $made;
         });
+    }
+
+    /** A stored amount as typed: 150, not 150.000. */
+    private static function plain(string $amount): string
+    {
+        return str_contains($amount, '.') ? rtrim(rtrim($amount, '0'), '.') : $amount;
     }
 
     /** @return list<array{id: int, name: string, several: bool, values: list<array{value: string, code: ?string}>}> every attribute, to choose from */

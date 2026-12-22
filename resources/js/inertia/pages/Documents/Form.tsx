@@ -33,7 +33,7 @@ type Extras = {
 };
 type Tool = 'print' | 'email' | 'whatsapp' | 'myForm' | { translate: DocFieldDef };
 type Step = { label: string; confirm?: string; detail?: string; yes?: string };
-type Action = { name: string; label: string; icon: string; primary: boolean; fields: Field[] };
+type Action = { name: string; label: string; icon: string; primary: boolean; navigate?: boolean; fields: Field[] };
 
 /** The icons a doc type's button may name (DocumentAction::$icon); others show the label alone. */
 const actionIcons: Record<string, typeof BanknotesIcon> = { 'heroicon-o-banknotes': BanknotesIcon, 'heroicon-o-tag': TagIcon };
@@ -543,7 +543,13 @@ export default function DocumentFormPage() {
                         </ToolButton>
                     )}
                     {actions.map((action) => (
-                        <Button key={action.name} tone={action.primary ? 'primary' : 'plain'} onClick={() => setAsking({ action })} disabled={form.processing}>
+                        <Button
+                            key={action.name}
+                            tone={action.primary ? 'primary' : 'plain'}
+                            // A button that only opens a page (an item's variants) goes there; others ask first.
+                            onClick={() => (action.navigate && action.fields.length === 0 && document ? router.post(`${base}/${document.id}/actions/${action.name}`) : setAsking({ action }))}
+                            disabled={form.processing}
+                        >
                             <span className="inline-flex items-center gap-1.5">
                                 {(() => {
                                     const Icon = actionIcons[action.icon];
