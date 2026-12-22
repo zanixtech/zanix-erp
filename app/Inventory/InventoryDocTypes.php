@@ -109,8 +109,8 @@ final class InventoryDocTypes
             ->module('stock')->label('Attribute Value')->child()
             ->fields([
                 Field::data('attribute_value', 'Value')->required()->inListView(),
-                Field::data('abbreviation')->length(20)->required()->inListView()
-                    ->description('Short code added to variant item codes, e.g. RED or L.'),
+                Field::data('abbreviation', 'Short Code')->length(20)->inListView()
+                    ->description('Optional: used in the code of a variant that has no name, e.g. RED or L.'),
             ]));
 
         $registry->register('item_attribute', fn () => DocTypeDefinition::make('item_attribute', 'item_attributes')
@@ -119,6 +119,8 @@ final class InventoryDocTypes
             ->fields([
                 Field::data('attribute_name', 'Attribute')->required()->unique()->translatable()->inListView()->inSearch()
                     ->description('For example Colour, Size, Material or Style.'),
+                Field::make('allows_several', FieldType::Check, 'Allows Several Values')->inListView()
+                    ->description('On: one variant can have several of its values, e.g. the modules in a plan. Off: one value each, e.g. a size.'),
                 Field::table('values', 'item_attribute_value', 'Values')->required(),
             ]));
 
@@ -127,7 +129,7 @@ final class InventoryDocTypes
             ->fields([
                 Field::link('attribute_id', 'item_attribute', 'Attribute')->required()->inListView(),
                 Field::data('attribute_value', 'Value')->length(500)->inListView()
-                    ->description('Template: leave empty for all values, or list some separated by commas. Variant: its value.'),
+                    ->description('Template: leave empty for all values, or list some separated by commas. Variant: its value (or values, separated by commas, when the attribute allows several).'),
             ]));
 
         $registry->register('item_default', fn () => DocTypeDefinition::make('item_default', 'item_defaults')

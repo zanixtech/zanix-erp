@@ -1,7 +1,7 @@
 ---
 title: Stock basics
 module: stock
-screens: [d/item, d/warehouse, d/item_group, d/uom]
+screens: [d/item, d/warehouse, d/item_group, d/uom, d/item_attribute]
 ---
 
 # Stock basics
@@ -35,15 +35,20 @@ Each label shows the item name in the chosen language, its barcode and its code.
 
 After receiving goods, **Print labels** on the submitted Stock Entry prints one label for each piece received (one per row for items counted in decimals, such as kilograms). Price labels will follow when items have selling prices.
 
-## Variants (colour, size …)
+## Variants (colour, size, plans …)
 
-When an item comes in versions, for example a shirt in two colours and three sizes:
+Everything about items is under **Items** in the sidebar: items, prices, price lists, pricing rules, item groups, attributes, brands and units.
 
-1. Create the **attributes** under **Stock → Item Attribute**, for example *Colour* with *Red (RED)* and *Blue (BLU)*, and *Size* with *Small (S)* and *Large (L)*. The short code goes into the variants' item codes.
-2. Create the **template** item (for example *SHIRT · Shirt*), tick **Has Variants**, and list its attributes. Leave **Value** empty to use all of an attribute's values, or type some of them separated by commas.
-3. Save and click **Create variants**. Zanix creates every combination that doesn't exist yet, for example *SHIRT-RED-L · Shirt (Red / Large)*, copying the template's group, units and settings.
+When an item comes in versions (a shirt in colours and sizes, or a software in Starter, Business and Enterprise plans):
 
-Each variant is a normal item with its **own code, barcodes and stock** (and price, when Selling arrives). The template itself never holds stock. **Stock Balance** can show each variant, or add them up under their template with **Add variants up by template**. You can also make a variant by hand: choose the template under **Variant Of** and give a value for each attribute. Two variants can't have the same values, and an attribute value that variants use can't be removed.
+1. Create the **attributes** under **Items → Item Attribute**, for example *Colour* with *Red* and *Blue*, or *Users* with *2*, *10* and *15*. Tick **Allows Several Values** when one variant can have more than one of them, for example *Modules* in a plan. A **Short Code** (for example *RED*) is optional.
+2. Create the item (for example *ZANIX-ERP · Zanix ERP*), save it and click **Create variants**. The variants page opens.
+3. Under **Attributes of this item**, add the attributes that apply to it. Each one becomes a column of the table below.
+4. Fill in one row per variant: its **name** (for example *Starter*), its value for each attribute (several where the attribute allows it), its **barcode**, and its **price** on one or more price lists (**Add price** for another list). Left without a name, a variant is named after its values, for example *Red / Large*.
+5. For many combinations, such as six sizes in eight colours, click **Fill in every combination**: tick the values to combine, and a row is added for each combination not made yet. Remove the rows you don't sell.
+6. Click **Save variants**. Each row becomes an item: its code is the item's code and the variant's name (for example *ZANIX-ERP-STARTER*), or its values' short codes (*SHIRT-RED-L*), and it copies the item's group, units and settings. If a row has a mistake, it is marked and nothing is saved until it is fixed.
+
+Each variant is a normal item with its **own code, barcodes, prices and stock**. The item itself becomes the template and never holds stock, so an item that has already moved stock can't have variants. **Stock Balance** can show each variant, or add them up under their template with **Add variants up by template**. Two variants can't have the same values (in any order), and an attribute value that variants use can't be removed.
 
 ## Product bundles
 

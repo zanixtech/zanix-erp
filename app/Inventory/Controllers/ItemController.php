@@ -122,9 +122,14 @@ class ItemController extends DocumentController
             return ['attributes' => __('A variant needs one value for each of the template\'s attributes (:list).', ['list' => DB::table('item_attributes')->whereIn('id', $wanted)->pluck('attribute_name')->join(', ')])];
         }
         foreach ($given as $attribute => $value) {
-            $exists = DB::table('item_attribute_values')->where(['parent_type' => 'item_attribute', 'parent_id' => $attribute])->whereRaw('lower(attribute_value) = ?', [mb_strtolower($value)])->exists();
-            if (! $exists) {
-                return ['attributes' => __('":value" isn\'t a value of :attribute. Add it under Stock → Item Attribute first.', ['value' => $value, 'attribute' => DB::table('item_attributes')->where('id', $attribute)->value('attribute_name')])];
+            $definition = DB::table('item_attributes')->where('id', $attribute)->first(['attribute_name', 'allows_several']);
+            // An attribute that allows several (a plan's modules) takes a list separated by commas; others one value.
+            $parts = $definition?->allows_several ? array_values(array_filter(array_map('trim', explode(',', $value)), 'strlen')) : [$value];
+            foreach ($parts as $part) {
+                $exists = DB::table('item_attribute_values')->where(['parent_type' => 'item_attribute', 'parent_id' => $attribute])->whereRaw('lower(attribute_value) = ?', [mb_strtolower($part)])->exists();
+                if (! $exists) {
+                    return ['attributes' => __('":value" isn\'t a value of :attribute. Add it under Items → Item Attribute first.', ['value' => $part, 'attribute' => $definition?->attribute_name])];
+                }
             }
         }
 
@@ -139,12 +144,21 @@ class ItemController extends DocumentController
         return [];
     }
 
-    /** @param array<int, string> $values attribute id => value */
+    /**
+     * The values as one comparable key; several values of one attribute count in any order.
+     *
+     * @param  array<int, string>  $values  attribute id => value (or values separated by commas)
+     */
     public static function combination(array $values): string
     {
         ksort($values);
 
-        return implode('|', array_map(fn ($v) => mb_strtolower(trim((string) $v)), $values));
+        return implode('|', array_map(function ($v) {
+            $parts = array_map(fn ($p) => mb_strtolower(trim($p)), explode(',', (string) $v));
+            sort($parts);
+
+            return implode(',', $parts);
+        }, $values));
     }
 
     public function actions(): array
@@ -161,13 +175,11 @@ class ItemController extends DocumentController
             name: 'createVariants',
             label: __('Create variants'),
             icon: 'heroicon-o-squares-plus',
-            visible: fn (Document $d, User $user) => (bool) $d->has_variants && app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Create),
-            handler: function (Document $d, User $user) {
-                $this->createVariants($d, $user);
-
-                return null;
-            },
-            success: __('Every combination of the template\'s values now has a variant.'),
+            // Any item that isn't a variant: the page sets its attributes and makes it a template (an item with stock can't be one).
+            visible: fn (Document $d, User $user) => $d->variant_of_id === null && app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Create)
+                && ($d->has_variants || ! DB::table('stock_ledger_entries')->where('item_id', $d->getKey())->exists()),
+            handler: fn (Document $d) => '/next/items/'.$d->getKey().'/variants',
+            navigate: true,
         )];
     }
 

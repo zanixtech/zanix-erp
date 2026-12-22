@@ -15,6 +15,7 @@ import {
     ShoppingBagIcon,
     ShoppingCartIcon,
     Squares2X2Icon,
+    TagIcon,
     TruckIcon,
     UserGroupIcon,
 } from '@heroicons/react/24/outline';
@@ -25,6 +26,7 @@ const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
     'shopping-bag': ShoppingBagIcon,
     'shopping-cart': ShoppingCartIcon,
     cube: CubeIcon,
+    tag: TagIcon,
     truck: TruckIcon,
     banknotes: BanknotesIcon,
     'user-group': UserGroupIcon,

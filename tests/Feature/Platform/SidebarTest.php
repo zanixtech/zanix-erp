@@ -26,7 +26,7 @@ class SidebarTest extends MetadataTestCase
     public function test_modules_come_most_used_first_with_icons_and_everyday_documents_on_top(): void
     {
         $sidebar = $this->sidebar();
-        $this->assertSame(['Selling', 'POS', 'Stock', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->modules($sidebar));
+        $this->assertSame(['Selling', 'POS', 'Stock', 'Items', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->modules($sidebar));
 
         $general = $sidebar[0];
         $this->assertSame(['general', '', null], [$general['key'], $general['label'], $general['icon']], 'The dashboard and the Desktop first, in no module');
@@ -114,7 +114,7 @@ class SidebarTest extends MetadataTestCase
         $this->tenant->forceFill(['plan_id' => $plan->id])->save();
         app(PlanLimits::class)->forget();
 
-        $this->assertSame(['Selling', 'Stock', 'Buying', 'Accounting', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->modules($this->sidebar()));
+        $this->assertSame(['Selling', 'Stock', 'Items', 'Buying', 'Accounting', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->modules($this->sidebar()));
         $this->assertNull(Screens::appPage('crm_pipeline', $this->admin));
         $this->assertNull(Screens::appPage('pos_holds', $this->admin));
     }

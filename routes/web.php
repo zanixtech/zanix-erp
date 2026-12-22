@@ -21,6 +21,7 @@ use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
 use App\Http\Controllers\Next\HelpController;
 use App\Http\Controllers\Next\HomeController;
+use App\Http\Controllers\Next\ItemVariantsController;
 use App\Http\Controllers\Next\NotificationsController;
 use App\Http\Controllers\Next\OldAddress;
 use App\Http\Controllers\Next\Owner\BackupsController as OwnerBackupsController;
@@ -291,6 +292,8 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
 
         Route::get('/accounting/chart-of-accounts', ChartOfAccountsController::class)->name('zanix.next.chart-of-accounts');
         Route::get('/crm/pipeline', [PipelineController::class, 'show'])->name('zanix.next.pipeline');
+        Route::get('/items/{id}/variants', [ItemVariantsController::class, 'show'])->whereNumber('id')->name('zanix.next.items.variants');
+        Route::post('/items/{id}/variants', [ItemVariantsController::class, 'store'])->whereNumber('id')->name('zanix.next.items.variants.store');
         Route::post('/crm/pipeline/{id}/move', [PipelineController::class, 'move'])->whereNumber('id')->name('zanix.next.pipeline.move');
 
         Route::get('/portal-users', [PortalUsersController::class, 'index'])->name('zanix.next.portal-users');

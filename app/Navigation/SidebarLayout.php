@@ -17,6 +17,7 @@ final class SidebarLayout
         'selling' => 'heroicon-o-shopping-bag',
         'pos' => 'heroicon-o-shopping-cart',
         'stock' => 'heroicon-o-cube',
+        'items' => 'heroicon-o-tag',
         'buying' => 'heroicon-o-truck',
         'accounting' => 'heroicon-o-banknotes',
         'crm' => 'heroicon-o-user-group',
@@ -26,19 +27,29 @@ final class SidebarLayout
         'users' => 'heroicon-o-shield-check',
     ];
 
+    /**
+     * Doc types shown in another module than their own (Aga, 2026-12-22): everything about
+     * items in one place. Only the sidebar moves; their module still decides plans and permissions.
+     */
+    public const SHOWN_IN = [
+        'item' => 'items', 'item_group' => 'items', 'item_attribute' => 'items', 'brand' => 'items', 'uom' => 'items',
+        'item_price' => 'items', 'price_list' => 'items', 'pricing_rule' => 'items',
+    ];
+
     /** For modules added later without their own icon. */
     public const DEFAULT_ICON = 'heroicon-o-squares-2x2';
 
     /** Inside each module: everyday documents first, then records, then setup. Doc types and pages not listed come last. */
     private const ITEMS = [
         // Selling
-        'sales_invoice', 'quotation', 'sales_order', 'delivery_note', 'sales_return', 'customer', 'item_price', 'price_list', 'pricing_rule',
+        'sales_invoice', 'quotation', 'sales_order', 'delivery_note', 'sales_return', 'customer',
         'sales_person', 'loyalty_program', 'referral_code', 'referral_reward', 'customer_portal', 'customer_group', 'territory',
         // POS
         'pos', 'pos_shift', 'pos_holds', 'pos_profile',
         // Stock
-        'item', 'stock_entry', 'stock_reconciliation', 'warehouse', 'batch', 'serial_no', 'product_bundle', 'landed_cost_voucher',
-        'brand', 'item_group', 'item_attribute', 'uom',
+        'stock_entry', 'stock_reconciliation', 'warehouse', 'batch', 'serial_no', 'product_bundle', 'landed_cost_voucher',
+        // Items
+        'item', 'item_price', 'price_list', 'pricing_rule', 'item_group', 'item_attribute', 'brand', 'uom',
         // Buying
         'purchase_invoice', 'purchase_order', 'purchase_receipt', 'purchase_request', 'purchase_return', 'supplier', 'supplier_group',
         // Accounting
@@ -59,6 +70,12 @@ final class SidebarLayout
             'users' => __('Users and permissions'),
             default => DocType::moduleLabel($module),
         };
+    }
+
+    /** The module a doc type is shown in: its own, or the one SHOWN_IN puts it in. */
+    public static function moduleOf(DocType $docType): string
+    {
+        return self::SHOWN_IN[$docType->name] ?? (string) $docType->module;
     }
 
     public static function icon(string $module): string
