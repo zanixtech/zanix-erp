@@ -40,7 +40,8 @@ class PaymentEntryController extends DocumentController
 
     public function prepare(array $data): array
     {
-        $company = filled($data['company_id'] ?? null) ? Company::query()->find($data['company_id']) : null;
+        // Runs before the field checks: anything malformed is left for them to explain, never a crash.
+        $company = ($companyId = self::id($data['company_id'] ?? null)) ? Company::query()->find($companyId) : null;
         if (! $company) {
             return $data;
         }
@@ -49,11 +50,15 @@ class PaymentEntryController extends DocumentController
         if (! $receive) {
             $data['withholding_amount'] = '0.000';
         }
-        $date = Carbon::parse($data['posting_date'] ?? now())->toDateString();
+        try {
+            $date = Carbon::parse($data['posting_date'] ?? now())->toDateString();
+        } catch (Throwable) {
+            $date = now()->toDateString(); // the date field says what is wrong with it
+        }
 
         // A customer's payment that doesn't say how goes to their territory's cash payment method (spec §6.3).
-        $territoryCash = $receive && filled($data['customer_id'] ?? null)
-            ? PartyAccounts::territory($company->id, (int) DB::table('customers')->where('id', $data['customer_id'])->value('territory_id') ?: null)?->payment_method_id : null;
+        $territoryCash = $receive && ($customerId = self::id($data['customer_id'] ?? null))
+            ? PartyAccounts::territory($company->id, (int) DB::table('customers')->where('id', $customerId)->value('territory_id') ?: null)?->payment_method_id : null;
         $paid = $fees = '0';
         $lineRates = []; // currency => the rate its money came in at
         foreach ($data['lines'] ?? [] as $i => $line) {
@@ -61,7 +66,7 @@ class PaymentEntryController extends DocumentController
                 $line['payment_method_id'] = $territoryCash;
             }
             $account = DB::table('payment_methods')->join('accounts', 'accounts.id', '=', 'payment_methods.account_id')
-                ->where('payment_methods.id', $line['payment_method_id'] ?? 0)->first(['accounts.account_currency_id']);
+                ->where('payment_methods.id', self::id($line['payment_method_id'] ?? null) ?? 0)->first(['accounts.account_currency_id']);
             $currency = $account?->account_currency_id ?: $company->default_currency_id;
             $line['currency_id'] = $currency;
             $line['cheque_no'] = filled($line['cheque_no'] ?? null) ? trim((string) $line['cheque_no']) : null;
@@ -74,18 +79,19 @@ class PaymentEntryController extends DocumentController
                 // No rate on file for the day: the rate of an invoice it pays in that currency.
                 $line['exchange_rate'] = $this->rate($company, (int) $currency, $date) ?? $this->invoiceRate($data, $receive, (int) $company->id, (int) $currency);
             }
-            if (is_numeric($line['exchange_rate'] ?? null)) {
-                $lineRates[(int) $currency] ??= (string) $line['exchange_rate'];
+            $rate = self::number($line['exchange_rate'] ?? null);
+            if ($rate !== null && bccomp($rate, '0', 9) > 0) {
+                $lineRates[(int) $currency] ??= $rate;
             }
-            $line['base_amount'] = is_numeric($line['amount'] ?? null) && is_numeric($line['exchange_rate'] ?? null)
-                ? TaxCalculator::round(bcmul((string) $line['amount'], (string) $line['exchange_rate'], 9)) : '0.000';
+            $amount = self::number($line['amount'] ?? null);
+            $line['base_amount'] = $amount !== null && $rate !== null ? TaxCalculator::round(bcmul($amount, $rate, 9)) : '0.000';
             $paid = bcadd($paid, $line['base_amount'], 3);
-            $hasFee = is_numeric($line['fee'] ?? null) && bccomp((string) $line['fee'], '0', 3) !== 0;
-            $line['base_fee'] = $hasFee && is_numeric($line['exchange_rate'] ?? null) ? TaxCalculator::round(bcmul((string) $line['fee'], (string) $line['exchange_rate'], 9)) : null;
+            $fee = self::number($line['fee'] ?? null);
+            $line['base_fee'] = $fee !== null && bccomp($fee, '0', 3) !== 0 && $rate !== null ? TaxCalculator::round(bcmul($fee, $rate, 9)) : null;
             $fees = bcadd($fees, $line['base_fee'] ?? '0', 3);
             $data['lines'][$i] = $line;
         }
-        $withheld = is_numeric($data['withholding_amount'] ?? null) ? bcadd((string) $data['withholding_amount'], '0', 3) : '0.000';
+        $withheld = bcadd(self::number($data['withholding_amount'] ?? null) ?? '0', '0', 3);
         $data['total_paid'] = $paid;
         $data['total_fees'] = $fees;
 
@@ -100,6 +106,9 @@ class PaymentEntryController extends DocumentController
             // Money in the invoice's own currency clears it at the rate that money came in at; otherwise at the day's rate.
             $nowRate = (int) $invoice->currency_id === (int) $company->default_currency_id ? '1'
                 : ($lineRates[(int) $invoice->currency_id] ?? $this->rate($company, (int) $invoice->currency_id, $date) ?? (string) $invoice->conversion_rate);
+            if (self::number($nowRate) === null || bccomp($nowRate, '0', 9) <= 0) {
+                $nowRate = (string) $invoice->conversion_rate;
+            }
             $ref['reference_type'] = $receive ? 'sales_invoice' : 'purchase_invoice';
             $ref['reference_id'] = $invoice->id;
             $ref['outstanding'] = (string) $invoice->outstanding_amount;
@@ -112,13 +121,13 @@ class PaymentEntryController extends DocumentController
                     $ref['allocated_amount'] = '0.000';
                 }
             }
-            if (! is_numeric($ref['allocated_amount'])) {
-                // "1,000" or "1٬000": left for the field check, which says it must be a number.
+            $allocated = self::number($ref['allocated_amount']);
+            if ($allocated === null || bccomp($nowRate, '0', 9) <= 0) {
+                // "1,000", "1e3" or " 100": left for the field check, which says it must be a number.
                 $data['references'][$i] = $ref;
 
                 continue;
             }
-            $allocated = (string) $ref['allocated_amount'];
             $ref['base_allocated'] = TaxCalculator::round(bcmul($allocated, (string) $invoice->conversion_rate, 9));
             $applied = bcadd($applied, TaxCalculator::round(bcmul($allocated, $nowRate, 9)), 3);
             $cleared = bcadd($cleared, $ref['base_allocated'], 3);
@@ -158,8 +167,10 @@ class PaymentEntryController extends DocumentController
             if (filled($line['cheque_no'] ?? null) && (int) ($line['currency_id'] ?? 0) !== (int) $company->default_currency_id) {
                 $errors["lines.{$i}.cheque_no"] = __('Row :n: cheques are kept in the company\'s currency. Choose a payment method in that currency, or leave the cheque number empty.', ['n' => $i + 1]);
             }
-            if (! is_numeric($line['exchange_rate'] ?? null) || bccomp((string) $line['exchange_rate'], '0', 9) <= 0) {
+            if (! is_numeric($line['exchange_rate'] ?? null)) {
                 $errors["lines.{$i}.exchange_rate"] = __('Row :n: there is no exchange rate for this currency today. Enter it here or under Accounting → Currency Exchange.', ['n' => $i + 1]);
+            } elseif (bccomp((string) $line['exchange_rate'], '0', 9) <= 0) {
+                $errors["lines.{$i}.exchange_rate"] = __('Row :n: the exchange rate must be more than 0, e.g. 1460 for a dollar.', ['n' => $i + 1]);
             }
         }
 
@@ -325,7 +336,11 @@ class PaymentEntryController extends DocumentController
         )];
     }
 
-    /** Adds the party's unpaid invoices (oldest due first) and lets prepare() allocate the money to them. */
+    /**
+     * Adds the party's unpaid invoices, oldest due first, as far as the money
+     * goes: an invoice the payment doesn't reach is left off rather than added
+     * with nothing on it (which the save would refuse).
+     */
     public function fetchOutstanding(Document $payment, User $user): Document
     {
         $receive = $payment->payment_type === 'Receive';
@@ -334,14 +349,53 @@ class PaymentEntryController extends DocumentController
 
         $invoices = DB::table($receive ? 'sales_invoices' : 'purchase_invoices')
             ->where(['company_id' => $payment->company_id, $receive ? 'customer_id' : 'supplier_id' => $receive ? $payment->customer_id : $payment->supplier_id, 'docstatus' => 1])
-            ->where('outstanding_amount', '>', 0)->orderBy('due_date')->orderBy('id')->pluck('name');
-        foreach ($invoices as $name) {
-            if (! in_array($name, $have, true)) {
+            ->where('outstanding_amount', '>', 0)->orderBy('due_date')->orderBy('id')->pluck('name')
+            ->reject(fn ($name) => in_array($name, $have, true))->values();
+        if ($invoices->isEmpty()) {
+            throw ValidationException::withMessages(['references' => $receive
+                ? __('This customer has no other unpaid invoices in this company.') : __('This supplier has no other unpaid invoices in this company.')]);
+        }
+
+        // What prepare() would allocate to each: keep the invoices the money reaches.
+        $draft = $payment->attributesToArray();
+        $draft['lines'] = $this->documents->rows($payment, 'lines')->map(fn ($l) => $l->attributesToArray())->all();
+        $draft['references'] = [...$rows, ...$invoices->map(fn ($name) => ['reference_name' => $name])->all()];
+        $allocated = $this->prepare($draft)['references'] ?? [];
+        $added = 0;
+        $first = count($rows);
+        foreach ($invoices as $k => $name) {
+            $amount = self::number($allocated[$first + $k]['allocated_amount'] ?? null);
+            if ($amount !== null && bccomp($amount, '0', 3) > 0) {
                 $rows[] = ['reference_name' => $name];
+                $added++;
             }
+        }
+        if ($added === 0) {
+            throw ValidationException::withMessages(['references' => __('Nothing is left of the payment for more invoices: all its money is on the invoices already listed. Add money under Money and save, then get the outstanding invoices again.')]);
         }
 
         return $this->documents->update($payment, ['references' => $rows], $user);
+    }
+
+    /** A well-formed decimal as bcmath takes it ("1500", "-2.5"), else null: " 100", "1e3" and "1,000" are left to the field checks. */
+    private static function number(mixed $value): ?string
+    {
+        if (is_int($value)) {
+            return (string) $value;
+        }
+        if (is_float($value) && is_finite($value)) {
+            return rtrim(rtrim(sprintf('%.9F', $value), '0'), '.'); // a JSON number from the API
+        }
+
+        return is_string($value) && preg_match('/^[+-]?(\d+(\.\d*)?|\.\d+)$/', $value) ? $value : null;
+    }
+
+    /** A record id, or null for anything else (a name typed into an API call, say). */
+    private static function id(mixed $value): ?int
+    {
+        $id = filter_var($value, FILTER_VALIDATE_INT);
+
+        return $id === false || $id <= 0 ? null : $id;
     }
 
     private function invoice(bool $receive, string $name, int $companyId): ?object

@@ -189,6 +189,64 @@ class PaymentsTest extends MetadataTestCase
         $this->assertSame('100000.000', (string) $invoice->refresh()->outstanding_amount);
     }
 
+    public function test_get_outstanding_adds_only_the_invoices_the_money_reaches(): void
+    {
+        $first = $this->invoice('100000', now()->subDays(20)->toDateString());
+        $second = $this->invoice('50000', now()->subDays(10)->toDateString());
+        $this->invoice('20000', now()->toDateString());
+        $controller = app(PaymentEntryController::class);
+
+        // 120,000 against 170,000 owed: the third invoice isn't reached, so it isn't added (it used to be, and the save refused it).
+        $payment = $this->documents->create(DocType::named('payment_entry'), ['customer_id' => $this->customer, 'lines' => [['payment_method_id' => $this->cash, 'amount' => '120000']]], $this->admin);
+        $payment = $controller->fetchOutstanding($payment, $this->admin);
+        $refs = $this->documents->rows($payment, 'references');
+        $this->assertSame([[$first->name, '100000.000'], [$second->name, '20000.000']], $refs->map(fn ($r) => [$r->reference_name, (string) $r->allocated_amount])->all());
+
+        // Nothing left of the money: nothing more to add, and the message says what to do.
+        $errors = $this->refused(fn () => $controller->fetchOutstanding($payment, $this->admin));
+        $this->assertStringContainsString('Nothing is left of the payment', $errors['references'][0]);
+
+        // The rest of what is owed, then nothing left to fetch.
+        $this->documents->submit($payment, $this->admin);
+        $rest = $controller->fetchOutstanding($this->documents->create(DocType::named('payment_entry'), ['customer_id' => $this->customer, 'lines' => [['payment_method_id' => $this->cash, 'amount' => '50000']]], $this->admin), $this->admin);
+        $this->assertSame(['30000.000', '20000.000'], $this->documents->rows($rest, 'references')->map(fn ($r) => (string) $r->allocated_amount)->all());
+        $this->documents->submit($rest, $this->admin);
+        $last = $this->documents->create(DocType::named('payment_entry'), ['customer_id' => $this->customer, 'lines' => [['payment_method_id' => $this->cash, 'amount' => '10']]], $this->admin);
+        $this->assertStringContainsString('no other unpaid invoices', $this->refused(fn () => $controller->fetchOutstanding($last, $this->admin))['references'][0]);
+    }
+
+    public function test_odd_input_is_a_field_error_not_a_crash(): void
+    {
+        $invoice = $this->invoice('100000', now()->toDateString());
+        $cases = [
+            'lines.0.amount' => [[['payment_method_id' => $this->cash, 'amount' => '100 ']], [], []],
+            'lines.0.amount ' => [[['payment_method_id' => $this->cash, 'amount' => '1e3']], [], []],
+            'lines.0.fee' => [[['payment_method_id' => $this->cash, 'amount' => '100', 'fee' => ' 5']], [], []],
+            'withholding_amount' => [[['payment_method_id' => $this->cash, 'amount' => '100']], [], ['withholding_amount' => '1e2']],
+            'references.0.allocated_amount' => [[['payment_method_id' => $this->cash, 'amount' => '100']], [['reference_name' => $invoice->name, 'allocated_amount' => '50 ']], []],
+            'lines.0.payment_method_id' => [[['payment_method_id' => 'Cash', 'amount' => '100']], [], []],
+            'customer_id' => [[['payment_method_id' => $this->cash, 'amount' => '100']], [], ['customer_id' => 'C-JAFF']],
+            'posting_date' => [[['payment_method_id' => $this->cash, 'amount' => '100']], [], ['posting_date' => '31/12/2026']],
+        ];
+        foreach ($cases as $field => [$lines, $refs, $extra]) {
+            $this->assertArrayHasKey(trim($field), $this->refused(fn () => $this->pay($lines, $refs, $extra)), $field);
+        }
+
+        // A dollar invoice paid with a typed rate of 0 used to divide by zero.
+        [$usd, $usdCash] = $this->usdCash();
+        $this->rate($usd, now()->subDays(5)->toDateString(), '1460');
+        $dollars = $this->invoice('100', now()->subDays(5)->toDateString(), ['currency_id' => $usd]);
+        foreach (['0', '-1'] as $rate) {
+            $errors = $this->refused(fn () => $this->pay([['payment_method_id' => $usdCash, 'amount' => '50', 'exchange_rate' => $rate]], [['reference_name' => $dollars->name]]));
+            $this->assertStringContainsString('must be more than 0', $errors['lines.0.exchange_rate'][0], $rate);
+        }
+        $this->assertSame(['100000.000', '100.000'], [(string) $invoice->refresh()->outstanding_amount, (string) $dollars->refresh()->outstanding_amount]);
+
+        // JSON numbers from the API still count.
+        $payment = $this->pay([['payment_method_id' => $this->cash, 'amount' => 30000.5]], [['reference_name' => $invoice->name, 'allocated_amount' => 30000]]);
+        $this->assertSame(['30000.500', '30000.000', '0.500'], [(string) $payment->total_paid, (string) $payment->total_allocated, (string) $payment->unallocated_amount]);
+    }
+
     public function test_the_receivable_report_ages_by_due_date(): void
     {
         $this->invoice('100000', now()->subDays(45)->toDateString());
@@ -234,6 +292,17 @@ class PaymentsTest extends MetadataTestCase
     private function account(string $number): int
     {
         return Account::query()->where(['company_id' => $this->company->id, 'account_number' => $number])->value('id');
+    }
+
+    /** @return array<string, list<string>> */
+    private function refused(callable $save): array
+    {
+        try {
+            $save();
+        } catch (ValidationException $e) {
+            return $e->errors();
+        }
+        $this->fail('Zanix saved it.');
     }
 
     private function partyBalance(): string
