@@ -19,6 +19,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -90,7 +91,7 @@ class DocumentService
             }
 
             $document = Document::for($docType);
-            $document->fill($this->parentOnly($docType, $data))->save();
+            $document->fill($this->emptyToDefault($docType->table_name, $this->parentOnly($docType, $data)))->save();
             $this->saveRows($document, $data);
             $this->translations->save($docType, $document->getKey(), $translations);
             $docType->controllerInstance()->afterSave($document, true);
@@ -159,7 +160,7 @@ class DocumentService
         $this->checkAccess($docType, $data, $user, $current);
 
         return DB::transaction(function () use ($document, $docType, $data, $current, $user, $translations) {
-            $document->fill($this->parentOnly($docType, $data))->save();
+            $document->fill($this->emptyToDefault($docType->table_name, $this->parentOnly($docType, $data)))->save();
             $this->saveRows($document, $data);
             $this->translations->save($docType, $document->getKey(), $translations);
             $docType->controllerInstance()->afterSave($document, false);
@@ -441,7 +442,7 @@ class DocumentService
                 ];
 
                 $model = isset($row['id']) && $existing->has($row['id']) ? $existing->get($row['id']) : Document::for($childType);
-                $model->forceFill($values)->save();
+                $model->forceFill($this->emptyToDefault($childType->table_name, $values))->save();
                 $kept[] = $model->getKey();
             }
 
@@ -459,6 +460,34 @@ class DocumentService
             ->where('parent_id', $parent->getKey())
             ->where('parent_field', $tableField);
     }
+
+    /**
+     * A number or yes/no left empty (forms send it as null) takes its column's default when the
+     * column can't be empty, e.g. an empty "Tax Withheld" saves as 0 instead of failing the insert.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function emptyToDefault(string $table, array $values): array
+    {
+        $defaults = self::$requiredDefaults[DB::connection()->getDatabaseName().'.'.$table] ??= collect(Schema::getColumns($table))
+            ->filter(fn (array $c) => ! $c['nullable'] && $c['default'] !== null && preg_match('/^\(?\'?(-?\d+(\.\d+)?|true|false)\'?\)?(::[a-z ]+)?$/', (string) $c['default']))
+            ->mapWithKeys(fn (array $c) => [$c['name'] => trim(preg_replace('/::[a-z ]+$/', '', (string) $c['default']), "()'")])
+            ->all();
+
+        foreach ($values as $column => $value) {
+            if (($value === null || $value === '') && isset($defaults[$column])) {
+                $values[$column] = match ($defaults[$column]) {
+                    'true' => true, 'false' => false, default => $defaults[$column],
+                };
+            }
+        }
+
+        return $values;
+    }
+
+    /** @var array<string, array<string, string>> database.table => column => default, for columns that can't be empty */
+    private static array $requiredDefaults = [];
 
     /** @param array<string, mixed> $data */
     private function parentOnly(DocType $docType, array $data): array

@@ -173,6 +173,21 @@ class PaymentsTest extends MetadataTestCase
         $this->assertSame('100000.000', (string) DB::table('payment_schedules')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->sum('outstanding'));
     }
 
+    public function test_empty_number_fields_save_as_zero_not_a_crash(): void
+    {
+        // The form sends a number left empty as null (production ZX-TFX2GYTP: Tax Withheld by Customer).
+        $invoice = $this->invoice('100000', now()->toDateString());
+        $payment = $this->documents->create(DocType::named('payment_entry'), ['customer_id' => $this->customer, 'withholding_amount' => null,
+            'lines' => [['payment_method_id' => $this->cash, 'amount' => '40000', 'fee' => null]],
+            'references' => [['reference_name' => $invoice->name]]], $this->admin);
+
+        $this->assertSame('0.000', (string) $payment->withholding_amount);
+        $this->documents->update($payment, ['withholding_amount' => null, 'remarks' => 'Cash at the shop'], $this->admin);
+        $this->assertSame('0.000', (string) $payment->refresh()->withholding_amount);
+        $this->documents->submit($payment, $this->admin);
+        $this->assertSame('60000.000', (string) $invoice->refresh()->outstanding_amount);
+    }
+
     public function test_an_allocation_that_is_not_a_number_is_a_field_error_not_a_crash(): void
     {
         $invoice = $this->invoice('100000', now()->toDateString());
