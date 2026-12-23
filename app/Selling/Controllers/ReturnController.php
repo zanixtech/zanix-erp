@@ -72,6 +72,10 @@ abstract class ReturnController extends TransactionController
                 // Back to the account the invoice was posted to; its discount comes back from where it was booked.
                 $data['receivable_account_id'] = $invoice->receivable_account_id;
                 $data['discount_account_id'] = $invoice->discount_account_id;
+            } else {
+                // Back off the account the invoice was posted to (its territory's payable account), so each shop's debt stays its own.
+                $data['territory_id'] = $invoice->territory_id;
+                $data['payable_account_id'] = $invoice->payable_account_id ?: Company::query()->whereKey($invoice->company_id)->value('default_payable_account_id');
             }
             if (empty($data['taxes'])) {
                 $data['taxes'] = DB::table('invoice_taxes')->where(['parent_type' => $this->invoiceType(), 'parent_id' => $invoice->id])->orderBy('idx')

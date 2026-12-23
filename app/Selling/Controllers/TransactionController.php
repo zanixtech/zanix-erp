@@ -154,6 +154,12 @@ abstract class TransactionController extends DocumentController
         return false;
     }
 
+    /** Purchase invoices post to the territory's payable account (returns: their invoice's). */
+    protected function postsPayable(): bool
+    {
+        return false;
+    }
+
     /** Sales invoice and return lines keep their share of the invoice discount, to book it to a discount account. */
     protected function keepsDiscountShare(): bool
     {
@@ -269,6 +275,12 @@ abstract class TransactionController extends DocumentController
                     $data['paid_now_method_id'] = $territory->payment_method_id;
                 }
             }
+        } elseif ($this->postsPayable()) {
+            // A purchase is for a territory (a shop): the one chosen on it, else the supplier's; what is owed goes to
+            // that territory's payable account (Hunar, 2026-12-23). Unlike a sale, a supplier can serve several shops.
+            $data['territory_id'] = filled($data['territory_id'] ?? null) ? $data['territory_id'] : $party?->territory_id;
+            $territory = PartyAccounts::territory($company->id, filled($data['territory_id']) ? (int) $data['territory_id'] : null);
+            $data['payable_account_id'] = PartyAccounts::payable($company, filled($data['territory_id']) ? (int) $data['territory_id'] : null);
         }
         $data['cost_center_id'] = ($data['cost_center_id'] ?? null) ?: $company->default_cost_center_id;
 
@@ -423,12 +435,18 @@ abstract class TransactionController extends DocumentController
      */
     public function defaultsFor(string $field, mixed $value, array $context): array
     {
+        $company = filled($context['company_id'] ?? null) ? Company::query()->find($context['company_id'])
+            : (Company::query()->count() === 1 ? Company::query()->first() : null);
+        // A purchase invoice: the payable account of the territory chosen (or the supplier's, which the form fetches).
+        if ($this->postsPayable() && $company && in_array($field, [$this->partyField(), 'territory_id'], true)) {
+            $territory = $field === 'territory_id' ? $value : DB::table('suppliers')->where('id', $value)->value('territory_id');
+
+            return ['payable_account_id' => PartyAccounts::payable($company, filled($territory) ? (int) $territory : null)];
+        }
         if ($this->kind() !== 'sales' || $field !== $this->partyField() || $this instanceof ReturnController) {
             return [];
         }
         $customer = DB::table('customers')->find($value);
-        $company = filled($context['company_id'] ?? null) ? Company::query()->find($context['company_id'])
-            : (Company::query()->count() === 1 ? Company::query()->first() : null);
         if (! $customer || ! $company) {
             return [];
         }

@@ -111,7 +111,7 @@ abstract class InvoiceController extends TransactionController
     {
         parent::beforeSubmit($document);
         $company = Company::query()->findOrFail($document->company_id);
-        $account = $this->kind() === 'sales' ? ($document->receivable_account_id ?: $company->default_receivable_account_id) : $company->default_payable_account_id;
+        $account = $this->kind() === 'sales' ? ($document->receivable_account_id ?: $company->default_receivable_account_id) : ($document->payable_account_id ?: $company->default_payable_account_id);
         if (! $account) {
             throw ValidationException::withMessages(['company_id' => $this->kind() === 'sales'
                 ? __('Set the company\'s receivable account (Setup → Company → Selling and Buying) first.')

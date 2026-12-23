@@ -35,6 +35,11 @@ class PurchaseInvoiceController extends InvoiceController
         return 'expense_account_id';
     }
 
+    protected function postsPayable(): bool
+    {
+        return true;
+    }
+
     /** A line received with a Purchase Receipt, or ordered from a company that receives with receipts, waits on "received not billed". */
     private function viaReceipt(array|object $row, array|Document $invoice, Company $company): bool
     {
@@ -161,7 +166,8 @@ class PurchaseInvoiceController extends InvoiceController
                 ->where('suppliers.id', $invoice->supplier_id)->value('tax_withholding_categories.account_id');
             $lines[] = ['account_id' => (int) $account, 'debit' => '0', 'credit' => $withheld, 'cost_center_id' => $invoice->cost_center_id, 'remarks' => __('Tax withheld')];
         }
-        $lines[] = ['account_id' => (int) $company->default_payable_account_id, 'debit' => '0', 'credit' => bcsub($total, $withheld, 3),
+        // What is owed goes to the account kept on the invoice: its territory's payable account, or the company's.
+        $lines[] = ['account_id' => (int) ($invoice->payable_account_id ?: $company->default_payable_account_id), 'debit' => '0', 'credit' => bcsub($total, $withheld, 3),
             'party_type' => 'supplier', 'party_id' => (int) $invoice->supplier_id, 'cost_center_id' => $invoice->cost_center_id];
 
         $this->ledger->post($invoice, $company->id, $date, array_values(array_filter($lines, fn ($l) => bccomp($l['debit'], '0', 3) || bccomp($l['credit'], '0', 3))), auth()->user());

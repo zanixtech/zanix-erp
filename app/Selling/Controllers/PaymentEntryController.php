@@ -141,6 +141,7 @@ class PaymentEntryController extends DocumentController
             $cleared = bcadd($cleared, $ref['base_allocated'], 3);
             $data['references'][$i] = $ref;
         }
+        [$data['territory_id'], $data['payable_account_id']] = $receive ? [null, null] : $this->payableAccount($data, $company);
         $data['total_allocated'] = $applied;
         $data['exchange_difference'] = bcsub($applied, $cleared, 3);
         $data['unallocated_amount'] = bcsub($available, $applied, 3);
@@ -183,6 +184,11 @@ class PaymentEntryController extends DocumentController
             return ['options' => [], 'empty' => __('You don\'t have permission to see :doctype. Ask an administrator for it, or type the invoice number.', ['doctype' => $invoiceType->displayLabel()])];
         }
         $query = $this->openInvoices($receive, $company, $party)->whereNotIn('i.name', $taken);
+        // Paying a supplier: only invoices owed in the payment's payable account (its territory's, or the first invoice's).
+        $payable = $receive ? null : $this->payableAccount($values, $companyModel = Company::query()->findOrFail($company))[1];
+        if (! $receive) {
+            $this->owedIn($query, $payable, $companyModel);
+        }
         if (($allowed = $permissions->allowedIds($user, $invoiceType)) !== null) {
             $query->whereIn('i.id', $allowed);
         }
@@ -197,8 +203,11 @@ class PaymentEntryController extends DocumentController
                 return ['options' => []];
             }
             $none = ! $this->openInvoices($receive, $company, $party)->exists();
+            $elsewhere = ! $none && ! $receive && ! $this->owedIn($this->openInvoices($receive, $company, $party), $payable, $companyModel)->exists();
 
             return ['options' => [], 'empty' => match (true) {
+                $elsewhere => __('Nothing is owed to this supplier in :account. Their unpaid invoices are another territory\'s: choose that territory.', [
+                    'account' => DB::table('accounts')->where('id', $payable ?? 0)->value('account_name')]),
                 ! $none => __('Every unpaid invoice of theirs is already in the table.'),
                 $receive => __('This customer has nothing outstanding: no unpaid or partly paid invoices.'),
                 default => __('Nothing is owed to this supplier: no unpaid or partly paid invoices.'),
@@ -251,7 +260,12 @@ class PaymentEntryController extends DocumentController
         if (bccomp($available, '0', 3) <= 0) {
             throw ValidationException::withMessages(['references' => __('Enter the amount received under Money first: Auto allocate shares it out over the oldest invoices.')]);
         }
-        $names = $this->openInvoices($receive, (int) $company->id, $party)->pluck('i.name');
+        $open = $this->openInvoices($receive, (int) $company->id, $party);
+        $names = ($receive ? $open : $this->owedIn($open, self::id($money['payable_account_id'] ?? null), $company))->pluck('i.name');
+        if ($names->isEmpty() && ! $receive && $this->openInvoices($receive, (int) $company->id, $party)->exists()) {
+            throw ValidationException::withMessages(['references' => __('Nothing is owed to this supplier in :account. Their unpaid invoices are another territory\'s: choose that territory.', [
+                'account' => DB::table('accounts')->where('id', self::id($money['payable_account_id'] ?? null) ?? 0)->value('account_name')])]);
+        }
         if ($names->isEmpty()) {
             throw ValidationException::withMessages(['references' => $receive
                 ? __('This customer has nothing outstanding: no unpaid or partly paid invoices.') : __('Nothing is owed to this supplier: no unpaid or partly paid invoices.')]);
@@ -333,6 +347,13 @@ class PaymentEntryController extends DocumentController
                 $errors["references.{$i}.reference_name"] = __('Row :n: :name is owed in account :account, but the customer\'s receivable account is now another one. Pay it with a journal entry, or set the customer\'s account back.', [
                     'n' => $n, 'name' => $invoice->name, 'account' => DB::table('accounts')->where('id', $invoice->receivable_account_id)->value('account_name')]);
             }
+            // Paying a supplier: one payable account per payment, so each shop's debt comes off its own account.
+            $payable = $receive ? null : self::payableOf($invoice, $company);
+            if (! $receive && $payable !== self::id($data['payable_account_id'] ?? null)) {
+                $errors["references.{$i}.reference_name"] = __('Row :n: :name is owed in :account, but this payment pays from :other (the first invoice\'s). Pay each territory\'s invoices with a payment of their own.', [
+                    'n' => $n, 'name' => $invoice->name, 'account' => DB::table('accounts')->where('id', $payable)->value('account_name'),
+                    'other' => DB::table('accounts')->where('id', self::id($data['payable_account_id'] ?? null) ?? 0)->value('account_name')]);
+            }
             $allocated = (string) ($ref['allocated_amount'] ?? '0');
             if (! Decimal::is($ref['allocated_amount'] ?? null) || bccomp($allocated, '0', 3) <= 0) {
                 $errors["references.{$i}.allocated_amount"] = __('Row :n: nothing is left of the payment for this invoice. Remove the row or pay more.', ['n' => $n]);
@@ -411,8 +432,9 @@ class PaymentEntryController extends DocumentController
 
         $cleared = $this->documents->rows($document, 'references')->reduce(fn (string $s, $r) => bcadd($s, (string) $r->base_allocated, 3), '0');
         $partyAmount = bcadd($cleared, (string) $document->unallocated_amount, 3);
-        // A customer's money comes off their own receivable account (spec §6.3), as their invoices were posted to it.
-        $lines[] = ['account_id' => (int) ($receive ? PartyAccounts::receivable($company, (int) $document->customer_id) : $company->default_payable_account_id),
+        // A customer's money comes off their own receivable account (spec §6.3), as their invoices were posted to it;
+        // a supplier's off the payable account their invoices (or the payment's territory) use.
+        $lines[] = ['account_id' => (int) ($receive ? PartyAccounts::receivable($company, (int) $document->customer_id) : ($document->payable_account_id ?: $company->default_payable_account_id)),
             'debit' => $receive ? '0' : $partyAmount, 'credit' => $receive ? $partyAmount : '0', 'cost_center_id' => $company->default_cost_center_id] + $party;
 
         // Receive: more company money than booked is a gain. Pay: paying more than booked is a loss.
@@ -531,6 +553,40 @@ class PaymentEntryController extends DocumentController
         $id = filter_var($value, FILTER_VALIDATE_INT);
 
         return $id === false || $id <= 0 ? null : $id;
+    }
+
+    /**
+     * Paying a supplier (Hunar, 2026-12-23): the payable account the debt comes off, with its territory. Paying
+     * invoices: the account they were posted to (the first one's; validate() makes the others match). Paying
+     * on account: the territory chosen, else the supplier's, and its payable account, else the company's.
+     *
+     * @return array{0: ?int, 1: ?int} [territory, payable account]
+     */
+    private function payableAccount(array $data, Company $company): array
+    {
+        foreach ($data['references'] ?? [] as $ref) {
+            if ($invoice = $this->invoice(false, $ref['reference_name'] ?? '', (int) $company->id)) {
+                return [$invoice->territory_id ? (int) $invoice->territory_id : null, self::payableOf($invoice, $company)];
+            }
+        }
+        $territory = self::id($data['territory_id'] ?? null)
+            ?? (($supplier = self::id($data['supplier_id'] ?? null)) ? (int) DB::table('suppliers')->where('id', $supplier)->value('territory_id') ?: null : null);
+
+        return [$territory, PartyAccounts::payable($company, $territory)];
+    }
+
+    /** Keeps the purchase invoices owed in this payable account (those from before territories had one: in the company's). */
+    private function owedIn($query, ?int $account, Company $company)
+    {
+        return $query->whereRaw('coalesce(i.payable_account_id, ?) = ?', [$company->default_payable_account_id ?: 0, $account ?? 0]);
+    }
+
+    /** The payable account a purchase invoice was posted to (one from before territories had them: the company's). */
+    private static function payableOf(object $invoice, Company $company): ?int
+    {
+        $account = $invoice->payable_account_id ?: $company->default_payable_account_id;
+
+        return $account ? (int) $account : null;
     }
 
     private function invoice(bool $receive, string $name, int $companyId): ?object

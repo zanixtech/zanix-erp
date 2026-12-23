@@ -14,7 +14,9 @@ use Illuminate\Validation\ValidationException;
  * unallocated part and a return's credit left on the account both already sit
  * on the party's account, so using them on an invoice posts nothing: it only
  * lowers what the invoice still owes and what is left of the advance or credit.
- * Kept to the company's currency, where no exchange difference can arise.
+ * Kept to the company's currency, where no exchange difference can arise, and,
+ * for suppliers, to one payable account (Hunar, 2026-12-23): a shop's credit
+ * isn't used on another shop's invoices, as nothing would move it between them.
  */
 class Credits
 {
@@ -23,11 +25,13 @@ class Credits
     {
         $sales = $invoiceType === 'sales_invoice';
         $party = $sales ? 'customer_id' : 'supplier_id';
-        $currency = Company::query()->whereKey($invoice->company_id)->value('default_currency_id');
+        $company = Company::query()->findOrFail($invoice->company_id);
+        $currency = $company->default_currency_id;
+        $sameAccount = fn ($q) => $sales ? $q : self::owedIn($q, $invoice->payable_account_id ?? null, $company);
 
         $payments = DB::table('payment_entries')
             ->where(['company_id' => $invoice->company_id, $party => $invoice->{$party}, 'docstatus' => 1, 'payment_type' => $sales ? 'Receive' : 'Pay'])
-            ->whereRaw('unallocated_amount - advance_used > 0')
+            ->whereRaw('unallocated_amount - advance_used > 0')->tap($sameAccount)
             ->get(['id', 'name', 'posting_date', DB::raw('unallocated_amount - advance_used as left_amount')])
             ->map(fn ($p) => ['payment_entry', (int) $p->id, $p->name, (string) $p->posting_date, (string) $p->left_amount]);
 
@@ -35,7 +39,7 @@ class Credits
         $returns = DB::table($kind.'s')
             ->where(['company_id' => $invoice->company_id, $party => $invoice->{$party}, 'docstatus' => 1, 'refund_mode' => 'Credit on account', 'currency_id' => $currency])
             // A purchase return's share of the tax withheld isn't the supplier's to give back.
-            ->whereRaw(($left = $sales ? 'grand_total - applied_to_invoice - credit_used' : 'grand_total - withheld_share - applied_to_invoice - credit_used').' > 0')
+            ->whereRaw(($left = $sales ? 'grand_total - applied_to_invoice - credit_used' : 'grand_total - withheld_share - applied_to_invoice - credit_used').' > 0')->tap($sameAccount)
             ->get(['id', 'name', 'posting_date', DB::raw($left.' as left_amount')])
             ->map(fn ($r) => [$kind, (int) $r->id, $r->name, (string) $r->posting_date, (string) $r->left_amount]);
 
@@ -102,6 +106,7 @@ class Credits
             // Invoices first, then the payment: the same order as apply(), so the two never deadlock.
             $ids = DB::table($type.'s')
                 ->where(['company_id' => $source->company_id, $party => $source->{$party}, 'docstatus' => 1, 'currency_id' => $currency])
+                ->tap(fn ($q) => $sales ? $q : self::owedIn($q, $source->payable_account_id ?? null, Company::query()->findOrFail($source->company_id)))
                 ->where('outstanding_amount', '>', 0)->orderBy('id')->lockForUpdate()->pluck('id');
             if ($ids->isEmpty()) {
                 throw ValidationException::withMessages(['docstatus' => __('There is nothing to use the credit on: the :party has no unpaid invoices in the company\'s currency.', ['party' => $sales ? __('customer') : __('supplier')])]);
@@ -133,6 +138,14 @@ class Credits
 
             return $paid;
         });
+    }
+
+    /** Keeps the supplier documents owed in this payable account (those from before territories had one: in the company's). */
+    private static function owedIn($query, mixed $account, Company $company)
+    {
+        $default = (int) ($company->default_payable_account_id ?: 0);
+
+        return $query->whereRaw('coalesce(payable_account_id, ?) = ?', [$default, (int) ($account ?: $default)]);
     }
 
     /** A cancelled invoice gives back the advances and credit it used. */

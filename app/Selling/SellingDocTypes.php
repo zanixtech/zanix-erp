@@ -60,7 +60,7 @@ final class SellingDocTypes
                     ->description('Tick it when other territories go inside this one, e.g. Erbil holding its zones.'),
                 Field::section('accounts_section', 'Accounts'),
                 Field::table('accounts', 'territory_account', 'Accounts')
-                    ->description('Per company: the accounts its sales post to. A territory without a row uses the one above it (Erbil Zone 1 uses Erbil\'s).'),
+                    ->description('Per company: the accounts its sales and purchases post to. A territory without a row uses the one above it (Erbil Zone 1 uses Erbil\'s).'),
             ]));
 
         $registry->register('territory_account', fn () => DocTypeDefinition::make('territory_account', 'territory_accounts')
@@ -75,6 +75,8 @@ final class SellingDocTypes
                     ->description('The cost of what its invoices and delivery notes take out of stock.'),
                 Field::link('discount_account_id', 'account', 'Discount Account')->linkFilters(['is_group' => false])
                     ->description('An invoice discount is booked here, and the sale at its full amount. Empty: the discount is taken off the sale.'),
+                Field::link('payable_account_id', 'account', 'Payable Account')->linkFilters(['is_group' => false, 'root_type' => 'Liability'])
+                    ->description('What it owes its suppliers (e.g. Newroz Creditors): its purchase invoices, returns and supplier payments post here. Empty: the company\'s payable account.'),
                 Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false])->description('For documents that don\'t choose one.'),
                 Field::link('payment_method_id', 'payment_method', 'Cash Payment Method')->linkFilters(['is_enabled' => true])
                     ->description('Where its customers\' money goes (e.g. Erbil Cash) when a payment, an amount paid now or a refund doesn\'t say how.'),
@@ -164,6 +166,8 @@ final class SellingDocTypes
             ->fields([
                 Field::data('supplier_name', 'Supplier Name')->required()->translatable()->inListView()->inSearch(),
                 Field::link('supplier_group_id', 'supplier_group', 'Supplier Group')->required()->inListView()->inFilter(),
+                Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()
+                    ->description('The shop or area that usually buys from them. Their purchase invoices start with it; one can choose another.'),
                 Field::select('party_type', ['Company', 'Individual'], 'Type')->required()->default('Company')->inFilter(),
                 Field::data('tax_id', 'Tax ID')->length(40)->inSearch()->description('The unified tax number issued by the tax office.'),
                 Field::column('column_break_1'),
@@ -277,7 +281,9 @@ final class SellingDocTypes
                     $kind === 'purchase' ? Field::data('bill_no', 'Supplier Invoice No.')->inSearch() : null,
                     $kind === 'purchase' ? Field::make('bill_date', FieldType::Date, 'Supplier Invoice Date') : null,
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
-                    $kind === 'sales' ? Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()->fetchFrom('customer_id.territory_id')->readOnly()->description('The customer\'s territory.') : null,
+                    $kind === 'sales' ? Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()->fetchFrom('customer_id.territory_id')->readOnly()->description('The customer\'s territory.')
+                        : Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()->fetchFrom('supplier_id.territory_id')
+                            ->description('The shop or area this purchase is for: what is owed goes to its payable account. Empty: the supplier\'s territory.'),
                     Field::column('column_break_1'),
                     Field::link('currency_id', 'currency', 'Currency')->description('Empty: the price list\'s currency.'),
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')
@@ -297,7 +303,9 @@ final class SellingDocTypes
                         Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->description('Instead of a %: an amount off the whole document.'),
                         Field::link('discount_account_id', 'account', 'Discount Account')->readOnly()->description('From the territory: the discount is booked here, and the sale at its full amount.'),
                         Field::link('receivable_account_id', 'account', 'Receivable Account')->readOnly()->description('The customer\'s account, or the company\'s.'),
-                    ] : []),
+                    ] : [
+                        Field::link('payable_account_id', 'account', 'Payable Account')->readOnly()->description('The territory\'s payable account, or the company\'s.'),
+                    ]),
                     Field::section('taxes_section', 'Taxes'),
                     Field::table('taxes', 'invoice_tax', 'Taxes')->description('Filled from the tax template; change rates here for this invoice only.'),
                     Field::section('totals_section', 'Totals'),
@@ -558,6 +566,9 @@ final class SellingDocTypes
                     ->description('Receive: money from a customer. Pay: money to a supplier.'),
                 Field::link('customer_id', 'customer', 'Customer')->inListView()->inFilter(),
                 Field::link('supplier_id', 'supplier', 'Supplier')->inListView()->inFilter(),
+                Field::link('territory_id', 'territory', 'Territory')->inFilter()->fetchFrom('supplier_id.territory_id')
+                    ->description('Paying a supplier: the shop or area whose debt this pays, from its payable account. Empty: the invoices\' territory, or the supplier\'s.'),
+                Field::link('payable_account_id', 'account', 'Payable Account')->readOnly()->description('Paying a supplier: the account the debt comes off (its invoices\').'),
                 Field::make('party_outstanding', FieldType::Currency, 'Outstanding Balance')->readOnly()
                     ->description('What the customer (or supplier) still owes on their invoices, in the company\'s currency, before this payment.'),
                 Field::make('open_invoices', FieldType::Int, 'Open Invoices')->readOnly()->description('How many of their invoices are unpaid or partly paid.'),
@@ -803,7 +814,8 @@ final class SellingDocTypes
                         ->description('The customer has no receipt: priced at today\'s price, and always approved by a manager\'s PIN.')] : []),
                     Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
-                    ...($kind === 'sales' ? [Field::link('territory_id', 'territory', 'Territory')->inFilter()->description('Empty: the invoice\'s territory, or the customer\'s.')] : []),
+                    $kind === 'sales' ? Field::link('territory_id', 'territory', 'Territory')->inFilter()->description('Empty: the invoice\'s territory, or the customer\'s.')
+                        : Field::link('territory_id', 'territory', 'Territory')->inFilter()->readOnly()->description('The invoice\'s territory.'),
                     Field::column('column_break_1'),
                     Field::select('refund_mode', ['Credit on account', 'Refund'], 'Settle As')->required()->default('Credit on account')->inListView()->inFilter()
                         ->description($kind === 'sales'
@@ -834,7 +846,9 @@ final class SellingDocTypes
                     ...($kind === 'sales' ? [
                         Field::link('receivable_account_id', 'account', 'Receivable Account')->readOnly(),
                         Field::link('discount_account_id', 'account', 'Discount Account')->readOnly()->hidden(),
-                    ] : []),
+                    ] : [
+                        Field::link('payable_account_id', 'account', 'Payable Account')->readOnly()->description('The invoice\'s: what is owed to the supplier comes off it.'),
+                    ]),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->hidden(),
                     ...($kind === 'sales' ? [
                         Field::section('approval_section', 'Manager Approval'),

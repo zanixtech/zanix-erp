@@ -93,8 +93,10 @@ class PurchaseReturnController extends ReturnController
             $lines[] = ['account_id' => (int) $account, 'debit' => $withheld, 'credit' => '0', 'cost_center_id' => $return->cost_center_id, 'remarks' => __('Tax withheld')];
         }
         $owed = bcsub($total, $withheld, 3);
-        $lines[] = ['account_id' => (int) $company->default_payable_account_id, 'debit' => $owed, 'credit' => '0', 'cost_center_id' => $return->cost_center_id] + $party;
-        $lines = [...$lines, ...$this->refundLines($return, $company, $owed, $party, (string) $company->default_payable_account_id)];
+        // Off the payable account its invoice was posted to (the invoice's territory's, or the company's).
+        $payable = (string) ($return->payable_account_id ?: $company->default_payable_account_id);
+        $lines[] = ['account_id' => (int) $payable, 'debit' => $owed, 'credit' => '0', 'cost_center_id' => $return->cost_center_id] + $party;
+        $lines = [...$lines, ...$this->refundLines($return, $company, $owed, $party, $payable)];
 
         $this->ledger->post($return, $company->id, $date, array_values(array_filter($lines, fn ($l) => bccomp($l['debit'], '0', 3) || bccomp($l['credit'], '0', 3))), auth()->user());
         DB::table('purchase_returns')->where('id', $return->getKey())->update(['base_grand_total' => $total]);

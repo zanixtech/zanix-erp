@@ -2842,7 +2842,18 @@
     "This attribute has no values yet. Add them under Items → Item Attribute.": "ئەم تایبەتمەندییە هێشتا هیچ بەهایەکی نییە. لە کاڵاکان ← تایبەتمەندی کاڵا زیادیان بکە.",
     "several values: leave empty to fill in on each row": "چەند بەها: بەتاڵی بهێڵەوە بۆ پڕکردنەوە لە هەر ڕیزێکدا",
     "Tick at least one value to combine.": "لانیکەم یەک بەها نیشانە بکە بۆ تێکەڵکردن.",
-    "That makes :count rows, more than :max at once. Untick some values.": "ئەمە :count ڕیز دروست دەکات، زیاتر لە :max لە یەک جاردا. هەندێک بەها لابەرە."
+    "That makes :count rows, more than :max at once. Untick some values.": "ئەمە :count ڕیز دروست دەکات، زیاتر لە :max لە یەک جاردا. هەندێک بەها لابەرە.",
+    "Per company: the accounts its sales and purchases post to. A territory without a row uses the one above it (Erbil Zone 1 uses Erbil's).": "بۆ هەر کۆمپانیایەک: ئەو هەژمارانەی فرۆشتن و کڕینەکانی تێدا تۆمار دەکرێن. ناوچەیەک کە ڕیزی نییە هی ناوچەکەی سەرووی خۆی بەکاردەهێنێت (ناوچەی ١ی هەولێر هی هەولێر بەکاردەهێنێت).",
+    "What it owes its suppliers (e.g. Newroz Creditors): its purchase invoices, returns and supplier payments post here. Empty: the company's payable account.": "ئەوەی قەرزاری دابینکەرەکانیەتی (بۆ نموونە قەرزدەرانی نەورۆز): پسوولەی کڕین و گەڕاندنەوە و پارەدانەکانی بۆ دابینکەران لێرە تۆمار دەکرێن. بەتاڵ: هەژماری قەرزدەرانی کۆمپانیا.",
+    "The shop or area that usually buys from them. Their purchase invoices start with it; one can choose another.": "ئەو دوکان یان ناوچەیەی بەزۆری لێیان دەکڕێت. پسوولەی کڕینەکانیان بەمەوە دەست پێدەکەن؛ دەتوانرێت یەکێکی تر هەڵبژێردرێت.",
+    "The shop or area this purchase is for: what is owed goes to its payable account. Empty: the supplier's territory.": "ئەو دوکان یان ناوچەیەی ئەم کڕینە بۆیەتی: قەرزەکە دەچێتە هەژماری قەرزدەرانی ئەو. بەتاڵ: ناوچەی دابینکەرەکە.",
+    "The territory's payable account, or the company's.": "هەژماری قەرزدەرانی ناوچەکە، یان هی کۆمپانیا.",
+    "The invoice's territory.": "ناوچەی پسوولەکە.",
+    "The invoice's: what is owed to the supplier comes off it.": "هی پسوولەکە: قەرزی دابینکەرەکە لەمە کەم دەکرێتەوە.",
+    "Paying a supplier: the shop or area whose debt this pays, from its payable account. Empty: the invoices' territory, or the supplier's.": "پارەدان بە دابینکەر: ئەو دوکان یان ناوچەیەی ئەم پارەیە قەرزەکەی دەداتەوە، لە هەژماری قەرزدەرانی ئەو. بەتاڵ: ناوچەی پسوولەکان، یان هی دابینکەرەکە.",
+    "Paying a supplier: the account the debt comes off (its invoices').": "پارەدان بە دابینکەر: ئەو هەژمارەی قەرزەکەی لێ کەم دەکرێتەوە (هی پسوولەکانی).",
+    "Row :n: :name is owed in :account, but this payment pays from :other (the first invoice's). Pay each territory's invoices with a payment of their own.": "ڕیزی :n: قەرزی :name لە :account دایە، بەڵام ئەم پارەدانە لە :other دەدات (هی یەکەم پسوولە). پسوولەکانی هەر ناوچەیەک بە پارەدانێکی جیا بدە.",
+    "Nothing is owed to this supplier in :account. Their unpaid invoices are another territory's: choose that territory.": "هیچ قەرزێک بۆ ئەم دابینکەرە لە :account دا نییە. پسوولە نەدراوەکانیان هی ناوچەیەکی ترن: ئەو ناوچەیە هەڵبژێرە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

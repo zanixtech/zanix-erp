@@ -135,7 +135,9 @@ class History
                     // The account it was posted to, and where its discount was booked (ERPNext's discount accounting).
                     'receivable_account_id' => $this->links->get('Account', $r->debit_to ?? null),
                     'discount_account_id' => $this->links->get('Account', $r->additional_discount_account ?? null),
-                ] : []);
+                ] : [
+                    'payable_account_id' => $this->links->get('Account', $r->credit_to ?? null), // ERPNext's "Credit To"
+                ]);
                 if ($return) {
                     $applied = bcsub($this->abs($grand), $this->abs($r->outstanding_amount), 3);
                     $against = $this->links->get($doctype, $r->return_against);

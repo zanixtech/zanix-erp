@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
  * Which accounts a sale uses (spec §6.3, as in ERPNext): a customer's own
  * receivable account for the company, else the company's; and a territory's
  * accounts for the company, from the territory itself or the nearest
- * territory above it that has them.
+ * territory above it that has them. Purchases (Hunar, 2026-12-23): the
+ * territory's payable account, else the company's.
  */
 final class PartyAccounts
 {
@@ -20,6 +21,14 @@ final class PartyAccounts
             ->value('receivable_account_id') : null;
 
         return $own ? (int) $own : ($company->default_receivable_account_id ? (int) $company->default_receivable_account_id : null);
+    }
+
+    /** What a purchase for this territory owes is kept in: the territory's payable account (or the nearest above it with one), else the company's. */
+    public static function payable(Company $company, ?int $territoryId): ?int
+    {
+        $own = self::territory($company->id, $territoryId)?->payable_account_id;
+
+        return $own ? (int) $own : ($company->default_payable_account_id ? (int) $company->default_payable_account_id : null);
     }
 
     /** The territory's accounts row for this company: its own, or the nearest territory above it with one. */
