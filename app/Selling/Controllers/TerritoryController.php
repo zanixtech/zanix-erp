@@ -26,7 +26,7 @@ class TerritoryController extends DocumentController
                 $errors["accounts.{$i}.company_id"] = __('Row :n: this company already has a row (:first).', ['n' => $n, 'first' => $seen[$company]]);
             }
             $seen[$company] = $n;
-            foreach (['receivable_account_id', 'income_account_id', 'cogs_account_id', 'discount_account_id', 'payable_account_id'] as $field) {
+            foreach (['receivable_account_id', 'income_account_id', 'cogs_account_id', 'discount_account_id', 'payable_account_id', 'expense_account_id'] as $field) {
                 $account = filled($row[$field] ?? null) ? DB::table('accounts')->find($row[$field]) : null;
                 if ($account && ((int) $account->company_id !== $company || $account->is_group)) {
                     $errors["accounts.{$i}.{$field}"] = __('Row :n: choose an account of that company that isn\'t a group.', ['n' => $n]);

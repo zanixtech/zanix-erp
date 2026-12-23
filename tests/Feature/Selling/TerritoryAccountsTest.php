@@ -133,7 +133,7 @@ class TerritoryAccountsTest extends MetadataTestCase
             ->flatMap(fn (array $tab) => collect($tab['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1)))->firstWhere('name', 'accounts');
 
         $this->assertSame(['company_id', 'receivable_account_id', 'income_account_id'], array_column($accounts['columns'], 'name'));
-        $this->assertSame(['company_id', 'receivable_account_id', 'income_account_id', 'cogs_account_id', 'discount_account_id', 'payable_account_id', 'warehouse_id', 'payment_method_id',
+        $this->assertSame(['company_id', 'receivable_account_id', 'income_account_id', 'cogs_account_id', 'discount_account_id', 'payable_account_id', 'expense_account_id', 'warehouse_id', 'payment_method_id',
             'discount_percentage', 'discount_amount'], array_column($accounts['rowFields'], 'name'), 'Cost of goods, discount, warehouse and cash can be seen and changed');
     }
 

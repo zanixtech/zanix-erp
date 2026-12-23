@@ -337,6 +337,11 @@ abstract class TransactionController extends DocumentController
                 // The territory's sales account always wins, as in NLD's ERPNext (Hunar, 2026-12-14); a returned line keeps its invoice's.
                 $own = $this->kind() === 'sales' && $territory?->income_account_id && blank($row['invoice_detail_id'] ?? null) ? $territory->income_account_id : null;
                 $row[$field] = $own ?: (($row[$field] ?? null) ?: $this->defaultAccount($company, $item, $defaults, ! empty($data['update_stock'])));
+                // A purchase line of an item without stock that neither it nor the item gives an account: the territory's expense
+                // account (Hunar, 2026-12-23), so each shop's expenses stay apart. Stock items keep going to stock.
+                if ($this->postsPayable() && ! $item->is_stock_item && blank($row[$field]) && $territory?->expense_account_id) {
+                    $row[$field] = $territory->expense_account_id;
+                }
             }
             if ($this->kind() === 'sales' && $territory?->cogs_account_id && $this->hasCogsAccount() && blank($row['invoice_detail_id'] ?? null)) {
                 $row['expense_account_id'] = $territory->cogs_account_id;

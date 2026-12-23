@@ -77,6 +77,8 @@ final class SellingDocTypes
                     ->description('An invoice discount is booked here, and the sale at its full amount. Empty: the discount is taken off the sale.'),
                 Field::link('payable_account_id', 'account', 'Payable Account')->linkFilters(['is_group' => false, 'root_type' => 'Liability'])
                     ->description('What it owes its suppliers (e.g. Newroz Creditors): its purchase invoices, returns and supplier payments post here. Empty: the company\'s payable account.'),
+                Field::link('expense_account_id', 'account', 'Expense Account')->linkFilters(['is_group' => false, 'root_type' => 'Expense'])
+                    ->description('Its purchase invoice lines of items that don\'t keep stock go here when neither the line nor the item chooses an account.'),
                 Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false])->description('For documents that don\'t choose one.'),
                 Field::link('payment_method_id', 'payment_method', 'Cash Payment Method')->linkFilters(['is_enabled' => true])
                     ->description('Where its customers\' money goes (e.g. Erbil Cash) when a payment, an amount paid now or a refund doesn\'t say how.'),

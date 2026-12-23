@@ -39,6 +39,8 @@ class SupplierTerritoryAccountsTest extends MetadataTestCase
 
     private int $supplier;
 
+    private int $newrozExpenses;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -46,7 +48,8 @@ class SupplierTerritoryAccountsTest extends MetadataTestCase
 
         $this->newrozCreditors = $this->account('2111', 'Newroz Creditors', '2110', 'Liability');
         $this->classicCreditors = $this->account('2112', 'Classic Creditors', '2110', 'Liability');
-        $this->newroz = $this->territory('Newroz', true, [['company_id' => $this->company->id, 'payable_account_id' => $this->newrozCreditors]]);
+        $this->newrozExpenses = $this->account('5301', 'Newroz Expenses', '5300', 'Expense');
+        $this->newroz = $this->territory('Newroz', true, [['company_id' => $this->company->id, 'payable_account_id' => $this->newrozCreditors, 'expense_account_id' => $this->newrozExpenses]]);
         $this->newrozZone = $this->territory('Newroz Upstairs', false, [], $this->newroz);
         $this->classic = $this->territory('Classic', false, [['company_id' => $this->company->id, 'payable_account_id' => $this->classicCreditors]]);
         $this->main = (int) DB::table('warehouses')->where('warehouse_name', 'like', 'Main Store%')->value('id');
@@ -158,6 +161,35 @@ class SupplierTerritoryAccountsTest extends MetadataTestCase
         $this->assertSame([$this->newroz, $this->newrozCreditors], [(int) $return->territory_id, (int) $return->payable_account_id], 'The invoice\'s, not the supplier\'s new territory');
         $this->assertSame(['120000.000', '0.000'], $this->gl($return)['2111']);
         $this->assertSame('280000.000', $this->balance($this->newrozCreditors, true));
+    }
+
+    public function test_a_purchase_line_without_an_account_takes_the_territorys_expense_account(): void
+    {
+        $group = DB::table('item_groups')->where('item_group_name', 'Products')->value('id');
+        $uom = DB::table('uoms')->where('uom_name', 'Piece')->value('id');
+        $cleaning = $this->documents->create(DocType::named('item'), ['name' => 'CLEAN', 'item_name' => 'Cleaning', 'is_stock_item' => false, 'item_group_id' => $group, 'stock_uom_id' => $uom], $this->admin)->id;
+        $rent = $this->documents->create(DocType::named('item'), ['name' => 'RENT', 'item_name' => 'Rent', 'is_stock_item' => false, 'item_group_id' => $group, 'stock_uom_id' => $uom,
+            'item_defaults' => [['company_id' => $this->company->id, 'expense_account_id' => $this->id('5300')]]], $this->admin)->id;
+        $lines = fn (Document $invoice) => $this->documents->rows($invoice, 'items')->map(fn ($r) => (int) $r->expense_account_id)->all();
+
+        $invoice = $this->buy($this->supplier, ['items' => [
+            ['item_id' => $cleaning, 'qty' => '1', 'rate' => '5000'], // nothing chosen: Newroz's
+            ['item_id' => $rent, 'qty' => '1', 'rate' => '7000'], // the item's own
+            ['item_id' => $cleaning, 'qty' => '1', 'rate' => '3000', 'expense_account_id' => $this->id('5400')], // the line's own
+            ['item_id' => $this->fan, 'qty' => '1', 'rate' => '40000'], // a stock item: to stock
+        ]]);
+        $this->assertSame([$this->newrozExpenses, $this->id('5300'), $this->id('5400'), $this->id('1140')], $lines($invoice));
+        $this->assertSame(['5000.000', '0.000'], $this->gl($invoice)['5301']);
+
+        $upstairs = $this->buy($this->supplier('S-UP', $this->newrozZone), ['items' => [['item_id' => $cleaning, 'qty' => '1', 'rate' => '5000']]]);
+        $this->assertSame([$this->newrozExpenses], $lines($upstairs), 'A zone without a row: Newroz\'s');
+
+        try {
+            $this->buy($this->supplier, ['territory_id' => $this->classic, 'items' => [['item_id' => $cleaning, 'qty' => '1', 'rate' => '5000']]]);
+            $this->fail('Classic has no expense account, nor the item');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('items.0.expense_account_id', $e->errors());
+        }
     }
 
     private function buy(int $supplier, array $extra = []): Document
