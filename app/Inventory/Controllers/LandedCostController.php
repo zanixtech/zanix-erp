@@ -4,6 +4,7 @@ namespace App\Inventory\Controllers;
 
 use App\Accounting\GeneralLedger;
 use App\Accounting\Taxes\TaxCalculator;
+use App\Inventory\StockAccounts;
 use App\Inventory\StockLedger;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
@@ -139,7 +140,15 @@ class LandedCostController extends DocumentController
         }
 
         $added = array_reduce($changes, fn (string $s, string $c) => bcadd($s, $c, 3), '0');
-        $lines = [['account_id' => (int) $company->default_inventory_account_id, 'debit' => $added, 'credit' => '0', 'cost_center_id' => $company->default_cost_center_id, 'remarks' => __('Landed costs')]];
+        $byAccount = [];
+        foreach (DB::table('stock_ledger_entries')->whereIn('id', array_keys($changes))->pluck('warehouse_id', 'id') as $id => $warehouseId) {
+            $account = StockAccounts::of($company, (int) $warehouseId);
+            $byAccount[$account] = bcadd($byAccount[$account] ?? '0', (string) $changes[$id], 3);
+        }
+        $lines = [];
+        foreach ($byAccount as $account => $amount) {
+            $lines[] = ['account_id' => (int) $account, 'debit' => $amount, 'credit' => '0', 'cost_center_id' => $company->default_cost_center_id, 'remarks' => __('Landed costs')];
+        }
         foreach ($this->documents->rows($voucher, 'charges') as $charge) {
             $lines[] = ['account_id' => (int) $charge->account_id, 'debit' => '0', 'credit' => (string) $charge->amount, 'cost_center_id' => $company->default_cost_center_id, 'remarks' => $charge->description];
         }

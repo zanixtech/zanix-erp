@@ -3,6 +3,7 @@
 namespace App\Selling;
 
 use App\Inventory\BatchSerial;
+use App\Inventory\StockAccounts;
 use App\Inventory\StockLedger;
 use App\Models\Company;
 use App\Models\Document;
@@ -48,7 +49,7 @@ class StockOut
                 continue;
             }
             $lines[] = ['account_id' => (int) $move['expense_account_id'], 'debit' => $cost, 'credit' => '0', 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
-            $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => '0', 'credit' => $cost, 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
+            $lines[] = ['account_id' => (int) StockAccounts::of($company, $move['warehouse_id']), 'debit' => '0', 'credit' => $cost, 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
         }
 
         return $lines;

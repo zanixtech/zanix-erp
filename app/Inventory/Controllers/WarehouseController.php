@@ -5,11 +5,13 @@ namespace App\Inventory\Controllers;
 use App\Documents\DocumentUrls;
 use App\Forms\Input;
 use App\Inventory\InventoryDocTypes;
+use App\Inventory\StockAccounts;
 use App\Inventory\TreeRules;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
 use App\Models\Account;
+use App\Models\Company;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
@@ -39,6 +41,8 @@ class WarehouseController extends DocumentController
             }
         }
 
+        $this->checkStockAccount($data, $existing, $companyId);
+
         if (! empty($data['is_van'])) {
             if (! empty($data['is_group']) || ! empty($data['is_transit'])) {
                 throw ValidationException::withMessages(['is_van' => __('A sales van holds stock to sell, so it can\'t be a group or in transit.')]);
@@ -57,6 +61,45 @@ class WarehouseController extends DocumentController
             ->when($existing, fn ($q) => $q->where('id', '<>', $existing->getKey()))->exists();
         if ($duplicate) {
             throw ValidationException::withMessages(['warehouse_name' => __('This company already has a warehouse called ":name". Use another name.', ['name' => trim((string) $data['warehouse_name'])])]);
+        }
+    }
+
+    /**
+     * A warehouse's own stock account belongs to its company and holds stock. Once stock has
+     * moved in it (or in a warehouse under it that uses it), the account can't change: the
+     * value already posted would stay on the old one.
+     */
+    private function checkStockAccount(array $data, ?Document $existing, int $companyId): void
+    {
+        $chosen = filled($data['account_id'] ?? null) ? (int) $data['account_id'] : null;
+        if ($chosen !== null) {
+            $account = Account::query()->find($chosen);
+            if (! $account || (int) $account->company_id !== $companyId || $account->is_group || $account->account_type !== 'Stock') {
+                throw ValidationException::withMessages(['account_id' => __('Choose a stock account of this company that is not a group (its account type is Stock).')]);
+            }
+        }
+        if (! $existing || (int) ($existing->account_id ?? 0) === (int) ($chosen ?? 0)) {
+            return;
+        }
+
+        $company = Company::query()->findOrFail($companyId);
+        $before = StockAccounts::of($company, $existing->getKey());
+        $after = $chosen ?? StockAccounts::of($company, $data['parent_warehouse_id'] ?? null ? (int) $data['parent_warehouse_id'] : null);
+        if ($before === $after) {
+            return;
+        }
+        // This warehouse and those under it that take its account.
+        $affected = [$existing->getKey()];
+        for ($level = $affected; $level;) {
+            $level = DB::table('warehouses')->whereIn('parent_warehouse_id', $level)->whereNull('account_id')->pluck('id')->all();
+            $affected = [...$affected, ...$level];
+        }
+        $moved = DB::table('stock_ledger_entries')->join('warehouses', 'warehouses.id', '=', 'stock_ledger_entries.warehouse_id')
+            ->whereIn('stock_ledger_entries.warehouse_id', $affected)->where('stock_ledger_entries.is_cancelled', false)->value('warehouses.warehouse_name');
+        if ($moved) {
+            throw ValidationException::withMessages(['account_id' => __('Stock has already moved in :warehouse, and its value is posted to :account, so the stock account can\'t change now. Set it before the first stock movement, or make a new warehouse with this account and transfer the stock to it: the transfer moves the value.', [
+                'warehouse' => $moved, 'account' => DB::table('accounts')->where('id', $before)->value('account_name') ?? __('the company\'s stock account'),
+            ])]);
         }
     }
 

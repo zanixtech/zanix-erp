@@ -177,6 +177,8 @@ class CompanyStructure
             $this->links->put('Warehouse', $w->name, $this->insert('warehouses', [
                 'warehouse_name' => trim($w->name), 'company_id' => $company->id, 'parent_warehouse_id' => $this->links->get('Warehouse', $w->parent_warehouse),
                 'is_group' => (bool) $w->is_group, 'is_transit' => ($w->warehouse_type ?? null) === 'Transit', 'is_enabled' => ! $w->disabled,
+                // Its own stock account (NLD: "Ranya Stock" on Ranya Warehouse); its stock history was posted there.
+                'account_id' => $this->links->get('Account', $w->account ?? null),
             ]));
             $this->report->count('Warehouses', 1);
         }

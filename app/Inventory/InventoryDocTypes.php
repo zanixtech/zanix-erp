@@ -68,6 +68,8 @@ final class InventoryDocTypes
                 Field::make('is_transit', FieldType::Check, 'In Transit')->inListView()->inFilter()
                     ->description('Goods on the road between warehouses wait here until the receiving side confirms.'),
                 Field::link('branch_id', 'branch', 'Branch')->inFilter()->linkFilters(['company_id' => '$company_id']),
+                Field::link('account_id', 'account', 'Stock Account')->linkFilters(['company_id' => '$company_id', 'is_group' => false, 'account_type' => 'Stock'])
+                    ->description('Where the value of its stock is posted, e.g. a stock account per shop. Empty: its parent warehouse\'s, else the company\'s.'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
                 Field::section('van_section', 'Sales Van'),
                 Field::make('is_van', FieldType::Check, 'Sales Van')->inListView()->inFilter()
