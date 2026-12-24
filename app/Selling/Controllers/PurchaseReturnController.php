@@ -3,6 +3,7 @@
 namespace App\Selling\Controllers;
 
 use App\Inventory\BatchSerial;
+use App\Inventory\StockAccounts;
 use App\Models\Company;
 use App\Models\Document;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +70,7 @@ class PurchaseReturnController extends ReturnController
             $total = bcadd($total, $amount, 3);
             if (isset($values[$r])) {
                 $value = ltrim($values[$r], '-');
-                $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => '0', 'credit' => $value, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
+                $lines[] = ['account_id' => (int) StockAccounts::of($company, $row->warehouse_id ? (int) $row->warehouse_id : null), 'debit' => '0', 'credit' => $value, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
                 if (bccomp($rest = bcsub($amount, $value, 3), '0', 3) !== 0) {
                     $lines[] = ['account_id' => (int) $company->stock_adjustment_account_id, 'debit' => bccomp($rest, '0', 3) < 0 ? ltrim($rest, '-') : '0', 'credit' => bccomp($rest, '0', 3) > 0 ? $rest : '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey()];
                 }

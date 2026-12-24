@@ -3,6 +3,7 @@
 namespace App\Inventory\Controllers;
 
 use App\Accounting\GeneralLedger;
+use App\Inventory\StockAccounts;
 use App\Inventory\StockLedger;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
@@ -142,7 +143,7 @@ class StockReconciliationController extends DocumentController
             $amount = ltrim($value, '-');
             $other = $this->differenceAccount($company, $document, $up);
             DB::table('stock_ledger_entries')->where(['voucher_type' => 'stock_reconciliation', 'voucher_id' => $document->getKey(), 'voucher_detail_id' => $row->getKey()])->update(['expense_account_id' => $other]);
-            $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => $up ? $amount : '0', 'credit' => $up ? '0' : $amount, 'cost_center_id' => $company->default_cost_center_id, 'voucher_detail_id' => $row->getKey()];
+            $lines[] = ['account_id' => (int) StockAccounts::of($company, (int) $row->warehouse_id), 'debit' => $up ? $amount : '0', 'credit' => $up ? '0' : $amount, 'cost_center_id' => $company->default_cost_center_id, 'voucher_detail_id' => $row->getKey()];
             $lines[] = ['account_id' => $other, 'debit' => $up ? '0' : $amount, 'credit' => $up ? $amount : '0', 'cost_center_id' => $company->default_cost_center_id, 'voucher_detail_id' => $row->getKey()];
         }
         DB::table('stock_reconciliations')->where('id', $document->getKey())->update(['difference_amount' => $total]);

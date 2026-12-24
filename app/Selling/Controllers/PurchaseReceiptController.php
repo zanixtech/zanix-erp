@@ -6,6 +6,7 @@ use App\Accounting\GeneralLedger;
 use App\Accounting\Taxes\TaxCalculator;
 use App\Inventory\BatchSerial;
 use App\Inventory\Controllers\LandedCostController;
+use App\Inventory\StockAccounts;
 use App\Inventory\StockLedger;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
@@ -119,7 +120,7 @@ class PurchaseReceiptController extends TransactionController
             foreach ($values as $r => $value) {
                 $row = $rows[$r];
                 $booked = (string) $row->base_net_amount;
-                $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => $value, 'credit' => '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
+                $lines[] = ['account_id' => (int) StockAccounts::of($company, $row->warehouse_id ? (int) $row->warehouse_id : null), 'debit' => $value, 'credit' => '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $row->item_name];
                 if (bccomp($rest = bcsub($booked, $value, 3), '0', 3) !== 0) {
                     $lines[] = ['account_id' => (int) $company->stock_adjustment_account_id, 'debit' => bccomp($rest, '0', 3) > 0 ? $rest : '0', 'credit' => bccomp($rest, '0', 3) < 0 ? ltrim($rest, '-') : '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey()];
                 }

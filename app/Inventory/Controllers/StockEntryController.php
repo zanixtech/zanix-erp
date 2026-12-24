@@ -6,6 +6,7 @@ use App\Accounting\GeneralLedger;
 use App\Inventory\BatchSerial;
 use App\Inventory\InventoryDocTypes as T;
 use App\Inventory\Labels;
+use App\Inventory\StockAccounts;
 use App\Inventory\StockLedger;
 use App\Inventory\Valuation;
 use App\Metadata\DocStatus;
@@ -283,12 +284,26 @@ class StockEntryController extends DocumentController
                 'basic_rate' => bccomp((string) $row->qty, '0', 6) ? Valuation::round(bcdiv($value, (string) $row->qty, 9)) : '0',
             ]));
 
-            if (! $row->expense_account_id || bccomp($value, '0', 3) === 0) {
+            if (bccomp($value, '0', 3) === 0) {
                 continue;
             }
-            $incoming = $in !== null && $out === null;
             $remark = $document->remarks ?: null;
-            $lines[] = ['account_id' => (int) $company->default_inventory_account_id, 'debit' => $incoming ? $value : '0', 'credit' => $incoming ? '0' : $value, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $remark];
+            if ($out !== null && $in !== null) {
+                // A transfer: nothing to post while both warehouses use the same stock account; else the value moves between them.
+                $from = StockAccounts::of($company, (int) $row->s_warehouse_id);
+                $to = StockAccounts::of($company, (int) $row->t_warehouse_id);
+                if ($from !== $to) {
+                    $lines[] = ['account_id' => $to, 'debit' => $value, 'credit' => '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $remark];
+                    $lines[] = ['account_id' => $from, 'debit' => '0', 'credit' => $value, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $remark];
+                }
+
+                continue;
+            }
+            if (! $row->expense_account_id) {
+                continue;
+            }
+            $incoming = $in !== null;
+            $lines[] = ['account_id' => (int) StockAccounts::of($company, (int) ($incoming ? $row->t_warehouse_id : $row->s_warehouse_id)), 'debit' => $incoming ? $value : '0', 'credit' => $incoming ? '0' : $value, 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $remark];
             $lines[] = ['account_id' => (int) $row->expense_account_id, 'debit' => $incoming ? '0' : $value, 'credit' => $incoming ? $value : '0', 'cost_center_id' => $row->cost_center_id, 'voucher_detail_id' => $row->getKey(), 'remarks' => $remark];
         }
         DB::table('stock_entries')->where('id', $document->getKey())->update(['total_value' => $total]);
