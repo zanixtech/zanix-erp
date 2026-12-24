@@ -39,6 +39,7 @@ class ErpNextImportTest extends TenantTestCase
             $this->assertSame('Main - S', DB::table('cost_centers')->where('id', $company->default_cost_center_id)->value('cost_center_name'));
             $this->assertSame(['2025', '2026'], DB::table('fiscal_years')->orderBy('year_start_date')->pluck('year_name')->all(), 'Another company\'s year is left out');
             $this->assertSame(['All Warehouses - S', 'Goods In Transit - S', 'Sofia Center - S'], DB::table('warehouses')->orderBy('warehouse_name')->pluck('warehouse_name')->all());
+            $this->assertSame([null, null, 'Stock In Hand'], DB::table('warehouses')->leftJoin('accounts', 'accounts.id', '=', 'warehouses.account_id')->orderBy('warehouse_name')->pluck('accounts.account_name')->all(), 'Each warehouse keeps its ERPNext stock account');
             $this->assertTrue((bool) DB::table('warehouses')->where('warehouse_name', 'Goods In Transit - S')->value('is_transit'));
             $this->assertSame(['Standard Buying', 'Standard Selling'], DB::table('price_lists')->orderBy('price_list_name')->pluck('price_list_name')->all());
 

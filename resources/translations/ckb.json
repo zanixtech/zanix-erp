@@ -2869,7 +2869,11 @@
     "Row :n: :customer has entries in :from after the transfer date (the first on :date). Date the transfer on or after :date.": "ڕیزی :n: :customer تۆماری لە :from دا هەیە دوای بەرواری گواستنەوەکە (یەکەمیان لە :date). بەرواری گواستنەوەکە بکە بە :date یان دوای ئەوە.",
     ":customer's balance is now :now, not :saved; something was posted meanwhile. Save the transfer again to update it, then submit.": "باڵانسی :customer ئێستا :now ـە، نەک :saved؛ لەو ماوەیەدا شتێک تۆمار کراوە. گواستنەوەکە دووبارە پاشەکەوت بکە بۆ نوێکردنەوەی، پاشان پەسەندی بکە.",
     "These customers have documents posted since the transfer (:names). Cancel them first, or make a new transfer back.": "ئەم کڕیارانە لە دوای گواستنەوەکە بەڵگەنامەیان تۆمار کراوە (:names). سەرەتا ئەوانە هەڵبوەشێنەوە، یان گواستنەوەیەکی نوێ بۆ گەڕاندنەوە بکە.",
-    "The customer's balance was moved to another account after :name, by :transfers. Cancel the transfer first, then this.": "باڵانسی کڕیارەکە دوای :name گوازرایەوە بۆ هەژمارێکی تر، بە :transfers. سەرەتا گواستنەوەکە هەڵبوەشێنەوە، پاشان ئەمە."
+    "The customer's balance was moved to another account after :name, by :transfers. Cancel the transfer first, then this.": "باڵانسی کڕیارەکە دوای :name گوازرایەوە بۆ هەژمارێکی تر، بە :transfers. سەرەتا گواستنەوەکە هەڵبوەشێنەوە، پاشان ئەمە.",
+    "Where the value of its stock is posted, e.g. a stock account per shop. Empty: its parent warehouse's, else the company's.": "ئەو شوێنەی بەهای کاڵاکانی کۆگاکەی تێدا تۆمار دەکرێت، بۆ نموونە هەژمارێکی کۆگا بۆ هەر دووکانێک. بەتاڵ: هی کۆگای سەرەوەی، ئەگەر نا هی کۆمپانیاکە.",
+    "Choose a stock account of this company that is not a group (its account type is Stock).": "هەژمارێکی کۆگای ئەم کۆمپانیایە هەڵبژێرە کە گرووپ نەبێت (جۆری هەژمارەکەی کۆگایە).",
+    "Stock has already moved in :warehouse, and its value is posted to :account, so the stock account can't change now. Set it before the first stock movement, or make a new warehouse with this account and transfer the stock to it: the transfer moves the value.": "کاڵا پێشتر لە :warehouse جووڵاوە و بەهاکەی لەسەر :account تۆمار کراوە، بۆیە ئێستا هەژماری کۆگا ناگۆڕدرێت. پێش یەکەم جووڵەی کاڵا دایبنێ، یان کۆگایەکی نوێ بەم هەژمارە دروست بکە و کاڵاکانی بۆ بگوازەرەوە: گواستنەوەکە بەهاکەش دەگوازێتەوە.",
+    "the company's stock account": "هەژماری کۆگای کۆمپانیاکە"
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

@@ -250,8 +250,10 @@ class StockLedger
     /** A later voucher's stock value changed by $delta: post the correction under that voucher. */
     private function correct(object $row, string $delta, Company $company): void
     {
-        if (! $this->corrects || ! $row->expense_account_id || ! $company->default_inventory_account_id) {
-            return; // a transfer between warehouses on the same stock account
+        $stockAccount = StockAccounts::of($company, (int) $row->warehouse_id);
+        $other = $row->expense_account_id ? (int) $row->expense_account_id : $this->transferAccount($row, $company);
+        if (! $this->corrects || ! $stockAccount || ! $other || $other === $stockAccount) {
+            return; // a transfer between warehouses on the same stock account, or its receiving side (the sending side posts the move)
         }
 
         $voucher = DocType::named($row->voucher_type)->newDocumentQuery()->findOrFail($row->voucher_id);
@@ -260,8 +262,23 @@ class StockLedger
         $remark = __('Stock value recalculated after an earlier-dated entry (:amount)', ['amount' => Money::format($delta, 3)]);
 
         $this->ledger->post($voucher, $company->id, (string) $row->posting_date, [
-            ['account_id' => (int) $company->default_inventory_account_id, 'debit' => $up ? $amount : '0', 'credit' => $up ? '0' : $amount, 'cost_center_id' => $row->cost_center_id, 'remarks' => $remark, 'voucher_detail_id' => $row->voucher_detail_id],
-            ['account_id' => (int) $row->expense_account_id, 'debit' => $up ? '0' : $amount, 'credit' => $up ? $amount : '0', 'cost_center_id' => $row->cost_center_id, 'remarks' => $remark, 'voucher_detail_id' => $row->voucher_detail_id],
+            ['account_id' => $stockAccount, 'debit' => $up ? $amount : '0', 'credit' => $up ? '0' : $amount, 'cost_center_id' => $row->cost_center_id, 'remarks' => $remark, 'voucher_detail_id' => $row->voucher_detail_id],
+            ['account_id' => $other, 'debit' => $up ? '0' : $amount, 'credit' => $up ? $amount : '0', 'cost_center_id' => $row->cost_center_id, 'remarks' => $remark, 'voucher_detail_id' => $row->voucher_detail_id],
         ], auth()->user());
+    }
+
+    /**
+     * For the sending side of a transfer: the receiving warehouse's stock account, whose
+     * value changes by the same amount. Null for the receiving side and anything else.
+     */
+    private function transferAccount(object $row, Company $company): ?int
+    {
+        if (bccomp((string) $row->actual_qty, '0', 6) >= 0 || ! $row->voucher_detail_id) {
+            return null;
+        }
+        $to = DB::table('stock_ledger_entries')->where(['voucher_type' => $row->voucher_type, 'voucher_id' => $row->voucher_id, 'voucher_detail_id' => $row->voucher_detail_id, 'is_cancelled' => false])
+            ->where('actual_qty', '>', 0)->value('warehouse_id');
+
+        return $to ? StockAccounts::of($company, (int) $to) : null;
     }
 }
