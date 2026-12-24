@@ -8,6 +8,7 @@ use App\Metadata\FieldDefinition as Field;
 use App\Metadata\FieldType;
 use App\Metadata\NamingRule;
 use App\Selling\Controllers\ChequeController;
+use App\Selling\Controllers\CustomerBalanceTransferController;
 use App\Selling\Controllers\CustomerController;
 use App\Selling\Controllers\DeliveryNoteController;
 use App\Selling\Controllers\InvoiceDiscountController;
@@ -547,6 +548,51 @@ final class SellingDocTypes
                 Field::make('conversion_rate', FieldType::Float, 'Exchange Rate')->readOnly()->hidden(),
                 Field::make('base_amount', FieldType::Currency, 'Amount (company currency)')->readOnly(),
                 Field::make('remarks', FieldType::Text, 'Reason / Remark'),
+            ]));
+
+        // Moving what customers owe to another receivable account (Hunar, 2026-12-24), e.g. to a shop's own Debtors account.
+        $registry->register('customer_balance_transfer_customer', fn () => DocTypeDefinition::make('customer_balance_transfer_customer', 'customer_balance_transfer_customers')
+            ->module('accounting')->label('Customer Balance')->child()
+            ->fields([
+                Field::link('customer_id', 'customer', 'Customer')->required()->inListView(),
+                Field::make('amount', FieldType::Currency, 'Balance')->readOnly()->inListView()
+                    ->description('What the customer owes in the From account on the date, in the company\'s currency. Negative: the customer has credit.'),
+                Field::make('amount_in_account_currency', FieldType::Currency, 'Balance (account currency)')->readOnly(),
+            ]));
+
+        $registry->register('customer_balance_transfer_document', fn () => DocTypeDefinition::make('customer_balance_transfer_document', 'customer_balance_transfer_documents')
+            ->module('accounting')->label('Moved Document')->child()
+            ->fields([
+                Field::data('document_name', 'Document')->readOnly()->inListView(),
+                Field::link('customer_id', 'customer', 'Customer')->readOnly()->inListView(),
+                Field::make('outstanding', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
+                Field::data('document_type', 'Document Type')->length(64)->readOnly(),
+                Field::make('document_id', FieldType::Int, 'Document ID')->readOnly(),
+            ]));
+
+        $registry->register('customer_balance_transfer', fn () => DocTypeDefinition::make('customer_balance_transfer', 'customer_balance_transfers')
+            ->module('accounting')->label('Customer Balance Transfer')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('total_amount')->companyScoped()->submittable()
+            ->controller(CustomerBalanceTransferController::class)
+            ->fields([
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::link('from_account_id', 'account', 'From Account')->required()->inListView()
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Asset', 'company_id' => '$company_id'])
+                    ->description('Where the customers\' balances are now, e.g. Accounts Receivable.'),
+                Field::link('to_account_id', 'account', 'To Account')->required()->inListView()
+                    ->linkFilters(['is_group' => false, 'root_type' => 'Asset', 'company_id' => '$company_id'])
+                    ->description('Where they go, e.g. Newroz Debtors. Move the customers first: their receivable account must already be this one (set their territory, or the Accounts row on the customer).'),
+                Field::column('column_break_1'),
+                Field::link('territory_id', 'territory', 'Only for Territory')->inFilter()->description('Fills in only customers in this territory and its zones. Empty: all.'),
+                Field::link('customer_id', 'customer', 'Only for Customer')->inFilter()->description('Fills in only this customer.'),
+                Field::make('total_amount', FieldType::Currency, 'Total Moved')->readOnly()->inListView(),
+                Field::make('remarks', FieldType::Text, 'Remark'),
+                Field::section('customers_section', 'Customers'),
+                Field::table('customers', 'customer_balance_transfer_customer', 'Customers')
+                    ->description('Leave it empty and save: it fills in every customer with a balance in the From account whose receivable account is now the To account. Remove a row to leave a customer out.'),
+                Field::table('documents', 'customer_balance_transfer_document', 'Documents Moved')->readOnly()
+                    ->description('Filled in on submit: the customers\' invoices and returns that were kept in the From account. They are kept in the To account from now on, so payments, returns and discounts on them post there.'),
             ]));
 
         $registry->register('payment_entry', fn () => DocTypeDefinition::make('payment_entry', 'payment_entries')

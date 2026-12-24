@@ -92,6 +92,18 @@ class GeneralLedger
             throw ValidationException::withMessages(['docstatus' => __(':name is matched on bank statement :statements. Cancel the statement first, then this.', ['name' => $entries->first()->voucher_no, 'statements' => $statements->join(', ')])]);
         }
 
+        // A customer balance transfer has since moved this amount to another account: reversing it here would leave it in both.
+        $transfers = collect();
+        foreach ($entries->where('party_type', 'customer')->groupBy(fn ($e) => $e->account_id.'-'.$e->party_id) as $group) {
+            $transfers = $transfers->merge(DB::table('gl_entries')->where(['voucher_type' => 'customer_balance_transfer', 'is_cancelled' => false, 'party_type' => 'customer',
+                'account_id' => $group->first()->account_id, 'party_id' => $group->first()->party_id])->where('id', '>', $group->min('id'))
+                ->where('voucher_id', '!=', $voucher->docType()->name === 'customer_balance_transfer' ? $voucher->getKey() : 0)->pluck('voucher_no'));
+        }
+        if ($transfers->isNotEmpty()) {
+            throw ValidationException::withMessages(['docstatus' => __('The customer\'s balance was moved to another account after :name, by :transfers. Cancel the transfer first, then this.', [
+                'name' => $entries->first()->voucher_no, 'transfers' => $transfers->unique()->join(', ')])]);
+        }
+
         $this->fiscalYears->requireOpen($entries->first()->company_id, $entries->first()->posting_date, cancelling: true);
 
         foreach ($entries as $entry) {
