@@ -30,6 +30,7 @@ final class FormLayout
         $controller = $docType->controllerInstance();
         $listed = $controller->optionFields(); // fields whose choices the doc type lists itself
         $tableActions = $controller->tableActions();
+        $choices = $controller->formChoices();
 
         foreach ($docType->fields as $field) {
             if ($field->is_archived) {
@@ -47,7 +48,7 @@ final class FormLayout
                 default => self::isVisible($field, $hiddenForUser)
                     ? $tabs[$t]['sections'][$s]['columns'][$c][] = $field->fieldtype === FieldType::Table
                         ? self::table($docType, $field, $listed, $tableActions[$field->fieldname] ?? [])
-                        : self::field($field, in_array($field->fieldname, $listed, true))
+                        : self::choice($choices[$field->fieldname] ?? null) + self::field($field, in_array($field->fieldname, $listed, true))
                     : null,
             };
         }
@@ -98,6 +99,17 @@ final class FormLayout
     }
 
     /**
+     * A question in place of a field (DocumentController::formChoices).
+     *
+     * @return array<string, mixed>
+     */
+    private static function choice(?array $choice): array
+    {
+        return $choice === null ? [] : ['type' => 'choice', 'label' => $choice['label'], 'help' => null,
+            'choices' => array_map(fn (array $o) => ['when' => (object) $o['when'], 'sets' => (object) $o['sets']] + $o + ['shows' => []], $choice['options'])];
+    }
+
+    /**
      * Child rows as an editable table; the columns come from the child doc type.
      *
      * @param  list<string>  $listed  DocumentController::optionFields()
@@ -114,10 +126,15 @@ final class FormLayout
 
         $isListed = fn (DocField $f) => in_array($field->fieldname.'.'.$f->fieldname, $listed, true);
 
+        $filledBy = collect($actions)->first(fn (FormAction $a) => $a->onChange !== null);
+        $buttons = array_values(array_filter($actions, fn (FormAction $a) => $a->onChange === null));
+        $input = fn (DocField $f) => self::field($f, $isListed($f)) + (in_array($f->fieldname, $filledBy->fixed ?? [], true) ? ['fixed' => true] : []);
+
         return self::field($field) + [
-            'columns' => $columns->map(fn (DocField $f) => self::field($f, $isListed($f)))->all(),
-            'rowFields' => $fields->map(fn (DocField $f) => self::field($f, $isListed($f)))->all(),
-        ] + ($actions ? ['actions' => array_map(fn (FormAction $a) => ['name' => $a->name, 'label' => $a->label], $actions)] : []);
+            'columns' => $columns->map($input)->all(),
+            'rowFields' => $fields->map($input)->all(),
+        ] + ($buttons ? ['actions' => array_map(fn (FormAction $a) => ['name' => $a->name, 'label' => $a->label], $buttons)] : [])
+            + ($filledBy ? ['filledBy' => ['field' => $filledBy->onChange, 'action' => $filledBy->name]] : []);
     }
 
     /** Required fields are always shown; optional ones can be hidden globally or by the user. */

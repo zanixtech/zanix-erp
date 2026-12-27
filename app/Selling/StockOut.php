@@ -3,6 +3,7 @@
 namespace App\Selling;
 
 use App\Inventory\BatchSerial;
+use App\Inventory\Bundles;
 use App\Inventory\StockAccounts;
 use App\Inventory\StockLedger;
 use App\Models\Company;
@@ -26,9 +27,9 @@ class StockOut
         $moves = [];
         foreach ($rows as $row) {
             $item = DB::table('items')->find($row->item_id);
-            $bundle = DB::table('product_bundles')->where(['item_id' => $item->id, 'is_enabled' => true])->value('id');
-            $parts = $bundle
-                ? DB::table('product_bundle_items')->where(['parent_type' => 'product_bundle', 'parent_id' => $bundle])->get()->map(fn ($c) => [(int) $c->item_id, bcmul((string) $row->stock_qty, (string) $c->qty, 6), null])->all()
+            $bundle = Bundles::parts((int) $item->id);
+            $parts = $bundle !== null
+                ? array_map(fn (int $id, string $qty) => [$id, bcmul((string) $row->stock_qty, $qty, 6), null], array_keys($bundle), $bundle)
                 : ($item->is_stock_item ? [[(int) $item->id, (string) $row->stock_qty, $row->batch_id ?? null]] : []);
             foreach ($parts as [$itemId, $qty, $batch]) {
                 $moves[] = ['item_id' => $itemId, 'warehouse_id' => (int) $row->warehouse_id, 'qty' => bcmul($qty, '-1', 6), 'batch_id' => $batch,

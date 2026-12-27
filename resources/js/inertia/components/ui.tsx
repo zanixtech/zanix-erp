@@ -8,6 +8,7 @@ export function Dialog({
     yes,
     danger,
     busy,
+    blocked,
     onYes,
     onNo,
     extra,
@@ -18,6 +19,8 @@ export function Dialog({
     yes: string;
     danger?: boolean;
     busy?: boolean;
+    /** Only says why something can't be done: nothing to say yes to. */
+    blocked?: boolean;
     onYes: () => void;
     onNo: () => void;
     /** Another way out, shown at the start of the footer (e.g. "Back to the standard layout"). */
@@ -38,9 +41,11 @@ export function Dialog({
                     <Button onClick={onNo} autoFocus>
                         {t('Go back')}
                     </Button>
-                    <Button tone={danger ? 'danger' : 'primary'} onClick={onYes} disabled={busy}>
-                        {yes}
-                    </Button>
+                    {!blocked && (
+                        <Button tone={danger ? 'danger' : 'primary'} onClick={onYes} disabled={busy}>
+                            {yes}
+                        </Button>
+                    )}
                 </div>
             </div>
         </div>

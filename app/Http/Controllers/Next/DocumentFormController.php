@@ -86,7 +86,7 @@ final class DocumentFormController
         }
         Notice::success(__(':doctype :title saved.', ['doctype' => $docType->displayLabel(), 'title' => $document->title()]))->send();
 
-        return redirect()->to($this->url($docType, $document));
+        return redirect()->to($docType->controllerInstance()->openAfterCreate($document, $user) ?? $this->url($docType, $document));
     }
 
     public function show(Request $request, string $subdomain, string $doctype, int $id): Response
@@ -147,7 +147,7 @@ final class DocumentFormController
         $document = $this->find($docType, $user, $id);
 
         $done = $this->attempt(function () use ($document, $user) {
-            $this->documents->delete($document, $user);
+            $document->docType()->controllerInstance()->deleteFromForm($document, $user);
 
             return $document;
         }, asNotice: true);
@@ -408,7 +408,8 @@ final class DocumentFormController
                     'detail' => __('Cancelling reverses what this document posted. The document is kept, marked as cancelled, and can be amended into a corrected copy.'),
                 ] : null,
                 'amend' => $docType->is_submittable && $status === DocStatus::Cancelled && $can(PermissionType::Create) ? ['label' => __('Amend')] : null,
-                'delete' => $isDraft && $can(PermissionType::Delete) ? ['label' => __('Delete'), 'confirm' => __('Delete :doctype :name?', $what())] : null,
+                'delete' => $isDraft && $can(PermissionType::Delete) ? $docType->controllerInstance()->deleteDialog($document, $user)
+                    + ['label' => __('Delete'), 'confirm' => __('Delete :doctype :name?', $what())] : null,
             ]) : [],
             'actions' => $document ? array_map(fn (DocumentAction $a) => app(DocumentActions::class)->describe($a, $document), app(DocumentActions::class)->available($docType, $document, $user)) : [],
             'extras' => $extras,

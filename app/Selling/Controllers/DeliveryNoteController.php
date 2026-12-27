@@ -4,6 +4,7 @@ namespace App\Selling\Controllers;
 
 use App\Accounting\GeneralLedger;
 use App\Inventory\BatchSerial;
+use App\Inventory\Bundles;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentService;
@@ -64,7 +65,7 @@ class DeliveryNoteController extends TransactionController
 
     protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array
     {
-        $isBundle = DB::table('product_bundles')->where(['item_id' => $item->id, 'is_enabled' => true])->exists();
+        $isBundle = Bundles::is((int) $item->id);
         if (! $item->is_stock_item && ! $isBundle) {
             return [];
         }

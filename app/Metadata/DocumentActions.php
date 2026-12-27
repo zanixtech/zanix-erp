@@ -83,6 +83,7 @@ final class DocumentActions
             'icon' => $action->icon,
             'primary' => $action->primary,
             'navigate' => $action->navigate,
+            'hidden' => $action->hidden,
             'fields' => array_map(fn (Input $input) => $input->toArray([]) + ['value' => $input->default instanceof \Closure ? ($input->default)() : $input->default],
                 $this->inputs($action, $document)),
         ];

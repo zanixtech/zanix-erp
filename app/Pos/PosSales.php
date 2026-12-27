@@ -3,6 +3,7 @@
 namespace App\Pos;
 
 use App\Inventory\BatchSerial;
+use App\Inventory\Bundles;
 use App\Inventory\StockLedger;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
@@ -179,18 +180,26 @@ class PosSales
     private function shortages(Document $invoice, object $profile, Carbon $soldAt): array
     {
         $review = [];
-        $needs = DB::table('sales_invoice_items as l')->join('items', 'items.id', '=', 'l.item_id')->where(['l.parent_type' => 'sales_invoice', 'l.parent_id' => $invoice->getKey(), 'items.is_stock_item' => true])
-            ->groupBy('l.item_id', 'items.item_name')->selectRaw('l.item_id, items.item_name, sum(l.stock_qty) as qty')->get();
+        $qty = []; // what leaves stock: the items themselves, and a bundle's items instead of the bundle
+        foreach (DB::table('sales_invoice_items as l')->join('items', 'items.id', '=', 'l.item_id')->where(['l.parent_type' => 'sales_invoice', 'l.parent_id' => $invoice->getKey()])
+            ->get(['l.item_id', 'l.stock_qty', 'items.is_stock_item']) as $line) {
+            foreach (Bundles::parts((int) $line->item_id) ?? ($line->is_stock_item ? [(int) $line->item_id => '1'] : []) as $id => $each) {
+                $qty[$id] = bcadd($qty[$id] ?? '0', bcmul((string) $line->stock_qty, $each, 6), 6);
+            }
+        }
+        $needs = DB::table('items')->whereIn('id', array_keys($qty))->orderBy('id')->get(['id as item_id', 'item_name'])
+            ->each(fn (object $need) => $need->qty = $qty[$need->item_id]);
         foreach ($needs as $need) {
             $have = (string) (DB::table('bins')->where(['item_id' => $need->item_id, 'warehouse_id' => $profile->warehouse_id])->value('actual_qty') ?? '0');
             $short = bcsub((string) $need->qty, bccomp($have, '0', 6) > 0 ? $have : '0', 6);
             if (bccomp($short, '0', 6) <= 0) {
                 continue;
             }
-            $later = DB::table('sales_invoice_items as l')->join('sales_invoices as i', fn ($j) => $j->on('i.id', '=', 'l.parent_id')->where('l.parent_type', 'sales_invoice'))
-                ->where(['i.docstatus' => 1, 'l.item_id' => $need->item_id, 'l.warehouse_id' => $profile->warehouse_id, 'i.update_stock' => true])
+            // From the stock movements, so a bundle that took the item counts too.
+            $later = DB::table('stock_ledger_entries as l')->join('sales_invoices as i', fn ($j) => $j->on('i.id', '=', 'l.voucher_id')->where('l.voucher_type', 'sales_invoice'))
+                ->where(['i.docstatus' => 1, 'l.is_cancelled' => false, 'l.item_id' => $need->item_id, 'l.warehouse_id' => $profile->warehouse_id])->where('l.actual_qty', '<', 0)
                 ->whereRaw('coalesce(i.pos_sold_at, i.created_at) > ?', [$soldAt])->orderByRaw('coalesce(i.pos_sold_at, i.created_at) desc')
-                ->get(['i.id', 'i.pos_review', 'l.stock_qty']);
+                ->get(['i.id', 'i.pos_review', DB::raw('-l.actual_qty as stock_qty')]);
             foreach ($later as $sale) {
                 if (bccomp($short, '0', 6) <= 0) {
                     break;

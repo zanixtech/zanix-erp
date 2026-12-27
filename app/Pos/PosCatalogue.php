@@ -2,6 +2,7 @@
 
 namespace App\Pos;
 
+use App\Audit\Activity;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -43,6 +44,9 @@ class PosCatalogue
         return [
             'version' => now()->toIso8601String(),
             'full' => $since === null,
+            // Items deleted since: the till forgets them.
+            'removed' => $since === null ? [] : DB::table('document_activities as a')->join('doc_types as t', 't.id', '=', 'a.doc_type_id')
+                ->where(['t.name' => 'item', 'a.action' => Activity::Deleted->value])->where('a.created_at', '>=', $since)->pluck('a.document_id')->map(fn ($id) => (int) $id)->all(),
             'items' => $items->map(fn ($item) => [
                 'id' => (int) $item->id,
                 'code' => $item->name,

@@ -5,6 +5,7 @@ namespace App\Selling\Controllers;
 use App\Accounting\GeneralLedger;
 use App\Accounting\Taxes\TaxCalculator;
 use App\Inventory\BatchSerial;
+use App\Inventory\Bundles;
 use App\Inventory\StockLedger;
 use App\Metadata\DocumentService;
 use App\Models\Company;
@@ -198,7 +199,8 @@ abstract class ReturnController extends TransactionController
 
     protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array
     {
-        if (empty($data['update_stock']) || ! $item->is_stock_item) {
+        $isBundle = $this->kind() === 'sales' && blank($row['invoice_detail_id'] ?? null) && Bundles::is((int) $item->id);
+        if (empty($data['update_stock']) || (! $item->is_stock_item && ! $isBundle)) {
             return [];
         }
         $warehouse = DB::table('warehouses')->find($row['warehouse_id'] ?? null);
@@ -206,7 +208,7 @@ abstract class ReturnController extends TransactionController
             return ["items.{$i}.warehouse_id" => __('Row :n: choose the warehouse (or one above the table).', ['n' => $n])];
         }
 
-        return app(BatchSerial::class)->rowErrors("items.{$i}", $n, $item, $row + [
+        return $isBundle ? [] : app(BatchSerial::class)->rowErrors("items.{$i}", $n, $item, $row + [
             'qty_in_stock_unit' => $row['stock_qty'] ?? '0', 'from_warehouse_id' => $this->kind() === 'sales' ? null : $warehouse->id,
         ], Carbon::parse($data['posting_date'])->toDateString());
     }

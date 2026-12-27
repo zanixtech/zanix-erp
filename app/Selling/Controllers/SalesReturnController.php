@@ -3,6 +3,7 @@
 namespace App\Selling\Controllers;
 
 use App\Inventory\BatchSerial;
+use App\Inventory\Bundles;
 use App\Inventory\StockAccounts;
 use App\Models\Company;
 use App\Models\Document;
@@ -76,12 +77,13 @@ class SalesReturnController extends ReturnController
         foreach ($rows as $row) {
             $line = $row->invoice_detail_id ? DB::table('sales_invoice_items')->find($row->invoice_detail_id) : null;
             if (! $line) {
-                // Without a receipt: back at what the item costs in that warehouse now.
+                // Without a receipt: back at what the item costs in that warehouse now (a bundle: each of its items).
                 $item = DB::table('items')->find($row->item_id);
-                if ($item?->is_stock_item && bccomp((string) $row->stock_qty, '0', 6) > 0) {
-                    $rate = DB::table('bins')->where(['item_id' => $row->item_id, 'warehouse_id' => $row->warehouse_id])->value('valuation_rate')
-                        ?? DB::table('bins')->where('item_id', $row->item_id)->where('valuation_rate', '>', 0)->orderByDesc('updated_at')->value('valuation_rate') ?? '0';
-                    $moves[] = ['item_id' => (int) $row->item_id, 'warehouse_id' => (int) $row->warehouse_id, 'qty' => bcadd((string) $row->stock_qty, '0', 6), 'batch_id' => null,
+                $parts = Bundles::parts((int) $row->item_id) ?? ($item?->is_stock_item ? [(int) $row->item_id => '1'] : []);
+                foreach (bccomp((string) $row->stock_qty, '0', 6) > 0 ? $parts : [] as $id => $each) {
+                    $rate = DB::table('bins')->where(['item_id' => $id, 'warehouse_id' => $row->warehouse_id])->value('valuation_rate')
+                        ?? DB::table('bins')->where('item_id', $id)->where('valuation_rate', '>', 0)->orderByDesc('updated_at')->value('valuation_rate') ?? '0';
+                    $moves[] = ['item_id' => (int) $id, 'warehouse_id' => (int) $row->warehouse_id, 'qty' => bcmul((string) $row->stock_qty, $each, 6), 'batch_id' => null,
                         'incoming_rate' => (string) $rate, 'voucher_detail_id' => $row->getKey(), 'expense_account_id' => (int) ($row->expense_account_id ?: $company->default_cogs_account_id), 'cost_center_id' => $row->cost_center_id];
                 }
 

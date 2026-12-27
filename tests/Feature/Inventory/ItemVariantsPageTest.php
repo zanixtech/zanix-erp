@@ -187,7 +187,7 @@ class ItemVariantsPageTest extends MetadataTestCase
         // Everything about items in one module in the sidebar; plans and permissions still go by the doc type's own module.
         $modules = Screens::byModule($this->admin);
         $items = array_map(fn ($s) => $s->key, $modules['items']);
-        $this->assertSame(['doctype:item', 'doctype:item_price', 'doctype:price_list', 'doctype:pricing_rule', 'doctype:item_group', 'doctype:item_attribute', 'doctype:brand', 'doctype:uom'], $items);
+        $this->assertSame(['doctype:item', 'doctype:item_price', 'doctype:price_list', 'doctype:pricing_rule', 'doctype:product_bundle', 'doctype:item_group', 'doctype:item_attribute', 'doctype:brand', 'doctype:uom'], $items);
         foreach (['stock', 'selling'] as $module) {
             $this->assertEmpty(array_intersect($items, array_map(fn ($s) => $s->key, $modules[$module] ?? [])));
         }

@@ -1,20 +1,20 @@
 ---
 title: Stock basics
 module: stock
-screens: [d/item, d/warehouse, d/item_group, d/uom, d/item_attribute]
+screens: [d/item, d/warehouse, d/item_group, d/uom, d/item_attribute, d/product_bundle]
 ---
 
 # Stock basics
 
 ## What a new company gets
 
-- **Units of measure:** Piece, Box, Carton, Dozen, Pair, Set, Kg, Gram, Litre, Metre and Hour. Add your own under **Stock → Unit of Measure**. Tick **Whole Numbers Only** for units that can't be split (pieces, boxes).
+- **Units of measure:** Piece, Box, Carton, Dozen, Pair, Set, Kg, Gram, Litre, Metre and Hour. Add your own under **Items → Unit of Measure**. Tick **Whole Numbers Only** for units that can't be split (pieces, boxes).
 - **Item groups:** *All Item Groups* with *Products*, *Services* and *Raw Materials*. Groups can hold other groups, for example *Electronics › Phones*.
 - **Warehouses:** *All Warehouses* (a group), *Main Store* and *Goods In Transit*, each ending with the company's short code (for example *Main Store - ZT*).
 
 ## Items
 
-**Stock → Item → New.**
+**Items → Item → New.**
 
 - **ID (item code)** and **Item Name** are separate. Type the code yourself (for example *TV-55-SAM*), or set up a naming series under **Settings → Naming Series** so codes are numbered automatically (for example *ITEM-00001*). Codes are unique.
 - **Item Name** can have a value in each language: click the translate button at the end of the field and type the Kurdish and Arabic names. An Arabic invoice prints the Arabic name, and searching in any language finds the item.
@@ -23,6 +23,14 @@ screens: [d/item, d/warehouse, d/item_group, d/uom, d/item_attribute]
 - **Barcodes:** an item can have several, separate from its code. Each barcode belongs to one item. Scanning or typing a barcode in any item field finds the item.
 - **Keep Stock:** switch it off for services and other things you don't count, such as delivery.
 - **Costing Method:** leave it empty to use the company's method, or choose FIFO or Moving Average for this item.
+
+- **Variants:** choose one answer. *No variants* is a normal item. *Has variants* is an item that comes in versions: save it, and its variants page opens. *Is a variant of another item* asks for the main item, then a value for each of its attributes.
+
+### Deleting an item
+
+Open the item and click **Delete**. Its prices are deleted with it, and an item with variants is deleted with all of them, after you confirm how many. To delete one variant, use the bin at the end of its row on the variants page.
+
+An item that a document uses (even a draft or a cancelled one) can't be deleted, because your history needs it. Zanix says where it is used and offers **Disable** instead: the item stays in your history, and new documents no longer offer it. If one variant is used, none of them are deleted.
 
 ## Barcode labels
 
@@ -37,12 +45,12 @@ After receiving goods, **Print labels** on the submitted Stock Entry prints one 
 
 ## Variants (colour, size, plans …)
 
-Everything about items is under **Items** in the sidebar: items, prices, price lists, pricing rules, item groups, attributes, brands and units.
+Everything about items is under **Items** in the sidebar: items, prices, price lists, pricing rules, product bundles, item groups, attributes, brands and units.
 
 When an item comes in versions (a shirt in colours and sizes, or a software in Starter, Business and Enterprise plans):
 
 1. Create the **attributes** under **Items → Item Attribute**, for example *Colour* with *Red* and *Blue*, or *Users* with *2*, *10* and *15*. Tick **Allows Several Values** when one variant can have more than one of them, for example *Modules* in a plan. A **Short Code** (for example *RED*) is optional.
-2. Create the item (for example *ZANIX-ERP · Zanix ERP*), save it and click **Create variants**. The variants page opens.
+2. Create the item (for example *ZANIX-ERP · Zanix ERP*), choose **Has variants** and save it. The variants page opens. (For an item you already have, click **Create variants**.)
 3. Under **Attributes of this item**, add the attributes that apply to it. Each one becomes a column of the table below.
 4. Fill in one row per variant: its **name** (for example *Starter*), its value for each attribute (several where the attribute allows it), its **barcode**, and its **price** on one or more price lists (**Add price** for another list). Left without a name, a variant is named after its values, for example *Red / Large*.
 5. For many combinations, such as six sizes in eight colours, click **Fill in every combination**: tick the values to combine, and a row is added for each combination not made yet. Remove the rows you don't sell.
@@ -50,9 +58,11 @@ When an item comes in versions (a shirt in colours and sizes, or a software in S
 
 Each variant is a normal item with its **own code, barcodes, prices and stock**. The item itself becomes the template and never holds stock, so an item that has already moved stock can't have variants. **Stock Balance** can show each variant, or add them up under their template with **Add variants up by template**. Two variants can't have the same values (in any order), and an attribute value that variants use can't be removed.
 
+Attributes combine, so a T-shirt has **one** level of variants: size *XL* and colour *Red* make *T-shirt-XL-Red*. A variant can't have variants of its own. To see every XL together, use the filters above **Variants made**.
+
 ## Product bundles
 
-A bundle is several items sold as one product, for example *TV with stand*. Create an item for the bundle with **Keep Stock** off, then **Stock → Product Bundle → New**: choose that item and list the items in it with their quantities. The bundle has no stock of its own; when it is sold, its items leave stock and its cost is what they cost.
+A bundle is several items sold as one product, for example *TV with stand*. Create an item for the bundle with **Keep Stock** off, then **Items → Product Bundle → New**: choose that item and list the items in it with their quantities. The bundle has no stock of its own; when it is sold, its items leave stock and its cost is what they cost; when it is returned, they come back. Items with batch or serial numbers can't be in a bundle, because its sale can't say which of them left; sell those on their own row.
 
 ## Warehouses
 
