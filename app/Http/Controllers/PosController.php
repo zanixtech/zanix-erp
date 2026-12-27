@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Metadata\DataTranslations;
 use App\Metadata\LinkOptions;
 use App\Models\DocType;
 use App\Models\Document;
@@ -62,7 +63,7 @@ class PosController
 
     public function price(Request $request, string $subdomain, int $shift, int $item, PosSales $sales): JsonResponse
     {
-        return response()->json($sales->priceCheck($this->shift($request, $shift), $item));
+        return response()->json($sales->priceCheck($this->shift($request, $shift), $item, $request->integer('uom') ?: null));
     }
 
     public function sale(Request $request, string $subdomain, int $shift, PosSales $sales): JsonResponse
@@ -92,6 +93,10 @@ class PosController
             'invoice' => $doc, 'money' => $money, 'currency' => $currency->code ?? '',
             'company' => DB::table('companies')->find($doc->company_id),
             'lines' => DB::table('sales_invoice_items')->where(['parent_type' => 'sales_invoice', 'parent_id' => $doc->getKey()])->orderBy('idx')->get(),
+            // Named only when it isn't the stock unit: "2 Set × 50,000".
+            'units' => DB::table('sales_invoice_items as l')->join('items as i', 'i.id', '=', 'l.item_id')->join('uoms as u', 'u.id', '=', 'l.uom_id')
+                ->where(['l.parent_type' => 'sales_invoice', 'l.parent_id' => $doc->getKey()])->whereColumn('l.uom_id', '<>', 'i.stock_uom_id')->get(['l.id', 'u.id as uom_id', 'u.uom_name'])
+                ->mapWithKeys(fn ($u) => [$u->id => DataTranslations::map('uom', 'uom_name')[(int) $u->uom_id] ?? $u->uom_name])->all(),
             'taxes' => DB::table('invoice_taxes')->where(['parent_type' => 'sales_invoice', 'parent_id' => $doc->getKey()])->orderBy('idx')->get(),
             'payments' => DB::table('payment_entry_lines as l')->join('payment_entries as p', fn ($j) => $j->on('p.id', '=', 'l.parent_id')->where('l.parent_type', 'payment_entry'))
                 ->join('payment_methods as m', 'm.id', '=', 'l.payment_method_id')->where(['p.paid_with_type' => 'sales_invoice', 'p.paid_with_id' => $doc->getKey(), 'p.docstatus' => 1])

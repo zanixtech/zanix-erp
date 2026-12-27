@@ -5,6 +5,8 @@ namespace App\Pos;
 use App\Inventory\BatchSerial;
 use App\Inventory\Bundles;
 use App\Inventory\StockLedger;
+use App\Inventory\VariantUnits;
+use App\Metadata\DataTranslations;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
@@ -33,9 +35,11 @@ class PosSales
     {
         $data = app(SalesInvoiceController::class)->prepare($this->invoiceData($shift, $cart));
 
+        $units = $this->units($data['items'] ?? []);
+
         return [
             'lines' => array_map(fn ($l) => [
-                'item_id' => (int) $l['item_id'], 'item_name' => $l['item_name'] ?? null, 'qty' => (string) $l['qty'], 'rate' => (string) ($l['rate'] ?? '0'),
+                'item_id' => (int) $l['item_id'], ...$units((int) $l['item_id'], $l['uom_id'] ?? null), 'item_name' => $l['item_name'] ?? null, 'qty' => (string) $l['qty'], 'rate' => (string) ($l['rate'] ?? '0'),
                 'price_list_rate' => $l['price_list_rate'] ?? null, 'discount_percentage' => $l['discount_percentage'] ?? null, 'amount' => (string) $l['amount'],
                 'is_free_item' => ! empty($l['is_free_item']),
             ], $data['items'] ?? []),
@@ -129,7 +133,7 @@ class PosSales
                 $data = $this->invoiceData($shift, ['customer_id' => $sale['customer_id'] ?? null, 'lines' => $sale['lines'] ?? []], allowShort: true);
                 $data['posting_date'] = $soldAt->toDateString();
                 foreach ($data['items'] as $i => $row) {
-                    $charged = collect($sale['lines'])->firstWhere('item_id', $row['item_id']);
+                    $charged = collect($sale['lines'])->first(fn ($l) => (int) $l['item_id'] === (int) $row['item_id'] && (int) ($l['uom_id'] ?? 0) === (int) ($row['uom_id'] ?? 0));
                     $data['items'][$i]['rate'] = isset($charged['rate']) ? (string) $charged['rate'] : null; // what the till charged
                     unset($data['items'][$i]['discount_percentage']);
                 }
@@ -217,14 +221,14 @@ class PosSales
     }
 
     /** Name, price, promotion and stock of an item, without a cart. */
-    public function priceCheck(object $shift, int $itemId): array
+    public function priceCheck(object $shift, int $itemId, ?int $uomId = null): array
     {
         $profile = DB::table('pos_profiles')->find($shift->pos_profile_id);
-        $quote = $this->quote($shift, ['lines' => [['item_id' => $itemId, 'qty' => '1']]]);
+        $quote = $this->quote($shift, ['lines' => [['item_id' => $itemId, 'uom_id' => $uomId, 'qty' => '1']]]);
         $line = $quote['lines'][0] ?? null;
 
         return [
-            'item_id' => $itemId, 'item_name' => $line['item_name'] ?? DB::table('items')->where('id', $itemId)->value('item_name'),
+            'item_id' => $itemId, 'uom' => $line['uom'] ?? null, 'item_name' => $line['item_name'] ?? DB::table('items')->where('id', $itemId)->value('item_name'),
             'price' => $line['price_list_rate'] ?? null, 'rate' => $line['rate'] ?? null, 'discount_percentage' => $line['discount_percentage'] ?? null,
             'free_items' => collect($quote['lines'])->where('is_free_item', true)->values()->all(),
             'stock' => (string) (DB::table('bins')->where(['item_id' => $itemId, 'warehouse_id' => $profile->warehouse_id])->value('actual_qty') ?? '0'),
@@ -244,12 +248,14 @@ class PosSales
             throw ValidationException::withMessages(['number' => __('No sale :number in this company. Check the number on the receipt.', ['number' => trim($number)])]);
         }
 
+        $rows = DB::table('sales_invoice_items')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->orderBy('idx')->get();
+        $units = $this->units($rows);
+
         return [
             'id' => (int) $invoice->id, 'name' => $invoice->name, 'posting_date' => (string) $invoice->posting_date,
             'customer' => DB::table('customers')->where('id', $invoice->customer_id)->value('customer_name'),
-            'lines' => DB::table('sales_invoice_items')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->orderBy('idx')->get()
-                ->map(fn ($l) => ['invoice_detail_id' => (int) $l->id, 'item_id' => (int) $l->item_id, 'item_name' => $l->item_name, 'rate' => (string) $l->rate,
-                    'qty' => (string) $l->qty, 'returnable' => bcsub((string) $l->qty, (string) $l->returned_qty, 6)])->all(),
+            'lines' => $rows->map(fn ($l) => ['invoice_detail_id' => (int) $l->id, 'item_id' => (int) $l->item_id, ...$units((int) $l->item_id, $l->uom_id), 'item_name' => $l->item_name, 'rate' => (string) $l->rate,
+                'qty' => (string) $l->qty, 'returnable' => bcsub((string) $l->qty, (string) $l->returned_qty, 6)])->all(),
         ];
     }
 
@@ -293,7 +299,7 @@ class PosSales
                 'customer_id' => ($request['customer_id'] ?? null) ?: $profile->customer_id, 'company_id' => $shift->company_id, 'posting_date' => now()->toDateString(),
                 'without_receipt' => true, 'refund_mode' => 'Refund', 'payment_method_id' => $request['payment_method_id'] ?? null, 'update_stock' => true,
                 'set_warehouse_id' => $profile->warehouse_id, 'price_list_id' => $profile->price_list_id, 'approval_pin' => $request['approval_pin'] ?? null,
-                'items' => array_map(fn ($l) => array_filter(['item_id' => (int) $l['item_id'], 'qty' => (string) $l['qty'], 'warehouse_id' => $profile->warehouse_id,
+                'items' => array_map(fn ($l) => array_filter(['item_id' => (int) $l['item_id'], 'uom_id' => ($l['uom_id'] ?? null) ?: null, 'qty' => (string) $l['qty'], 'warehouse_id' => $profile->warehouse_id,
                     'serial_nos' => ! empty($l['serial_nos']) ? implode("\n", (array) $l['serial_nos']) : null], fn ($v) => $v !== null), array_values($request['lines'])),
             ], $user);
             DB::table('sales_returns')->where('id', $return->getKey())->update(['pos_shift_id' => $shift->id, 'pos_client_id' => $request['client_id']]);
@@ -312,12 +318,13 @@ class PosSales
     {
         $today = now()->toDateString();
         $out = [];
+        $taken = []; // stock units a batch gave to the lines above (pieces and sets of one item)
         foreach (array_values($cart['lines'] ?? []) as $n => $line) {
             if (! Decimal::is($line['qty'] ?? null)) {
                 throw ValidationException::withMessages(['lines' => __('Line :n: the quantity must be a number, e.g. 2 or 1.5.', ['n' => $n + 1])]);
             }
             $item = DB::table('items')->find((int) $line['item_id']);
-            $base = array_filter(['item_id' => (int) $line['item_id'], 'discount_percentage' => $line['discount_percentage'] ?? null, 'warehouse_id' => $profile->warehouse_id,
+            $base = array_filter(['item_id' => (int) $line['item_id'], 'uom_id' => ($line['uom_id'] ?? null) ?: null, 'discount_percentage' => $line['discount_percentage'] ?? null, 'warehouse_id' => $profile->warehouse_id,
                 'serial_nos' => ! empty($line['serial_nos']) ? implode("\n", (array) $line['serial_nos']) : null], fn ($v) => $v !== null);
             if (! $item?->has_batch_no) {
                 $out[] = $base + ['qty' => (string) $line['qty']];
@@ -325,15 +332,24 @@ class PosSales
                 continue;
             }
             $left = bcadd((string) $line['qty'], '0', 6);
+            // A set or carton comes whole out of one batch.
+            $unit = filled($base['uom_id'] ?? null) && (int) $base['uom_id'] !== (int) $item->stock_uom_id ? (int) $base['uom_id'] : null;
+            $factor = $unit ? (VariantUnits::of((int) $item->id)[$unit] ?? '1') : '1';
             $batches = DB::table('batches')->where(['item_id' => $item->id, 'is_enabled' => true])
                 ->where(fn ($q) => $q->whereNull('expiry_date')->orWhere('expiry_date', '>=', $today))->orderByRaw('expiry_date asc nulls last')->orderBy('id')->get();
             foreach ($batches as $batch) {
-                $have = app(BatchSerial::class)->batchQty((int) $batch->id, (int) $profile->warehouse_id, $today);
+                $have = bcsub(app(BatchSerial::class)->batchQty((int) $batch->id, (int) $profile->warehouse_id, $today), $taken[$batch->id] ?? '0', 6);
+                if ($unit && bccomp($have, bcmul($left, $factor, 6), 6) < 0) {
+                    $have = bcdiv($have, $factor, 0);
+                } elseif ($unit) {
+                    $have = $left;
+                }
                 if (bccomp($have, '0', 6) <= 0) {
                     continue;
                 }
                 $take = bccomp($have, $left, 6) < 0 ? $have : $left;
                 $out[] = $base + ['qty' => $take, 'batch_id' => (int) $batch->id];
+                $taken[$batch->id] = bcadd($taken[$batch->id] ?? '0', bcmul($take, $factor, 6), 6);
                 $left = bcsub($left, $take, 6);
                 if (bccomp($left, '0', 6) <= 0) {
                     break;
@@ -345,6 +361,10 @@ class PosSales
                 $last !== null && ($out[$last]['batch_id'] ?? null) === (int) $batch->id ? $out[$last]['qty'] = bcadd($out[$last]['qty'], $left, 6) : $out[] = $base + ['qty' => $left, 'batch_id' => (int) $batch->id];
                 $left = '0';
             }
+            if (bccomp($left, '0', 6) > 0 && $unit) {
+                throw ValidationException::withMessages(['lines' => __('Only :have × :unit of :item can be taken here from batches that haven\'t expired, each from one batch. Sell the rest in the stock unit.', [
+                    'have' => rtrim(rtrim(bcsub((string) $line['qty'], $left, 6), '0'), '.') ?: '0', 'unit' => $this->unitName($unit), 'item' => $item->item_name])]);
+            }
             if (bccomp($left, '0', 6) > 0) {
                 throw ValidationException::withMessages(['lines' => __('Only :have of :item is in stock here in batches that haven\'t expired.', [
                     'have' => rtrim(rtrim(bcsub((string) $line['qty'], $left, 6), '0'), '.') ?: '0', 'item' => $item->item_name])]);
@@ -352,6 +372,20 @@ class PosSales
         }
 
         return $out;
+    }
+
+    /** Names each line's unit; null for the stock unit, which the till doesn't mention. */
+    private function units(iterable $rows): \Closure
+    {
+        $stock = DB::table('items')->whereIn('id', collect($rows)->pluck('item_id')->filter())->pluck('stock_uom_id', 'id');
+
+        return fn (int $item, mixed $uom) => blank($uom) || (int) $uom === (int) ($stock[$item] ?? 0)
+            ? ['uom_id' => null, 'uom' => null] : ['uom_id' => (int) $uom, 'uom' => $this->unitName((int) $uom)];
+    }
+
+    private function unitName(int $uom): string
+    {
+        return DataTranslations::map('uom', 'uom_name')[$uom] ?? (string) DB::table('uoms')->where('id', $uom)->value('uom_name');
     }
 
     private function invoiceData(object $shift, array $cart, bool $allowShort = false): array

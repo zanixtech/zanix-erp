@@ -2202,7 +2202,6 @@
     "The warehouse, sales account and expense account this item uses in each company. Empty: the company's.": "ئەو کۆگا، هەژماری فرۆشتن و هەژماری خەرجییەی ئەم کاڵایە لە هەر کۆمپانیایەکدا بەکاری دەهێنێت. بەتاڵ: هی کۆمپانیاکە.",
     "This item's tax rates, one template per company. Empty: its item group's.": "ڕێژەکانی باجی ئەم کاڵایە، یەک داڕێژە بۆ هەر کۆمپانیایەک. بەتاڵ: هی گرووپی کاڵاکەی.",
     "Barcodes": "بارکۆدەکان",
-    "An item can have several barcodes, separate from its code.": "کاڵایەک دەتوانێت چەند بارکۆدێکی هەبێت، جیا لە کۆدەکەی.",
     "Other Units": "یەکەکانی تر",
     "Units": "یەکەکان",
     "Units you buy or sell in besides the stock unit, e.g. Carton = 24.": "ئەو یەکانەی جگە لە یەکەی کۆگا پێیان دەکڕیت یان دەفرۆشیت، بۆ نموونە کارتۆن = 24.",
@@ -2904,7 +2903,17 @@
     "Delete :name": "سڕینەوەی :name",
     "Delete :name?": ":name بسڕدرێتەوە؟",
     "Row :n: :item uses batch or serial numbers. A bundle's sale can't say which of them left, so sell it on its own row instead.": "ڕیزی :n: :item ژمارەی وەجبە یان زنجیرەی هەیە. فرۆشتنی کۆمەڵە ناتوانێت بڵێت کامیان دەرچووە، بۆیە لە ڕیزی خۆیدا بیفرۆشە.",
-    "Choose the main item, e.g. T-shirt.": "کاڵا سەرەکییەکە هەڵبژێرە، بۆ نموونە T-shirt."
+    "Choose the main item, e.g. T-shirt.": "کاڵا سەرەکییەکە هەڵبژێرە، بۆ نموونە T-shirt.",
+    "Set one price for all the variants shown above (:count). Use the filters to choose which.": "یەک نرخ بۆ هەموو ئەو جۆرانە دابنێ کە لە سەرەوە پیشان دەدرێن (:count). بە پاڵێوەرەکان دیاری بکە کامانە بن.",
+    "Set price": "دانانی نرخ",
+    "Unit of :item": "یەکەی :item",
+    ":item is sold by serial number: scan each one, not the :unit.": ":item بە ژمارەی زنجیرە دەفرۆشرێت: هەر دانەیەک بە جیا سکان بکە، نەک :unit.",
+    "An item can have several barcodes, separate from its code. One with a unit sells that unit at the till, e.g. a set.": "کاڵایەک دەتوانێت چەند بارکۆدێکی هەبێت، جیا لە کۆدەکەی. بارکۆدێک کە یەکەی هەبێت، لە سندوقی فرۆشتن ئەو یەکەیە دەفرۆشێت، بۆ نموونە سێتێک.",
+    "Empty: the stock unit. Choose Set or Carton for the barcode on a set or a carton.": "بەتاڵ: یەکەی کۆگا. بۆ بارکۆدی سەر سێت یان کارتۆن، یەکەکەی هەڵبژێرە.",
+    "Row :n: this item has no :unit under Other Units. Add it there first, or leave the unit empty.": "ڕیزی :n: ئەم کاڵایە لە یەکەکانی تردا :unit ی نییە. سەرەتا لەوێ زیادی بکە، یان یەکەکە بە بەتاڵی بهێڵەوە.",
+    "The variant :code couldn't get these units: :error": "جۆری :code نەیتوانی ئەم یەکانە وەربگرێت: :error",
+    "Only :have × :unit of :item can be taken here from batches that haven't expired, each from one batch. Sell the rest in the stock unit.": "تەنها :have × :unit لە :item لێرە لەو وەجبانە دەردەهێنرێت کە بەسەرنەچوون، هەر یەکەیان لە یەک وەجبە. ئەوەی دەمێنێتەوە بە یەکەی کۆگا بیفرۆشە.",
+    "Price set on :count variant.|Price set on :count variants.": "نرخ بۆ :count جۆر دانرا.|نرخ بۆ :count جۆر دانرا."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

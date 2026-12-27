@@ -3,6 +3,8 @@
    database is the same as the earlier till's ("zanix-pos"), so a till that
    already has a catalogue or waiting sales keeps them. */
 
+/** Another unit the item sells in: a set of 6, with its own price and barcodes. */
+export type CatalogueUnit = { id: number; name: string; factor: number; price: string | number | null; barcodes: string[] };
 export type CatalogueItem = {
     id: number;
     code: string;
@@ -10,18 +12,20 @@ export type CatalogueItem = {
     barcodes: string[];
     uom: string | null;
     price: string | number | null;
+    units?: CatalogueUnit[];
     enabled: boolean;
     batch: boolean;
     serial: boolean;
 };
 export type Tax = { rate: string | number; included: boolean };
-export type StoredCatalogue = { version: string | null; items: CatalogueItem[]; serials: [string, number][]; taxes: Tax[] };
+/** "units": kept since items have them; a catalogue from before is fetched whole again. */
+export type StoredCatalogue = { units?: boolean; version: string | null; items: CatalogueItem[]; serials: [string, number][]; taxes: Tax[] };
 export type OfflineSale = {
     client_id: string;
     sold_at: string;
     customer_id: number | null;
     cash: string;
-    lines: { item_id: number; qty: string; rate: string; serial_nos: string[] | null }[];
+    lines: { item_id: number; uom_id?: number | null; uom?: string | null; qty: string; rate: string; serial_nos: string[] | null }[];
 };
 
 function idb(): Promise<IDBDatabase> {

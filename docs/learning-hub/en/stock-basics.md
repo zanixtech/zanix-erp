@@ -19,8 +19,8 @@ screens: [d/item, d/warehouse, d/item_group, d/uom, d/item_attribute, d/product_
 - **ID (item code)** and **Item Name** are separate. Type the code yourself (for example *TV-55-SAM*), or set up a naming series under **Settings → Naming Series** so codes are numbered automatically (for example *ITEM-00001*). Codes are unique.
 - **Item Name** can have a value in each language: click the translate button at the end of the field and type the Kurdish and Arabic names. An Arabic invoice prints the Arabic name, and searching in any language finds the item.
 - **Stock Unit:** the unit stock is counted in, usually the smallest one you sell.
-- **Other Units:** units you buy or sell in, with how many stock units each one holds. For example *Carton = 24* when a carton holds 24 pieces.
-- **Barcodes:** an item can have several, separate from its code. Each barcode belongs to one item. Scanning or typing a barcode in any item field finds the item.
+- **Other Units:** units you buy or sell in, with how many stock units each one holds. For example *Carton = 24* when a carton holds 24 pieces, or *Set = 6* for a set of six. Give a unit its own price under **Items → Item Price**; without one, a set costs the piece price × 6.
+- **Barcodes:** an item can have several, separate from its code. Each barcode belongs to one item. Scanning or typing a barcode in any item field finds the item. Choose a **Unit** for the barcode on a set or carton, and the till sells that unit when it is scanned; leave it empty for the barcode on one piece.
 - **Keep Stock:** switch it off for services and other things you don't count, such as delivery.
 - **Costing Method:** leave it empty to use the company's method, or choose FIFO or Moving Average for this item.
 
@@ -52,11 +52,15 @@ When an item comes in versions (a shirt in colours and sizes, or a software in S
 1. Create the **attributes** under **Items → Item Attribute**, for example *Colour* with *Red* and *Blue*, or *Users* with *2*, *10* and *15*. Tick **Allows Several Values** when one variant can have more than one of them, for example *Modules* in a plan. A **Short Code** (for example *RED*) is optional.
 2. Create the item (for example *ZANIX-ERP · Zanix ERP*), choose **Has variants** and save it. The variants page opens. (For an item you already have, click **Create variants**.)
 3. Under **Attributes of this item**, add the attributes that apply to it. Each one becomes a column of the table below.
-4. Fill in one row per variant: its **name** (for example *Starter*), its value for each attribute (several where the attribute allows it), its **barcode**, and its **price** on one or more price lists (**Add price** for another list). Left without a name, a variant is named after its values, for example *Red / Large*.
+4. Fill in one row per variant: its **name** (for example *Starter*), its value for each attribute (several where the attribute allows it), its **barcode**, and its **price** on one or more price lists (**Add price** for another list). When the item has other units, choose whether a price is for a piece or a set. Left without a name, a variant is named after its values, for example *Red / Large*.
 5. For many combinations, such as six sizes in eight colours, click **Fill in every combination**: tick the values to combine, and a row is added for each combination not made yet. Remove the rows you don't sell.
 6. Click **Save variants**. Each row becomes an item: its code is the item's code and the variant's name (for example *ZANIX-ERP-STARTER*), or its values' short codes (*SHIRT-RED-L*), and it copies the item's group, units and settings. If a row has a mistake, it is marked and nothing is saved until it is fixed.
 
 Each variant is a normal item with its **own code, barcodes, prices and stock**. The item itself becomes the template and never holds stock, so an item that has already moved stock can't have variants. **Stock Balance** can show each variant, or add them up under their template with **Add variants up by template**. Two variants can't have the same values (in any order), and an attribute value that variants use can't be removed.
+
+**One price for many variants:** under **Variants made**, choose a price list, a unit and a price, then click **Set price**. It applies to every variant shown, so filter by *Size: XL* first to price only those.
+
+**Units:** variants get the item's other units. Add *Set = 6* to the item later and its variants get it too; correct the quantity on the item and it is corrected on them, except where a variant was given its own quantity. Removing a unit from the item leaves it on the variants.
 
 Attributes combine, so a T-shirt has **one** level of variants: size *XL* and colour *Red* make *T-shirt-XL-Red*. A variant can't have variants of its own. To see every XL together, use the filters above **Variants made**.
 

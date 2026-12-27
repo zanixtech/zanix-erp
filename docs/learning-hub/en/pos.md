@@ -28,6 +28,7 @@ Every cashier works in a **shift**.
 Open **POS → Point of Sale**. If you have no open shift, choose the till, type the cash in the drawer and click **Open shift**.
 
 - **Scanning:** scan with any barcode scanner, or type a code or part of a name and press Enter. The till keeps its items and prices on the computer, so a scan appears at once, without waiting for the internet. Type `3*` before a barcode to sell 3.
+- **Sets and cartons:** an item that also sells in another unit shows a unit list on its line. Choose *Set* there, or scan the barcode on the set. The price changes to the set's price, and stock goes down by the pieces in it. Pieces and sets of the same item are separate lines. The receipt names the unit.
 - **The cart:** change quantities with − and +, type a line discount (your role's maximum discount applies; a manager types their PIN when it's more), remove a line with ×. Promotions, free items, the referral discount, points and taxes are worked out in the background and shown on the lines and totals.
 - **Customer:** walk-in by default; click **Customer** to choose one (needed to sell on account or to use loyalty points).
 - **Hold (F4):** a customer forgot something? Hold their cart and serve the next customer. Held carts wait as tabs at the top; click one to carry on. They are kept on the till even if the page reloads, but the goods aren't reserved until the sale is paid.
@@ -35,7 +36,7 @@ Open **POS → Point of Sale**. If you have no open shift, choose the till, type
 - **Price check (F2):** scan an item to see its name, price, promotion and stock here, without adding it.
 - **Return (F8):** scan the barcode on the receipt (or type the sale number), type how many of each line come back, choose how to refund and click **Refund**. A manager approves refunds with their PIN. The refund counts in your shift.
 - **Return without a receipt:** in return mode click **No receipt**, scan what comes back (it is priced at today's price) and click **Refund**. A manager always types their PIN for it, even when the cashier could approve refunds; the return is marked *Without Receipt*. Batch items need their receipt, to know which batch came back.
-- **Batch items** (for example medicine): just scan them; the till takes the batch that expires first, never an expired one, and splits the line when one batch doesn't have enough.
+- **Batch items** (for example medicine): just scan them; the till takes the batch that expires first, never an expired one, and splits the line when one batch doesn't have enough. A set always comes whole from one batch.
 - **Serial items** (for example phones): scan the **serial number** and the item is added with it. Scanning the product's barcode asks for the serial. The same serial can't be added twice.
 - **Esc** goes back to selling.
 

@@ -147,6 +147,8 @@ final class InventoryDocTypes
             ->module('stock')->label('Item Barcode')->child()
             ->fields([
                 Field::data('barcode')->required()->inListView()->inSearch(), // unique in the database; ItemController names the item that has it
+                Field::link('uom_id', 'uom', 'Unit')->inListView()
+                    ->description('Empty: the stock unit. Choose Set or Carton for the barcode on a set or a carton.'),
                 Field::select('barcode_type', ['EAN', 'UPC', 'Code 128', 'Other'], 'Type')->inListView(),
             ]));
 
@@ -197,7 +199,7 @@ final class InventoryDocTypes
                     ->description('This item\'s tax rates, one template per company. Empty: its item group\'s.'),
                 Field::section('barcodes_section', 'Barcodes'),
                 Field::table('barcodes', 'item_barcode', 'Barcodes')
-                    ->description('An item can have several barcodes, separate from its code.'),
+                    ->description('An item can have several barcodes, separate from its code. One with a unit sells that unit at the till, e.g. a set.'),
                 Field::section('uoms_section', 'Other Units'),
                 Field::table('uoms', 'item_uom', 'Units')
                     ->description('Units you buy or sell in besides the stock unit, e.g. Carton = 24.'),

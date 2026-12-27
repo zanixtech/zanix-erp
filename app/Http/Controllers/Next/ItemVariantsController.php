@@ -31,6 +31,7 @@ final class ItemVariantsController
             'item' => ['id' => (int) $item->getKey(), 'code' => $item->name, 'name' => $item->item_name, 'url' => DocumentUrls::edit('item', $item->getKey())],
             'saveUrl' => '/next/items/'.$item->getKey().'/variants',
             'canDelete' => app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Delete),
+            'canPrice' => app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Create) && app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Write),
             'newAttributeUrl' => DocumentUrls::create('item_attribute'),
         ] + $this->variants->page($item));
     }
@@ -45,6 +46,18 @@ final class ItemVariantsController
 
         $made = $this->variants->save($item, array_map('intval', (array) $request->input('attributes', [])), $rows, $user);
         Notice::success(trans_choice(':count variant made.|:count variants made.', $made))->send();
+
+        return redirect()->to('/next/items/'.$item->getKey().'/variants');
+    }
+
+    /** One price for the variants shown on the page. */
+    public function price(Request $request, string $subdomain, int $id): RedirectResponse
+    {
+        [$item, $user] = $this->open($request, $id);
+        $this->authorize($user, 'item_price', PermissionType::Create);
+        $this->authorize($user, 'item_price', PermissionType::Write);
+        $set = $this->variants->price($item, array_map('intval', (array) $request->input('variants', [])), $request->only(['price_list_id', 'uom_id', 'rate']), $user);
+        Notice::success(trans_choice('Price set on :count variant.|Price set on :count variants.', $set))->send();
 
         return redirect()->to('/next/items/'.$item->getKey().'/variants');
     }

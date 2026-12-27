@@ -8,7 +8,7 @@
 
    The till is a small store: its methods change it and tell the screen, which
    reads it with useSyncExternalStore. */
-import { code128, esc, num, Outbox, readCatalogue, uuid, western, writeCatalogue, type CatalogueItem, type OfflineSale, type Tax } from './storage';
+import { code128, esc, num, Outbox, readCatalogue, uuid, western, writeCatalogue, type CatalogueItem, type CatalogueUnit, type OfflineSale, type Tax } from './storage';
 
 export type TillConfig = {
     shift: { id: number; name: string };
@@ -23,9 +23,10 @@ export type TillConfig = {
 export type Translate = (english: string, replace?: Record<string, string | number>) => string;
 
 export type Customer = { id: number; name: string };
-export type CartLine = { item_id: number; code: string; name: string; price: string | number | null; qty: number | string; discount: string; serials?: string[] };
+/** "uom_id" and "uom": the unit it sells in when that isn't the stock unit (a set). */
+export type CartLine = { item_id: number; uom_id?: number | null; uom?: string | null; code: string; name: string; price: string | number | null; qty: number | string; discount: string; serials?: string[] };
 export type Cart = { id: string; rev: number; lines: CartLine[]; customer: Customer | null; referral: string; points: string; createdAt: number };
-export type QuoteLine = { item_id: number; item_name: string; qty: string; rate: string; amount: string; is_free_item: boolean };
+export type QuoteLine = { item_id: number; uom_id: number | null; uom: string | null; item_name: string; qty: string; rate: string; amount: string; is_free_item: boolean };
 export type Quote = {
     lines: QuoteLine[];
     total: string;
@@ -37,10 +38,10 @@ export type Quote = {
     _cart?: string;
     _rev?: number;
 };
-export type PriceCard = { item_name: string; price: string | number | null; rate?: string; discount_percentage?: string; stock: string | number; free_items?: { qty: string; item_name: string }[] };
-export type ReturnLine = { invoice_detail_id: number | string; item_id?: number; item_name: string; rate: string | number | null; qty: number | string; returnable?: string; serials?: string[] | null };
+export type PriceCard = { item_name: string; uom?: string | null; price: string | number | null; rate?: string; discount_percentage?: string; stock: string | number; free_items?: { qty: string; item_name: string }[] };
+export type ReturnLine = { invoice_detail_id: number | string; item_id?: number; uom_id?: number | null; uom?: string | null; item_name: string; rate: string | number | null; qty: number | string; returnable?: string; serials?: string[] | null };
 export type ReturnSale = { id?: number; name: string; customer?: string; posting_date?: string; noReceipt?: boolean; lines: ReturnLine[] };
-export type ShownLine = { key: string; index: number; name: string; qty: number | string; rate: number | string; discount: string; amount: number | string; free: boolean };
+export type ShownLine = { key: string; index: number; name: string; uom: string | null; units: CatalogueUnit[]; uomId: number | null; stockUom: string; qty: number | string; rate: number | string; discount: string; amount: number | string; free: boolean };
 export type Mode = 'sell' | 'pay' | 'price' | 'return';
 type Failure = { network?: boolean; status?: number; errors?: Record<string, string[]> | null; message: string };
 
@@ -50,7 +51,7 @@ export type TillScreen = { focus: (what: 'scan' | 'pay' | 'pin' | 'customer') =>
 export class Till {
     // The catalogue stays outside what the screen watches: thousands of items, read only.
     private items = new Map<number, CatalogueItem & { _search: string }>();
-    private byBarcode = new Map<string, CatalogueItem & { _search: string }>();
+    private byBarcode = new Map<string, { item: CatalogueItem; unit: CatalogueUnit | null }>();
     private byCode = new Map<string, CatalogueItem & { _search: string }>();
     private bySerial = new Map<string, number>();
     private taxes: Tax[] = [];
@@ -184,7 +185,7 @@ export class Till {
             sold_at: new Date().toISOString(),
             customer_id: this.cart.customer ? this.cart.customer.id : null,
             cash: String(due),
-            lines: this.cart.lines.map((l) => ({ item_id: l.item_id, qty: String(l.qty), rate: String(this.round(num(l.price) * (1 - num(l.discount) / 100))), serial_nos: l.serials || null })),
+            lines: this.cart.lines.map((l) => ({ item_id: l.item_id, uom_id: l.uom_id ?? null, uom: l.uom ?? null, qty: String(l.qty), rate: String(this.round(num(l.price) * (1 - num(l.discount) / 100))), serial_nos: l.serials || null })),
         };
         const receipt = this.offlineReceipt(sale, paid - due);
         Outbox.put(sale)
@@ -213,7 +214,7 @@ export class Till {
                 const item = this.items.get(l.item_id) || { name: `#${l.item_id}` };
                 const amount = num(l.qty) * num(l.rate);
                 total += amount;
-                return `<tr><td colspan="2">${esc(item.name)}${l.serial_nos ? ` · ${esc(l.serial_nos.join(', '))}` : ''}</td></tr><tr><td class="m">${num(l.qty)} × ${this.money(l.rate)}</td><td class="n">${this.money(amount)}</td></tr>`;
+                return `<tr><td colspan="2">${esc(item.name)}${l.serial_nos ? ` · ${esc(l.serial_nos.join(', '))}` : ''}</td></tr><tr><td class="m">${num(l.qty)}${l.uom ? ` ${esc(l.uom)}` : ''} × ${this.money(l.rate)}</td><td class="n">${this.money(amount)}</td></tr>`;
             })
             .join('');
         const taxRows = this.taxes
@@ -272,23 +273,23 @@ export class Till {
             this.byCode.clear();
         }
         list.forEach((raw) => {
-            const old = this.items.get(raw.id);
-            if (old) {
-                old.barcodes.forEach((b) => this.byBarcode.delete(b));
-                this.byCode.delete(String(old.code).toUpperCase());
-            }
+            this.forget(raw.id);
             const item = { ...raw, _search: `${raw.name} ${raw.code}`.toLowerCase() };
             this.items.set(item.id, item);
             this.byCode.set(String(item.code).toUpperCase(), item);
-            item.barcodes.forEach((b) => this.byBarcode.set(String(b), item));
+            item.barcodes.forEach((b) => this.byBarcode.set(String(b), { item, unit: null }));
+            (item.units ?? []).forEach((unit) => unit.barcodes.forEach((b) => this.byBarcode.set(String(b), { item, unit })));
         });
     }
-    /** An item deleted in the office. */
+    /** An item changed or deleted in the office: it and its barcodes go. */
     private forget(id: number) {
         const item = this.items.get(id);
         if (!item) return;
-        item.barcodes.forEach((b) => this.byBarcode.delete(String(b)));
-        this.byCode.delete(String(item.code).toUpperCase());
+        // A barcode may have moved to another item since.
+        [...item.barcodes, ...(item.units ?? []).flatMap((u) => u.barcodes)].forEach((b) => {
+            if (this.byBarcode.get(String(b))?.item.id === id) this.byBarcode.delete(String(b));
+        });
+        if (this.byCode.get(String(item.code).toUpperCase())?.id === id) this.byCode.delete(String(item.code).toUpperCase());
         this.items.delete(id);
     }
     private ready() {
@@ -303,7 +304,9 @@ export class Till {
                 this.version = stored.version;
                 this.status = this.ready();
                 this.emit();
-                this.refreshCatalogue();
+                // Kept before items had other units: fetched whole once.
+                if (stored.units) this.refreshCatalogue();
+                else this.fetchCatalogue(null);
             } else {
                 this.fetchCatalogue(null);
             }
@@ -326,8 +329,9 @@ export class Till {
                 this.version = data.version;
                 this.status = this.ready();
                 writeCatalogue(`profile-${this.cfg.profile.id}`, {
+                    units: true,
                     version: data.version,
-                    items: Array.from(this.items.values()).map((i) => ({ id: i.id, code: i.code, name: i.name, barcodes: i.barcodes, uom: i.uom, price: i.price, enabled: i.enabled, batch: i.batch, serial: i.serial })),
+                    items: Array.from(this.items.values()).map((i) => ({ id: i.id, code: i.code, name: i.name, barcodes: i.barcodes, uom: i.uom, price: i.price, units: i.units, enabled: i.enabled, batch: i.batch, serial: i.serial })),
                     serials: Array.from(this.bySerial.entries()),
                     taxes: this.taxes,
                 });
@@ -362,11 +366,12 @@ export class Till {
             qty = num(m[1]);
             text = m[2].trim();
         }
-        const item = this.byBarcode.get(text) || this.byCode.get(text.toUpperCase()) || (this.suggestions.length ? this.suggestions[this.suggestion] : null);
+        const scanned = this.byBarcode.get(text);
+        const item = scanned?.item || this.byCode.get(text.toUpperCase()) || (this.suggestions.length ? this.suggestions[this.suggestion] : null);
         this.search = '';
         this.suggestions = [];
         if (!item) return this.say('error', this.t('No item ":code".', { code: text }));
-        this.add(item, qty);
+        this.add(item, qty, scanned?.unit ?? null);
     }
     typed(value: string) {
         this.search = value;
@@ -396,26 +401,54 @@ export class Till {
         this.suggestions = [];
         this.add(item, 1);
     }
-    add(item: CatalogueItem, qty: number) {
+    add(item: CatalogueItem, qty: number, unit: CatalogueUnit | null = null) {
         const t = this.t;
-        if (this.mode === 'price') return this.priceCheck(item);
+        // Sold only in sets: it has no price per piece.
+        if (!unit && item.price === null && !item.serial) unit = (item.units ?? []).find((u) => u.price !== null) ?? null;
+        if (this.mode === 'price') return this.priceCheck(item, unit);
         if (!item.enabled) return this.say('error', t(':item is disabled.', { item: item.name }));
-        if (item.price === null) return this.say('error', t(':item has no price in this till\'s price list.', { item: item.name }));
-        if (this.mode === 'return') return this.addReturn(item, qty);
+        if ((unit ?? item).price === null) return this.say('error', t(':item has no price in this till\'s price list.', { item: item.name }));
+        if (unit && item.serial) return this.say('error', t(':item is sold by serial number: scan each one, not the :unit.', { item: item.name, unit: unit.name }));
+        if (this.mode === 'return') return this.addReturn(item, qty, undefined, unit);
         // A serial item is sold one unit at a time, by its serial number.
         if (item.serial) {
             this.awaitSerial = item;
             return this.say('info', t('Scan the serial number of :item', { item: item.name }));
         }
         if (this.mode === 'pay') this.mode = 'sell';
-        let i = this.cart.lines.findIndex((l) => l.item_id === item.id);
+        let i = this.lineOf(item.id, unit?.id ?? null);
         if (i === -1) {
-            this.cart.lines.push({ item_id: item.id, code: item.code, name: item.name, price: item.price, qty, discount: '' });
+            this.cart.lines.push({ item_id: item.id, uom_id: unit?.id ?? null, uom: unit?.name ?? null, code: item.code, name: item.name, price: (unit ?? item).price, qty, discount: '' });
             i = this.cart.lines.length - 1;
         } else {
             this.cart.lines[i].qty = num(this.cart.lines[i].qty) + qty;
         }
         this.lastIndex = i;
+        this.message = null;
+        this.changed();
+    }
+    /** Pieces and sets of one item are lines of their own. */
+    private lineOf(itemId: number, uomId: number | null) {
+        return this.cart.lines.findIndex((l) => l.item_id === itemId && (l.uom_id ?? null) === uomId);
+    }
+    /** Sells a line in another unit: 1 piece becomes 1 set. It joins a line already in that unit. */
+    setUnit(i: number, uomId: number | null) {
+        const line = this.cart.lines[i];
+        const item = line && this.items.get(line.item_id);
+        const unit = uomId === null ? null : (item?.units ?? []).find((u) => u.id === uomId);
+        if (!item || unit === undefined || line.serials || (line.uom_id ?? null) === uomId) return this.emit();
+        if ((unit ?? item).price === null) {
+            this.say('error', this.t(':item has no price in this till\'s price list.', { item: item.name }));
+            return;
+        }
+        const other = this.lineOf(line.item_id, uomId);
+        if (other !== -1) {
+            this.cart.lines[other].qty = num(this.cart.lines[other].qty) + num(line.qty);
+            this.cart.lines.splice(i, 1);
+        } else {
+            this.cart.lines[i] = { ...line, uom_id: unit?.id ?? null, uom: unit?.name ?? null, price: (unit ?? item).price };
+        }
+        this.lastIndex = this.lineOf(line.item_id, uomId);
         this.message = null;
         this.changed();
     }
@@ -512,7 +545,7 @@ export class Till {
             customer_id: this.cart.customer ? this.cart.customer.id : null,
             referral_code: this.cart.referral || null,
             redeem_points: this.cart.points ? num(this.cart.points) : null,
-            lines: this.cart.lines.map((l) => ({ item_id: l.item_id, qty: String(l.qty), discount_percentage: l.discount === '' ? null : l.discount, serial_nos: l.serials || null })),
+            lines: this.cart.lines.map((l) => ({ item_id: l.item_id, uom_id: l.uom_id ?? null, qty: String(l.qty), discount_percentage: l.discount === '' ? null : l.discount, serial_nos: l.serials || null })),
         };
     }
     private requestQuote() {
@@ -536,13 +569,21 @@ export class Till {
     }
     /** The lines as the invoice will have them (with promotions and free items) once priced; until then, as scanned. */
     shownLines(): ShownLine[] {
+        // The units a line can be sold in; none to choose for a serial number or an item with one unit.
+        const units = (itemId: number, free: boolean) => {
+            const item = this.items.get(itemId);
+            return { units: item && !item.serial && !free ? (item.units ?? []) : [], stockUom: item?.uom ?? '' };
+        };
         if (this.quote) {
             return this.quote.lines.map((l, n) => {
-                const index = l.is_free_item ? -1 : this.cart.lines.findIndex((c) => c.item_id === l.item_id);
+                const index = l.is_free_item ? -1 : this.lineOf(l.item_id, l.uom_id ?? null);
                 return {
                     key: `q${n}-${l.item_id}`,
                     index,
                     name: l.item_name,
+                    uom: l.uom ?? null,
+                    uomId: l.uom_id ?? null,
+                    ...units(l.item_id, l.is_free_item),
                     qty: Number(l.qty),
                     rate: l.rate,
                     discount: index >= 0 ? this.cart.lines[index].discount : '',
@@ -555,6 +596,9 @@ export class Till {
             key: `c${i}-${l.item_id}`,
             index: i,
             name: l.name,
+            uom: l.uom ?? null,
+            uomId: l.uom_id ?? null,
+            ...units(l.item_id, false),
             qty: l.qty,
             rate: num(l.price) * (1 - num(l.discount) / 100),
             discount: l.discount,
@@ -652,13 +696,13 @@ export class Till {
     }
 
     /* ---------- Price check ---------- */
-    private priceCheck(item: CatalogueItem) {
+    private priceCheck(item: CatalogueItem, unit: CatalogueUnit | null) {
         this.mode = 'sell';
         this.emit();
-        this.call<PriceCard>('GET', this.cfg.urls.price.replace(/\/0$/, `/${item.id}`))
+        this.call<PriceCard>('GET', this.cfg.urls.price.replace(/\/0$/, `/${item.id}`) + (unit ? `?uom=${unit.id}` : ''))
             .then((data) => this.showCard(data))
             .catch((e: Failure) => {
-                this.showCard({ item_name: item.name, price: item.price, stock: '?' });
+                this.showCard({ item_name: item.name, uom: unit?.name, price: (unit ?? item).price, stock: '?' });
                 if (!e.network) this.say('error', e.message);
             });
     }
@@ -702,7 +746,7 @@ export class Till {
         else this.returnQty = { ...this.returnQty, [line.invoice_detail_id]: value };
         this.emit();
     }
-    private addReturn(item: CatalogueItem, qty: number, serial?: string) {
+    private addReturn(item: CatalogueItem, qty: number, serial?: string, unit: CatalogueUnit | null = null) {
         if (!this.returnSale?.noReceipt) return this.emit();
         if (item.batch) return this.say('error', this.t(':item is a batch item: its return needs the receipt.', { item: item.name }));
         if (item.serial && !serial) {
@@ -710,9 +754,9 @@ export class Till {
             return this.say('info', this.t('Scan the serial number of :item', { item: item.name }));
         }
         const lines = this.returnSale.lines;
-        let line = lines.find((l) => l.item_id === item.id);
+        let line = lines.find((l) => l.item_id === item.id && (l.uom_id ?? null) === (unit?.id ?? null));
         if (!line) {
-            line = { item_id: item.id, item_name: item.name, rate: item.price, qty: 0, serials: item.serial ? [] : null, invoice_detail_id: `n${item.id}` };
+            line = { item_id: item.id, uom_id: unit?.id ?? null, uom: unit?.name ?? null, item_name: item.name, rate: (unit ?? item).price, qty: 0, serials: item.serial ? [] : null, invoice_detail_id: `n${item.id}-${unit?.id ?? 0}` };
             lines.push(line);
         }
         if (serial && line.serials) {
@@ -729,7 +773,7 @@ export class Till {
         if (!sale) return;
         const noReceipt = !!sale.noReceipt;
         const lines = noReceipt
-            ? sale.lines.map((l) => ({ item_id: l.item_id, qty: String(l.qty), serial_nos: l.serials })).filter((l) => num(l.qty) > 0)
+            ? sale.lines.map((l) => ({ item_id: l.item_id, uom_id: l.uom_id ?? null, qty: String(l.qty), serial_nos: l.serials })).filter((l) => num(l.qty) > 0)
             : sale.lines.map((l) => ({ invoice_detail_id: l.invoice_detail_id, qty: String(num(this.returnQty[l.invoice_detail_id])) })).filter((l) => num(l.qty) > 0);
         this.call<{ grand_total: string }>('POST', this.cfg.urls.refund, {
             client_id: clientId,

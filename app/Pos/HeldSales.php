@@ -33,7 +33,7 @@ final class HeldSales
     public static function describe(HeldSale $sale): string
     {
         return collect(json_decode($sale->payload, true)['lines'] ?? [])
-            ->map(fn ($l) => rtrim(rtrim((string) $l['qty'], '0'), '.').' × '.(DB::table('items')->where('id', $l['item_id'])->value('item_name') ?? '#'.$l['item_id']))
+            ->map(fn ($l) => rtrim(rtrim(bcadd((string) $l['qty'], '0', 6), '0'), '.').(empty($l['uom_id']) ? '' : ' '.DB::table('uoms')->where('id', $l['uom_id'])->value('uom_name')).' × '.(DB::table('items')->where('id', $l['item_id'])->value('item_name') ?? '#'.$l['item_id']))
             ->join(', ');
     }
 

@@ -30,7 +30,10 @@ class ItemVariants
         $values = DB::table('item_variant_attributes')->where('parent_type', 'item')->whereIn('parent_id', $variants->modelKeys())->get()->groupBy('parent_id');
         $barcodes = DB::table('item_barcodes')->where('parent_type', 'item')->whereIn('parent_id', $variants->modelKeys())->get()->groupBy('parent_id');
         $prices = DB::table('item_prices as p')->join('price_lists as l', 'l.id', '=', 'p.price_list_id')
-            ->whereIn('p.item_id', $variants->modelKeys())->orderBy('l.price_list_name')->get(['p.item_id', 'l.price_list_name', 'p.price_list_rate'])->groupBy('item_id');
+            ->leftJoin('uoms as u', 'u.id', '=', 'p.uom_id')->whereIn('p.item_id', $variants->modelKeys())->orderBy('l.price_list_name')->orderByRaw('p.uom_id nulls first')->orderBy('p.id')
+            ->get(['p.item_id', 'p.uom_id', 'l.price_list_name', 'p.price_list_rate', 'u.uom_name'])->groupBy('item_id');
+        $unitNames = DataTranslations::map('uom', 'uom_name');
+        $unit = fn (int $id) => ['id' => $id, 'name' => $unitNames[$id] ?? (string) DB::table('uoms')->where('id', $id)->value('uom_name')];
         $usage = $this->usage->of($variants->map(fn (Document $v) => (int) $v->getKey())->all());
         $used = $values->flatten(1)->pluck('attribute_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
 
@@ -41,6 +44,9 @@ class ItemVariants
             'priceLists' => DB::table('price_lists as l')->join('currencies as c', 'c.id', '=', 'l.currency_id')->where('l.is_enabled', true)
                 ->orderBy('l.price_list_name')->get(['l.id', 'l.price_list_name', 'c.code'])
                 ->map(fn ($l) => ['id' => (int) $l->id, 'name' => $l->price_list_name, 'currency' => $l->code])->all(),
+            // What a price can be for: the stock unit, or one of the item's other units (a set).
+            'stockUnit' => $unit((int) $item->stock_uom_id)['name'],
+            'units' => array_map($unit, array_keys(VariantUnits::of((int) $item->getKey()))),
             'variants' => $variants->map(fn (Document $v) => [
                 'id' => (int) $v->getKey(), 'code' => $v->name, 'name' => $v->item_name, 'url' => DocumentUrls::edit('item', $v->getKey()),
                 'enabled' => (bool) $v->is_enabled,
@@ -48,7 +54,7 @@ class ItemVariants
                 'usedIn' => isset($usage[$v->getKey()]) ? ItemDeletion::reason($usage[$v->getKey()]) : null,
                 'values' => ($values[$v->getKey()] ?? collect())->mapWithKeys(fn ($r) => [(int) $r->attribute_id => (string) $r->attribute_value])->all(),
                 'barcode' => ($barcodes[$v->getKey()] ?? collect())->pluck('barcode')->join(', '),
-                'prices' => ($prices[$v->getKey()] ?? collect())->map(fn ($p) => ['list' => $p->price_list_name, 'rate' => self::plain((string) $p->price_list_rate)])->values()->all(),
+                'prices' => ($prices[$v->getKey()] ?? collect())->map(fn ($p) => ['list' => $p->price_list_name, 'unit' => $p->uom_id && (int) $p->uom_id !== (int) $v->stock_uom_id ? ($unitNames[(int) $p->uom_id] ?? $p->uom_name) : null, 'rate' => self::plain((string) $p->price_list_rate)])->values()->all(),
             ])->all(),
         ];
     }
@@ -58,7 +64,7 @@ class ItemVariants
      * prices: all of it, or nothing and a message on each row that needs one.
      *
      * @param  list<int>  $attributeIds
-     * @param  list<array{name?: ?string, values?: array<int|string, string|list<string>|null>, barcode?: ?string, prices?: list<array{price_list_id?: mixed, rate?: mixed}>}>  $rows
+     * @param  list<array{name?: ?string, values?: array<int|string, string|list<string>|null>, barcode?: ?string, prices?: list<array{price_list_id?: mixed, uom_id?: mixed, rate?: mixed}>}>  $rows
      * @return int how many variants were made
      */
     public function save(Document $item, array $attributeIds, array $rows, User $user): int
@@ -118,7 +124,7 @@ class ItemVariants
                         continue;
                     }
                     try {
-                        $this->documents->create(DocType::named('item_price'), ['item_id' => $created->getKey(), 'price_list_id' => $price['price_list_id'] ?? null, 'price_list_rate' => $price['rate'] ?? null], $user);
+                        $this->documents->create(DocType::named('item_price'), ['item_id' => $created->getKey(), 'price_list_id' => $price['price_list_id'] ?? null, 'uom_id' => ($price['uom_id'] ?? null) ?: null, 'price_list_rate' => $price['rate'] ?? null], $user);
                     } catch (ValidationException $e) {
                         $errors["rows.{$i}.prices.{$j}"] = collect($e->errors())->flatten()->first();
                     }
@@ -131,6 +137,35 @@ class ItemVariants
             }
 
             return $made;
+        });
+    }
+
+    /**
+     * One price for several variants at once, for the stock unit or a set: changes the price each has
+     * today in that list and unit, or adds one. All of them, or none and why.
+     *
+     * @param  list<int>  $ids
+     */
+    public function price(Document $item, array $ids, array $price, User $user): int
+    {
+        return DB::transaction(function () use ($item, $ids, $price, $user) {
+            $variants = Document::for(DocType::named('item'))->newQuery()->where('variant_of_id', $item->getKey())->whereIn('id', $ids)->orderBy('id')->get();
+            $unit = (int) ($price['uom_id'] ?? 0);
+            foreach ($variants as $variant) {
+                // The price in use today (PriceLookup): one without a unit comes before one for the stock unit.
+                $today = fn (?int $uom) => Document::for(DocType::named('item_price'))->newQuery()->where(['item_id' => $variant->getKey(), 'price_list_id' => $price['price_list_id'] ?? null, 'uom_id' => $uom])
+                    ->where(fn ($q) => $q->whereNull('valid_from')->orWhere('valid_from', '<=', now()->toDateString()))->orderByRaw('valid_from desc nulls last')->first();
+                $existing = $unit ? $today($unit) : ($today(null) ?? $today((int) $variant->stock_uom_id));
+                try {
+                    $existing
+                        ? $this->documents->update($existing, ['price_list_rate' => $price['rate'] ?? null], $user)
+                        : $this->documents->create(DocType::named('item_price'), ['item_id' => $variant->getKey(), 'price_list_id' => $price['price_list_id'] ?? null, 'uom_id' => $unit ?: null, 'price_list_rate' => $price['rate'] ?? null], $user);
+                } catch (ValidationException $e) {
+                    throw ValidationException::withMessages(['price' => collect($e->errors())->flatten()->first()]);
+                }
+            }
+
+            return $variants->count();
         });
     }
 

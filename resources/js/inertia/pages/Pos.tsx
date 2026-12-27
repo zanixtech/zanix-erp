@@ -202,7 +202,7 @@ function TillScreen({ cfg }: { cfg: TillConfig }) {
                                     >
                                         <span>{item.name}</span>
                                         <span className="text-sm text-zanix-graphite">
-                                            {item.code} · {money(item.price)}
+                                            {item.code} · {money(item.price ?? (item.units ?? []).find((u) => u.price !== null)?.price)}
                                         </span>
                                     </li>
                                 ))}
@@ -222,7 +222,10 @@ function TillScreen({ cfg }: { cfg: TillConfig }) {
                     {/* Price check */}
                     {till.priceCard && (
                         <Box>
-                            <div className="font-semibold">{till.priceCard.item_name}</div>
+                            <div className="font-semibold">
+                                {till.priceCard.item_name}
+                                {till.priceCard.uom && ` · ${till.priceCard.uom}`}
+                            </div>
                             <div className="text-3xl font-bold">{money(till.priceCard.rate ?? till.priceCard.price)}</div>
                             {Number(till.priceCard.discount_percentage) > 0 && (
                                 <div className="text-sm text-zanix-graphite">
@@ -257,6 +260,7 @@ function TillScreen({ cfg }: { cfg: TillConfig }) {
                                         <tr key={line.invoice_detail_id} className="border-b border-zanix-orbit/40">
                                             <td className="py-2">
                                                 {line.item_name}
+                                                {line.uom && <span className="text-zanix-graphite"> · {line.uom}</span>}
                                                 {line.serials && line.serials.length > 0 && <span className="text-zanix-graphite"> · {line.serials.join(', ')}</span>}
                                             </td>
                                             <td className="py-2 text-end tabular-nums">{money(line.rate)}</td>
@@ -314,6 +318,23 @@ function TillScreen({ cfg }: { cfg: TillConfig }) {
                                             <td className="px-3 py-2">
                                                 {line.name}
                                                 {line.free && <span className="text-green-700"> ({t('free')})</span>}
+                                                {line.units.length > 0 && line.index >= 0 ? (
+                                                    <select
+                                                        aria-label={t('Unit of :item', { item: line.name })}
+                                                        className="ms-2 rounded-lg border border-zanix-orbit bg-white py-1 ps-2 pe-7 text-sm focus:border-zanix-red focus:outline-none"
+                                                        value={line.uomId ?? ''}
+                                                        onChange={(e) => till.setUnit(line.index, e.target.value === '' ? null : Number(e.target.value))}
+                                                    >
+                                                        <option value="">{line.stockUom}</option>
+                                                        {line.units.map((u) => (
+                                                            <option key={u.id} value={u.id}>
+                                                                {u.name} ({u.factor})
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                ) : (
+                                                    line.uom && <span className="text-zanix-graphite"> · {line.uom}</span>
+                                                )}
                                             </td>
                                             <td className="px-3 py-2 text-end">
                                                 {line.free ? (
