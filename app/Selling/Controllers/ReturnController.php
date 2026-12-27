@@ -86,7 +86,7 @@ abstract class ReturnController extends TransactionController
                 $line = filled($row['invoice_detail_id'] ?? null) ? DB::table($this->invoiceType().'_items')->find($row['invoice_detail_id']) : null;
                 if ($line) {
                     $data['items'][$i] = array_merge($row, [
-                        'item_id' => $line->item_id, 'uom_id' => $line->uom_id, 'rate' => TaxCalculator::round(bcmul((string) $line->rate, $kept, 12)), 'discount_percentage' => null,
+                        'item_id' => $line->item_id, 'uom_id' => $line->uom_id, '_sold_factor' => $line->conversion_factor === null ? null : (string) $line->conversion_factor, 'rate' => TaxCalculator::round(bcmul((string) $line->rate, $kept, 12)), 'discount_percentage' => null,
                         'account_id' => $line->{$this->invoiceAccountField()}, 'cost_center_id' => $line->cost_center_id,
                         ...($this->kind() === 'sales' ? ['expense_account_id' => $line->expense_account_id, '_invoice_rate' => (string) $line->rate] : []),
                         'warehouse_id' => ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $line->warehouse_id),

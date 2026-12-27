@@ -239,6 +239,7 @@ function TillScreen({ cfg }: { cfg: TillConfig }) {
                             ))}
                             <div className="text-sm text-zanix-graphite">
                                 {t('In stock here')}: {till.priceCard.stock === '?' ? '?' : Number(till.priceCard.stock ?? 0)}
+                                {till.priceCard.stock_uom && ` ${till.priceCard.stock_uom}`}
                             </div>
                         </Box>
                     )}

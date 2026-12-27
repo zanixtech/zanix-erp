@@ -228,6 +228,8 @@ class PosSales
         $line = $quote['lines'][0] ?? null;
 
         return [
+            // Stock is counted in the stock unit, so it is named beside a set's price.
+            'stock_uom' => filled($line['uom'] ?? null) ? $this->unitName((int) DB::table('items')->where('id', $itemId)->value('stock_uom_id')) : null,
             'item_id' => $itemId, 'uom' => $line['uom'] ?? null, 'item_name' => $line['item_name'] ?? DB::table('items')->where('id', $itemId)->value('item_name'),
             'price' => $line['price_list_rate'] ?? null, 'rate' => $line['rate'] ?? null, 'discount_percentage' => $line['discount_percentage'] ?? null,
             'free_items' => collect($quote['lines'])->where('is_free_item', true)->values()->all(),

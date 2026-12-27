@@ -302,8 +302,11 @@ abstract class TransactionController extends DocumentController
             $defaults = DB::table('item_defaults')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'company_id' => $company->id])->first();
             $row['item_name'] = $item->item_name;
             $row['uom_id'] = ($row['uom_id'] ?? null) ?: $item->stock_uom_id;
-            $row['conversion_factor'] = (int) $row['uom_id'] === (int) $item->stock_uom_id ? '1'
-                : (string) (DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'uom_id' => $row['uom_id']])->value('conversion_factor') ?? '1');
+            // A returned line holds what its unit held when it was sold, even if the unit was corrected since.
+            $sold = $row['_sold_factor'] ?? null;
+            unset($row['_sold_factor']);
+            $row['conversion_factor'] = $sold ?? ((int) $row['uom_id'] === (int) $item->stock_uom_id ? '1'
+                : (string) (DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'uom_id' => $row['uom_id']])->value('conversion_factor') ?? '1'));
             $qty = Decimal::is($row['qty'] ?? null) ? (string) $row['qty'] : '0';
             $row['stock_qty'] = bcmul($qty, $row['conversion_factor'], 6);
 
@@ -391,7 +394,7 @@ abstract class TransactionController extends DocumentController
             } elseif ($uom && $uom->must_be_whole_number && bccomp($qty, bcadd($qty, '0', 0), 6) !== 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: :uom is counted in whole numbers, so the quantity can\'t have decimals.', ['n' => $n, 'uom' => $uom->uom_name]);
             }
-            if ((int) ($row['uom_id'] ?? 0) !== (int) $item->stock_uom_id && ! DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'uom_id' => $row['uom_id'] ?? 0])->exists()) {
+            if ((int) ($row['uom_id'] ?? 0) !== (int) $item->stock_uom_id && blank($row['invoice_detail_id'] ?? null) && ! DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $item->id, 'uom_id' => $row['uom_id'] ?? 0])->exists()) {
                 $errors["items.{$i}.uom_id"] = __('Row :n: :item has no conversion for this unit. Add it under the item\'s Other Units, or use its stock unit.', ['n' => $n, 'item' => $item->item_name]);
             }
             // A missing price is only refused on submit (a draft order from a request is priced by the buyer).

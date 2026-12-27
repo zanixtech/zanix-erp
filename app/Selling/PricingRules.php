@@ -68,9 +68,11 @@ class PricingRules
             return $row;
         }
 
+        // The rule's amounts are per stock unit: a set of 6 takes six of them.
+        $each = bcmul($listToDocument, (string) ($row['conversion_factor'] ?? '1'), 18);
         $pct = match ($rule->rule_type) {
-            'Discount Amount' => bcdiv(bcmul(bcmul((string) $rule->discount_amount, $listToDocument, 9), '100', 9), (string) $plr, 9),
-            'Fixed Rate' => bcdiv(bcmul(bcsub((string) $plr, bcmul((string) $rule->fixed_rate, $listToDocument, 9), 9), '100', 9), (string) $plr, 9),
+            'Discount Amount' => bcdiv(bcmul(bcmul((string) $rule->discount_amount, $each, 9), '100', 9), (string) $plr, 9),
+            'Fixed Rate' => bcdiv(bcmul(bcsub((string) $plr, bcmul((string) $rule->fixed_rate, $each, 9), 9), '100', 9), (string) $plr, 9),
             default => (string) $rule->discount_percentage,
         };
         $pct = bccomp($pct, '0', 9) < 0 ? '0' : (bccomp($pct, '100', 9) > 0 ? '100' : $pct);

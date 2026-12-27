@@ -113,7 +113,41 @@ class SellingInSetsTest extends MetadataTestCase
             'lines' => [['item_id' => $tee->id, 'uom_id' => $this->set, 'qty' => '1']]])->assertOk()->assertJsonPath('grand_total', '50000.000');
         $this->assertSame('19.000000', $this->stock($tee->id));
 
-        $this->getJson(self::HOST."/pos-api/shifts/{$this->shift->id}/price/{$tee->id}?uom={$this->set}")->assertOk()->assertJsonPath('uom', 'Set')->assertJsonPath('price', '50000.000');
+        $this->getJson(self::HOST."/pos-api/shifts/{$this->shift->id}/price/{$tee->id}?uom={$this->set}")->assertOk()->assertJsonPath('uom', 'Set')->assertJsonPath('stock_uom', 'Piece')->assertJsonPath('price', '50000.000');
+    }
+
+    public function test_a_promotions_amount_is_for_each_piece_in_a_set(): void
+    {
+        $tee = $this->tee();
+        $rate = fn () => array_column($this->api("shifts/{$this->shift->id}/quote", ['lines' => [['item_id' => $tee->id, 'qty' => '1'], ['item_id' => $tee->id, 'uom_id' => $this->set, 'qty' => '1']]])->assertOk()->json('lines'), 'rate');
+        $rule = fn (array $gives) => $this->make('pricing_rule', $gives + ['title' => 'Promotion '.json_encode($gives), 'company_id' => $this->company->id, 'applies_to' => 'Selling', 'apply_on' => 'Item', 'item_id' => $tee->id])->id;
+
+        $rule(['rule_type' => 'Discount Amount', 'discount_amount' => '1000']);
+        $this->assertSame(['9000.000', '54000.000'], $rate());
+        DB::table('pricing_rules')->delete();
+        $rule(['rule_type' => 'Fixed Rate', 'fixed_rate' => '9000']);
+        $this->assertSame(['9000.000', '54000.000'], $rate());
+        $this->price($tee, '50000', $this->set);
+        $this->assertSame(['9000.000', '50000.000'], $rate(), 'The set\'s own price is lower already');
+    }
+
+    public function test_a_set_comes_back_as_it_was_sold_after_the_unit_is_corrected_or_removed(): void
+    {
+        $tee = $this->tee();
+        $this->price($tee, '50000', $this->set);
+        $this->receive($tee->id, '20');
+        $sale = $this->sell([['item_id' => $tee->id, 'uom_id' => $this->set, 'qty' => '3']], '150000')->assertOk()->json();
+        $this->assertSame('2.000000', $this->stock($tee->id));
+        $line = DB::table('sales_invoice_items')->where('parent_id', $sale['id'])->value('id');
+        $back = fn () => $this->api("shifts/{$this->shift->id}/refund", ['client_id' => (string) Str::uuid(), 'invoice_id' => $sale['id'], 'payment_method_id' => $this->cash,
+            'lines' => [['invoice_detail_id' => $line, 'qty' => '1']]])->assertOk()->assertJsonPath('grand_total', '50000.000');
+
+        DB::table('item_uoms')->where('parent_id', $tee->id)->update(['conversion_factor' => '4']);
+        $back();
+        $this->assertSame('8.000000', $this->stock($tee->id), 'Six left, six come back');
+        $this->documents->update($tee->refresh(), ['uoms' => [], 'barcodes' => []], $this->admin);
+        $back();
+        $this->assertSame('14.000000', $this->stock($tee->id));
     }
 
     public function test_an_offline_sale_keeps_the_price_of_each_unit(): void
@@ -159,6 +193,8 @@ class SellingInSetsTest extends MetadataTestCase
         $this->assertNull(DB::table('item_barcodes')->where('barcode', '111')->value('uom_id'), 'The stock unit is the empty one');
         $label = (new \ReflectionMethod(Labels::class, 'label'))->invoke(app(Labels::class), $tee->id, 'en');
         $this->assertSame('111', $label['barcode'], 'A label is for one piece');
+        $this->documents->update($tee->refresh(), ['barcodes' => [['barcode' => '666', 'uom_id' => $this->set]]], $this->admin);
+        $this->assertSame('TEE-ONE', (new \ReflectionMethod(Labels::class, 'label'))->invoke(app(Labels::class), $tee->id, 'en')['barcode'], 'Never the set\'s barcode on one piece');
     }
 
     public function test_units_reach_the_variants(): void

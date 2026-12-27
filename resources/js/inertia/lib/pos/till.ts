@@ -38,7 +38,7 @@ export type Quote = {
     _cart?: string;
     _rev?: number;
 };
-export type PriceCard = { item_name: string; uom?: string | null; price: string | number | null; rate?: string; discount_percentage?: string; stock: string | number; free_items?: { qty: string; item_name: string }[] };
+export type PriceCard = { item_name: string; uom?: string | null; stock_uom?: string | null; price: string | number | null; rate?: string; discount_percentage?: string; stock: string | number; free_items?: { qty: string; item_name: string }[] };
 export type ReturnLine = { invoice_detail_id: number | string; item_id?: number; uom_id?: number | null; uom?: string | null; item_name: string; rate: string | number | null; qty: number | string; returnable?: string; serials?: string[] | null };
 export type ReturnSale = { id?: number; name: string; customer?: string; posting_date?: string; noReceipt?: boolean; lines: ReturnLine[] };
 export type ShownLine = { key: string; index: number; name: string; uom: string | null; units: CatalogueUnit[]; uomId: number | null; stockUom: string; qty: number | string; rate: number | string; discount: string; amount: number | string; free: boolean };
@@ -371,7 +371,7 @@ export class Till {
         this.search = '';
         this.suggestions = [];
         if (!item) return this.say('error', this.t('No item ":code".', { code: text }));
-        this.add(item, qty, scanned?.unit ?? null);
+        this.add(item, qty, scanned ? scanned.unit : undefined);
     }
     typed(value: string) {
         this.search = value;
@@ -401,10 +401,11 @@ export class Till {
         this.suggestions = [];
         this.add(item, 1);
     }
-    add(item: CatalogueItem, qty: number, unit: CatalogueUnit | null = null) {
+    /** "chosen": the unit whose barcode was scanned (null: one piece). Without it, by code or name. */
+    add(item: CatalogueItem, qty: number, chosen?: CatalogueUnit | null) {
         const t = this.t;
-        // Sold only in sets: it has no price per piece.
-        if (!unit && item.price === null && !item.serial) unit = (item.units ?? []).find((u) => u.price !== null) ?? null;
+        // Found by name and sold only in sets (no price per piece): a set. A scanned piece never becomes one.
+        const unit = chosen !== undefined ? chosen : item.price === null && !item.serial ? ((item.units ?? []).find((u) => u.price !== null) ?? null) : null;
         if (this.mode === 'price') return this.priceCheck(item, unit);
         if (!item.enabled) return this.say('error', t(':item is disabled.', { item: item.name }));
         if ((unit ?? item).price === null) return this.say('error', t(':item has no price in this till\'s price list.', { item: item.name }));
