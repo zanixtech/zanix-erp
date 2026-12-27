@@ -8,7 +8,7 @@ import { Button, Dialog } from '../../components/ui';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
 import { useT } from '../../lib/i18n';
-import type { DocFieldDef, Field, FieldValue, FormSection, FormTab, Found, SharedProps } from '../../lib/types';
+import type { DocFieldDef, Field, FieldValue, FormChoice, FormSection, FormTab, Found, SharedProps } from '../../lib/types';
 
 type Row = Record<string, DocValue> & { id?: number | null; _key?: string };
 
@@ -32,8 +32,8 @@ type Extras = {
     totals?: { field: string; currency: string | null; inWords: string | null } | null;
 };
 type Tool = 'print' | 'email' | 'whatsapp' | 'myForm' | { translate: DocFieldDef };
-type Step = { label: string; confirm?: string; detail?: string; yes?: string };
-type Action = { name: string; label: string; icon: string; primary: boolean; navigate?: boolean; fields: Field[] };
+type Step = { label: string; confirm?: string; detail?: string; yes?: string; /** Runs this button instead (a used item: Disable). */ action?: string; /** It can't be done; the detail says why. */ blocked?: boolean };
+type Action = { name: string; label: string; icon: string; primary: boolean; navigate?: boolean; hidden?: boolean; fields: Field[] };
 
 /** The icons a doc type's button may name (DocumentAction::$icon); others show the label alone. */
 const actionIcons: Record<string, typeof BanknotesIcon> = { 'heroicon-o-banknotes': BanknotesIcon, 'heroicon-o-tag': TagIcon };
@@ -62,9 +62,23 @@ const badge = {
 /** New, edit or read-only form of any doc type (App\Http\Controllers\Next\DocumentFormController). */
 export default function DocumentFormPage() {
     const t = useT();
-    const { docType, document, layout, values, labels, editable, steps, actions, extras, clears, urls, errors: pageErrors } = usePage<Props>().props;
+    const { docType, document, layout: fullLayout, values, labels, editable, steps, actions, extras, clears, urls, errors: pageErrors } = usePage<Props>().props;
     const form = useForm<{ values: Values; image: File | null }>({ values: keyed(values), image: null });
     const [tool, setTool] = useState<Tool | null>(null);
+    // Questions standing for a few fields (an item's variants): the answer picked, else the one the values say.
+    const [picked, setPicked] = useState<Record<string, string>>({});
+    const questions = fullLayout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.type === 'choice');
+    const answerOf = (field: DocFieldDef) => {
+        const options = field.choices ?? [];
+        const says = (o: FormChoice) => Object.keys(o.when).length > 0 && Object.entries(o.when).every(([name, filled]) => filled === (!blank(form.data.values[name] as DocValue) && form.data.values[name] !== false));
+        return options.find((o) => o.value === picked[field.name]) ?? options.find(says) ?? options.find((o) => Object.keys(o.when).length === 0);
+    };
+    const hiddenNow = new Set(questions.flatMap((q) => (q.choices ?? []).flatMap((o) => o.shows).filter((name) => !answerOf(q)?.shows.includes(name))));
+    // The form as it shows now: without the fields other answers show, and without parts left empty.
+    const layout = hiddenNow.size === 0 ? fullLayout : fullLayout.map((tb) => ({
+        ...tb,
+        sections: tb.sections.map((s) => ({ ...s, columns: s.columns.map((c) => c.filter((f) => !hiddenNow.has(f.name))).filter((c) => c.length > 0) })).filter((s) => s.columns.length > 0),
+    }));
     const [sendMenu, setSendMenu] = useState(false);
     const [tab, setTab] = useState(0);
     const [asking, setAsking] = useState<{ step: keyof Props['steps'] } | { action: Action } | null>(null);
@@ -251,22 +265,50 @@ export default function DocumentFormPage() {
         const current = form.data.values[name];
         const tables = (clears?.[name] ?? []).filter((table) => Array.isArray(form.data.values[table]) && (form.data.values[table] as Row[]).length > 0);
         if (tables.length > 0 && String(current ?? '') !== String(value ?? '')) setClearing({ name, value, tables });
-        else set(name, value);
+        else {
+            set(name, value);
+            // "Choose the main item" is answered.
+            if (questions.some((q) => answerOf(q)?.needs === name)) form.clearErrors(`values.${name}` as never);
+            // Tables that follow this field (a variant's attributes follow its main item).
+            for (const table of fullLayout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.filledBy?.field === name)) runTableAction(table.name, table.filledBy!.action, { [name]: value });
+        }
+    };
+    // Opening a record whose table follows another field: rows added since are there to fill in (an attribute the main item got later).
+    useEffect(() => {
+        if (!editable) return;
+        for (const table of fullLayout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat()))) if (table.filledBy && !blank(values[table.filledBy.field] as DocValue)) runTableAction(table.name, table.filledBy.action);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [document?.id]);
+    /** Another answer to a question: sets what it says, or brings back what is saved when it is the saved answer. */
+    const answer = (field: DocFieldDef, choice: FormChoice) => {
+        if (answerOf(field)?.value === choice.value) return;
+        const saved = (o: FormChoice) => !!document && Object.keys(o.when).length > 0 && Object.entries(o.when).every(([name, filled]) => filled === (!blank(values[name] as DocValue) && values[name] !== false));
+        const names = [...new Set((field.choices ?? []).flatMap((o) => [...Object.keys(o.sets), ...o.shows]))];
+        const next = saved(choice) ? keyed(Object.fromEntries(names.map((name) => [name, values[name]]))) : (choice.sets as Values);
+        // An answer still on its way belongs to the old choice.
+        for (const name of names) tableRuns.current[name] = (tableRuns.current[name] ?? 0) + 1;
+        setPicked((p) => ({ ...p, [field.name]: choice.value }));
+        form.setData((data) => ({ ...data, values: { ...data.values, ...next } }));
+        form.clearErrors();
     };
 
     // A button over a table (Auto allocate): the server works on what is typed and answers the rows; nothing is saved.
     const [tableNotes, setTableNotes] = useState<Record<string, { message: string; error: boolean } | undefined>>({});
     const [tableBusy, setTableBusy] = useState<string | null>(null);
-    const runTableAction = (table: string, name: string) => {
+    // Only the latest run's answer counts, or a slower earlier one would bring the old choice's rows back.
+    const tableRuns = useRef<Record<string, number>>({});
+    const runTableAction = (table: string, name: string, changed: Values = {}) => {
+        const ticket = (tableRuns.current[table] = (tableRuns.current[table] ?? 0) + 1);
         setTableBusy(table);
         setTableNotes((n) => ({ ...n, [table]: undefined }));
         fetch(`${base}/tables/${table}/${name}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': window.document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
-            body: JSON.stringify({ values: form.data.values }),
+            body: JSON.stringify({ values: { ...form.data.values, ...changed } }),
         })
             .then(async (response) => {
                 const answer: { values?: Values; labels?: Record<string, Record<string, string>>; message?: string | null } = await response.json().catch(() => ({}));
+                if (tableRuns.current[table] !== ticket) return;
                 if (!response.ok) {
                     setTableNotes((n) => ({ ...n, [table]: { message: answer.message ?? t('Unexpected error'), error: true } }));
                     return;
@@ -280,11 +322,22 @@ export default function DocumentFormPage() {
             .finally(() => setTableBusy(null));
     };
 
-    const save = () => (document ? form.put(`${base}/${document.id}`, options) : form.post(base, options));
+    const save = () => {
+        // "A variant of another item" without saying which.
+        const missing = questions.map((q) => answerOf(q)).filter((o): o is FormChoice => !!o?.needs && blank(form.data.values[o.needs] as DocValue));
+        if (missing.length > 0) {
+            for (const o of missing) form.setError(`values.${o.needs}` as never, (o.missing ?? '') as never);
+            return;
+        }
+        if (document) form.put(`${base}/${document.id}`, options);
+        else form.post(base, options);
+    };
 
     const run = (step: keyof Props['steps']) => {
         setAsking(null);
         if (!document) return;
+        const instead = steps[step]?.action;
+        if (instead) return router.post(`${base}/${document.id}/actions/${instead}`, {}, options);
         if (step === 'delete') return router.delete(`${base}/${document.id}`, options);
         // Submitting saves the draft first, as on the current form.
         router.post(`${base}/${document.id}/${step}`, step === 'submit' && editable ? { values: form.data.values } : {}, options);
@@ -304,6 +357,10 @@ export default function DocumentFormPage() {
         }, []);
     const valueOf = (name: string) => form.data.values[name] as DocValue;
 
+    const choiceField = (field: DocFieldDef) => (
+        <Choice key={field.name} field={field} value={answerOf(field)?.value} onChange={(o) => answer(field, o)} error={error(field.name)} />
+    );
+
     const input = (field: DocFieldDef, compact = false) => (
         <DocInput
             id={`f-${field.name}`}
@@ -320,6 +377,7 @@ export default function DocumentFormPage() {
 
     /** One field: as text when viewing; else a figure (worked-out amounts) or its label above its box. "bare": the section's heading already names it. */
     const fieldBlock = (field: DocFieldDef, dense: boolean, beside: boolean, bare = false) => {
+        if (field.type === 'choice') return viewing ? <InfoField key={field.name} field={{ ...field, type: 'data' }} value={answerOf(field)?.label} bare={bare} /> : choiceField(field);
         if (viewing) return <InfoField key={field.name} field={field} value={valueOf(field.name)} label={linkLabel(field.name, form.data.values[field.name])} bare={bare} />;
         if (field.type === 'currency' && field.readOnly) return <Figure key={field.name} field={field} value={valueOf(field.name)} label={linkLabel(field.name, form.data.values[field.name])} />;
         if (bare) {
@@ -542,7 +600,7 @@ export default function DocumentFormPage() {
                             <PrinterIcon className="size-4" />
                         </ToolButton>
                     )}
-                    {actions.map((action) => (
+                    {actions.filter((action) => !action.hidden).map((action) => (
                         <Button
                             key={action.name}
                             tone={action.primary ? 'primary' : 'plain'}
@@ -693,7 +751,8 @@ export default function DocumentFormPage() {
                     title={steps[asking.step]!.confirm ?? steps[asking.step]!.label}
                     detail={steps[asking.step]!.detail}
                     yes={steps[asking.step]!.yes ?? steps[asking.step]!.label}
-                    danger={asking.step !== 'submit'}
+                    danger={asking.step !== 'submit' && !steps[asking.step]!.action}
+                    blocked={steps[asking.step]!.blocked && !steps[asking.step]!.action}
                     onYes={() => run(asking.step)}
                     onNo={() => setAsking(null)}
                 />
@@ -992,12 +1051,15 @@ function ChildTable({
     }, [rows.length]);
 
     if (field.readOnly && rows.length === 0) return null;
+    // Rows that only follow another field have nothing to add, move or remove.
+    if (field.filledBy && rows.length === 0 && !note && !error(field.name)) return null;
+    const movable = !disabled && !field.filledBy;
 
     const input = (c: DocFieldDef, i: number, compact: boolean) => {
         const path = `${field.name}.${i}.${c.name}`;
         const linkLabel = labels[`${field.name}.${c.name}`]?.[String(rows[i][c.name] ?? '')];
         // Nothing to change (a worked-out amount, or a submitted invoice): the value as text.
-        if (disabled || c.readOnly) {
+        if (disabled || c.readOnly || c.fixed) {
             return (
                 <span id={`f-${path}${compact ? '' : '-open'}`} className={`block px-2 py-1.5 text-sm ${['int', 'float', 'currency'].includes(c.type) ? 'text-end tabular-nums' : ''}`}>
                     <Shown field={c} value={rows[i][c.name]} label={linkLabel} />
@@ -1044,7 +1106,7 @@ function ChildTable({
                         {field.required && <span className="ms-0.5 text-zanix-red">*</span>}
                     </div>
                 )}
-                {!disabled && (
+                {!disabled && !field.filledBy && (
                     <div className="flex flex-wrap items-center gap-2">
                         {(field.actions ?? []).map((action) => (
                             <button
@@ -1091,7 +1153,7 @@ function ChildTable({
                                     {c.required && <span className="ms-0.5 text-zanix-red">*</span>}
                                 </th>
                             ))}
-                            {(!disabled || more) && <th className="w-24" />}
+                            {(movable || more) && <th className="w-24" />}
                         </tr>
                     </thead>
                     <tbody ref={body}>
@@ -1104,14 +1166,14 @@ function ChildTable({
                                         {input(c, i, true)}
                                     </td>
                                 ))}
-                                {(!disabled || more) && (
+                                {(movable || more) && (
                                     <td className="whitespace-nowrap px-1 py-1 text-end">
                                         {more && (
                                             <IconButton label={t('Edit row')} onClick={() => setOpened(opened === keyOf(row, i) ? null : keyOf(row, i))} expanded={opened === keyOf(row, i)}>
                                                 <PencilSquareIcon className="size-4" />
                                             </IconButton>
                                         )}
-                                        {!disabled && (
+                                        {movable && (
                                         <>
                                         <IconButton label={t('Move up')} onClick={() => move(i, -1)} disabled={i === 0}>
                                             <ArrowUpIcon className="size-4" />
@@ -1196,6 +1258,27 @@ function ActionDialog({ action, url, onClose }: { action: Action; url: string; o
                 ))}
             </div>
         </Dialog>
+    );
+}
+
+/** One question with a few answers in words, instead of ticks that exclude each other (an item's variants). */
+function Choice({ field, value, onChange, error }: { field: DocFieldDef; value?: string; onChange: (choice: FormChoice) => void; error?: string }) {
+    return (
+        <fieldset>
+            <legend className="sr-only">{field.label}</legend>
+            <div className="space-y-2">
+                {(field.choices ?? []).map((o) => (
+                    <label key={o.value} className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 ${o.value === value ? 'border-zanix-red bg-zanix-blush/20' : 'border-zanix-orbit hover:border-zanix-graphite'}`}>
+                        <input type="radio" name={`f-${field.name}`} className="mt-0.5 size-4 accent-zanix-red" checked={o.value === value} onChange={() => onChange(o)} />
+                        <span className="text-sm">
+                            <span className="font-medium text-zanix-ink">{o.label}</span>
+                            {o.help && <span className="mt-0.5 block text-xs text-zanix-graphite">{o.help}</span>}
+                        </span>
+                    </label>
+                ))}
+            </div>
+            {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
+        </fieldset>
     );
 }
 

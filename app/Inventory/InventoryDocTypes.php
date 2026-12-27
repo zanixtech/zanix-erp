@@ -131,7 +131,7 @@ final class InventoryDocTypes
             ->fields([
                 Field::link('attribute_id', 'item_attribute', 'Attribute')->required()->inListView(),
                 Field::data('attribute_value', 'Value')->length(500)->inListView()
-                    ->description('Template: leave empty for all values, or list some separated by commas. Variant: its value (or values, separated by commas, when the attribute allows several).'),
+                    ->description('The variant\'s value, or values separated by commas when the attribute allows several.'),
             ]));
 
         $registry->register('item_default', fn () => DocTypeDefinition::make('item_default', 'item_defaults')
@@ -176,15 +176,19 @@ final class InventoryDocTypes
                     ->description('Off for services and other things you don\'t count, e.g. delivery.'),
                 Field::select('valuation_method', self::VALUATION_METHODS, 'Costing Method')
                     ->description('Leave empty to use the company\'s method.'),
-                Field::make('has_variants', FieldType::Check, 'Has Variants')->inFilter()
-                    ->description('A template: its variants (e.g. each colour and size) are the items that are bought, sold and counted.'),
-                Field::link('variant_of_id', 'item', 'Variant Of')->inFilter()->linkFilters(['has_variants' => true]),
                 Field::make('has_batch_no', FieldType::Check, 'Has Batch Numbers'),
                 Field::make('has_serial_no', FieldType::Check, 'Has Serial Numbers'),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
-                Field::section('attributes_section', 'Attributes'),
+                // One question on the form (ItemController::formChoices): no variants, has variants, or a variant of an item.
+                Field::section('variants_section', 'Variants'),
+                Field::make('has_variants', FieldType::Check, 'Has Variants')->inFilter()
+                    ->description('A template: its variants (e.g. each colour and size) are the items that are bought, sold and counted.'),
+                Field::column('column_break_2'),
+                Field::link('variant_of_id', 'item', 'Variant Of')->inFilter()->linkFilters(['has_variants' => true])
+                    ->description('The main item, e.g. T-shirt for T-shirt-XL-Red.'),
+                Field::section('attributes_section', ''),
                 Field::table('attributes', 'item_variant_attribute', 'Attributes')
-                    ->description('Templates: the attributes their variants differ by. Variants: the value of each.'),
+                    ->description('This variant\'s value for each attribute of the main item.'),
                 Field::section('defaults_section', 'Defaults per Company'),
                 Field::table('item_defaults', 'item_default', 'Defaults')
                     ->description('The warehouse, sales account and expense account this item uses in each company. Empty: the company\'s.'),
@@ -297,7 +301,7 @@ final class InventoryDocTypes
         $registry->register('product_bundle_item', fn () => DocTypeDefinition::make('product_bundle_item', 'product_bundle_items')
             ->module('stock')->label('Bundle Item')->child()
             ->fields([
-                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true, 'has_variants' => false]),
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true, 'has_variants' => false, 'has_batch_no' => false, 'has_serial_no' => false]),
                 Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView()->description('In the item\'s stock unit, per one bundle.'),
             ]));
 
@@ -305,7 +309,7 @@ final class InventoryDocTypes
             ->module('stock')->label('Product Bundle')->titleField('bundle_name')->enabledField('is_enabled')
             ->controller(ProductBundleController::class)
             ->fields([
-                Field::link('item_id', 'item', 'Bundle Item')->required()->unique()->inListView()->linkFilters(['is_stock_item' => false])
+                Field::link('item_id', 'item', 'Bundle Item')->required()->unique()->inListView()->linkFilters(['is_stock_item' => false, 'has_variants' => false])
                     ->description('An item with "Keep Stock" off: the bundle is sold as this item, and its components leave stock.'),
                 Field::data('bundle_name', 'Bundle Name')->readOnly()->inListView()->inSearch(),
                 Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),

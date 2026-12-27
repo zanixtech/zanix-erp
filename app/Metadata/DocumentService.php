@@ -279,6 +279,7 @@ class DocumentService
 
         try {
             DB::transaction(function () use ($document, $user) {
+                $document->docType()->controllerInstance()->beforeDelete($document, $user);
                 $this->audit->record($document, Activity::Deleted, $user, ['title' => $document->title()]);
                 foreach ($document->docType()->tableFields() as $table) {
                     $this->rowQuery($document, $table->fieldname)->delete();

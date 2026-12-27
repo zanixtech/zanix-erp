@@ -283,6 +283,14 @@ export class Till {
             item.barcodes.forEach((b) => this.byBarcode.set(String(b), item));
         });
     }
+    /** An item deleted in the office. */
+    private forget(id: number) {
+        const item = this.items.get(id);
+        if (!item) return;
+        item.barcodes.forEach((b) => this.byBarcode.delete(String(b)));
+        this.byCode.delete(String(item.code).toUpperCase());
+        this.items.delete(id);
+    }
     private ready() {
         return this.t(':count items ready', { count: this.items.size });
     }
@@ -305,12 +313,13 @@ export class Till {
         this.fetchCatalogue(this.version || null);
     }
     private fetchCatalogue(since: string | null) {
-        return this.call<{ items: CatalogueItem[]; full: boolean; serials?: [string | number, number][]; taxes?: Tax[]; version: string }>(
+        return this.call<{ items: CatalogueItem[]; full: boolean; removed?: number[]; serials?: [string | number, number][]; taxes?: Tax[]; version: string }>(
             'GET',
             this.cfg.urls.catalogue + (since ? `?since=${encodeURIComponent(since)}` : ''),
         )
             .then((data) => {
                 this.index(data.items, data.full);
+                (data.removed ?? []).forEach((id) => this.forget(id));
                 this.bySerial = new Map((data.serials || []).map((s) => [String(s[0]), s[1]]));
                 this.taxes = data.taxes || [];
                 this.online = true;

@@ -7,6 +7,7 @@ use App\Accounting\Taxes\TaxCalculator;
 use App\Documents\DocumentUrls;
 use App\Forms\Input;
 use App\Inventory\BatchSerial;
+use App\Inventory\Bundles;
 use App\Inventory\Controllers\LandedCostController;
 use App\Inventory\StockLedger;
 use App\Metadata\DocStatus;
@@ -98,7 +99,7 @@ abstract class InvoiceController extends TransactionController
                     'qty_in_stock_unit' => $row['stock_qty'] ?? '0', 'from_warehouse_id' => $this->kind() === 'sales' ? $warehouse->id : null,
                 ], Carbon::parse($data['posting_date'])->toDateString());
             }
-        } elseif ($item->is_stock_item && empty($data['update_stock'])) {
+        } elseif (($item->is_stock_item || ($this->kind() === 'sales' && $this->isBundle((int) $item->id))) && empty($data['update_stock'])) {
             $errors["items.{$i}.item_id"] = $this->kind() === 'sales'
                 ? __('Row :n: :item keeps stock. Tick "Update Stock" so this invoice takes it out of stock.', ['n' => $n, 'item' => $item->item_name])
                 : __('Row :n: :item keeps stock. Tick "Update Stock" so this invoice adds it to stock.', ['n' => $n, 'item' => $item->item_name]);
@@ -427,7 +428,7 @@ abstract class InvoiceController extends TransactionController
 
     protected function isBundle(int $itemId): bool
     {
-        return DB::table('product_bundles')->where(['item_id' => $itemId, 'is_enabled' => true])->exists();
+        return Bundles::is($itemId);
     }
 
     /** Amount in the company's currency. */

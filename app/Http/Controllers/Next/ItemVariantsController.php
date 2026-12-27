@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Next;
 
 use App\Documents\DocumentUrls;
+use App\Inventory\ItemDeletion;
 use App\Inventory\ItemVariants;
 use App\Models\DocType;
 use App\Models\Document;
@@ -13,6 +14,7 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,11 +25,12 @@ final class ItemVariantsController
 
     public function show(Request $request, string $subdomain, int $id): Response
     {
-        [$item] = $this->open($request, $id);
+        [$item, $user] = $this->open($request, $id);
 
         return Inertia::render('Items/Variants', [
             'item' => ['id' => (int) $item->getKey(), 'code' => $item->name, 'name' => $item->item_name, 'url' => DocumentUrls::edit('item', $item->getKey())],
             'saveUrl' => '/next/items/'.$item->getKey().'/variants',
+            'canDelete' => app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Delete),
             'newAttributeUrl' => DocumentUrls::create('item_attribute'),
         ] + $this->variants->page($item));
     }
@@ -42,6 +45,34 @@ final class ItemVariantsController
 
         $made = $this->variants->save($item, array_map('intval', (array) $request->input('attributes', [])), $rows, $user);
         Notice::success(trans_choice(':count variant made.|:count variants made.', $made))->send();
+
+        return redirect()->to('/next/items/'.$item->getKey().'/variants');
+    }
+
+    /** Deletes one variant, with its prices. */
+    public function destroy(Request $request, string $subdomain, int $id, int $variant, ItemDeletion $deletion): RedirectResponse
+    {
+        return $this->change($request, $id, $variant, fn (Document $v, User $user) => $deletion->delete($v, $user), __('Deleted.'));
+    }
+
+    /** Turns a variant that is used, and so can't be deleted, off. */
+    public function disable(Request $request, string $subdomain, int $id, int $variant, ItemDeletion $deletion): RedirectResponse
+    {
+        return $this->change($request, $id, $variant, fn (Document $v, User $user) => $deletion->disable($v, $user), __('Disabled. New documents no longer offer it.'));
+    }
+
+    private function change(Request $request, int $id, int $variant, callable $do, string $done): RedirectResponse
+    {
+        [$item, $user] = $this->open($request, $id);
+        $document = Document::for(DocType::named('item'))->newQuery()->where('variant_of_id', $item->getKey())->findOrFail($variant);
+        try {
+            $do($document, $user);
+            Notice::success($done)->send();
+        } catch (ValidationException $e) {
+            Notice::danger((string) collect($e->errors())->flatten()->first())->persistent()->send();
+        } catch (PermissionDenied $e) {
+            Notice::danger($e->getMessage())->persistent()->send();
+        }
 
         return redirect()->to('/next/items/'.$item->getKey().'/variants');
     }

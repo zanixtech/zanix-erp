@@ -294,6 +294,8 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/crm/pipeline', [PipelineController::class, 'show'])->name('zanix.next.pipeline');
         Route::get('/items/{id}/variants', [ItemVariantsController::class, 'show'])->whereNumber('id')->name('zanix.next.items.variants');
         Route::post('/items/{id}/variants', [ItemVariantsController::class, 'store'])->whereNumber('id')->name('zanix.next.items.variants.store');
+        Route::delete('/items/{id}/variants/{variant}', [ItemVariantsController::class, 'destroy'])->whereNumber(['id', 'variant'])->name('zanix.next.items.variants.destroy');
+        Route::post('/items/{id}/variants/{variant}/disable', [ItemVariantsController::class, 'disable'])->whereNumber(['id', 'variant'])->name('zanix.next.items.variants.disable');
         Route::post('/crm/pipeline/{id}/move', [PipelineController::class, 'move'])->whereNumber('id')->name('zanix.next.pipeline.move');
 
         Route::get('/portal-users', [PortalUsersController::class, 'index'])->name('zanix.next.portal-users');

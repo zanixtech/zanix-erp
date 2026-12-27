@@ -67,7 +67,7 @@ export type Field = {
 export type DocFieldDef = {
     name: string;
     label: string;
-    type: 'data' | 'text' | 'int' | 'float' | 'currency' | 'check' | 'date' | 'datetime' | 'select' | 'link' | 'email' | 'phone' | 'password' | 'table';
+    type: 'data' | 'text' | 'int' | 'float' | 'currency' | 'check' | 'date' | 'datetime' | 'select' | 'link' | 'email' | 'phone' | 'password' | 'table' | 'choice';
     required: boolean;
     readOnly: boolean;
     help?: string;
@@ -85,6 +85,25 @@ export type DocFieldDef = {
     listed?: boolean;
     /** Buttons over a table that work on the unsaved form (e.g. "Auto allocate"). */
     actions?: { name: string; label: string }[];
+    /** A table whose rows are only what the server answers when another field changes (a variant's attributes). */
+    filledBy?: { field: string; action: string };
+    /** In such a table: filled in, not typed over. */
+    fixed?: boolean;
+    /** One question standing for a few fields (DocumentController::formChoices). */
+    choices?: FormChoice[];
+};
+export type FormChoice = {
+    value: string;
+    label: string;
+    help?: string;
+    /** It is the current answer when each of these fields has a value (true) or not (false). */
+    when: Record<string, boolean>;
+    sets: Record<string, unknown>;
+    /** Fields hidden under the other answers. */
+    shows: string[];
+    needs?: string;
+    /** What to say when it is left empty. */
+    missing?: string;
 };
 export type FormSection = { label: string | null; columns: DocFieldDef[][] };
 export type FormTab = { label: string | null; sections: FormSection[] };

@@ -2,6 +2,7 @@
 
 namespace App\Selling;
 
+use App\Inventory\Bundles;
 use App\Metadata\DocumentService;
 use App\Models\Company;
 use App\Models\DocType;
@@ -169,8 +170,9 @@ class SellingChain
     public function refresh(string $type, int $id): void
     {
         $rows = DB::table($type.'_items')->where(['parent_type' => $type, 'parent_id' => $id])->get();
-        $percent = function (string $column, bool $stockOnly) use ($rows) {
-            $counted = $stockOnly ? $rows->filter(fn ($r) => DB::table('items')->where('id', $r->item_id)->value('is_stock_item')) : $rows;
+        // A bundle keeps no stock, but its items are delivered; buying one receives nothing.
+        $percent = function (string $column, bool $stockOnly) use ($rows, $type) {
+            $counted = $stockOnly ? $rows->filter(fn ($r) => DB::table('items')->where('id', $r->item_id)->value('is_stock_item') || ($type === 'sales_order' && Bundles::is((int) $r->item_id))) : $rows;
             $total = $counted->reduce(fn (string $s, $r) => bcadd($s, (string) $r->qty, 6), '0');
 
             return bccomp($total, '0', 6) === 0 ? '100' : bcdiv(bcmul($counted->reduce(fn (string $s, $r) => bcadd($s, (string) $r->{$column}, 6), '0'), '100', 6), $total, 3);

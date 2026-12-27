@@ -37,6 +37,8 @@ class ProductBundleController extends DocumentController
             $item = DB::table('items')->find($row['item_id'] ?? null);
             if (! $item || ! $item->is_stock_item || $item->has_variants || (int) $item->id === (int) $bundle->id || in_array((int) $item->id, $bundles, true)) {
                 $errors["items.{$i}.item_id"] = __('Row :n: choose an item that keeps stock (not a template or another bundle).', ['n' => $n]);
+            } elseif ($item->has_batch_no || $item->has_serial_no) {
+                $errors["items.{$i}.item_id"] = __('Row :n: :item uses batch or serial numbers. A bundle\'s sale can\'t say which of them left, so sell it on its own row instead.', ['n' => $n, 'item' => $item->item_name]);
             } elseif (isset($seen[$item->id])) {
                 $errors["items.{$i}.item_id"] = __('Row :n: :item is already in row :first; put its whole quantity on one row.', ['n' => $n, 'item' => $item->item_name, 'first' => $seen[$item->id]]);
             } else {

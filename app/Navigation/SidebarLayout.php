@@ -34,6 +34,7 @@ final class SidebarLayout
     public const SHOWN_IN = [
         'item' => 'items', 'item_group' => 'items', 'item_attribute' => 'items', 'brand' => 'items', 'uom' => 'items',
         'item_price' => 'items', 'price_list' => 'items', 'pricing_rule' => 'items',
+        'product_bundle' => 'items',
     ];
 
     /** For modules added later without their own icon. */
@@ -47,9 +48,9 @@ final class SidebarLayout
         // POS
         'pos', 'pos_shift', 'pos_holds', 'pos_profile',
         // Stock
-        'stock_entry', 'stock_reconciliation', 'warehouse', 'batch', 'serial_no', 'product_bundle', 'landed_cost_voucher',
+        'stock_entry', 'stock_reconciliation', 'warehouse', 'batch', 'serial_no', 'landed_cost_voucher',
         // Items
-        'item', 'item_price', 'price_list', 'pricing_rule', 'item_group', 'item_attribute', 'brand', 'uom',
+        'item', 'item_price', 'price_list', 'pricing_rule', 'product_bundle', 'item_group', 'item_attribute', 'brand', 'uom',
         // Buying
         'purchase_invoice', 'purchase_order', 'purchase_receipt', 'purchase_request', 'purchase_return', 'supplier', 'supplier_group',
         // Accounting

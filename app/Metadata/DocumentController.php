@@ -84,6 +84,47 @@ abstract class DocumentController
     /** After cancel: reverse what onSubmit posted. Never delete (spec §6.1). */
     public function onCancel(Document $document): void {}
 
+    /**
+     * Before a draft or record is deleted, inside the transaction that deletes it: refuse it (throw a
+     * ValidationException), or remove what belongs to it (an item's prices).
+     */
+    public function beforeDelete(Document $document, ?User $user): void {}
+
+    /**
+     * What the form's Delete button asks, instead of the usual question. "action" runs that button of the
+     * doc type instead of deleting (a used item: Disable); "blocked" without one only says why.
+     *
+     * @return array{confirm?: string, detail?: string, yes?: string, action?: string, blocked?: bool}
+     */
+    public function deleteDialog(Document $document, User $user): array
+    {
+        return [];
+    }
+
+    /** Deletes from the form, once confirmed, with whatever deleteDialog() said goes with it (an item's variants). */
+    public function deleteFromForm(Document $document, User $user): void
+    {
+        app(DocumentService::class)->delete($document, $user);
+    }
+
+    /** The page to open after a new record is saved from the form, instead of the record (an item's variants). */
+    public function openAfterCreate(Document $document, User $user): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Fields shown as one question with a few answers. Each answer says when it is the current one ("when":
+     * field => has a value), what choosing it sets, the fields it shows (hidden under the other answers) and
+     * the field it needs, with what to say while that is empty ("missing"). The fields stay ordinary ones for lists, imports and the API.
+     *
+     * @return array<string, array{label: string, options: list<array{value: string, label: string, help?: string, when: array<string, bool>, sets: array<string, mixed>, shows?: list<string>, needs?: string, missing?: string}>}> the field it replaces => the question
+     */
+    public function formChoices(): array
+    {
+        return [];
+    }
+
     /** @return list<DocumentAction> extra buttons on the document page */
     public function actions(): array
     {

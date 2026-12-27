@@ -8,7 +8,7 @@ import { useT } from '../../lib/i18n';
 import type { SharedProps } from '../../lib/types';
 
 type Attribute = { id: number; name: string; several: boolean; values: { value: string; code: string | null }[] };
-type Variant = { id: number; code: string; name: string; url: string; values: Record<number, string>; barcode: string; prices: { list: string; rate: string }[] };
+type Variant = { id: number; code: string; name: string; url: string; enabled: boolean; usedIn: string | null; values: Record<number, string>; barcode: string; prices: { list: string; rate: string }[] };
 type PriceList = { id: number; name: string; currency: string };
 type Price = { price_list_id: string; rate: string };
 type Row = { key: string; name: string; values: Record<number, string[]>; barcode: string; prices: Price[] };
@@ -21,6 +21,7 @@ type Props = SharedProps & {
     variants: Variant[];
     saveUrl: string;
     newAttributeUrl: string;
+    canDelete: boolean;
 };
 
 let keys = 0;
@@ -33,9 +34,13 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  */
 export default function ItemVariantsPage() {
     const t = useT();
-    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl } = usePage<Props>().props;
+    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl, canDelete } = usePage<Props>().props;
     const form = useForm<{ attributes: number[]; rows: Row[] }>({ attributes: savedChosen, rows: variants.length === 0 ? [newRow()] : [] });
     const [combining, setCombining] = useState(false);
+    // Narrows "Variants made" by value: Size = XL shows every XL.
+    const [filters, setFilters] = useState<Record<number, string>>({});
+    const [deleting, setDeleting] = useState<Variant | null>(null);
+    const [busy, setBusy] = useState(false);
     // "New attribute" opens in another tab: coming back here brings the attributes made there.
     useEffect(() => {
         const refresh = () => router.reload({ only: ['attributes'] });
@@ -48,6 +53,14 @@ export default function ItemVariantsPage() {
     const allowed = (a: Attribute) => a.values;
     const errors = form.errors as Record<string, string | undefined>;
     const title = t('Variants of :item', { item: item.name });
+
+    const parts = (value: string | undefined) => (value ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+    // Only values some variant has, and only attributes with a choice between them.
+    const filterable = columns
+        .map((a) => ({ ...a, values: a.values.map((v) => v.value).filter((v) => variants.some((x) => parts(x.values[a.id]).some((p) => same(p, v)))) }))
+        .filter((a) => a.values.length > 1);
+    const shownVariants = variants.filter((v) => filterable.every((a) => !a.values.includes(filters[a.id]) || parts(v.values[a.id]).some((p) => same(p, filters[a.id]))));
+    const change = { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onFinish: () => (setBusy(false), setDeleting(null)) };
 
     const setRow = (i: number, change: Partial<Row>) => form.setData('rows', form.data.rows.map((r, j) => (j === i ? { ...r, ...change } : r)));
     const autoName = (row: Row) => columns.map((a) => (row.values[a.id] ?? []).join(', ')).filter(Boolean).join(' / ');
@@ -119,7 +132,23 @@ export default function ItemVariantsPage() {
             {/* 2. The variants already made. */}
             {variants.length > 0 && (
                 <section className="mb-6 rounded-2xl border border-zanix-orbit/60 bg-white p-6">
-                    <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-zanix-graphite">{t('Variants made')}</h3>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="text-sm font-semibold uppercase tracking-wider text-zanix-graphite">
+                            {t('Variants made')} ({shownVariants.length === variants.length ? variants.length : `${shownVariants.length} / ${variants.length}`})
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {filterable.map((a) => (
+                                <select key={a.id} aria-label={a.name} className={`${control} w-auto`} value={a.values.includes(filters[a.id]) ? filters[a.id] : ''} onChange={(e) => setFilters({ ...filters, [a.id]: e.target.value })}>
+                                    <option value="">{t(':name: all', { name: a.name })}</option>
+                                    {a.values.map((v) => (
+                                        <option key={v} value={v}>
+                                            {a.name}: {v}
+                                        </option>
+                                    ))}
+                                </select>
+                            ))}
+                        </div>
+                    </div>
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead className="text-xs text-zanix-graphite">
@@ -133,17 +162,21 @@ export default function ItemVariantsPage() {
                                     ))}
                                     <th className="px-3 py-2 text-start font-semibold">{t('Barcode')}</th>
                                     <th className="px-3 py-2 text-start font-semibold">{t('Prices')}</th>
+                                    {canDelete && <th className="w-10" />}
                                 </tr>
                             </thead>
                             <tbody>
-                                {variants.map((v) => (
-                                    <tr key={v.id} className="border-t border-zanix-orbit/40">
+                                {shownVariants.map((v) => (
+                                    <tr key={v.id} className={`${v.enabled ? '' : 'text-zanix-graphite'} border-t border-zanix-orbit/40`}>
                                         <td className="whitespace-nowrap px-3 py-2">
                                             <Link href={v.url} className="text-zanix-red hover:underline">
                                                 {v.code}
                                             </Link>
                                         </td>
-                                        <td className="px-3 py-2">{v.name}</td>
+                                        <td className="px-3 py-2">
+                                            {v.name}
+                                            {!v.enabled && <span className="ms-2 rounded-full bg-zanix-paper px-2 py-0.5 text-xs ring-1 ring-inset ring-zanix-orbit">{t('Disabled')}</span>}
+                                        </td>
                                         {columns.map((a) => (
                                             <td key={a.id} className="px-3 py-2" dir="auto">
                                                 {v.values[a.id] ?? '—'}
@@ -153,6 +186,13 @@ export default function ItemVariantsPage() {
                                             {v.barcode || '—'}
                                         </td>
                                         <td className="px-3 py-2">{v.prices.length ? v.prices.map((p) => `${p.list}: ${p.rate}`).join(' · ') : '—'}</td>
+                                        {canDelete && (
+                                            <td className="px-1 py-1 text-end">
+                                                <button type="button" aria-label={t('Delete :name', { name: v.name })} title={t('Delete')} className="p-1.5 text-zanix-graphite hover:text-zanix-red" onClick={() => setDeleting(v)}>
+                                                    <TrashIcon className="size-4" />
+                                                </button>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>
@@ -318,6 +358,29 @@ export default function ItemVariantsPage() {
                     </Link>
                 </div>
             </section>
+
+            {deleting &&
+                (deleting.usedIn ? (
+                    <Dialog
+                        title={t(':item can\'t be deleted', { item: deleting.name })}
+                        detail={deleting.enabled ? `${deleting.usedIn} ${t('Disable it instead: it stays in your history, and new documents no longer offer it.')}` : deleting.usedIn}
+                        yes={t('Disable')}
+                        blocked={!deleting.enabled}
+                        busy={busy}
+                        onYes={() => router.post(`${saveUrl}/${deleting.id}/disable`, {}, change)}
+                        onNo={() => setDeleting(null)}
+                    />
+                ) : (
+                    <Dialog
+                        title={t('Delete :name?', { name: deleting.name })}
+                        detail={t('Its prices are deleted with it.')}
+                        yes={t('Delete')}
+                        danger
+                        busy={busy}
+                        onYes={() => router.delete(`${saveUrl}/${deleting.id}`, change)}
+                        onNo={() => setDeleting(null)}
+                    />
+                ))}
 
             {combining && (
                 <Combinations

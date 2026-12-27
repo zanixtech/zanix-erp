@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ItemVariants
 {
-    public function __construct(private readonly DocumentService $documents) {}
+    public function __construct(private readonly DocumentService $documents, private readonly ItemUsage $usage) {}
 
     /** @return array<string, mixed> what the page shows */
     public function page(Document $item): array
@@ -31,6 +31,7 @@ class ItemVariants
         $barcodes = DB::table('item_barcodes')->where('parent_type', 'item')->whereIn('parent_id', $variants->modelKeys())->get()->groupBy('parent_id');
         $prices = DB::table('item_prices as p')->join('price_lists as l', 'l.id', '=', 'p.price_list_id')
             ->whereIn('p.item_id', $variants->modelKeys())->orderBy('l.price_list_name')->get(['p.item_id', 'l.price_list_name', 'p.price_list_rate'])->groupBy('item_id');
+        $usage = $this->usage->of($variants->map(fn (Document $v) => (int) $v->getKey())->all());
         $used = $values->flatten(1)->pluck('attribute_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
 
         return [
@@ -42,6 +43,9 @@ class ItemVariants
                 ->map(fn ($l) => ['id' => (int) $l->id, 'name' => $l->price_list_name, 'currency' => $l->code])->all(),
             'variants' => $variants->map(fn (Document $v) => [
                 'id' => (int) $v->getKey(), 'code' => $v->name, 'name' => $v->item_name, 'url' => DocumentUrls::edit('item', $v->getKey()),
+                'enabled' => (bool) $v->is_enabled,
+                // Why it can't be deleted, if it can't.
+                'usedIn' => isset($usage[$v->getKey()]) ? ItemDeletion::reason($usage[$v->getKey()]) : null,
                 'values' => ($values[$v->getKey()] ?? collect())->mapWithKeys(fn ($r) => [(int) $r->attribute_id => (string) $r->attribute_value])->all(),
                 'barcode' => ($barcodes[$v->getKey()] ?? collect())->pluck('barcode')->join(', '),
                 'prices' => ($prices[$v->getKey()] ?? collect())->map(fn ($p) => ['list' => $p->price_list_name, 'rate' => self::plain((string) $p->price_list_rate)])->values()->all(),
