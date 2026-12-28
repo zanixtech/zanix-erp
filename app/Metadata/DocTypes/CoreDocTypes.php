@@ -109,6 +109,11 @@ final class CoreDocTypes
                     ->description('Cheques from customers wait here until they clear into the bank.'),
                 Field::link('cheques_issued_account_id', 'account', 'Cheques Issued Account')->linkFilters(['is_group' => false, 'root_type' => 'Liability'])
                     ->description('Cheques given to suppliers wait here until the bank pays them.'),
+                Field::section('visits_section', 'Customer Visits'),
+                Field::make('visit_distance', FieldType::Int, 'Check-in Distance (m)')->default('50')
+                    ->description('How close to a customer\'s saved location a rep must be to check in. Phone GPS is often 20 to 40 m off indoors.'),
+                Field::make('visit_required', FieldType::Check, 'Check In Before Selling')->default('0')
+                    ->description('Reps who record visits must be checked in at the customer to submit a sales invoice, a payment from them or a delivery note.'),
             ]));
 
         $registry->register('auto_repeat', fn () => DocTypeDefinition::make('auto_repeat', 'auto_repeats')

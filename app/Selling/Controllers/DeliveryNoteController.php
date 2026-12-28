@@ -16,6 +16,7 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\SellingChain;
 use App\Selling\StockOut;
+use App\Selling\Visits;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -86,6 +87,7 @@ class DeliveryNoteController extends TransactionController
     public function beforeSubmit(Document $document): void
     {
         parent::beforeSubmit($document);
+        Visits::requireCheckIn((int) $document->company_id, (int) $document->customer_id);
         $company = Company::query()->findOrFail($document->company_id);
         if (! $company->default_inventory_account_id || ! $company->default_cogs_account_id) {
             throw ValidationException::withMessages(['company_id' => __('Set the company\'s stock and cost of goods sold accounts (Setup → Company → Stock) first.')]);

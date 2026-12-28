@@ -22,6 +22,7 @@ use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\Credits;
 use App\Selling\PartyAccounts;
+use App\Selling\Visits;
 use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -111,6 +112,7 @@ abstract class InvoiceController extends TransactionController
     public function beforeSubmit(Document $document): void
     {
         parent::beforeSubmit($document);
+        $this->kind() === 'sales' && Visits::requireCheckIn((int) $document->company_id, (int) $document->customer_id);
         $company = Company::query()->findOrFail($document->company_id);
         $account = $this->kind() === 'sales' ? ($document->receivable_account_id ?: $company->default_receivable_account_id) : $company->default_payable_account_id;
         if (! $account) {
