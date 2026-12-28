@@ -28,7 +28,7 @@
     <table>
         @foreach ($lines as $line)
             <tr><td colspan="2">{{ $line->item_name }}@if ($line->is_free_item) ({{ __('free') }})@endif</td></tr>
-            <tr><td class="muted">{{ rtrim(rtrim((string) $line->qty, '0'), '.') }} × {{ $money($line->rate) }}@if ((float) $line->discount_percentage > 0) (−{{ rtrim(rtrim((string) $line->discount_percentage, '0'), '.') }}%)@endif</td><td class="num">{{ $money($line->amount) }}</td></tr>
+            <tr><td class="muted">{{ rtrim(rtrim((string) $line->qty, '0'), '.') }}{{ isset($units[$line->id]) ? ' '.$units[$line->id] : '' }} × {{ $money($line->rate) }}@if ((float) $line->discount_percentage > 0) (−{{ rtrim(rtrim((string) $line->discount_percentage, '0'), '.') }}%)@endif</td><td class="num">{{ $money($line->amount) }}</td></tr>
         @endforeach
         <tr class="line"><td>{{ __('Total') }}</td><td class="num">{{ $money($invoice->total) }}</td></tr>
         @if ((float) $invoice->referral_discount > 0)<tr><td>{{ __('Referral Discount') }}</td><td class="num">−{{ $money($invoice->referral_discount) }}</td></tr>@endif

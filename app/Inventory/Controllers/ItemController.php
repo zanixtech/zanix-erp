@@ -6,6 +6,7 @@ use App\Accounting\Taxes\TaxAccounts;
 use App\Inventory\ItemDeletion;
 use App\Inventory\ItemUsage;
 use App\Inventory\Labels;
+use App\Inventory\VariantUnits;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
@@ -25,6 +26,29 @@ use Illuminate\Validation\ValidationException;
  */
 class ItemController extends DocumentController
 {
+    public function prepare(array $data): array
+    {
+        $stock = (int) ($data['stock_uom_id'] ?? 0);
+        foreach ($data['barcodes'] ?? [] as $i => $row) {
+            if (filled($row['uom_id'] ?? null) && (int) $row['uom_id'] === $stock) {
+                $data['barcodes'][$i]['uom_id'] = null; // the stock unit is the empty one
+            }
+        }
+        // A new variant starts with its main item's units.
+        if (blank($data['id'] ?? null) && filled($data['variant_of_id'] ?? null) && is_numeric($data['variant_of_id'])) {
+            $data['uoms'] = VariantUnits::withMainItems(array_values($data['uoms'] ?? []), (int) $data['variant_of_id'], $stock);
+        }
+
+        return $data;
+    }
+
+    public function afterChange(Document $document, array $before, ?User $user): void
+    {
+        if ($document->has_variants) {
+            app(VariantUnits::class)->follow($document, $before['uoms'] ?? [], $user);
+        }
+    }
+
     public function validate(array $data, ?Document $existing): void
     {
         $errors = [];
@@ -61,6 +85,12 @@ class ItemController extends DocumentController
 
             if (! Decimal::is($row['conversion_factor'] ?? null) || bccomp((string) $row['conversion_factor'], '0', 9) <= 0) {
                 $errors["uoms.{$i}.conversion_factor"] = __('Row :n: the conversion factor must be more than 0.', ['n' => $n]);
+            }
+        }
+
+        foreach ($data['barcodes'] ?? [] as $i => $row) {
+            if (filled($row['uom_id'] ?? null) && ! isset($units[(int) $row['uom_id']])) {
+                $errors["barcodes.{$i}.uom_id"] = __('Row :n: this item has no :unit under Other Units. Add it there first, or leave the unit empty.', ['n' => $i + 1, 'unit' => DB::table('uoms')->where('id', $row['uom_id'])->value('uom_name')]);
             }
         }
 

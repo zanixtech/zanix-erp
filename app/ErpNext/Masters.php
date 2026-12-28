@@ -115,7 +115,7 @@ class Masters
                     $seen[$code] = $i->name;
 
                     return true;
-                })->map(fn ($b) => ['barcode' => trim($b->barcode), 'barcode_type' => match ($b->barcode_type) {
+                })->map(fn ($b) => ['barcode' => trim($b->barcode), 'uom_id' => $this->barcodeUnit($b, $i, $units[$i->name] ?? []), 'barcode_type' => match ($b->barcode_type) {
                     'EAN', 'EAN-13', 'EAN-8' => 'EAN', 'UPC', 'UPC-A' => 'UPC', 'CODE-128', 'Code 128' => 'Code 128', default => null,
                 }])->values()->all(),
                 'uoms' => collect($units[$i->name] ?? [])->filter(function ($u) use ($i) {
@@ -130,6 +130,17 @@ class Masters
                     ->map(fn ($u) => ['uom_id' => $this->links->get('UOM', $u->uom), 'conversion_factor' => rtrim(rtrim((string) $u->conversion_factor, '0'), '.')])->values()->all(),
             ], $admin, 'Items');
         }
+    }
+
+    /** The unit a barcode is for (ERPNext's Item Barcode has one since v13), when the item has it. */
+    private function barcodeUnit(object $barcode, object $item, iterable $units): ?int
+    {
+        $uom = $barcode->uom ?? null;
+        if (blank($uom) || $uom === $item->stock_uom || ! collect($units)->contains(fn ($u) => $u->uom === $uom && (float) $u->conversion_factor > 0)) {
+            return null;
+        }
+
+        return $this->links->get('UOM', $uom);
     }
 
     private function itemPrices(User $admin): void

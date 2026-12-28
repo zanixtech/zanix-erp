@@ -55,7 +55,7 @@ class Labels
     private function label(int $itemId, string $locale): array
     {
         $item = DocType::named('item')->newDocumentQuery()->findOrFail($itemId);
-        $barcode = DB::table('item_barcodes')->where(['parent_type' => 'item', 'parent_id' => $itemId])->orderBy('idx')->first();
+        $barcode = DB::table('item_barcodes')->where(['parent_type' => 'item', 'parent_id' => $itemId])->whereNull('uom_id')->orderBy('idx')->first(); // not a set's: scanning it sells a set
         $code = $barcode?->barcode ?? $item->name;
 
         return [

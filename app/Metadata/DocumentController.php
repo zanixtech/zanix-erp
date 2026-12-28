@@ -72,6 +72,14 @@ abstract class DocumentController
     /** After a save, inside its transaction (e.g. a new company gets its chart of accounts). */
     public function afterSave(Document $document, bool $created): void {}
 
+    /**
+     * After a change to an existing document, inside its transaction, with what it was before (an item's new
+     * units reach its variants).
+     *
+     * @param  array<string, mixed>  $before  parent fields plus child rows under each table field
+     */
+    public function afterChange(Document $document, array $before, ?User $user): void {}
+
     /** Before a draft becomes submitted: last checks (stock available, credit limit ...). */
     public function beforeSubmit(Document $document): void {}
 

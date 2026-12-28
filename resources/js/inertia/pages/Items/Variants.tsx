@@ -8,9 +8,10 @@ import { useT } from '../../lib/i18n';
 import type { SharedProps } from '../../lib/types';
 
 type Attribute = { id: number; name: string; several: boolean; values: { value: string; code: string | null }[] };
-type Variant = { id: number; code: string; name: string; url: string; enabled: boolean; usedIn: string | null; values: Record<number, string>; barcode: string; prices: { list: string; rate: string }[] };
+type Variant = { id: number; code: string; name: string; url: string; enabled: boolean; usedIn: string | null; values: Record<number, string>; barcode: string; prices: { list: string; unit: string | null; rate: string }[] };
 type PriceList = { id: number; name: string; currency: string };
-type Price = { price_list_id: string; rate: string };
+type Price = { price_list_id: string; uom_id: string; rate: string };
+type Unit = { id: number; name: string };
 type Row = { key: string; name: string; values: Record<number, string[]>; barcode: string; prices: Price[] };
 type Props = SharedProps & {
     item: { id: number; code: string; name: string; url: string };
@@ -18,6 +19,9 @@ type Props = SharedProps & {
     chosen: number[];
     used: number[];
     priceLists: PriceList[];
+    stockUnit: string;
+    units: Unit[];
+    canPrice: boolean;
     variants: Variant[];
     saveUrl: string;
     newAttributeUrl: string;
@@ -25,7 +29,7 @@ type Props = SharedProps & {
 };
 
 let keys = 0;
-const newRow = (values: Record<number, string[]> = {}): Row => ({ key: `row-${++keys}`, name: '', values, barcode: '', prices: [{ price_list_id: '', rate: '' }] });
+const newRow = (values: Record<number, string[]> = {}): Row => ({ key: `row-${++keys}`, name: '', values, barcode: '', prices: [{ price_list_id: '', uom_id: '', rate: '' }] });
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
@@ -34,7 +38,7 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  */
 export default function ItemVariantsPage() {
     const t = useT();
-    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl, canDelete } = usePage<Props>().props;
+    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl, canDelete, canPrice, stockUnit, units } = usePage<Props>().props;
     const form = useForm<{ attributes: number[]; rows: Row[] }>({ attributes: savedChosen, rows: variants.length === 0 ? [newRow()] : [] });
     const [combining, setCombining] = useState(false);
     // Narrows "Variants made" by value: Size = XL shows every XL.
@@ -185,7 +189,7 @@ export default function ItemVariantsPage() {
                                         <td className="px-3 py-2" dir="ltr">
                                             {v.barcode || '—'}
                                         </td>
-                                        <td className="px-3 py-2">{v.prices.length ? v.prices.map((p) => `${p.list}: ${p.rate}`).join(' · ') : '—'}</td>
+                                        <td className="px-3 py-2">{v.prices.length ? v.prices.map((p) => `${p.list}${p.unit ? ` (${p.unit})` : ''}: ${p.rate}`).join(' · ') : '—'}</td>
                                         {canDelete && (
                                             <td className="px-1 py-1 text-end">
                                                 <button type="button" aria-label={t('Delete :name', { name: v.name })} title={t('Delete')} className="p-1.5 text-zanix-graphite hover:text-zanix-red" onClick={() => setDeleting(v)}>
@@ -198,6 +202,7 @@ export default function ItemVariantsPage() {
                             </tbody>
                         </table>
                     </div>
+                    {canPrice && shownVariants.length > 0 && <PriceForAll key={variants.length} variants={shownVariants.map((v) => v.id)} priceLists={priceLists} units={units} stockUnit={stockUnit} url={`${saveUrl}/prices`} />}
                 </section>
             )}
 
@@ -309,6 +314,7 @@ export default function ItemVariantsPage() {
                                                                     </option>
                                                                 ))}
                                                             </select>
+                                                            <UnitSelect units={units} stockUnit={stockUnit} value={price.uom_id} onChange={(uom_id) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? { ...x, uom_id } : x)) })} />
                                                             <input
                                                                 aria-label={t('Price')}
                                                                 inputMode="decimal"
@@ -326,7 +332,7 @@ export default function ItemVariantsPage() {
                                                         {errors[`rows.${i}.prices.${p}`] && <p className="mt-1 text-xs text-zanix-red">{errors[`rows.${i}.prices.${p}`]}</p>}
                                                     </div>
                                                 ))}
-                                                <button type="button" className="text-xs text-zanix-red hover:underline" onClick={() => setRow(i, { prices: [...row.prices, { price_list_id: '', rate: '' }] })}>
+                                                <button type="button" className="text-xs text-zanix-red hover:underline" onClick={() => setRow(i, { prices: [...row.prices, { price_list_id: '', uom_id: '', rate: '' }] })}>
                                                     + {t('Add price')}
                                                 </button>
                                             </div>
@@ -480,5 +486,62 @@ function Combinations({ columns, allowed, onClose, onAdd }: { columns: Attribute
             {count === 0 && <p className="mt-3 text-sm text-zanix-graphite">{t('Tick at least one value to combine.')}</p>}
             {tooMany && <p className="mt-3 text-sm text-zanix-red">{t('That makes :count rows, more than :max at once. Untick some values.', { count, max: MAX_COMBINATIONS })}</p>}
         </Dialog>
+    );
+}
+
+/** What a price is for: one of the stock unit, or a set. Shown only when the item has other units. */
+function UnitSelect({ units, stockUnit, value, onChange }: { units: Unit[]; stockUnit: string; value: string; onChange: (value: string) => void }) {
+    const t = useT();
+    if (units.length === 0) return null;
+    return (
+        <select aria-label={t('Unit')} className={`${control} shrink-0`} style={{ width: '7rem' }} value={value} onChange={(e) => onChange(e.target.value)}>
+            <option value="">{stockUnit}</option>
+            {units.map((u) => (
+                <option key={u.id} value={u.id}>
+                    {u.name}
+                </option>
+            ))}
+        </select>
+    );
+}
+
+/** One price for every variant shown above: filter Size = XL, then price every XL at once. */
+function PriceForAll({ variants, priceLists, units, stockUnit, url }: { variants: number[]; priceLists: PriceList[]; units: Unit[]; stockUnit: string; url: string }) {
+    const t = useT();
+    const form = useForm<Price>({ price_list_id: '', uom_id: '', rate: '' });
+    const errors = form.errors as Record<string, string | undefined>;
+    const save = () => {
+        form.transform((data) => ({ ...data, variants }));
+        form.post(url, { preserveScroll: true, preserveState: true, onSuccess: () => form.setData('rate', '') });
+    };
+
+    return (
+        <div className="mt-4 border-t border-zanix-orbit/40 pt-4">
+            <p className="mb-2 text-sm text-zanix-graphite">{t('Set one price for all the variants shown above (:count). Use the filters to choose which.', { count: variants.length })}</p>
+            <div className="flex flex-wrap items-center gap-2">
+                <select aria-label={t('Price list')} className={`${control} shrink-0`} style={{ width: '13rem' }} value={form.data.price_list_id} onChange={(e) => form.setData('price_list_id', e.target.value)}>
+                    <option value="">{t('Price list…')}</option>
+                    {priceLists.map((l) => (
+                        <option key={l.id} value={l.id}>
+                            {l.name} ({l.currency})
+                        </option>
+                    ))}
+                </select>
+                <UnitSelect units={units} stockUnit={stockUnit} value={form.data.uom_id} onChange={(v) => form.setData('uom_id', v)} />
+                <input
+                    aria-label={t('Price')}
+                    inputMode="decimal"
+                    dir="ltr"
+                    className={`${control} text-right tabular-nums rtl:text-left`}
+                    style={{ width: '9rem' }}
+                    value={form.data.rate}
+                    onChange={(e) => form.setData('rate', e.target.value)}
+                />
+                <Button onClick={save} disabled={form.processing || !form.data.price_list_id || !form.data.rate}>
+                    {t('Set price')}
+                </Button>
+            </div>
+            {errors.price && <p className="mt-2 text-sm text-zanix-red">{errors.price}</p>}
+        </div>
     );
 }

@@ -63,7 +63,7 @@ A **price list** is a set of prices in one currency, for selling, buying or both
 
 - **Apply On:** one item (a template item covers all its variants), a **brand** (set on the item; add brands under Stock → Brand), an item group (including the groups inside it), or all items.
 - **Who and when:** optionally only for one customer, customer group or **territory** (a rule for *Erbil* covers its zones too), or one supplier for buying rules; between two dates, and from a minimum quantity on the line.
-- **What it gives:** a discount in %, an amount off each unit, a fixed price per unit, or **free items**: buy the minimum quantity and get the free quantity of the same item (or another one). With **Repeat**, buying 4 gives 2 free, 6 gives 3, and so on.
+- **What it gives:** a discount in %, an amount off each unit, a fixed price per unit, or **free items**: buy the minimum quantity and get the free quantity of the same item (or another one). With **Repeat**, buying 4 gives 2 free, 6 gives 3, and so on. Amounts are per stock unit: 1,000 off each piece takes 6,000 off a set of 6, and a fixed price of 9,000 makes the set 54,000, unless the set's own price is already lower.
 
 When a quotation, order, delivery note or invoice is saved, each line gets the best rule: the highest **priority** first, then the most specific (item, brand, group, all). The line shows the rule, and free items are added as their own lines at price 0 (they follow the quantity when you change it). A discount you type yourself on a line is kept. The rule's own discount never needs a manager's PIN; only what a user adds on top counts against their maximum discount. Returns take back what the invoice charged and don't apply rules.
 

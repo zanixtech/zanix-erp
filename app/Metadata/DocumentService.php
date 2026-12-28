@@ -164,6 +164,7 @@ class DocumentService
             $this->saveRows($document, $data);
             $this->translations->save($docType, $document->getKey(), $translations);
             $docType->controllerInstance()->afterSave($document, false);
+            $docType->controllerInstance()->afterChange($document, $current, $user);
             $document->refresh();
 
             // Field-by-field log of what really changed (spec §4.5).
@@ -450,9 +451,11 @@ class DocumentService
             $childType = $docType->childDocType($table);
             $columns = $childType->dataFields()->pluck('fieldname')->all();
             $existing = $this->rowQuery($parent, $table->fieldname)->get()->keyBy('id');
-            $kept = [];
+            $rows = array_values($data[$table->fieldname] ?? []);
+            // First, so a new row can take a unique value a removed one had (a barcode typed again).
+            $this->rowQuery($parent, $table->fieldname)->whereNotIn('id', array_filter(array_column($rows, 'id'), fn ($id) => $existing->has($id)))->delete();
 
-            foreach (array_values($data[$table->fieldname] ?? []) as $i => $row) {
+            foreach ($rows as $i => $row) {
                 $values = Arr::only($row, $columns) + [
                     'parent_type' => $docType->name,
                     'parent_id' => $parent->getKey(),
@@ -462,10 +465,7 @@ class DocumentService
 
                 $model = isset($row['id']) && $existing->has($row['id']) ? $existing->get($row['id']) : Document::for($childType);
                 $model->forceFill($this->emptyToDefault($childType->table_name, $values))->save();
-                $kept[] = $model->getKey();
             }
-
-            $this->rowQuery($parent, $table->fieldname)->whereNotIn('id', $kept)->delete();
         }
     }
 
