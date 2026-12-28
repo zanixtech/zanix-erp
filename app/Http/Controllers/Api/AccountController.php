@@ -132,7 +132,9 @@ class AccountController
             'is_admin' => (bool) $user->is_admin,
             'two_factor' => app(TwoFactor::class)->enabled($user),
             'roles' => $user->roles()->orderBy('name')->get(['roles.id', 'roles.name'])->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->all(),
-            'company' => $company ? ['id' => $company->id, 'name' => $links->label('company', $company->id)] : null,
+            'company' => $company ? ['id' => $company->id, 'name' => $links->label('company', $company->id),
+                // Customer visits in the field app: how close a check-in must be, and whether selling waits for one.
+                'visit_distance' => (int) ($company->visit_distance ?? 50), 'visit_required' => (bool) $company->visit_required] : null,
             'restrictions' => $restrictions,
             'permissions' => $can,
         ];

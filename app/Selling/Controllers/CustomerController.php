@@ -88,6 +88,15 @@ class CustomerController extends DocumentController
             }
         }
 
+        // A location for check-ins (Hunar, 2026-12-28): both numbers, on the earth, or neither.
+        $lat = $data['latitude'] ?? null;
+        $lng = $data['longitude'] ?? null;
+        if (filled($lat) !== filled($lng)) {
+            $errors[filled($lat) ? 'longitude' : 'latitude'] = __('Enter both the latitude and the longitude, or neither.');
+        } elseif (filled($lat) && (! is_numeric($lat) || ! is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180)) {
+            $errors['latitude'] = __('That isn\'t a place on the map: latitude goes from -90 to 90 and longitude from -180 to 180, e.g. 36.191 and 44.009 for Erbil.');
+        }
+
         if ($error = $this->phoneError($data, $existing)) {
             $errors['phone'] = $error;
         }

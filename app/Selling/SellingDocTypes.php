@@ -10,6 +10,7 @@ use App\Metadata\NamingRule;
 use App\Selling\Controllers\ChequeController;
 use App\Selling\Controllers\CustomerBalanceTransferController;
 use App\Selling\Controllers\CustomerController;
+use App\Selling\Controllers\CustomerVisitController;
 use App\Selling\Controllers\DeliveryNoteController;
 use App\Selling\Controllers\InvoiceDiscountController;
 use App\Selling\Controllers\ItemPriceController;
@@ -142,6 +143,9 @@ final class SellingDocTypes
                     ->description('Only for the till\'s walk-in customer, who has no number. Every other customer needs a phone.'),
                 Field::make('email', FieldType::Email, 'Email'),
                 Field::make('address', FieldType::Text, 'Address'),
+                Field::make('latitude', FieldType::Float, 'Latitude')
+                    ->description('Where the customer is, for check-ins in the field app. Saved by the first check-in when empty; correct it here if it is wrong.'),
+                Field::make('longitude', FieldType::Float, 'Longitude'),
                 Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
                 Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
                     ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
@@ -593,6 +597,29 @@ final class SellingDocTypes
                     ->description('Leave it empty and save: it fills in every customer with a balance in the From account whose receivable account is now the To account. Remove a row to leave a customer out.'),
                 Field::table('documents', 'customer_balance_transfer_document', 'Documents Moved')->readOnly()
                     ->description('Filled in on submit: the customers\' invoices and returns that were kept in the From account. They are kept in the To account from now on, so payments, returns and discounts on them post there.'),
+            ]));
+
+        // Customer visits from the field app (Hunar, 2026-12-28): check in at the customer, check out with what came of it.
+        $registry->register('customer_visit', fn () => DocTypeDefinition::make('customer_visit', 'customer_visits')
+            ->module('selling')->label('Customer Visit')->naming(NamingRule::Series)->companyScoped()
+            ->controller(CustomerVisitController::class)
+            ->fields([
+                Field::link('customer_id', 'customer', 'Customer')->required()->inListView()->inFilter(),
+                Field::data('rep', 'Rep')->readOnly()->inListView()->inFilter()->description('Who checked in.'),
+                Field::make('checkin_at', FieldType::Datetime, 'Checked In')->readOnly()->inListView()->indexed(),
+                Field::make('checkout_at', FieldType::Datetime, 'Checked Out')->inListView()->indexed()->description('Empty while the rep is still there. Checking out stamps the time; it can\'t be changed after.'),
+                Field::select('outcome', CustomerVisitController::OUTCOMES, 'Outcome')->inListView()->inFilter(),
+                Field::make('reason', FieldType::Text, 'Reason')->description('Why there was no order, or why the check-in failed.'),
+                Field::column('column_break_1'),
+                Field::link('company_id', 'company', 'Company')->readOnly()->inFilter(),
+                Field::make('is_failed', FieldType::Check, 'Failed Visit')->inFilter()
+                    ->description('The rep was there but couldn\'t check in, usually because they were too far from the saved location.'),
+                Field::make('checkin_lat', FieldType::Float, 'Latitude')->description('Where the rep checked in; sent by the field app and never changed.'),
+                Field::make('checkin_lng', FieldType::Float, 'Longitude'),
+                Field::make('distance', FieldType::Float, 'Distance (m)')->readOnly()->description('From the customer\'s saved location.'),
+                Field::make('saved_location', FieldType::Check, 'Saved the Customer\'s Location')->readOnly()
+                    ->description('The customer had no location, so this check-in saved it.'),
+                Field::make('rep_id', FieldType::Int, 'Rep (User)')->readOnly()->hidden()->indexed(),
             ]));
 
         $registry->register('payment_entry', fn () => DocTypeDefinition::make('payment_entry', 'payment_entries')

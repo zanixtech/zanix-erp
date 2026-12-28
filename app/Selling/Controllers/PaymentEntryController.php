@@ -21,6 +21,7 @@ use App\Permissions\PermissionType;
 use App\Printing\Money;
 use App\Selling\Credits;
 use App\Selling\PartyAccounts;
+use App\Selling\Visits;
 use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -355,6 +356,7 @@ class PaymentEntryController extends DocumentController
 
     public function beforeSubmit(Document $document): void
     {
+        $document->payment_type === 'Receive' && Visits::requireCheckIn((int) $document->company_id, $document->customer_id ? (int) $document->customer_id : null);
         $company = Company::query()->findOrFail($document->company_id);
         foreach (['default_receivable_account_id' => __('receivable'), 'default_payable_account_id' => __('payable')] as $field => $label) {
             if (! $company->{$field}) {

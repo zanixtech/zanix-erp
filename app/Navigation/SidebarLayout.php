@@ -43,7 +43,7 @@ final class SidebarLayout
     /** Inside each module: everyday documents first, then records, then setup. Doc types and pages not listed come last. */
     private const ITEMS = [
         // Selling
-        'sales_invoice', 'quotation', 'sales_order', 'delivery_note', 'sales_return', 'customer',
+        'sales_invoice', 'quotation', 'sales_order', 'delivery_note', 'sales_return', 'customer', 'customer_visit',
         'sales_person', 'loyalty_program', 'referral_code', 'referral_reward', 'customer_portal', 'customer_group', 'territory',
         // POS
         'pos', 'pos_shift', 'pos_holds', 'pos_profile',
