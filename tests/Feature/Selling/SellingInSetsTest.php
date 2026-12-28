@@ -222,6 +222,7 @@ class SellingInSetsTest extends MetadataTestCase
 
     public function test_the_variants_page_prices_pieces_and_sets(): void
     {
+        $this->withoutVite();
         [$small, $large] = $this->variants(['S', 'L']);
         $page = self::HOST."/next/items/{$small->variant_of_id}/variants";
         $fit = DB::table('item_attributes')->where('attribute_name', 'Fit')->value('id');
