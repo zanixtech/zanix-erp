@@ -9,6 +9,7 @@ use App\Inventory\ItemVariants;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
 use App\Metadata\DocumentService;
+use App\Metadata\LinkOptions;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
@@ -22,8 +23,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Product bundles (spec §6.2): several items sold as one. The user gives a
  * name, the items and a price; the bundle makes the item it is sold as, which
- * keeps no stock: selling it takes the components out of stock and costs what
- * they cost (Selling uses this). The name, price and barcode are that item's
+ * keeps no stock: selling it takes the components that keep stock out of it and
+ * costs what they cost (App\Inventory\Bundles); services are just part of it. The name, price and barcode are that item's
  * own, so its page, Item Price, invoices and tills always agree.
  */
 class ProductBundleController extends DocumentController
@@ -47,14 +48,23 @@ class ProductBundleController extends DocumentController
             throw ValidationException::withMessages(['item_id' => __('The bundle item must be an item with "Keep Stock" off (the bundle has no stock of its own), and not a template.')]);
         }
 
+        // Also from the other side: an item already inside a bundle can't be sold as one.
+        if ($own && DB::table('product_bundle_items')->where(['parent_type' => 'product_bundle', 'item_id' => $own])->exists()) {
+            throw ValidationException::withMessages(['item_id' => __(':item is inside another bundle, so it can\'t be a bundle itself.', ['item' => $bundle->item_name])]);
+        }
+
         $errors = [];
         $seen = [];
         $bundles = DB::table('product_bundles')->whereNotNull('item_id')->pluck('item_id')->map(fn ($id) => (int) $id)->all();
         foreach ($data['items'] ?? [] as $i => $row) {
             $n = $i + 1;
             $item = DB::table('items')->find($row['item_id'] ?? null);
-            if (! $item || ! $item->is_stock_item || $item->has_variants || (int) $item->id === $own || in_array((int) $item->id, $bundles, true)) {
-                $errors["items.{$i}.item_id"] = __('Row :n: choose an item that keeps stock (not a template or another bundle).', ['n' => $n]);
+            if (! $item) {
+                $errors["items.{$i}.item_id"] = __('Row :n: choose an item.', ['n' => $n]);
+            } elseif ($item->has_variants) {
+                $errors["items.{$i}.item_id"] = __('Row :n: :item has variants. Choose the variant that is in the bundle, e.g. its size or plan.', ['n' => $n, 'item' => $item->item_name]);
+            } elseif ((int) $item->id === $own || in_array((int) $item->id, $bundles, true)) {
+                $errors["items.{$i}.item_id"] = __('Row :n: :item is a bundle itself. Add the items in it instead.', ['n' => $n, 'item' => $item->item_name]);
             } elseif ($item->has_batch_no || $item->has_serial_no) {
                 $errors["items.{$i}.item_id"] = __('Row :n: :item uses batch or serial numbers. A bundle\'s sale can\'t say which of them left, so sell it on its own row instead.', ['n' => $n, 'item' => $item->item_name]);
             } elseif (isset($seen[$item->id])) {
@@ -103,6 +113,20 @@ class ProductBundleController extends DocumentController
 
         return ['bundle_name' => $item->item_name, 'price' => $price ? (string) $price->price_list_rate : null,
             'separate_price' => $this->separatePrice($rows->map(fn ($r) => (array) $r)->all()), 'barcode' => $this->mainBarcode($item)?->barcode];
+    }
+
+    public function optionFields(): array
+    {
+        return ['items.item_id'];
+    }
+
+    /** What can be in a bundle: goods and services, but no other bundle, and nothing already in this one. */
+    public function fieldOptions(string $field, string $search, array $row, array $values, array $taken, User $user): array
+    {
+        $filters = DocType::named('product_bundle_item')->field('item_id')->resolvedLinkFilters(fn () => null);
+        $except = [...DB::table('product_bundles')->whereNotNull('item_id')->pluck('item_id')->all(), ...array_filter($taken, 'is_numeric')];
+
+        return ['options' => collect(app(LinkOptions::class)->search('item', $search, $filters, $except))->map(fn (string $label, int $id) => ['value' => (string) $id, 'label' => $label])->values()->all()];
     }
 
     public function hiddenFor(User $user): array

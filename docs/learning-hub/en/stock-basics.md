@@ -81,6 +81,8 @@ A bundle is several different items sold as one product, for example a *Summer S
 
 **Stock:** the bundle has no stock of its own. When it is sold, its items leave stock and its cost is what they cost; when it is returned, they come back.
 
+**Services and software:** items with **Keep Stock** off can be in a bundle too, on their own or together with goods, for example *Hotel system + Mobile app*, or *Air conditioner + Installation*. Nothing leaves stock for them. For an item with variants, choose the variant that is in the bundle.
+
 **Image, taxes and more** on a saved bundle opens the item Zanix made for it, for its picture, group, taxes and accounts.
 
 **Deleting:** a bundle that was never used can be deleted. One that was sold stays in your history; disable it, and new documents no longer offer it.

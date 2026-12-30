@@ -109,6 +109,33 @@ class BundlesTest extends MetadataTestCase
         $this->documents->create(DocType::named('product_bundle'), ['item_id' => $deal, 'items' => [['item_id' => $phone, 'qty' => '1']]], $this->admin);
     }
 
+    public function test_a_service_in_a_bundle_takes_nothing_out_of_stock(): void
+    {
+        $wrap = $this->item('WRAP', 'Gift wrapping', ['is_stock_item' => false]);
+        $gift = $this->bundle('Gift', [[$this->shirt, '1'], [$wrap, '1']]);
+        $invoice = $this->submit('sales_invoice', ['items' => [['item_id' => $gift, 'qty' => '2', 'rate' => '15000', 'warehouse_id' => $this->main]]] + $this->invoice('1'));
+        $this->assertStock('8', '20');
+        $this->assertSame([$this->shirt], DB::table('stock_ledger_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $invoice->id])->pluck('item_id')->map(fn ($id) => (int) $id)->all());
+
+        $return = app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin);
+        $this->documents->submit($return, $this->admin);
+        $this->assertStock('10', '20');
+    }
+
+    public function test_a_bundle_of_only_services_is_sold_like_a_service(): void
+    {
+        $plan = $this->bundle('Hotel system with app', [[$this->item('HOTEL', 'Hotel system', ['is_stock_item' => false]), '1'], [$this->item('APP', 'Mobile app', ['is_stock_item' => false]), '1']]);
+        // No warehouse and no Update Stock needed, and nothing to deliver.
+        $invoice = $this->submit('sales_invoice', ['update_stock' => false, 'items' => [['item_id' => $plan, 'qty' => '1', 'rate' => '500000']]] + $this->invoice('1'));
+        $this->assertSame('500000.000', (string) $invoice->grand_total);
+        $this->submit('sales_invoice', ['items' => [['item_id' => $plan, 'qty' => '1', 'rate' => '500000']]] + $this->invoice('1'));
+        $this->assertSame(0, DB::table('stock_ledger_entries')->where('voucher_type', 'sales_invoice')->count());
+
+        $this->company->forceFill(['uses_delivery_notes' => true])->save();
+        $order = $this->submit('sales_order', ['customer_id' => $this->customer, 'posting_date' => now()->toDateString(), 'items' => [['item_id' => $plan, 'qty' => '1', 'rate' => '500000']]]);
+        $this->assertSame('To Bill', $order->refresh()->status);
+    }
+
     public function test_an_offline_sale_of_a_bundle_short_of_stock_is_flagged(): void
     {
         $cash = (int) DB::table('payment_methods')->where('method_name', 'Cash')->value('id');
@@ -124,6 +151,12 @@ class BundlesTest extends MetadataTestCase
         $review = DB::table('sales_invoices')->where('name', $short['name'])->value('pos_review');
         $this->assertStringContainsString('Shirt: sold offline after the stock was gone; stock went below zero by 1.', (string) $review);
         $this->assertStringContainsString('Socks: sold offline after the stock was gone; stock went below zero by 2.', (string) $review);
+    }
+
+    /** @param  list<array{int, string}>  $items */
+    private function bundle(string $name, array $items): int
+    {
+        return (int) $this->documents->create(DocType::named('product_bundle'), ['bundle_name' => $name, 'items' => array_map(fn ($r) => ['item_id' => $r[0], 'qty' => $r[1]], $items)], $this->admin)->item_id;
     }
 
     private function invoice(string $qty): array
