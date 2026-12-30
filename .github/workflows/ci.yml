@@ -70,6 +70,9 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit -p tsconfig.json
 
+      - name: Browser script tests
+        run: node --test tests/js/*.test.mjs
+
       - name: Build
         run: npm run build
 
