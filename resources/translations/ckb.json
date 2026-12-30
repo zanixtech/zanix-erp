@@ -1356,7 +1356,6 @@
     "Fetch items": "هێنانی کاڵاکان",
     "Items with stock in the warehouse were added with their quantity in the books. Type what you counted.": "ئەو کاڵایانەی لە کۆگاکەدا هەن لەگەڵ بڕەکەیان لە دەفتەرەکاندا زیاد کران. ئەوەی ژماردت بنووسە.",
     "The bundle item must be an item with \"Keep Stock\" off (the bundle has no stock of its own), and not a template.": "کاڵای کۆمەڵە دەبێت کاڵایەک بێت کە \"هەڵگرتنی کۆگا\" ی کوژاوە بێت (کۆمەڵەکە کۆگای خۆی نییە)، و داڕێژە نەبێت.",
-    "Row :n: choose an item that keeps stock (not a template or another bundle).": "ڕیزی :n: کاڵایەک هەڵبژێرە کە کۆگای هەبێت (نەک داڕێژە یان کۆمەڵەیەکی تر).",
     "Row :n: :item is already in row :first; put its whole quantity on one row.": "ڕیزی :n: :item پێشتر لە ڕیزی :first دایە؛ هەموو بڕەکەی لە یەک ڕیزدا دابنێ.",
     "Row :n: :name isn't a submitted receipt of this company that added stock.": "ڕیزی :n: :name پسوولەیەکی وەرگرتنی پەسەندکراوی ئەم کۆمپانیایە نییە کە کۆگای زیاد کردبێت.",
     "These receipts have no stock lines to add costs to.": "ئەم وەرگرتنانە هیچ دێڕێکی کۆگایان نییە بۆ زیادکردنی تێچوو.",
@@ -2247,7 +2246,6 @@
     "Where the difference in value goes. Empty: the stock adjustment account (counts) or the opening stock account (opening stock).": "ئەو شوێنەی جیاوازی بەهاکەی بۆ دەچێت. بەتاڵ: هەژماری ڕێکخستنەوەی کۆگا (ژماردنەکان) یان هەژماری کۆگای سەرەتا (کۆگای سەرەتا).",
     "Total Difference": "کۆی جیاوازی",
     "Bundle Item": "کاڵای کۆمەڵە",
-    "In the item's stock unit, per one bundle.": "بە یەکەی کۆگای کاڵاکە، بۆ هەر کۆمەڵەیەک.",
     "Product Bundle": "کۆمەڵەی بەرهەم",
     "Bundle Name": "ناوی کۆمەڵە",
     "Items in the Bundle": "کاڵاکانی ناو کۆمەڵەکە",
@@ -3025,7 +3023,12 @@
     "What its items cost one by one today. Empty while one of them has no price.": "ئەمڕۆ کاڵاکانی یەک بە یەک بە چەندن. بەتاڵە تا یەکێکیان نرخی نەبێت.",
     "There is no selling price list in use. Add one under Items → Price List first, or leave the price empty.": "هیچ لیستێکی نرخی فرۆشتنی چالاک نییە. سەرەتا لە کاڵاکان ← لیستی نرخ دانەیەک زیاد بکە، یان نرخەکە بە بەتاڵی بهێڵەوە.",
     "Its price is deleted with it. The items in it stay.": "نرخەکەی لەگەڵیدا دەسڕێتەوە. کاڵاکانی ناوی دەمێننەوە.",
-    "Image, taxes and more": "وێنە، باج و زیاتر"
+    "Image, taxes and more": "وێنە، باج و زیاتر",
+    "Row :n: choose an item.": "ڕیزی :n: کاڵایەک هەڵبژێرە.",
+    "Row :n: :item has variants. Choose the variant that is in the bundle, e.g. its size or plan.": "ڕیزی :n: :item جۆری هەیە. ئەو جۆرە هەڵبژێرە کە لە کۆمەڵەکەدایە، بۆ نموونە قەبارە یان پلانەکەی.",
+    "Row :n: :item is a bundle itself. Add the items in it instead.": "ڕیزی :n: :item خۆی کۆمەڵەیە. لەبری ئەوە کاڵاکانی ناوی زیاد بکە.",
+    ":item is inside another bundle, so it can't be a bundle itself.": ":item لەناو کۆمەڵەیەکی تردایە، بۆیە ناتوانێت خۆی کۆمەڵە بێت.",
+    "How many of it are in one bundle.": "لە هەر کۆمەڵەیەکدا چەند دانەی تێدایە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

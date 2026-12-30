@@ -14,9 +14,10 @@ class LinkOptions
 
     /**
      * @param  array<string, mixed>  $filters  column => value the records must have (link filters)
+     * @param  list<int|string>  $except  ids not to offer
      * @return array<int, string> id => title
      */
-    public function search(string $target, ?string $search, array $filters = []): array
+    public function search(string $target, ?string $search, array $filters = [], array $except = []): array
     {
         $docType = DocType::named($target);
         $query = Document::for($docType)->newQuery();
@@ -34,6 +35,10 @@ class LinkOptions
 
         foreach ($filters as $column => $value) {
             $query->where($column, $value);
+        }
+
+        if ($except) {
+            $query->whereKeyNot($except);
         }
 
         if (filled($search)) {

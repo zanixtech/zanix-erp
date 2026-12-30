@@ -149,6 +149,26 @@ class ProductBundleFormTest extends MetadataTestCase
         $this->assertTrue(DB::table('items')->where('id', $set)->exists());
     }
 
+    public function test_goods_and_services_are_offered_but_no_bundles_main_items_or_serials(): void
+    {
+        $service = $this->item('INSTALL', 'Installation', '5000', ['is_stock_item' => false]);
+        $this->item('PHONE', 'Phone', null, ['has_serial_no' => true]);
+        $main = $this->item('PLAN', 'Plan', null, ['is_stock_item' => false, 'has_variants' => true]);
+        $bundle = $this->make();
+        $offered = fn (array $query = []) => array_column($this->getJson(self::URL.'/links/item_id?'.http_build_query(['table' => 'items'] + $query))->assertOk()->json('options'), 'value');
+        $this->assertEqualsCanonicalizing([(string) $service, (string) $this->shirt, (string) $this->socks], $offered());
+        $this->assertEqualsCanonicalizing([(string) $service, (string) $this->socks], $offered(['taken' => [$this->shirt]]), 'Not twice in one bundle');
+        $this->assertSame([(string) $service], $offered(['q' => 'install']));
+
+        $refused = fn (int $item) => $this->post(self::URL, ['values' => ['barcode' => '', 'items' => [['item_id' => $item, 'qty' => '1']]] + $this->form()]);
+        $refused($main)->assertSessionHasErrors(['values.items.0.item_id' => 'Row 1: Plan has variants. Choose the variant that is in the bundle, e.g. its size or plan.']);
+        $refused((int) $bundle->item_id)->assertSessionHasErrors(['values.items.0.item_id' => 'Row 1: Summer Set is a bundle itself. Add the items in it instead.']);
+
+        $this->make(['barcode' => null, 'bundle_name' => 'With service', 'items' => [['item_id' => $service, 'qty' => '1']]]);
+        $this->expectExceptionMessage('is inside another bundle');
+        $this->documents->create(DocType::named('product_bundle'), ['item_id' => $service, 'items' => [['item_id' => $this->shirt, 'qty' => '1']]], $this->admin);
+    }
+
     public function test_the_api_gives_the_price_and_leaves_what_isnt_mentioned(): void
     {
         $bundle = $this->make();

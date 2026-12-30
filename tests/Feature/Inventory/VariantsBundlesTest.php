@@ -102,7 +102,7 @@ class VariantsBundlesTest extends MetadataTestCase
             'The bundle item must be an item with "Keep Stock" off');
         $other = $this->item('TV-SET2', 'TV deal', ['is_stock_item' => false]);
         $this->assertRefused(fn () => $this->documents->create(DocType::named('product_bundle'), ['item_id' => $other, 'items' => [['item_id' => $set, 'qty' => '1'], ['item_id' => $tv, 'qty' => '0']]], $this->admin),
-            'Row 1: choose an item that keeps stock (not a template or another bundle).');
+            'Row 1: TV with stand is a bundle itself. Add the items in it instead.');
     }
 
     private function attribute(string $name, array $values): int

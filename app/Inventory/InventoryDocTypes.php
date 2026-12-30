@@ -303,8 +303,8 @@ final class InventoryDocTypes
         $registry->register('product_bundle_item', fn () => DocTypeDefinition::make('product_bundle_item', 'product_bundle_items')
             ->module('stock')->label('Bundle Item')->child()
             ->fields([
-                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['is_stock_item' => true, 'has_variants' => false, 'has_batch_no' => false, 'has_serial_no' => false]),
-                Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView()->description('In the item\'s stock unit, per one bundle.'),
+                Field::link('item_id', 'item', 'Item')->required()->inListView()->linkFilters(['has_variants' => false, 'has_batch_no' => false, 'has_serial_no' => false]),
+                Field::make('qty', FieldType::Float, 'Quantity')->required()->inListView()->description('How many of it are in one bundle.'),
             ]));
 
         $registry->register('product_bundle', fn () => DocTypeDefinition::make('product_bundle', 'product_bundles')
