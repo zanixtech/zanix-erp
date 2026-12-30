@@ -62,7 +62,7 @@ class ItemVariantsPageTest extends MetadataTestCase
         $page = $this->variants->page($erp);
         $this->assertSame([$users, $storage, $modules], $page['chosen']);
         $this->assertSame([$users, $storage, $modules], $page['used']);
-        $this->assertSame([['list' => 'Resellers', 'unit' => null, 'rate' => '350'], ['list' => 'Standard Selling', 'unit' => null, 'rate' => '400']], $page['variants'][1]['prices'], 'By price list name');
+        $this->assertSame([['list' => 'Resellers', 'unit' => null, 'rate' => '350'], ['list' => 'Standard Selling', 'unit' => null, 'rate' => '400']], array_map(fn ($p) => array_diff_key($p, ['id' => 1, 'from' => 1]), $page['variants'][1]['prices']), 'By price list name');
     }
 
     public function test_values_typed_on_the_items_own_attributes_table_dont_hide_any_value(): void

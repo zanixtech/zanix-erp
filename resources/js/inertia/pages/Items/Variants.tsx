@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ChevronRightIcon, PlusIcon, Squares2X2Icon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ChevronRightIcon, PencilSquareIcon, PlusIcon, Squares2X2Icon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useEffect, useState } from 'react';
 import Shell from '../../components/Shell';
 import { control } from '../../components/DocInput';
@@ -8,8 +8,11 @@ import { useT } from '../../lib/i18n';
 import type { SharedProps } from '../../lib/types';
 
 type Attribute = { id: number; name: string; several: boolean; values: { value: string; code: string | null }[] };
-type Variant = { id: number; code: string; name: string; url: string; enabled: boolean; usedIn: string | null; values: Record<number, string>; barcode: string; prices: { list: string; unit: string | null; rate: string }[] };
+type Variant = { id: number; code: string; name: string; url: string; enabled: boolean; usedIn: string | null; values: Record<number, string>; barcode: string; prices: OwnPrice[]; inherited: ShownPrice[] };
 type PriceList = { id: number; name: string; currency: string };
+type ShownPrice = { list: string; unit: string | null; rate: string };
+/** "from": the day it starts, when it has one. */
+type OwnPrice = ShownPrice & { id: number; from: string | null };
 type Price = { price_list_id: string; uom_id: string; rate: string };
 type Unit = { id: number; name: string };
 type Row = { key: string; name: string; values: Record<number, string[]>; barcode: string; prices: Price[] };
@@ -22,6 +25,7 @@ type Props = SharedProps & {
     stockUnit: string;
     units: Unit[];
     canPrice: boolean;
+    canUnprice: boolean;
     variants: Variant[];
     saveUrl: string;
     newAttributeUrl: string;
@@ -38,13 +42,15 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  */
 export default function ItemVariantsPage() {
     const t = useT();
-    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl, canDelete, canPrice, stockUnit, units } = usePage<Props>().props;
+    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl, canDelete, canPrice, canUnprice, stockUnit, units } = usePage<Props>().props;
     const form = useForm<{ attributes: number[]; rows: Row[] }>({ attributes: savedChosen, rows: variants.length === 0 ? [newRow()] : [] });
     const [combining, setCombining] = useState(false);
     // Narrows "Variants made" by value: Size = XL shows every XL.
     const [filters, setFilters] = useState<Record<number, string>>({});
     const [deleting, setDeleting] = useState<Variant | null>(null);
     const [busy, setBusy] = useState(false);
+    // The variant whose prices are being edited.
+    const [pricing, setPricing] = useState<number | null>(null);
     // "New attribute" opens in another tab: coming back here brings the attributes made there.
     useEffect(() => {
         const refresh = () => router.reload({ only: ['attributes'] });
@@ -189,7 +195,33 @@ export default function ItemVariantsPage() {
                                         <td className="px-3 py-2" dir="ltr">
                                             {v.barcode || '—'}
                                         </td>
-                                        <td className="px-3 py-2">{v.prices.length ? v.prices.map((p) => `${p.list}${p.unit ? ` (${p.unit})` : ''}: ${p.rate}`).join(' · ') : '—'}</td>
+                                        <td className="px-3 py-2">
+                                            {pricing === v.id ? (
+                                                <EditPrices variant={v} priceLists={priceLists} units={units} stockUnit={stockUnit} canRemove={canUnprice} url={`${saveUrl}/${v.id}/prices`} onClose={() => setPricing(null)} />
+                                            ) : (
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div>
+                                                        {v.prices.map((p) => (
+                                                            <div key={p.id}>
+                                                                {priceName(p)}: <span className="tabular-nums">{p.rate}</span>
+                                                                {p.from && <span className="text-xs text-zanix-graphite"> ({t('from :date', { date: p.from })})</span>}
+                                                            </div>
+                                                        ))}
+                                                        {v.inherited.map((p, i) => (
+                                                            <div key={i} className="text-zanix-graphite">
+                                                                {priceName(p)}: <span className="tabular-nums">{p.rate}</span> <span className="text-xs">({t('from the main item')})</span>
+                                                            </div>
+                                                        ))}
+                                                        {v.prices.length + v.inherited.length === 0 && '—'}
+                                                    </div>
+                                                    {canPrice && (
+                                                        <button type="button" aria-label={t('Edit prices of :name', { name: v.name })} title={t('Edit prices')} className="p-1 text-zanix-graphite hover:text-zanix-red" onClick={() => setPricing(v.id)}>
+                                                            <PencilSquareIcon className="size-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </td>
                                         {canDelete && (
                                             <td className="px-1 py-1 text-end">
                                                 <button type="button" aria-label={t('Delete :name', { name: v.name })} title={t('Delete')} className="p-1.5 text-zanix-graphite hover:text-zanix-red" onClick={() => setDeleting(v)}>
@@ -298,39 +330,16 @@ export default function ItemVariantsPage() {
                                         <td className="min-w-80 px-1 py-2">
                                             <div className="space-y-2">
                                                 {row.prices.map((price, p) => (
-                                                    <div key={p}>
-                                                        <div className="flex items-center gap-1">
-                                                            <select
-                                                                aria-label={t('Price list')}
-                                                                className={`${control} shrink-0`}
-                                                                style={{ width: '11rem' }}
-                                                                value={price.price_list_id}
-                                                                onChange={(e) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? { ...x, price_list_id: e.target.value } : x)) })}
-                                                            >
-                                                                <option value="">{t('Price list…')}</option>
-                                                                {priceLists.map((l) => (
-                                                                    <option key={l.id} value={l.id}>
-                                                                        {l.name} ({l.currency})
-                                                                    </option>
-                                                                ))}
-                                                            </select>
-                                                            <UnitSelect units={units} stockUnit={stockUnit} value={price.uom_id} onChange={(uom_id) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? { ...x, uom_id } : x)) })} />
-                                                            <input
-                                                                aria-label={t('Price')}
-                                                                inputMode="decimal"
-                                                                dir="ltr"
-                                                                className={`${control} min-w-0 flex-1 text-right tabular-nums rtl:text-left`}
-                                                                value={price.rate}
-                                                                onChange={(e) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? { ...x, rate: e.target.value } : x)) })}
-                                                            />
-                                                            {row.prices.length > 1 && (
-                                                                <button type="button" aria-label={t('Remove')} className="p-1 text-zanix-graphite hover:text-zanix-red" onClick={() => setRow(i, { prices: row.prices.filter((_, q) => q !== p) })}>
-                                                                    <XMarkIcon className="size-4" />
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                        {errors[`rows.${i}.prices.${p}`] && <p className="mt-1 text-xs text-zanix-red">{errors[`rows.${i}.prices.${p}`]}</p>}
-                                                    </div>
+                                                    <NewPrice
+                                                        key={p}
+                                                        price={price}
+                                                        priceLists={priceLists}
+                                                        units={units}
+                                                        stockUnit={stockUnit}
+                                                        onChange={(next) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? next : x)) })}
+                                                        onRemove={row.prices.length > 1 ? () => setRow(i, { prices: row.prices.filter((_, q) => q !== p) }) : undefined}
+                                                        error={errors[`rows.${i}.prices.${p}`]}
+                                                    />
                                                 ))}
                                                 <button type="button" className="text-xs text-zanix-red hover:underline" onClick={() => setRow(i, { prices: [...row.prices, { price_list_id: '', uom_id: '', rate: '' }] })}>
                                                     + {t('Add price')}
@@ -354,6 +363,19 @@ export default function ItemVariantsPage() {
                             </tbody>
                         </table>
                     </div>
+                )}
+                {form.data.rows.length > 1 && columns.length > 0 && (
+                    <PriceBar
+                        text={t('Put one price on all the new rows above (:count). You can still change it on a row.', { count: form.data.rows.length })}
+                        button={t('Fill in price')}
+                        priceLists={priceLists}
+                        units={units}
+                        stockUnit={stockUnit}
+                        onSet={(price, done) => {
+                            form.setData('rows', form.data.rows.map((r) => ({ ...r, prices: withPrice(r.prices, price) })));
+                            done();
+                        }}
+                    />
                 )}
                 <div className="mt-6 flex flex-wrap items-center gap-2">
                     <Button tone="primary" onClick={save} disabled={form.processing || columns.length === 0}>
@@ -505,21 +527,23 @@ function UnitSelect({ units, stockUnit, value, onChange }: { units: Unit[]; stoc
     );
 }
 
-/** One price for every variant shown above: filter Size = XL, then price every XL at once. */
-function PriceForAll({ variants, priceLists, units, stockUnit, url }: { variants: number[]; priceLists: PriceList[]; units: Unit[]; stockUnit: string; url: string }) {
-    const t = useT();
-    const form = useForm<Price>({ price_list_id: '', uom_id: '', rate: '' });
-    const errors = form.errors as Record<string, string | undefined>;
-    const save = () => {
-        form.transform((data) => ({ ...data, variants }));
-        form.post(url, { preserveScroll: true, preserveState: true, onSuccess: () => form.setData('rate', '') });
-    };
+const priceName = (p: ShownPrice) => `${p.list}${p.unit ? ` (${p.unit})` : ''}`;
+const noPrice = (): Price => ({ price_list_id: '', uom_id: '', rate: '' });
 
+/** A row's prices with this one: in place of its price for the same list and unit, else in an empty line. */
+function withPrice(prices: Price[], price: Price): Price[] {
+    let at = prices.findIndex((p) => p.price_list_id === price.price_list_id && p.uom_id === price.uom_id);
+    if (at === -1) at = prices.findIndex((p) => !p.price_list_id && !p.rate);
+    return at === -1 ? [...prices, price] : prices.map((p, i) => (i === at ? price : p));
+}
+
+/** A price not saved yet: its list, its unit and the amount. */
+function NewPrice({ price, priceLists, units, stockUnit, onChange, onRemove, error }: { price: Price; priceLists: PriceList[]; units: Unit[]; stockUnit: string; onChange: (price: Price) => void; onRemove?: () => void; error?: string }) {
+    const t = useT();
     return (
-        <div className="mt-4 border-t border-zanix-orbit/40 pt-4">
-            <p className="mb-2 text-sm text-zanix-graphite">{t('Set one price for all the variants shown above (:count). Use the filters to choose which.', { count: variants.length })}</p>
-            <div className="flex flex-wrap items-center gap-2">
-                <select aria-label={t('Price list')} className={`${control} shrink-0`} style={{ width: '13rem' }} value={form.data.price_list_id} onChange={(e) => form.setData('price_list_id', e.target.value)}>
+        <div>
+            <div className="flex items-center gap-1">
+                <select aria-label={t('Price list')} className={`${control} shrink-0`} style={{ width: '11rem' }} value={price.price_list_id} onChange={(e) => onChange({ ...price, price_list_id: e.target.value })}>
                     <option value="">{t('Price list…')}</option>
                     {priceLists.map((l) => (
                         <option key={l.id} value={l.id}>
@@ -527,21 +551,134 @@ function PriceForAll({ variants, priceLists, units, stockUnit, url }: { variants
                         </option>
                     ))}
                 </select>
-                <UnitSelect units={units} stockUnit={stockUnit} value={form.data.uom_id} onChange={(v) => form.setData('uom_id', v)} />
-                <input
-                    aria-label={t('Price')}
-                    inputMode="decimal"
-                    dir="ltr"
-                    className={`${control} text-right tabular-nums rtl:text-left`}
-                    style={{ width: '9rem' }}
-                    value={form.data.rate}
-                    onChange={(e) => form.setData('rate', e.target.value)}
+                <UnitSelect units={units} stockUnit={stockUnit} value={price.uom_id} onChange={(uom_id) => onChange({ ...price, uom_id })} />
+                <Amount value={price.rate} onChange={(rate) => onChange({ ...price, rate })} />
+                {onRemove && (
+                    <button type="button" aria-label={t('Remove')} className="p-1 text-zanix-graphite hover:text-zanix-red" onClick={onRemove}>
+                        <XMarkIcon className="size-4" />
+                    </button>
+                )}
+            </div>
+            {error && <p className="mt-1 text-xs text-zanix-red">{error}</p>}
+        </div>
+    );
+}
+
+function Amount({ value, onChange, label, autoFocus }: { value: string; onChange: (value: string) => void; label?: string; autoFocus?: boolean }) {
+    const t = useT();
+    return (
+        <input
+            aria-label={label ?? t('Price')}
+            inputMode="decimal"
+            dir="ltr"
+            autoFocus={autoFocus}
+            className={`${control} flex-1 text-right tabular-nums rtl:text-left`}
+            style={{ minWidth: '6rem' }}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+        />
+    );
+}
+
+/** One variant's own prices, edited in its row: change, add or remove. They are the item prices themselves. */
+function EditPrices({ variant, priceLists, units, stockUnit, canRemove, url, onClose }: { variant: Variant; priceLists: PriceList[]; units: Unit[]; stockUnit: string; canRemove: boolean; url: string; onClose: () => void }) {
+    const t = useT();
+    const form = useForm<{ saved: { id: number; rate: string }[]; added: Price[] }>({ saved: variant.prices.map((p) => ({ id: p.id, rate: p.rate })), added: variant.prices.length ? [] : [noPrice()] });
+    const errors = form.errors as Record<string, string | undefined>;
+    const { saved, added } = form.data;
+    const save = () => {
+        form.transform((data) => ({ prices: [...data.saved.map((s) => ({ ...s, was: variant.prices.find((p) => p.id === s.id)?.rate })), ...data.added], removed: variant.prices.map((p) => p.id).filter((id) => !data.saved.some((s) => s.id === id)) }));
+        form.put(url, { preserveScroll: true, preserveState: true, onSuccess: onClose });
+    };
+
+    return (
+        <form
+            className="space-y-2"
+            style={{ minWidth: '22rem' }}
+            onSubmit={(e) => {
+                e.preventDefault();
+                save();
+            }}
+            onKeyDown={(e) => e.key === 'Escape' && onClose()}
+        >
+            {saved.map((row, i) => {
+                const price = variant.prices.find((p) => p.id === row.id);
+                if (!price) return null;
+                const name = `${priceName(price)}${price.from ? ` ${t('from :date', { date: price.from })}` : ''}`;
+                return (
+                    <div key={row.id}>
+                        <div className="flex items-center gap-2">
+                            <span className="flex-1">{name}</span>
+                            <div className="flex" style={{ width: '9rem' }}>
+                                <Amount autoFocus={i === 0} label={name} value={row.rate} onChange={(rate) => form.setData('saved', saved.map((x) => (x.id === row.id ? { ...x, rate } : x)))} />
+                            </div>
+                            {canRemove && (
+                                <button type="button" aria-label={t('Remove :name', { name })} className="p-1 text-zanix-graphite hover:text-zanix-red" onClick={() => (form.clearErrors(), form.setData('saved', saved.filter((x) => x.id !== row.id)))}>
+                                    <XMarkIcon className="size-4" />
+                                </button>
+                            )}
+                        </div>
+                        {errors[`prices.${i}`] && <p className="mt-1 text-xs text-zanix-red">{errors[`prices.${i}`]}</p>}
+                    </div>
+                );
+            })}
+            {added.map((price, i) => (
+                <NewPrice
+                    key={i}
+                    price={price}
+                    priceLists={priceLists}
+                    units={units}
+                    stockUnit={stockUnit}
+                    onChange={(next) => form.setData('added', added.map((x, j) => (j === i ? next : x)))}
+                    onRemove={() => (form.clearErrors(), form.setData('added', added.filter((_, j) => j !== i)))}
+                    error={errors[`prices.${saved.length + i}`]}
                 />
-                <Button onClick={save} disabled={form.processing || !form.data.price_list_id || !form.data.rate}>
-                    {t('Set price')}
+            ))}
+            <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" tone="primary" disabled={form.processing}>
+                    {t('Save')}
+                </Button>
+                <Button onClick={onClose}>{t('Cancel')}</Button>
+                <button type="button" className="text-xs text-zanix-red hover:underline" onClick={() => form.setData('added', [...added, noPrice()])}>
+                    + {t('Add price')}
+                </button>
+            </div>
+        </form>
+    );
+}
+
+/** A price list, a unit and an amount, for many rows at once. */
+function PriceBar({ text, button, priceLists, units, stockUnit, onSet, busy, error }: { text: string; button: string; priceLists: PriceList[]; units: Unit[]; stockUnit: string; onSet: (price: Price, done: () => void) => void; busy?: boolean; error?: string }) {
+    const [price, setPrice] = useState<Price>(noPrice);
+    return (
+        <div className="mt-4 border-t border-zanix-orbit/40 pt-4">
+            <p className="mb-2 text-sm text-zanix-graphite">{text}</p>
+            <div className="flex flex-wrap items-center gap-2">
+                <NewPrice price={price} priceLists={priceLists} units={units} stockUnit={stockUnit} onChange={setPrice} />
+                <Button onClick={() => onSet(price, () => setPrice({ ...price, rate: '' }))} disabled={busy || !price.price_list_id || !price.rate}>
+                    {button}
                 </Button>
             </div>
-            {errors.price && <p className="mt-2 text-sm text-zanix-red">{errors.price}</p>}
+            {error && <p className="mt-2 text-sm text-zanix-red">{error}</p>}
         </div>
+    );
+}
+
+/** One price for every variant shown above: filter Size = XL, then price every XL at once. */
+function PriceForAll({ variants, url, ...lists }: { variants: number[]; priceLists: PriceList[]; units: Unit[]; stockUnit: string; url: string }) {
+    const t = useT();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string>();
+    return (
+        <PriceBar
+            {...lists}
+            text={t('Set one price for all the variants shown above (:count). Use the filters to choose which.', { count: variants.length })}
+            button={t('Set price')}
+            busy={busy}
+            error={error}
+            onSet={(price, done) =>
+                router.post(url, { ...price, variants }, { preserveScroll: true, preserveState: true, onStart: () => (setBusy(true), setError(undefined)), onSuccess: done, onError: (e) => setError(Object.values(e)[0]), onFinish: () => setBusy(false) })
+            }
+        />
     );
 }

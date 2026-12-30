@@ -32,6 +32,7 @@ final class ItemVariantsController
             'saveUrl' => '/next/items/'.$item->getKey().'/variants',
             'canDelete' => app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Delete),
             'canPrice' => app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Create) && app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Write),
+            'canUnprice' => app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Delete),
             'newAttributeUrl' => DocumentUrls::create('item_attribute'),
         ] + $this->variants->page($item));
     }
@@ -58,6 +59,23 @@ final class ItemVariantsController
         $this->authorize($user, 'item_price', PermissionType::Write);
         $set = $this->variants->price($item, array_map('intval', (array) $request->input('variants', [])), $request->only(['price_list_id', 'uom_id', 'rate']), $user);
         Notice::success(trans_choice('Price set on :count variant.|Price set on :count variants.', $set))->send();
+
+        return redirect()->to('/next/items/'.$item->getKey().'/variants');
+    }
+
+    /** One variant's own prices, edited on its row. */
+    public function prices(Request $request, string $subdomain, int $id, int $variant): RedirectResponse
+    {
+        [$item, $user] = $this->open($request, $id);
+        $document = Document::for(DocType::named('item'))->newQuery()->where('variant_of_id', $item->getKey())->findOrFail($variant);
+        $removed = array_map('intval', (array) $request->input('removed', []));
+        $this->authorize($user, 'item_price', PermissionType::Create);
+        $this->authorize($user, 'item_price', PermissionType::Write);
+        if ($removed) {
+            $this->authorize($user, 'item_price', PermissionType::Delete);
+        }
+        $this->variants->savePrices($document, array_values(array_filter((array) $request->input('prices', []), 'is_array')), $removed, $user);
+        Notice::success(__('Prices of :item saved.', ['item' => $document->item_name]))->send();
 
         return redirect()->to('/next/items/'.$item->getKey().'/variants');
     }

@@ -230,7 +230,7 @@ class SellingInSetsTest extends MetadataTestCase
             ['price_list_id' => $this->list, 'uom_id' => '', 'rate' => '10000'], ['price_list_id' => $this->list, 'uom_id' => $this->set, 'rate' => '50000']]]]])->assertSessionHasNoErrors();
         $props = $this->get($page)->assertOk()->viewData('page')['props'];
         $this->assertSame(['Piece', [['id' => $this->set, 'name' => 'Set']], true], [$props['stockUnit'], $props['units'], $props['canPrice']]);
-        $this->assertSame([['list' => 'Standard Selling', 'unit' => null, 'rate' => '10000'], ['list' => 'Standard Selling', 'unit' => 'Set', 'rate' => '50000']], collect($props['variants'])->last()['prices']);
+        $this->assertSame([['list' => 'Standard Selling', 'unit' => null, 'rate' => '10000'], ['list' => 'Standard Selling', 'unit' => 'Set', 'rate' => '50000']], array_map(fn ($p) => array_diff_key($p, ['id' => 1, 'from' => 1]), collect($props['variants'])->last()['prices']));
 
         // One price for those shown: a new one, then changed, also when it started on a date.
         $this->price($large, '40000', $this->set, now()->subDay()->toDateString());
@@ -245,6 +245,70 @@ class SellingInSetsTest extends MetadataTestCase
         $other = $this->item('CUP', 'Cup');
         $this->post("{$page}/prices", ['variants' => [$other->id], 'price_list_id' => $this->list, 'rate' => '1']);
         $this->assertSame(0, DB::table('item_prices')->where('item_id', $other->id)->count(), 'Only this item\'s variants');
+    }
+
+    public function test_a_variants_prices_are_edited_on_the_page_and_are_the_same_everywhere(): void
+    {
+        $this->withoutVite();
+        [$small, $large] = $this->variants(['S', 'L']);
+        $main = $small->variant_of_id;
+        $page = self::HOST."/next/items/{$main}/variants";
+        $row = fn (Document $v) => collect($this->get($page)->assertOk()->viewData('page')['props']['variants'])->firstWhere('id', $v->id);
+        $brief = fn (array $prices) => array_map(fn ($p) => [$p['unit'], $p['rate']], $prices);
+
+        // Without its own, it shows what it sells at: the main item's.
+        $this->price($main, '10000');
+        $this->price($main, '55000', $this->set);
+        $this->assertSame([[], [[null, '10000'], ['Set', '55000']]], [$row($small)['prices'], $brief($row($small)['inherited'])]);
+
+        // Added on its row; the server, the till and Item Price have it.
+        $this->put("{$page}/{$small->id}/prices", ['prices' => [['price_list_id' => $this->list, 'uom_id' => '', 'rate' => '12000'], ['price_list_id' => $this->list, 'uom_id' => $this->set, 'rate' => '60000']]])->assertSessionHasNoErrors();
+        $this->assertSame([[[null, '12000'], ['Set', '60000']], []], [$brief($row($small)['prices']), $row($small)['inherited']]);
+        $this->assertSame(['12000.000', '60000.000'], [$this->catalogue($small)['price'], $this->catalogue($small)['units'][0]['price']]);
+        [$piece, $set] = array_column($row($small)['prices'], 'id');
+
+        // Changed under Item Price while the row was open: what wasn't touched on the row stays as it is there.
+        $this->documents->update(Document::for(DocType::named('item_price'))->newQuery()->find($piece), ['price_list_rate' => '13000'], $this->admin);
+        $this->put("{$page}/{$small->id}/prices", ['prices' => [['id' => $piece, 'rate' => '12000', 'was' => '12000'], ['id' => $set, 'rate' => '61000', 'was' => '60000']]])->assertSessionHasNoErrors();
+        $this->assertSame([[null, '13000'], ['Set', '61000']], $brief($row($small)['prices']));
+
+        // A mistake names its row, and nothing is saved.
+        $this->put("{$page}/{$small->id}/prices", ['prices' => [['id' => $piece, 'rate' => '1', 'was' => '13000'], ['id' => $set, 'rate' => '', 'was' => '61000'], ['price_list_id' => $this->list, 'uom_id' => $this->set, 'rate' => '5']]])
+            ->assertSessionHasErrors(['prices.1', 'prices.2']);
+        $this->assertSame([[null, '13000'], ['Set', '61000']], $brief($row($small)['prices']));
+
+        // Removed: back to the main item's price, and the till hears of it.
+        foreach (['items', 'item_prices', 'item_barcodes'] as $table) {
+            DB::table($table)->update(['updated_at' => now()->subHour()]);
+        }
+        DB::table('document_activities')->update(['created_at' => now()->subHour()]);
+        $since = now()->subMinute()->toIso8601String();
+        $this->put("{$page}/{$small->id}/prices", ['prices' => [], 'removed' => [$piece, $set]])->assertSessionHasNoErrors();
+        $this->assertSame([$small->id], $this->changed($since));
+        $this->assertSame('10000.000', $this->catalogue($small)['price']);
+
+        // Only the variant's own prices, and only this item's variants.
+        $theirs = DB::table('item_prices')->where('item_id', $main)->value('id');
+        $this->put("{$page}/{$small->id}/prices", ['prices' => [['id' => $theirs, 'rate' => '1', 'was' => '2']], 'removed' => [$theirs]])->assertSessionHasErrors('prices.0');
+        $this->assertSame('10000.000', (string) DB::table('item_prices')->where('id', $theirs)->value('price_list_rate'));
+        $this->put("{$page}/{$this->item('CUP', 'Cup')->id}/prices", ['prices' => []])->assertNotFound();
+
+        // From a variant, one click to the page.
+        $actions = collect($this->get(self::HOST.'/next/d/item/'.$large->id)->assertOk()->viewData('page')['props']['actions']);
+        $this->assertSame('Variants and prices', $actions->firstWhere('name', 'allVariants')['label'] ?? null);
+    }
+
+    public function test_an_own_piece_price_hides_the_main_items_set_price(): void
+    {
+        $this->withoutVite();
+        [$small] = $this->variants(['S']);
+        $this->price($small->variant_of_id, '55000', $this->set);
+        $this->price($small, '10000');
+        $this->price($small, '9000', null, now()->addWeek()->toDateString());
+        $variant = $this->get(self::HOST."/next/items/{$small->variant_of_id}/variants")->viewData('page')['props']['variants'][0];
+        $this->assertSame([], $variant['inherited'], 'A set is six of its own pieces');
+        $this->assertSame('60000.000', app(PriceLookup::class)->rate($small->id, $this->list, $this->set, now()->toDateString())['rate']);
+        $this->assertSame([null, now()->addWeek()->toDateString()], array_column($variant['prices'], 'from'));
     }
 
     private function tee(): Document
