@@ -150,7 +150,9 @@ class PaymentEntryController extends DocumentController
         $party = self::id($data[$receive ? 'customer_id' : 'supplier_id'] ?? null);
         $open = $party ? $this->openInvoices($receive, (int) $company->id, $party)->reorder()
             ->selectRaw('count(*) as n, coalesce(sum(round(i.outstanding_amount * i.conversion_rate, 3)), 0) as owed')->first() : null;
-        $data['party_outstanding'] = $open ? bcadd((string) $open->owed, '0', 3) : null;
+        // What a Customer Adjustment added to the debt is owed too, though it is no invoice.
+        $raised = $party && $receive ? (string) DB::table('customer_adjustments')->where(['company_id' => $company->id, 'customer_id' => $party, 'docstatus' => 1])->sum('outstanding_amount') : '0';
+        $data['party_outstanding'] = $open ? bcadd((string) $open->owed, $raised, 3) : null;
         $data['open_invoices'] = $open ? (int) $open->n : null;
 
         return $data;

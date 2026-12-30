@@ -7,6 +7,7 @@ use App\Forms\Input;
 use App\Models\User;
 use App\Reports\Accounting\AccountingReport;
 use App\Reports\ReportResult;
+use App\Selling\Controllers\CustomerAdjustmentController;
 use App\Selling\Territories;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +92,21 @@ abstract class AgingReport extends AccountingReport
             $rows[] = ['party' => $invoice->code.' · '.$invoice->party, 'voucher' => $invoice->name, '_url' => DocumentUrls::edit(substr($table, 0, -1), $invoice->id),
                 'posting_date' => (string) $invoice->posting_date, 'due_date' => (string) $oldest, 'days' => $days > 0 ? (string) $days : '',
                 'outstanding' => $amount] + $split;
+        }
+
+        // Balances raised without an invoice are owed from their date; lowered ones not used on an invoice are credit.
+        $adjustments = ! $this->receivable() ? [] : DB::table('customer_adjustments as a')->join('customers as p', 'p.id', '=', 'a.customer_id')
+            ->where(['a.company_id' => $company->id, 'a.docstatus' => 1])->whereRaw('(a.outstanding_amount > 0 or (a.direction = ? and a.amount > a.credit_used))', [CustomerAdjustmentController::LESS])
+            ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where('a.customer_id', $filters['party_id']))->tap($inTerritory)
+            ->orderBy('p.customer_name')->orderBy('a.posting_date')
+            ->get(['a.id', 'a.name', 'a.posting_date', 'a.direction', 'a.amount', 'a.credit_used', 'a.outstanding_amount', 'p.customer_name as party', 'p.name as code']);
+        foreach ($adjustments as $adjustment) {
+            $credit = $adjustment->direction === CustomerAdjustmentController::LESS;
+            $amount = $credit ? bcsub((string) $adjustment->credit_used, (string) $adjustment->amount, 3) : (string) $adjustment->outstanding_amount;
+            $days = $credit ? 0 : $daysLate($adjustment->posting_date);
+            $rows[] = ['party' => $adjustment->code.' · '.$adjustment->party, 'voucher' => $adjustment->name, '_url' => DocumentUrls::edit('customer_adjustment', $adjustment->id),
+                'posting_date' => (string) $adjustment->posting_date, 'due_date' => $credit ? __('Credit') : (string) $adjustment->posting_date, 'days' => $days > 0 ? (string) $days : '',
+                'outstanding' => $amount] + array_merge($buckets, [$bucketOf($days) => $amount]);
         }
 
         // Advances: payments not allocated to any invoice reduce what the party owes.

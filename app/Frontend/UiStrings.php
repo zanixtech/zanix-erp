@@ -133,6 +133,8 @@ final class UiStrings
             'Attachments' => __('Attachments'),
             'Cc' => __('Cc'),
             'Details' => __('Details'),
+            'Connections' => __('Connections'),
+            'See all' => __('See all'),
             'Done' => __('Done'),
             'Email :name' => __('Email :name'),
             'Email' => __('Email'),

@@ -100,8 +100,11 @@ class HomeFigures
     /** What customers ("sales") or suppliers ("purchase") still owe or are owed, in the company's currency. */
     public function outstanding(string $kind): string
     {
-        return (string) $this->companyRows($kind.'_invoice')->where('docstatus', 1)->where('outstanding_amount', '!=', 0)
+        $invoices = (string) $this->companyRows($kind.'_invoice')->where('docstatus', 1)->where('outstanding_amount', '!=', 0)
             ->selectRaw('coalesce(round(sum(outstanding_amount * conversion_rate), 3), 0) as total')->value('total');
+
+        // Balances raised without an invoice (Customer Adjustment) are owed too.
+        return $kind === 'sales' ? bcadd($invoices, (string) $this->companyRows('customer_adjustment')->where('docstatus', 1)->sum('outstanding_amount'), 3) : $invoices;
     }
 
     /** Money in cash and bank accounts today, in the company's currency. */

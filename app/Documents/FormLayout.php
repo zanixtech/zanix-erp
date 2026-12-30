@@ -53,6 +53,11 @@ final class FormLayout
             };
         }
 
+        // A form that starts with a tab has nothing before it: the ID goes in that first tab.
+        if (count($tabs) > 1 && array_filter($tabs[0]['sections'], fn (array $s) => array_filter($s['columns'])) === []) {
+            array_shift($tabs);
+        }
+
         if ($identity = self::identity($docType, $operation, $namingPatterns)) {
             array_unshift($tabs[0]['sections'][0]['columns'][0], $identity);
         }

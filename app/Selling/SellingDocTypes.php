@@ -8,6 +8,7 @@ use App\Metadata\FieldDefinition as Field;
 use App\Metadata\FieldType;
 use App\Metadata\NamingRule;
 use App\Selling\Controllers\ChequeController;
+use App\Selling\Controllers\CustomerAdjustmentController;
 use App\Selling\Controllers\CustomerBalanceTransferController;
 use App\Selling\Controllers\CustomerController;
 use App\Selling\Controllers\CustomerVisitController;
@@ -131,36 +132,45 @@ final class SellingDocTypes
             ->module('selling')->label('Customer')->naming(NamingRule::ManualOrSeries)->titleField('customer_name')->subtitleField('phone')->enabledField('is_enabled')
             ->controller(CustomerController::class)
             ->fields([
+                // As tabs (Aga, 2026-12-30); an existing customer's page opens on "Connections" (App\Selling\CustomerOverview).
+                Field::tab('basic_tab', 'Basic Info'),
                 Field::data('customer_name', 'Customer Name')->required()->translatable()->inListView()->inSearch(),
                 Field::link('customer_group_id', 'customer_group', 'Customer Group')->required()->inListView()->inFilter(),
                 Field::link('territory_id', 'territory', 'Territory')->inListView()->inFilter()->description('Where the customer is, e.g. Erbil or a zone inside it.'),
                 Field::select('party_type', ['Company', 'Individual'], 'Type')->required()->default('Company')->inFilter(),
-                Field::data('tax_id', 'Tax ID')->length(40)->inSearch()->description('The unified tax number issued by the tax office. Printed on invoices.'),
                 Field::column('column_break_1'),
-                Field::make('phone', FieldType::Phone, 'Phone')->length(40)->inListView()->inSearch()
-                    ->description('Required, and each customer has their own number: 0750 123 4567 and +964 750 123 4567 count as the same.'),
-                Field::make('is_walk_in', FieldType::Check, 'Walk-in (no phone)')->default('0')
-                    ->description('Only for the till\'s walk-in customer, who has no number. Every other customer needs a phone.'),
-                Field::make('email', FieldType::Email, 'Email'),
-                Field::make('address', FieldType::Text, 'Address'),
-                Field::make('latitude', FieldType::Float, 'Latitude')
-                    ->description('Where the customer is, for check-ins in the field app. Saved by the first check-in when empty; correct it here if it is wrong.'),
-                Field::make('longitude', FieldType::Float, 'Longitude'),
-                Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
-                Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
-                    ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
-                Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms')->description('For example "Pay within 30 days".'),
+                Field::data('tax_id', 'Tax ID')->length(40)->inSearch()->description('The unified tax number issued by the tax office. Printed on invoices.'),
                 Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->description('Their usual salesperson; new invoices start with them.'),
                 Field::link('loyalty_program_id', 'loyalty_program', 'Loyalty Program')->inFilter()->description('Retail customers in a program earn points on their invoices.'),
                 Field::link('linked_supplier_id', 'supplier', 'Also a Supplier')
                     ->description('When this customer also sells to you: link their supplier record to see one net balance (Reports → Linked Party Balances).'),
-                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
-                Field::section('accounts_section', 'Accounts'),
-                Field::table('accounts', 'customer_account', 'Accounts')
-                    ->description('Per company: the account what this customer owes is kept in (e.g. Erbil Debtors). No row: the company\'s receivable account. Filled from the territory when it has one.'),
+                Field::tab('contact_tab', 'Contact'),
+                Field::make('phone', FieldType::Phone, 'Phone')->length(40)->inListView()->inSearch()
+                    ->description('Required, and each customer has their own number: 0750 123 4567 and +964 750 123 4567 count as the same.'),
+                Field::make('is_walk_in', FieldType::Check, 'Walk-in (no phone)')->default('0')
+                    ->description('Only for the till\'s walk-in customer, who has no number. Every other customer needs a phone.'),
+                Field::column('contact_column'),
+                Field::make('email', FieldType::Email, 'Email'),
+                Field::tab('payment_tab', 'Payment & Credit'),
+                Field::link('default_price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
+                Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms')->description('For example "Pay within 30 days".'),
+                Field::column('payment_column'),
+                Field::link('tax_withholding_category_id', 'tax_withholding_category', 'Tax Withholding')
+                    ->description('When this customer withholds tax from what they pay you (e.g. 3.3%).'),
                 Field::section('credit_section', 'Credit Limits'),
                 Field::table('credit_limits', 'customer_credit_limit', 'Credit Limits')
                     ->description('Per company. Sales over the limit are blocked unless a manager approves them. No row: unlimited.'),
+                Field::tab('address_tab', 'Address'),
+                Field::make('address', FieldType::Text, 'Address'),
+                Field::column('address_column'),
+                Field::make('latitude', FieldType::Float, 'Latitude')
+                    ->description('Where the customer is, for check-ins in the field app. Saved by the first check-in when empty; correct it here if it is wrong.'),
+                Field::make('longitude', FieldType::Float, 'Longitude'),
+                Field::tab('accounts_tab', 'Default Accounts'),
+                Field::table('accounts', 'customer_account', 'Accounts')
+                    ->description('Per company: the account what this customer owes is kept in (e.g. Erbil Debtors). No row: the company\'s receivable account. Filled from the territory when it has one.'),
+                Field::tab('status_tab', 'Status'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
             ]));
 
         $registry->register('supplier', fn () => DocTypeDefinition::make('supplier', 'suppliers')
@@ -599,6 +609,33 @@ final class SellingDocTypes
                     ->description('Filled in on submit: the customers\' invoices and returns that were kept in the From account. They are kept in the To account from now on, so payments, returns and discounts on them post there.'),
             ]));
 
+        // What a customer owes, raised or lowered without an invoice (a client, through Aga, 2026-12-30).
+        $registry->register('customer_adjustment', fn () => DocTypeDefinition::make('customer_adjustment', 'customer_adjustments')
+            ->module('accounting')->label('Customer Adjustment')->naming(NamingRule::Series)
+            ->dateField('posting_date')->totalField('amount')->companyScoped()->submittable()
+            ->controller(CustomerAdjustmentController::class)
+            ->fields([
+                Field::link('customer_id', 'customer', 'Customer')->required()->inListView()->inFilter(),
+                Field::select('direction', CustomerAdjustmentController::DIRECTIONS, 'Change')->required()->inListView()->inFilter()
+                    ->description('They Owe More: adds to their debt, e.g. an old balance from before Zanix. They Owe Less: takes off it, e.g. a debt you forgive.'),
+                Field::make('amount', FieldType::Currency, 'Amount')->required()->inListView()->description('In the company\'s currency. For money the customer paid, make a Payment instead.'),
+                Field::select('reason', CustomerAdjustmentController::REASONS, 'Reason')->required()->inListView()->inFilter(),
+                Field::make('remarks', FieldType::Text, 'Remark')->description('Shown on the customer\'s statement. Required for Correction and Other.'),
+                Field::column('column_break_1'),
+                Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                Field::link('company_id', 'company', 'Company')->required()->inFilter(),
+                Field::link('account_id', 'account', 'Account')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    ->description('Where the other side goes: an income, expense or equity account. Empty: the one last used for this reason.'),
+                Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                Field::make('balance_before', FieldType::Currency, 'Balance Before')->readOnly()->description('What the customer owed; a minus is their credit.'),
+                Field::make('balance_after', FieldType::Currency, 'Balance After')->readOnly(),
+                Field::make('outstanding_amount', FieldType::Currency, 'Still Owed')->readOnly()->description('They Owe More: what of it isn\'t settled yet.'),
+                Field::make('credit_used', FieldType::Currency, 'Used on Invoices')->readOnly()->description('They Owe Less: what of it was taken off their invoices, oldest first.'),
+                Field::link('receivable_account_id', 'account', 'Receivable Account')->readOnly()->hidden(),
+                Field::section('advances_section', 'Advances and Credit Used'),
+                Field::table('advances', 'credit_allocation', 'Advances and Credit Used')->readOnly(),
+            ]));
+
         // Customer visits from the field app (Hunar, 2026-12-28): check in at the customer, check out with what came of it.
         $registry->register('customer_visit', fn () => DocTypeDefinition::make('customer_visit', 'customer_visits')
             ->module('selling')->label('Customer Visit')->naming(NamingRule::Series)->companyScoped()
@@ -632,7 +669,7 @@ final class SellingDocTypes
                 Field::link('customer_id', 'customer', 'Customer')->inListView()->inFilter(),
                 Field::link('supplier_id', 'supplier', 'Supplier')->inListView()->inFilter(),
                 Field::make('party_outstanding', FieldType::Currency, 'Outstanding Balance')->readOnly()
-                    ->description('What the customer (or supplier) still owes on their invoices, in the company\'s currency, before this payment.'),
+                    ->description('What the customer (or supplier) still owes on their invoices and balance adjustments, in the company\'s currency, before this payment.'),
                 Field::make('open_invoices', FieldType::Int, 'Open Invoices')->readOnly()->description('How many of their invoices are unpaid or partly paid.'),
                 Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
                 Field::link('company_id', 'company', 'Company')->required()->inFilter(),
