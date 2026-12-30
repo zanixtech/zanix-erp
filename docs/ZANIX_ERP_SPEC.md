@@ -243,6 +243,7 @@ Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
 - **RTL:** `dir: 'rtl'` for Kurdish and Arabic labels. Labels are translated text from the translation system (§4.3), never hard-coded English.
 - Respects the user's **reduce motion** setting, and uses `role="status"`, `aria-live` and `aria-busy` for screen readers. Keep these.
 - **Clicks don't cover the screen (Aga, 2026-12-31):** the page stays in sight until the next one is ready, with a thin red line at the top; a button that saves or submits shows a small spinner and can't be pressed twice. The mark builds itself once, when Zanix is opened in a tab; a reload shows it only until the page is ready. Inertia's own progress bar is off (`resources/js/inertia/lib/waiting.ts`).
+- **Menu pages load ahead (Aga, 2026-12-31):** a page starts loading when the mouse rests on its menu item, so the click feels instant. It is used only within 5 seconds and dropped after any save; reports and the till don't load ahead. Loading ahead shows no notices and never writes to the session.
 - Forms, tables and actions use the kit's other variants while they wait, instead of default spinners.
 
 ## 5. Onboarding

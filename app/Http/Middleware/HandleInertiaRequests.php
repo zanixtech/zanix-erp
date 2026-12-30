@@ -94,7 +94,7 @@ class HandleInertiaRequests extends Middleware
                 $owner instanceof OwnerUser => Bell::for($owner, Area::Owner),
                 default => null,
             },
-            'notices' => fn () => $request->hasSession() ? $request->session()->pull(NoticeDisplay::SESSION_KEY, []) : [],
+            'notices' => fn () => $request->hasSession() && ! $request->prefetch() ? $request->session()->pull(NoticeDisplay::SESSION_KEY, []) : [],
         ];
     }
 }

@@ -19,6 +19,10 @@ import { Button, Dialog } from "./ui";
 import { useT } from "../lib/i18n";
 import type { SharedProps, SidebarItem } from "../lib/types";
 
+/** A menu page starts loading while the mouse rests on it; not reports and the till, which take the server real work. */
+const loadsAhead = (path: string) =>
+    !path.startsWith("/next/reports/") && !path.startsWith("/next/pos");
+
 /** Screens open with Inertia; anything outside /next (a file, another site) opens as a full page. */
 function NavLink({
     item,
@@ -33,6 +37,7 @@ function NavLink({
             href={item.url}
             className={className}
             aria-current={item.active ? "page" : undefined}
+            prefetch={!item.active && loadsAhead(path)}
         >
             {item.label}
         </Link>

@@ -21,4 +21,6 @@ createInertiaApp({
     },
     // lib/waiting shows it (spec §4.14).
     progress: false,
+    // Menu pages loaded ahead (Shell's NavLink): once the mouse rests there, and used only within a few seconds.
+    defaults: { prefetch: { hoverDelay: 120, cacheFor: 5000 } },
 });

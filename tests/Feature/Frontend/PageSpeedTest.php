@@ -4,15 +4,21 @@ namespace Tests\Feature\Frontend;
 
 use App\Frontend\UiStrings;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\StartSession;
 use App\I18n\DatabaseTranslationLoader;
 use App\I18n\TranslationEditor;
 use App\Models\DocType;
 use App\Models\TranslationKey;
+use App\Notices\NoticeDisplay;
 use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Cache\Events\CacheMissed;
+use Illuminate\Http\Request;
+use Illuminate\Session\SessionManager;
+use Illuminate\Session\Store;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
+use Mockery;
 use Tests\Feature\Metadata\MetadataTestCase;
 
 /** What made every click slow must not come back (Aga, 2026-12-31). */
@@ -86,10 +92,33 @@ class PageSpeedTest extends MetadataTestCase
         $this->assertSame('Buyer', DocType::byName('customer')->label['en'], 'What was undone is forgotten');
     }
 
-    private function visit(?string $has = null, string $url = 'customer'): TestResponse
+    public function test_a_page_loaded_ahead_keeps_the_notices_and_leaves_the_session_alone(): void
+    {
+        $this->withoutVite();
+        $notices = [['id' => 'n1', 'title' => 'Saved', 'body' => null, 'status' => 'success', 'persistent' => false]];
+        $this->withSession([NoticeDisplay::SESSION_KEY => $notices]);
+        $this->assertContains(StartSession::class, app('router')->getMiddlewareGroups()['web']);
+
+        $ahead = $this->visit(ahead: true);
+        $this->assertSame([], $ahead->json('props.notices'));
+        $this->assertSame($notices, $this->visit()->json('props.notices'), 'Still there for the page the user opens');
+
+        $saved = fn (array $headers) => tap(Mockery::mock(Store::class), function ($session) use ($headers) {
+            $session->shouldReceive('save')->times(isset($headers['Purpose']) ? 0 : 1);
+            $manager = Mockery::mock(SessionManager::class);
+            $manager->shouldReceive('driver')->andReturn($session);
+            $request = Request::create('/');
+            $request->headers->add($headers);
+            (fn () => $this->saveSession($request))->call(new StartSession($manager));
+        });
+        $saved(['Purpose' => 'prefetch']);
+        $saved([]);
+    }
+
+    private function visit(?string $has = null, string $url = 'customer', bool $ahead = false): TestResponse
     {
         return $this->actingAs($this->admin->refresh())->get("http://acme.zanix.test/next/d/{$url}", array_filter([
-            'X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()), 'X-Inertia-Except-Once-Props' => $has,
+            'X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()), 'X-Inertia-Except-Once-Props' => $has, 'Purpose' => $ahead ? 'prefetch' : null,
         ]))->assertOk();
     }
 
