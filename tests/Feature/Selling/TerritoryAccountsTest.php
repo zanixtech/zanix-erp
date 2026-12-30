@@ -304,7 +304,8 @@ class TerritoryAccountsTest extends MetadataTestCase
             'items' => [['item_id' => $this->fan, 'qty' => '2', 'rate' => '42000']]]])->assertOk()->json('values');
 
         $this->assertSame('84000.000', (string) $answer['items'][0]['amount'], 'Quantity × rate');
-        $this->assertArrayNotHasKey('rate', $answer['items'][0], 'What is typed is not sent back');
+        $this->assertSame('42000', $answer['items'][0]['rate'], 'The rate typed is kept as it is');
+        $this->assertArrayNotHasKey('qty', $answer['items'][0], 'What only the user types is not sent back');
         $this->assertArrayHasKey('grand_total', $answer);
         $this->assertArrayNotHasKey('customer_id', $answer);
         $this->assertSame($before, DB::table('sales_invoices')->count(), 'Nothing saved');

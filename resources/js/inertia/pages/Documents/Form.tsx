@@ -99,7 +99,11 @@ export default function DocumentFormPage() {
 
     const [fetchedLabels, setFetchedLabels] = useState<Record<string, Record<string, string>>>({});
     // Row links' names: from the page, then the ones the form filled in since.
-    const rowLabels = Object.fromEntries([...new Set([...Object.keys(labels), ...Object.keys(fetchedLabels)])].map((k) => [k, { ...labels[k], ...fetchedLabels[k] }]));
+    // And the ones offered in a row's list, so the opened row names what was just picked in the table.
+    const offered = useRef<Record<string, Record<string, string>>>({});
+    const rowLabels = Object.fromEntries(
+        [...new Set([...Object.keys(labels), ...Object.keys(fetchedLabels), ...Object.keys(offered.current)])].map((k) => [k, { ...offered.current[k], ...labels[k], ...fetchedLabels[k] }]),
+    );
     const linkLabel = (name: string, value: unknown) => fetchedLabels[name]?.[String(value ?? '')] ?? labels[name]?.[String(value ?? '')];
     const fetching = new Set(
         layout
@@ -170,6 +174,13 @@ export default function DocumentFormPage() {
             ]),
     );
     const calculating = useRef(0);
+    // Under a row's field, why it is empty (a line without a price), by table, line and field.
+    const [hints, setHints] = useState<Record<string, string>>({});
+    // What the form filled in a row goes back empty, so it is worked out again from what changed.
+    const withoutFilled = (values: Values): Values =>
+        Object.fromEntries(
+            Object.entries(values).map(([name, v]) => [name, Array.isArray(v) ? (v as Row[]).map((row) => Object.fromEntries(Object.entries(row).map(([k, x]) => [k, autoInRow(name, row, k) ? null : x]))) : v]),
+        ) as Values;
     // Fields the form filled from what saving would do (Paid With for an amount paid now): they follow until the user picks one.
     const filledByCalc = useRef<Set<string>>(new Set());
     useEffect(() => {
@@ -180,18 +191,22 @@ export default function DocumentFormPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': window.document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '' },
                 body: JSON.stringify({
-                    values: Object.fromEntries(
-                        Object.entries({ ...form.data.values, ...Object.fromEntries([...filledByCalc.current].map((name) => [name, null])) }).map(([name, v]) => [
-                            name,
-                            // What the form filled in goes back empty, so it is worked out again from what changed.
-                            Array.isArray(v) ? v.map((row) => Object.fromEntries(Object.entries(row).map(([k, x]) => [k, autoInRow(name, row, k) ? null : x]))) : v,
-                        ]),
-                    ),
+                    values: withoutFilled({ ...form.data.values, ...Object.fromEntries([...filledByCalc.current].map((name) => [name, null])) } as Values),
                 }),
             })
                 .then((response) => (response.ok ? response.json() : null))
-                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>> } | null) => {
+                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>>; hints?: Record<string, Record<number, Record<string, string>>> } | null) => {
                     if (!answer || ticket !== calculating.current) return;
+                    // The rows sent and the rows answered are paired as below: paid lines in order (free ones have a price).
+                    const said: Record<string, string> = {};
+                    for (const [name, byRow] of Object.entries(answer.hints ?? {})) {
+                        const sent = ((form.data.values[name] ?? []) as Row[]).filter((r) => !isFree(r));
+                        const paid = ((answer.values[name] ?? []) as Row[]).map((r, i) => ({ r, i })).filter(({ r }) => !isFree(r));
+                        paid.forEach(({ i }, at) => {
+                            for (const [k, text] of Object.entries(byRow[i] ?? {})) if (sent[at]) said[rowSlot(name, sent[at], k)] = text;
+                        });
+                    }
+                    setHints(said);
                     form.setData((data) => {
                         const next: Values = { ...data.values };
                         for (const [name, value] of Object.entries(answer.fills ?? {})) {
@@ -208,19 +223,19 @@ export default function DocumentFormPage() {
                             const rows = data.values[name];
                             if (!Array.isArray(rows)) continue;
                             // Free lines (added by pricing rules) are paired apart from paid ones.
-                            const free = (row: Record<string, DocValue>) => row.is_free_item === true || row.is_free_item === 1 || row.is_free_item === '1';
-                            const answered = { paid: value.filter((r) => !free(r)), free: value.filter(free) };
+                            const answered = { paid: value.filter((r) => !isFree(r)), free: value.filter(isFree) };
                             const taken = { paid: 0, free: 0 };
                             next[name] = (rows as Row[]).map((row) => {
-                                const kind = free(row) ? 'free' : 'paid';
+                                const kind = isFree(row) ? 'free' : 'paid';
                                 const got = answered[kind][taken[kind]++];
                                 if (!got) return row;
                                 const filled: Row = Object.fromEntries(Object.entries(got).filter(([k]) => workedInRows[name]?.has(k)));
                                 for (const k of answer.rowFills?.[name] ?? []) {
                                     if (!(k in got) || (!blank(row[k]) && !autoInRow(name, row, k))) continue;
-                                    filled[k] = got[k];
-                                    if (blank(got[k])) delete rowFilled.current[rowSlot(name, row, k)];
-                                    else rowFilled.current[rowSlot(name, row, k)] = got[k];
+                                    const value = plain(got[k]);
+                                    filled[k] = value;
+                                    if (blank(value)) delete rowFilled.current[rowSlot(name, row, k)];
+                                    else rowFilled.current[rowSlot(name, row, k)] = value;
                                 }
                                 return { ...row, ...filled };
                             });
@@ -265,7 +280,10 @@ export default function DocumentFormPage() {
                 const others = table && Array.isArray(form.data.values[table]) ? (form.data.values[table] as Row[]).filter((r) => r !== row) : [];
                 for (const other of others) if (!blank(other[field])) params.append('taken[]', String(other[field]));
                 const response = await fetch(`${base}/links/${field}?${params}`, { headers: { Accept: 'application/json' } });
-                return response.ok ? response.json() : [];
+                if (!response.ok) return [];
+                const answer: Found = await response.json();
+                if (table) for (const o of Array.isArray(answer) ? answer : answer.options) (offered.current[`${table}.${field}`] ??= {})[o.value] = o.display ?? o.label;
+                return answer;
             },
         [base, form.data.values],
     );
@@ -344,6 +362,8 @@ export default function DocumentFormPage() {
         const refused = () => {
             savedOn = null;
         };
+        // Prices the form filled in are worked out again on saving, so one that was still on its way isn't saved for another item.
+        form.transform((data) => ({ ...data, values: withoutFilled(data.values) }));
         if (document) form.put(`${base}/${document.id}`, { ...options, onError: refused });
         else form.post(base, options);
     };
@@ -355,7 +375,7 @@ export default function DocumentFormPage() {
         if (instead) return router.post(`${base}/${document.id}/actions/${instead}`, {}, options);
         if (step === 'delete') return router.delete(`${base}/${document.id}`, options);
         // Submitting saves the draft first, as on the current form.
-        router.post(`${base}/${document.id}/${step}`, step === 'submit' && editable ? { values: form.data.values } : {}, options);
+        router.post(`${base}/${document.id}/${step}`, step === 'submit' && editable ? { values: withoutFilled(form.data.values) } : {}, options);
     };
 
     const viewing = !editable;
@@ -409,6 +429,7 @@ export default function DocumentFormPage() {
             onChange={(rows) => set(field.name, rows)}
             disabled={!editable || field.readOnly}
             error={error}
+            hint={(row, k) => hints[rowSlot(field.name, row, k)]}
             errorKeys={errorKeys}
             labels={rowLabels}
             search={(f, row) => search(f, field.name, row)}
@@ -1026,6 +1047,21 @@ function gridColumns(count: number): string {
     return `grid-cols-1 ${wide[Math.min(count, 6)] ?? ''}`;
 }
 
+/** Columns that need little room, leaving it to the item and the amounts. */
+const NARROW: Record<string, string> = {
+    qty: 'w-20 min-w-20',
+    uom_id: 'w-24 min-w-24',
+    discount_percentage: 'w-24 min-w-24',
+    discount_amount: 'w-28 min-w-28',
+    batch_id: 'w-32 min-w-32',
+};
+
+/** 1200.000 as 1200: the zeros are only how the database keeps it. */
+const plain = (value: DocValue) => (typeof value === 'string' && /^-?\d+\.\d+$/.test(value) ? value.replace(/\.?0+$/, '') : value);
+
+/** A line a pricing rule adds for free; paired apart from paid ones, as it may move. */
+const isFree = (row: Record<string, DocValue>) => row.is_free_item === true || row.is_free_item === 1 || row.is_free_item === '1';
+
 /** Lines of a document (e.g. invoice items): add, remove and reorder rows; a read-only table shows its rows only. */
 function ChildTable({
     field,
@@ -1033,6 +1069,7 @@ function ChildTable({
     onChange,
     disabled,
     error,
+    hint,
     errorKeys,
     labels,
     search,
@@ -1051,6 +1088,8 @@ function ChildTable({
     onChange: (rows: Row[]) => void;
     disabled: boolean;
     error: (path: string) => string | undefined;
+    /** Why a row's field is empty (a line without a price). */
+    hint: (row: Row, field: string) => string | undefined;
     /** Every field marked wrong ("items.2.rate"), to open the row whose mistake the table doesn't show. */
     errorKeys: string[];
     labels: Record<string, Record<string, string>>;
@@ -1119,11 +1158,20 @@ function ChildTable({
                     compact={compact}
                 />
                 {error(path) && <p className="mt-1 text-xs text-zanix-red">{error(path)}</p>}
+                {!error(path) && blank(rows[i][c.name]) && hint(rows[i], c.name) && <p className={`mt-1 text-xs text-zanix-graphite ${compact ? 'min-w-44' : ''}`}>{hint(rows[i], c.name)}</p>}
             </>
         );
     };
 
-    const change = (i: number, name: string, value: DocValue) => onChange(rows.map((row, r) => (r === i ? { ...row, [name]: value } : row)));
+    // Typing one field may empty others it takes the place of (a discount as a % or an amount).
+    const change = (i: number, name: string, value: DocValue) =>
+        onChange(
+            rows.map((row, r) => {
+                if (r !== i) return row;
+                const emptied = Object.entries(field.clears?.[name] ?? {}).filter(([, needs]) => needs === null || !blank(row[needs]));
+                return { ...row, ...Object.fromEntries(emptied.map(([k]) => [k, null])), [name]: value };
+            }),
+        );
     const move = (i: number, by: number) => {
         const next = [...rows];
         [next[i], next[i + by]] = [next[i + by], next[i]];
@@ -1187,7 +1235,7 @@ function ChildTable({
                         <tr className="border-b border-zanix-orbit/60">
                             {!inline && <th className="w-10 px-3 py-2.5 text-start font-semibold">#</th>}
                             {columns.map((c) => (
-                                <th key={c.name} scope="col" className={`${inline ? '' : 'whitespace-nowrap'} px-3 py-2.5 font-semibold uppercase tracking-wider ${['int', 'float', 'currency'].includes(c.type) ? 'text-end' : 'text-start'}`}>
+                                <th key={c.name} scope="col" className={`${inline || c.name in NARROW ? 'align-bottom' : 'whitespace-nowrap align-bottom'} px-3 py-2.5 font-semibold uppercase tracking-wider ${['int', 'float', 'currency'].includes(c.type) ? 'text-end' : 'text-start'}`}>
                                     {c.label}
                                     {c.required && <span className="ms-0.5 text-zanix-red">*</span>}
                                 </th>
@@ -1201,7 +1249,7 @@ function ChildTable({
                             <tr data-row={keyOf(row, i)} className="border-t border-zanix-orbit/40 align-top">
                                 {!inline && <td className="px-2 py-2 text-zanix-graphite">{i + 1}</td>}
                                 {columns.map((c) => (
-                                    <td key={c.name} className={`px-1 py-1 ${c.type === 'link' || c.listed ? (inline ? 'min-w-32' : 'min-w-56') : ['int', 'float', 'currency'].includes(c.type) ? (inline ? 'min-w-24' : 'min-w-28') : 'min-w-36'}`}>
+                                    <td key={c.name} className={`px-1 py-1 ${!inline && c.name in NARROW ? NARROW[c.name] : c.type === 'link' || c.listed ? (inline ? 'min-w-32' : 'min-w-56') : ['int', 'float', 'currency'].includes(c.type) ? (inline ? 'min-w-24' : 'min-w-28') : 'min-w-36'}`}>
                                         {input(c, i, true)}
                                     </td>
                                 ))}

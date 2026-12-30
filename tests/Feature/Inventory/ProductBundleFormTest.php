@@ -49,7 +49,7 @@ class ProductBundleFormTest extends MetadataTestCase
 
         // The page shows them from the item, with what the items cost one by one.
         $this->get(self::URL.'/'.$bundle->id)->assertOk()->assertInertia(fn ($page) => $page
-            ->where('values.bundle_name', 'Summer Set')->where('values.price', '24000.000')->where('values.separate_price', '26000.000')->where('values.barcode', '622001'));
+            ->where('values.bundle_name', 'Summer Set')->where('values.price', '24000')->where('values.separate_price', '26000')->where('values.barcode', '622001'));
     }
 
     public function test_the_price_is_the_items_own_in_both_places(): void
@@ -57,7 +57,7 @@ class ProductBundleFormTest extends MetadataTestCase
         $bundle = $this->make();
         $price = Document::for(DocType::named('item_price'))->newQuery()->where('item_id', $bundle->item_id)->sole();
         $this->documents->update($price, ['price_list_rate' => '23000'], $this->admin);
-        $this->get(self::URL.'/'.$bundle->id)->assertInertia(fn ($page) => $page->where('values.price', '23000.000'));
+        $this->get(self::URL.'/'.$bundle->id)->assertInertia(fn ($page) => $page->where('values.price', '23000'));
 
         // Saving something else leaves it; a new price changes the same record, and the change is logged.
         $this->documents->update($bundle, ['bundle_name' => 'Beach Set'], $this->admin);

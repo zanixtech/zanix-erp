@@ -66,7 +66,7 @@ Some businesses both buy from you and sell to you. Open the customer and choose 
 
 A **price list** is a set of prices in one currency, for selling, buying or both. Every company starts with *Standard Selling* and *Standard Buying*; add others such as *Retail* and *Wholesale* under **Selling → Price List**.
 
-**Selling → Item Price → New:** the item, the price list and the price.
+**Selling → Item Price → New:** the item, the price list and the price. The form starts on the main selling list (*Standard Selling*); choose *Standard Buying* for what you pay your suppliers. Sales only use selling lists.
 
 - **Unit:** leave it empty for a price per stock unit. Other units are converted, so with a bottle at 500 and *Carton = 24*, a carton costs 12,000. Give a unit its own price to override that (for example a carton at 11,000).
 - **Valid From:** leave it empty for "always", or enter a date to set next month's price ahead. The latest price valid on a date is used.

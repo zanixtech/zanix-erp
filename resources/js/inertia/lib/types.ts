@@ -81,6 +81,8 @@ export type DocFieldDef = {
     columns?: DocFieldDef[];
     /** A table's every field, shown when a row is opened (the columns are some of them). */
     rowFields?: DocFieldDef[];
+    /** A table: typing one of a row's fields empties others, each always (null) or only while the field named beside it has a value. */
+    clears?: Record<string, Record<string, string | null>>;
     /** Its choices come from the doc type (e.g. a payment's open invoices): a dropdown even for text. */
     listed?: boolean;
     /** Buttons over a table that work on the unsaved form (e.g. "Auto allocate"). */

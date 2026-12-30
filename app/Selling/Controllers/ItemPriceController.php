@@ -5,12 +5,19 @@ namespace App\Selling\Controllers;
 use App\Metadata\DocumentController;
 use App\Models\Document;
 use App\Models\User;
+use App\Selling\PriceLookup;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** An item's price in a price list, per unit, from a date (spec §6.3). */
 class ItemPriceController extends DocumentController
 {
+    /** A new price starts on the list sales use; a buying price is chosen on purpose. */
+    public function newValues(): array
+    {
+        return array_filter(['price_list_id' => PriceLookup::mainList()]);
+    }
+
     /** Tills fetch items changed since; a price that is gone is a change to its item. */
     public function beforeDelete(Document $document, ?User $user): void
     {
