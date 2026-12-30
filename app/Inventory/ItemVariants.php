@@ -167,7 +167,7 @@ class ItemVariants
             $chosen = (int) ($price['uom_id'] ?? 0) ?: (int) $item->stock_uom_id;
             foreach ($variants as $variant) {
                 $unit = $chosen === (int) $variant->stock_uom_id ? 0 : $chosen;
-                $existing = $this->inUse($variant, (int) ($price['price_list_id'] ?? 0), $unit);
+                $existing = self::inUse($variant, (int) ($price['price_list_id'] ?? 0), $unit);
                 try {
                     $existing
                         ? $this->documents->update($existing, ['price_list_rate' => $price['rate'] ?? null], $user)
@@ -210,7 +210,7 @@ class ItemVariants
                         }
                     } elseif (filled($row['price_list_id'] ?? null) || filled($rate)) {
                         // It would be saved and never used: the one in use, from a date, comes first.
-                        if ($this->inUse($variant, (int) ($row['price_list_id'] ?? 0), (int) ($row['uom_id'] ?? 0))) {
+                        if (self::inUse($variant, (int) ($row['price_list_id'] ?? 0), (int) ($row['uom_id'] ?? 0))) {
                             throw ValidationException::withMessages(['price_list_id' => __('This variant already has a price in this list for this unit. Change that one instead.')]);
                         }
                         $this->documents->create(DocType::named('item_price'), ['item_id' => $variant->getKey(), 'price_list_id' => $row['price_list_id'] ?? null, 'uom_id' => ($row['uom_id'] ?? null) ?: null, 'price_list_rate' => $rate], $user);
@@ -225,8 +225,8 @@ class ItemVariants
         });
     }
 
-    /** A variant's own price in use today in a list (PriceLookup), for a unit or (0) its stock unit: one without a unit comes first. */
-    private function inUse(Document $variant, int $list, int $unit): ?Document
+    /** An item's own price in use today in a list (PriceLookup), for a unit or (0) its stock unit: one without a unit comes first. */
+    public static function inUse(Document $variant, int $list, int $unit): ?Document
     {
         $today = fn (?int $uom) => Document::for(DocType::named('item_price'))->newQuery()->where(['item_id' => $variant->getKey(), 'price_list_id' => $list, 'uom_id' => $uom])
             ->where(fn ($q) => $q->whereNull('valid_from')->orWhere('valid_from', '<=', now()->toDateString()))->orderByRaw('valid_from desc nulls last')->first();

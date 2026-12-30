@@ -44,6 +44,8 @@ class ItemController extends DocumentController
 
     public function afterChange(Document $document, array $before, ?User $user): void
     {
+        // The item a bundle is sold as, renamed on its own page: the bundles list follows.
+        DB::table('product_bundles')->where('item_id', $document->getKey())->update(['bundle_name' => $document->item_name]);
         if ($document->has_variants) {
             app(VariantUnits::class)->follow($document, $before['uoms'] ?? [], $user);
         }

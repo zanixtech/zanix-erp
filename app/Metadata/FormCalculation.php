@@ -27,7 +27,11 @@ final class FormCalculation
 
         $values = [];
         $labels = [];
+        $hidden = $user ? $docType->controllerInstance()->hiddenFor($user) : [];
         foreach ($docType->dataFields() as $field) {
+            if (in_array($field->fieldname, $hidden, true)) {
+                continue;
+            }
             if ($field->is_read_only && array_key_exists($field->fieldname, $data) && $field->fieldtype !== FieldType::Table) {
                 $values[$field->fieldname] = $data[$field->fieldname];
                 if ($field->fieldtype === FieldType::Link && filled($data[$field->fieldname])) {

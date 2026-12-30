@@ -2249,7 +2249,6 @@
     "Bundle Item": "کاڵای کۆمەڵە",
     "In the item's stock unit, per one bundle.": "بە یەکەی کۆگای کاڵاکە، بۆ هەر کۆمەڵەیەک.",
     "Product Bundle": "کۆمەڵەی بەرهەم",
-    "An item with \"Keep Stock\" off: the bundle is sold as this item, and its components leave stock.": "کاڵایەک کە \"هەڵگرتنی کۆگا\" ی کوژاوە بێت: کۆمەڵەکە وەک ئەم کاڵایە دەفرۆشرێت، و پێکهاتەکانی لە کۆگا دەردەچن.",
     "Bundle Name": "ناوی کۆمەڵە",
     "Items in the Bundle": "کاڵاکانی ناو کۆمەڵەکە",
     "Landed Cost Receipt": "وەرگرتنی تێچووی گەیشتن",
@@ -3018,7 +3017,15 @@
     "What the customer owed; a minus is their credit.": "ئەوەی کڕیارەکە قەرزار بوو؛ سالب باڵانسی خۆیەتی.",
     "Where the other side goes. Empty: the one last used for this reason.": "لایەنەکەی تر بۆ کوێ دەچێت. بەتاڵ: ئەوەی دواجار بۆ ئەم هۆکارە بەکارهاتووە.",
     "Where the other side goes: an income, expense or equity account. Empty: the one last used for this reason.": "لایەنەکەی تر بۆ کوێ دەچێت: هەژمارێکی داهات، خەرجی یان مافی خاوەندارێتی. بەتاڵ: ئەوەی دواجار بۆ ئەم هۆکارە بەکارهاتووە.",
-    "Nothing here yet.": "هێشتا هیچ لێرە نییە."
+    "Nothing here yet.": "هێشتا هیچ لێرە نییە.",
+    "Any name, e.g. Summer Set. Invoices and the till show it.": "هەر ناوێک، بۆ نموونە کۆمەڵەی هاوین. لە پسوولە و سندوقی فرۆشتن دەردەکەوێت.",
+    "Optional: the barcode on the packed bundle, to scan it at the till.": "ئارەزوومەندانە: بارکۆدی سەر کۆمەڵە پێچراوەکە، بۆ خوێندنەوەی لە سندوقی فرۆشتن.",
+    "For one whole bundle, in your main selling price list. It is also under Item Price, where other price lists can have their own.": "بۆ یەک کۆمەڵەی تەواو، لە لیستی نرخی فرۆشتنی سەرەکیتدا. هەروەها لە نرخی کاڵا دەردەکەوێت، لەوێ لیستەکانی تری نرخ دەتوانن نرخی خۆیان هەبێت.",
+    "Price if Bought Separately": "نرخ ئەگەر بە جیا بکڕدرێت",
+    "What its items cost one by one today. Empty while one of them has no price.": "ئەمڕۆ کاڵاکانی یەک بە یەک بە چەندن. بەتاڵە تا یەکێکیان نرخی نەبێت.",
+    "There is no selling price list in use. Add one under Items → Price List first, or leave the price empty.": "هیچ لیستێکی نرخی فرۆشتنی چالاک نییە. سەرەتا لە کاڵاکان ← لیستی نرخ دانەیەک زیاد بکە، یان نرخەکە بە بەتاڵی بهێڵەوە.",
+    "Its price is deleted with it. The items in it stay.": "نرخەکەی لەگەڵیدا دەسڕێتەوە. کاڵاکانی ناوی دەمێننەوە.",
+    "Image, taxes and more": "وێنە، باج و زیاتر"
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

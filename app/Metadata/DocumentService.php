@@ -95,6 +95,7 @@ class DocumentService
             $this->saveRows($document, $data);
             $this->translations->save($docType, $document->getKey(), $translations);
             $docType->controllerInstance()->afterSave($document, true);
+            $docType->controllerInstance()->afterCreate($document, $user);
             $this->audit->record($document, Activity::Created, $user);
 
             return $document->refresh();
@@ -140,7 +141,7 @@ class DocumentService
             unset($changes['name']);
         }
 
-        $current = $document->attributesToArray();
+        $current = array_merge($document->attributesToArray(), $docType->controllerInstance()->liveValues($document));
         foreach ($docType->tableFields() as $table) {
             $current[$table->fieldname] = $this->rows($document, $table->fieldname)->map->attributesToArray()->all();
         }
@@ -320,7 +321,7 @@ class DocumentService
     /** @return array<string, mixed> the document's values plus its rows, for comparing */
     private function snapshot(Document $document): array
     {
-        $data = $document->attributesToArray();
+        $data = array_merge($document->attributesToArray(), $document->docType()->controllerInstance()->liveValues($document));
 
         foreach ($document->docType()->tableFields() as $table) {
             $data[$table->fieldname] = $this->rows($document, $table->fieldname)->map->attributesToArray()->all();
