@@ -135,6 +135,7 @@ final class UiStrings
             'Details' => __('Details'),
             'Connections' => __('Connections'),
             'See all' => __('See all'),
+            'Nothing here yet.' => __('Nothing here yet.'),
             'Done' => __('Done'),
             'Email :name' => __('Email :name'),
             'Email' => __('Email'),

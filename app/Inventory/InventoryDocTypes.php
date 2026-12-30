@@ -173,6 +173,8 @@ final class InventoryDocTypes
                 Field::link('brand_id', 'brand', 'Brand')->inFilter(),
                 Field::link('stock_uom_id', 'uom', 'Stock Unit')->required()->inListView()
                     ->description('The unit stock is counted in, usually the smallest one you sell (e.g. Piece).'),
+                Field::table('uoms', 'item_uom', 'Other Units') // right under the stock unit: ItemController::inlineTables()
+                    ->description('Units you buy or sell in besides the stock unit, e.g. Carton = 24.'),
                 Field::column('column_break_1'),
                 Field::make('is_stock_item', FieldType::Check, 'Keep Stock')->default('1')->inFilter()
                     ->description('Off for services and other things you don\'t count, e.g. delivery.'),
@@ -191,20 +193,18 @@ final class InventoryDocTypes
                 Field::section('attributes_section', ''),
                 Field::table('attributes', 'item_variant_attribute', 'Attributes')
                     ->description('This variant\'s value for each attribute of the main item.'),
-                Field::section('defaults_section', 'Defaults per Company'),
-                Field::table('item_defaults', 'item_default', 'Defaults')
-                    ->description('The warehouse, sales account and expense account this item uses in each company. Empty: the company\'s.'),
-                Field::section('taxes_section', 'Taxes'),
-                Field::table('taxes', 'item_tax', 'Item Taxes')
-                    ->description('This item\'s tax rates, one template per company. Empty: its item group\'s.'),
-                Field::section('barcodes_section', 'Barcodes'),
-                Field::table('barcodes', 'item_barcode', 'Barcodes')
-                    ->description('An item can have several barcodes, separate from its code. One with a unit sells that unit at the till, e.g. a set.'),
-                Field::section('uoms_section', 'Other Units'),
-                Field::table('uoms', 'item_uom', 'Units')
-                    ->description('Units you buy or sell in besides the stock unit, e.g. Carton = 24.'),
                 Field::section('description_section', 'Description'),
                 Field::make('description', FieldType::Text, 'Description'),
+                // The rest in tabs (Aga, 2026-12-30); what comes before is the "Details" tab.
+                Field::tab('barcodes_tab', 'Barcodes'),
+                Field::table('barcodes', 'item_barcode', 'Barcodes')
+                    ->description('An item can have several barcodes, separate from its code. One with a unit sells that unit at the till, e.g. a set.'),
+                Field::tab('defaults_tab', 'Defaults'),
+                Field::table('item_defaults', 'item_default', 'Defaults per Company')
+                    ->description('The warehouse, sales account and expense account this item uses in each company. Empty: the company\'s.'),
+                Field::tab('taxes_tab', 'Taxes'),
+                Field::table('taxes', 'item_tax', 'Item Taxes')
+                    ->description('This item\'s tax rates, one template per company. Empty: its item group\'s.'),
             ]));
 
         $registry->register('stock_entry_detail', fn () => DocTypeDefinition::make('stock_entry_detail', 'stock_entry_details')

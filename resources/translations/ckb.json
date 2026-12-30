@@ -3017,7 +3017,8 @@
     "What the customer (or supplier) still owes on their invoices and balance adjustments, in the company's currency, before this payment.": "ئەوەی کڕیارەکە (یان دابینکەرەکە) هێشتا لەسەر پسوولەکان و ڕێکخستنەکانی باڵانس ماوە، بە دراوی کۆمپانیا، پێش ئەم پارەدانە.",
     "What the customer owed; a minus is their credit.": "ئەوەی کڕیارەکە قەرزار بوو؛ سالب باڵانسی خۆیەتی.",
     "Where the other side goes. Empty: the one last used for this reason.": "لایەنەکەی تر بۆ کوێ دەچێت. بەتاڵ: ئەوەی دواجار بۆ ئەم هۆکارە بەکارهاتووە.",
-    "Where the other side goes: an income, expense or equity account. Empty: the one last used for this reason.": "لایەنەکەی تر بۆ کوێ دەچێت: هەژمارێکی داهات، خەرجی یان مافی خاوەندارێتی. بەتاڵ: ئەوەی دواجار بۆ ئەم هۆکارە بەکارهاتووە."
+    "Where the other side goes: an income, expense or equity account. Empty: the one last used for this reason.": "لایەنەکەی تر بۆ کوێ دەچێت: هەژمارێکی داهات، خەرجی یان مافی خاوەندارێتی. بەتاڵ: ئەوەی دواجار بۆ ئەم هۆکارە بەکارهاتووە.",
+    "Nothing here yet.": "هێشتا هیچ لێرە نییە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

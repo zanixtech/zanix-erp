@@ -31,6 +31,7 @@ final class FormLayout
         $listed = $controller->optionFields(); // fields whose choices the doc type lists itself
         $tableActions = $controller->tableActions();
         $choices = $controller->formChoices();
+        $inline = $controller->inlineTables();
 
         foreach ($docType->fields as $field) {
             if ($field->is_archived) {
@@ -47,7 +48,7 @@ final class FormLayout
                 FieldType::ColumnBreak => $tabs[$t]['sections'][$s]['columns'][] = [],
                 default => self::isVisible($field, $hiddenForUser)
                     ? $tabs[$t]['sections'][$s]['columns'][$c][] = $field->fieldtype === FieldType::Table
-                        ? self::table($docType, $field, $listed, $tableActions[$field->fieldname] ?? [])
+                        ? self::table($docType, $field, $listed, $tableActions[$field->fieldname] ?? []) + (in_array($field->fieldname, $inline, true) ? ['inline' => true] : [])
                         : self::choice($choices[$field->fieldname] ?? null) + self::field($field, in_array($field->fieldname, $listed, true))
                     : null,
             };

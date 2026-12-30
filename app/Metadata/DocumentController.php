@@ -133,6 +133,12 @@ abstract class DocumentController
         return [];
     }
 
+    /** @return list<string> short tables shown right under the field before them, in its column (an item's other units under its stock unit) */
+    public function inlineTables(): array
+    {
+        return [];
+    }
+
     /** @return list<DocumentAction> extra buttons on the document page */
     public function actions(): array
     {

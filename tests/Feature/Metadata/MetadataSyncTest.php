@@ -67,6 +67,34 @@ class MetadataSyncTest extends MetadataTestCase
         );
     }
 
+    public function test_a_new_layout_reaches_companies_that_never_arranged_the_form(): void
+    {
+        $customer = DocType::named('customer');
+        $fields = fn () => $customer->fields()->reorder('position')->where('is_archived', false)->pluck('fieldname')->all();
+        $code = $fields();
+        app(CustomFieldManager::class)->add($customer, ['label' => 'Shop size', 'fieldtype' => 'data', 'insert_after' => 'phone']);
+        // As v1.0.22 left the companies that existed before it: the tabs added between the old order's fields.
+        $scrambled = ['basic_tab', 'customer_name', 'phone', 'custom_shop_size', 'payment_tab', 'address', 'accounts_tab', 'default_price_list_id', 'contact_tab', 'is_enabled', 'accounts', 'status_tab', 'credit_limits', 'address_tab'];
+        $arrange = function () use ($customer, $scrambled, $code) {
+            foreach ([...$scrambled, ...array_diff($code, $scrambled)] as $i => $name) {
+                $customer->fields()->where('fieldname', $name)->update(['position' => $i + 1]);
+            }
+        };
+
+        $arrange();
+        app(MetadataSync::class)->sync();
+        $expected = $code;
+        array_splice($expected, array_search('phone', $expected, true) + 1, 0, ['custom_shop_size']);
+        $this->assertSame($expected, $fields(), 'The company\'s own field stays after the phone, in the Contact tab');
+
+        // One the company arranged itself keeps its order.
+        $arrange();
+        $kept = $fields();
+        $customer->fields()->where('fieldname', 'address')->update(['customized' => json_encode(['position'])]);
+        app(MetadataSync::class)->sync();
+        $this->assertSame($kept, $fields());
+    }
+
     public function test_a_standard_field_removed_from_code_is_archived_not_dropped(): void
     {
         $this->redefineCompany(fn (array $fields) => array_values(array_filter($fields, fn (Field $f) => $f->fieldname !== 'tax_id')));

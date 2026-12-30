@@ -14,13 +14,13 @@ screens: [d/item, d/warehouse, d/item_group, d/uom, d/item_attribute, d/product_
 
 ## Items
 
-**Items → Item → New.**
+**Items → Item → New.** The page has four tabs: **Details**, **Barcodes**, **Defaults** and **Taxes**. The number beside a tab is how many rows it has.
 
 - **ID (item code)** and **Item Name** are separate. Type the code yourself (for example *TV-55-SAM*), or set up a naming series under **Settings → Naming Series** so codes are numbered automatically (for example *ITEM-00001*). Codes are unique.
 - **Item Name** can have a value in each language: click the translate button at the end of the field and type the Kurdish and Arabic names. An Arabic invoice prints the Arabic name, and searching in any language finds the item.
 - **Stock Unit:** the unit stock is counted in, usually the smallest one you sell.
-- **Other Units:** units you buy or sell in, with how many stock units each one holds. For example *Carton = 24* when a carton holds 24 pieces, or *Set = 6* for a set of six. Give a unit its own price under **Items → Item Price**; without one, a set costs the piece price × 6.
-- **Barcodes:** an item can have several, separate from its code. Each barcode belongs to one item. Scanning or typing a barcode in any item field finds the item. Choose a **Unit** for the barcode on a set or carton, and the till sells that unit when it is scanned; leave it empty for the barcode on one piece.
+- **Other Units**, right under the stock unit: units you buy or sell in, with how many stock units each one holds. For example *Carton = 24* when a carton holds 24 pieces, or *Set = 6* for a set of six. Give a unit its own price under **Items → Item Price**; without one, a set costs the piece price × 6.
+- **Barcodes** (their own tab): an item can have several, separate from its code. Each barcode belongs to one item. Scanning or typing a barcode in any item field finds the item. Choose a **Unit** for the barcode on a set or carton, and the till sells that unit when it is scanned; leave it empty for the barcode on one piece.
 - **Keep Stock:** switch it off for services and other things you don't count, such as delivery.
 - **Costing Method:** leave it empty to use the company's method, or choose FIFO or Moving Average for this item.
 
