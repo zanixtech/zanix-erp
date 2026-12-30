@@ -85,7 +85,7 @@ final class ReportRegistry
 
     public static function canOpen(?User $user, Report $report): bool
     {
-        $docType = DocType::query()->where('name', $report->docType())->first();
+        $docType = DocType::byName($report->docType());
 
         return $user instanceof User && $docType && app(Permissions::class)->can($user, $docType, PermissionType::Read);
     }

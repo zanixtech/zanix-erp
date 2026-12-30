@@ -3,6 +3,7 @@
 use App\Frontend\Area;
 use App\Http\Middleware\NormalizeDigits;
 use App\Http\Middleware\RedirectWww;
+use App\Http\Middleware\StartSession;
 use App\Support\ErrorReference;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -10,6 +11,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession as BaseStartSession;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Validation\ValidationException;
 use Stancl\Tenancy\Contracts\TenantCouldNotBeIdentifiedException;
@@ -28,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(RedirectWww::class);
 
         $middleware->append(NormalizeDigits::class);
+
+        $middleware->web(replace: [BaseStartSession::class => StartSession::class]);
 
         // Joining words in amounts in words keep their spaces (" و "), so the
         // number-words screen gets its fields exactly as typed.

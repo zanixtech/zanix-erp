@@ -57,13 +57,13 @@ export default function Desktop() {
                     <h2 className="mb-3 text-sm font-semibold text-zanix-graphite">{t('Shortcuts')}</h2>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                         {shortcuts.map((s) => (
-                            <a key={s.key} href={s.url} className="flex items-center gap-3 rounded-xl border border-zanix-orbit/60 bg-white p-4 hover:border-zanix-red">
+                            <Link key={s.key} href={s.url} className="flex items-center gap-3 rounded-xl border border-zanix-orbit/60 bg-white p-4 hover:border-zanix-red">
                                 <Icon name={s.icon} className="size-7 text-zanix-red" />
                                 <span className="min-w-0">
                                     <span className="block truncate font-medium">{s.label}</span>
                                     <span className="text-xs text-zanix-graphite">{s.module}</span>
                                 </span>
-                            </a>
+                            </Link>
                         ))}
                     </div>
                 </section>
@@ -97,9 +97,9 @@ export default function Desktop() {
                         <ul className="grid gap-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
                             {opened.links.map((link) => (
                                 <li key={link.key}>
-                                    <a href={link.url} className="block rounded px-2 py-1 hover:bg-zanix-paper hover:text-zanix-red">
+                                    <Link href={link.url} className="block rounded px-2 py-1 hover:bg-zanix-paper hover:text-zanix-red">
                                         {link.label}
-                                    </a>
+                                    </Link>
                                 </li>
                             ))}
                         </ul>

@@ -135,7 +135,7 @@ class Permissions
                 continue;
             }
 
-            $target = DocType::query()->where('name', $field->linkTarget())->first();
+            $target = DocType::byName($field->linkTarget());
             if ($target && ($ids = $this->allowedIds($user, $target)) !== null) {
                 $links[] = [$field, $ids, $target];
             }
@@ -168,7 +168,7 @@ class Permissions
         // Child doc types (document lines) follow their parent document.
         foreach (DocType::query()->where('is_child', false)->with('fields')->get() as $parent) {
             foreach ($parent->tableFields() as $table) {
-                $childId = DocType::query()->where('name', $table->options)->value('id');
+                $childId = DocType::byName($table->options)?->id;
                 if ($childId && isset($matrix[$parent->id])) {
                     $matrix[$childId] = $matrix[$parent->id];
                 }

@@ -402,7 +402,7 @@ class DocumentService
         }
 
         if ($field->fieldtype === FieldType::Link && $target = $field->linkTarget()) {
-            $targetType = DocType::query()->where('name', $target)->first();
+            $targetType = DocType::byName($target);
             if ($targetType) {
                 // Link filters shape what the form offers; the doc type's controller gives the
                 // precise message when an API or import sends something else.

@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowDownTrayIcon, TableCellsIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
 import Shell from '../../components/Shell';
@@ -125,9 +125,9 @@ function ReportTable({ result, busy }: { result: Table; busy: boolean }) {
                                             style={i === 0 && row.indent ? { paddingInlineStart: `${0.75 + row.indent * 1.1}rem` } : undefined}
                                         >
                                             {row.link?.column === i ? (
-                                                <a href={row.link.url} className="text-zanix-red underline-offset-2 hover:underline">
+                                                <Link href={row.link.url} className="text-zanix-red underline-offset-2 hover:underline">
                                                     {text}
-                                                </a>
+                                                </Link>
                                             ) : (
                                                 text
                                             )}

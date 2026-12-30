@@ -140,7 +140,7 @@ class DocumentSummary
             if (! $link || ! $id) {
                 return null;
             }
-            $target = DocType::query()->where('name', $link->linkTarget())->first();
+            $target = DocType::byName($link->linkTarget());
 
             return $target ? Document::for($target)->newQuery()->find($id)?->title() : null;
         };

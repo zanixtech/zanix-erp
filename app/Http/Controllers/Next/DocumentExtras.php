@@ -167,7 +167,7 @@ final class DocumentExtras
     /** Opens a new recurring document that copies this one, e.g. monthly rent (spec §4.13). */
     private function repeatUrl(DocType $docType, User $user, Document $document): ?string
     {
-        $repeats = DocType::query()->where('name', 'auto_repeat')->first();
+        $repeats = DocType::byName('auto_repeat');
         if (! $repeats || $docType->name === 'auto_repeat' || ! $docType->date_field || ! $docType->hasNameColumn()
             || $document->docstatus === DocStatus::Cancelled || ! $this->permissions->can($user, $repeats, PermissionType::Create)) {
             return null;
