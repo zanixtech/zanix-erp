@@ -13,7 +13,8 @@ use RuntimeException;
  * tables. Safe to run on every deploy:
  *  - new standard fields are added after the field they follow in code;
  *  - properties the customer changed on a standard field are kept;
- *  - custom fields and the customer's field order are kept;
+ *  - custom fields are kept, each after the field it followed;
+ *  - a form the customer arranged keeps their order; any other follows the order in code;
  *  - standard fields removed from code are archived, never dropped (spec §4.8).
  */
 class MetadataSync
@@ -77,11 +78,36 @@ class MetadataSync
         }
 
         $inCode = array_map(fn (FieldDefinition $f) => $f->fieldname, $definition->getFields());
+        $arranged = $existing->contains(fn (DocField $f) => ! $f->is_custom && in_array('position', $f->customized ?? [], true));
+        if (! $arranged) {
+            $order = $this->orderFromCode($inCode, $existing->keys()->all());
+        }
         $docType->fields()->where('is_custom', false)->whereNotIn('fieldname', $inCode)->update(['is_archived' => true]);
 
         foreach ($order as $position => $fieldname) {
             $docType->fields()->where('fieldname', $fieldname)->where('position', '!=', $position + 1)->update(['position' => $position + 1]);
         }
+    }
+
+    /**
+     * The order in code, with the company's own (and removed) fields each after the field they followed.
+     *
+     * @param  list<string>  $inCode
+     * @param  list<string>  $current
+     * @return list<string>
+     */
+    private function orderFromCode(array $inCode, array $current): array
+    {
+        $order = $inCode;
+        $previous = null;
+        foreach ($current as $fieldname) {
+            if (! in_array($fieldname, $inCode, true)) {
+                array_splice($order, $previous === null ? 0 : array_search($previous, $order, true) + 1, 0, [$fieldname]);
+            }
+            $previous = $fieldname;
+        }
+
+        return $order;
     }
 
     private function checkLifecycleColumns(DocTypeDefinition $definition): void

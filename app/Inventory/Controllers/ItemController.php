@@ -218,6 +218,11 @@ class ItemController extends DocumentController
         ]]];
     }
 
+    public function inlineTables(): array
+    {
+        return ['uoms'];
+    }
+
     /** A new item with variants goes on to its variants page, where they are made. */
     public function openAfterCreate(Document $document, User $user): ?string
     {

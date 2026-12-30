@@ -79,6 +79,18 @@ class ItemFormAndDeletingTest extends MetadataTestCase
         $this->assertSame('has_variants', $order()[array_search('valuation_method', $order(), true) + 1]);
     }
 
+    public function test_the_item_page_has_tabs_with_the_other_units_under_the_stock_unit(): void
+    {
+        $layout = $this->get(self::HOST.'/next/d/item/new')->assertOk()->viewData('page')['props']['layout'];
+
+        $this->assertSame(['Details', 'Barcodes', 'Defaults', 'Taxes'], array_column($layout, 'label'));
+        $names = fn (array $tab) => collect($tab['sections'])->flatMap(fn ($s) => $s['columns'])->flatten(1)->pluck('name')->all();
+        $this->assertSame([['barcodes'], ['item_defaults'], ['taxes']], array_map($names, array_slice($layout, 1)));
+        $first = collect($layout[0]['sections'][0]['columns'][0]);
+        $this->assertSame(['stock_uom_id', 'uoms'], $first->pluck('name')->slice(-2)->values()->all());
+        $this->assertTrue($first->last()['inline']);
+    }
+
     public function test_a_new_item_with_variants_opens_its_variants_page(): void
     {
         $values = ['name' => 'TEE', 'item_name' => 'T-shirt', 'has_variants' => true, 'attributes' => []] + $this->base();

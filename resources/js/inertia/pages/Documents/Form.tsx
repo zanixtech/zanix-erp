@@ -61,6 +61,9 @@ const badge = {
     danger: 'bg-zanix-blush/40 text-zanix-deep-red ring-zanix-blush',
 };
 
+/** The tab a document was saved on: the page is made anew after saving, and opens on it again. */
+let savedOn: { page: string; tab: number } | null = null;
+
 /** New, edit or read-only form of any doc type (App\Http\Controllers\Next\DocumentFormController). */
 export default function DocumentFormPage() {
     const t = useT();
@@ -83,7 +86,11 @@ export default function DocumentFormPage() {
     }));
     const [sendMenu, setSendMenu] = useState(false);
     // A customer's page opens on "Connections", which stands before the form's own tabs.
-    const [tab, setTab] = useState(extras.overview ? -1 : 0);
+    const page = document ? `${docType.name}/${document.id}` : null;
+    const [tab, setTab] = useState(savedOn && savedOn.page === page ? savedOn.tab : extras.overview ? -1 : 0);
+    useEffect(() => {
+        savedOn = null;
+    }, []);
     const tabs = [...(extras.overview ? [{ at: -1, label: t('Connections') }] : []), ...layout.map((tb, at) => ({ at, label: tb.label || t('Details') }))];
     const [asking, setAsking] = useState<{ step: keyof Props['steps'] } | { action: Action } | null>(null);
     const base = `/next/d/${docType.name}`;
@@ -333,7 +340,11 @@ export default function DocumentFormPage() {
             for (const o of missing) form.setError(`values.${o.needs}` as never, (o.missing ?? '') as never);
             return;
         }
-        if (document) form.put(`${base}/${document.id}`, options);
+        if (page) savedOn = { page, tab };
+        const refused = () => {
+            savedOn = null;
+        };
+        if (document) form.put(`${base}/${document.id}`, { ...options, onError: refused });
         else form.post(base, options);
     };
 
@@ -349,7 +360,7 @@ export default function DocumentFormPage() {
 
     const viewing = !editable;
     const totalField = docType.totalField;
-    const hasTable = (section: FormSection) => section.columns.flat().some((f) => f.type === 'table');
+    const hasTable = (section: FormSection) => section.columns.flat().some((f) => f.type === 'table' && !f.inline);
     // Viewing, a table without rows isn't shown; a part with nothing else would leave an empty card.
     const emptyTable = (f: DocFieldDef) => f.type === 'table' && !(form.data.values[f.name] as Row[] | undefined)?.length;
     // While filling in, a total that is typed (an asset's cost, an adjustment's amount) is a field like the others, not a worked-out one.
@@ -363,6 +374,12 @@ export default function DocumentFormPage() {
             return groups;
         }, []);
     const valueOf = (name: string) => form.data.values[name] as DocValue;
+    // A tab that is only a table (an item's barcodes) says how many rows it has.
+    const rowsOn = (at: number) => {
+        const fields = layout[at]?.sections.flatMap((section) => section.columns.flat()) ?? [];
+        return fields.length === 1 && fields[0].type === 'table' ? ((form.data.values[fields[0].name] as Row[] | undefined)?.length ?? 0) : 0;
+    };
+    const nothingOn = (tb: { sections: FormSection[] }) => tb.sections.every((section) => section.columns.flat().every((f) => f.name === 'name' || emptyTable(f)));
 
     const choiceField = (field: DocFieldDef) => (
         <Choice key={field.name} field={field} value={answerOf(field)?.value} onChange={(o) => answer(field, o)} error={error(field.name)} />
@@ -382,8 +399,28 @@ export default function DocumentFormPage() {
         />
     );
 
+    const table = (field: DocFieldDef, title?: string, flush = false) => (
+        <ChildTable
+            key={field.name}
+            field={field}
+            title={title}
+            flush={flush}
+            rows={(form.data.values[field.name] as Row[] | undefined) ?? []}
+            onChange={(rows) => set(field.name, rows)}
+            disabled={!editable || field.readOnly}
+            error={error}
+            errorKeys={errorKeys}
+            labels={rowLabels}
+            search={(f, row) => search(f, field.name, row)}
+            onAction={(name) => runTableAction(field.name, name)}
+            busy={tableBusy === field.name}
+            note={tableNotes[field.name]}
+        />
+    );
+
     /** One field: as text when viewing; else a figure (worked-out amounts) or its label above its box. "bare": the section's heading already names it. */
     const fieldBlock = (field: DocFieldDef, dense: boolean, beside: boolean, bare = false) => {
+        if (field.type === 'table') return viewing && emptyTable(field) ? null : table(field);
         if (field.type === 'choice') return viewing ? <InfoField key={field.name} field={{ ...field, type: 'data' }} value={answerOf(field)?.label} bare={bare} /> : choiceField(field);
         if (viewing) return <InfoField key={field.name} field={field} value={valueOf(field.name)} label={linkLabel(field.name, form.data.values[field.name])} bare={bare} />;
         if (field.type === 'currency' && field.readOnly) return <Figure key={field.name} field={field} value={valueOf(field.name)} label={linkLabel(field.name, form.data.values[field.name])} />;
@@ -455,8 +492,8 @@ export default function DocumentFormPage() {
 
     const sectionBody = (section: FormSection, flushTable: boolean) => {
         // Tables take the section's whole width, each on its own row; the other fields go in columns under them.
-        const tables = section.columns.flat().filter((f) => f.type === 'table');
-        const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table')).filter((column) => column.length > 0);
+        const tables = section.columns.flat().filter((f) => f.type === 'table' && !f.inline);
+        const fieldColumns = section.columns.map((column) => column.filter((f) => f.type !== 'table' || f.inline)).filter((column) => column.length > 0);
         // Columns of ticks only (Update Stock …) become one row of switches, as on NLD.
         const switches = editable && fieldColumns.length > 1 ? fieldColumns.filter((column) => column.every((f) => f.type === 'check')).flat() : [];
         const columns = switches.length > 0 ? fieldColumns.filter((column) => !column.every((f) => f.type === 'check')) : fieldColumns;
@@ -496,24 +533,7 @@ export default function DocumentFormPage() {
         return (
             <>
                 {section.label && !titledTable && !totals && <SectionHeading>{section.label}</SectionHeading>}
-                {tables.map((field) => (
-                    <ChildTable
-                        key={field.name}
-                        field={field}
-                        title={field === titledTable ? section.label ?? undefined : undefined}
-                        flush={flushTable}
-                        rows={(form.data.values[field.name] as Row[] | undefined) ?? []}
-                        onChange={(rows) => set(field.name, rows)}
-                        disabled={!editable || field.readOnly}
-                        error={error}
-                        errorKeys={errorKeys}
-                        labels={rowLabels}
-                        search={(f, row) => search(f, field.name, row)}
-                        onAction={(name) => runTableAction(field.name, name)}
-                        busy={tableBusy === field.name}
-                        note={tableNotes[field.name]}
-                    />
-                ))}
+                {tables.map((field) => table(field, field === titledTable ? section.label ?? undefined : undefined, flushTable))}
                 {switches.length > 0 && (
                     <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
                         {switches.map((field) => (
@@ -652,15 +672,6 @@ export default function DocumentFormPage() {
                     </div>
                 </div>
 
-                {extras.image && (
-                    <ImageHeader
-                        image={extras.image}
-                        uploadUrl={document ? `${base}/${document.id}/image` : undefined}
-                        onPick={document ? undefined : (file) => form.setData('image', file)}
-                        picked={form.data.image}
-                    />
-                )}
-
                 {Object.keys(errors).length > 0 && (
                     <div role="alert" className="mb-4 rounded-xl border border-zanix-red/40 bg-zanix-blush/40 p-3 text-sm text-zanix-deep-red">
                         {unplaced.length < Object.keys(errors).length && <p>{t('Some values need fixing. The fields are marked below.')}</p>}
@@ -684,8 +695,20 @@ export default function DocumentFormPage() {
                                 className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm ${tab === i ? 'border-zanix-red font-medium text-zanix-ink' : 'border-transparent text-zanix-graphite hover:text-zanix-ink'}`}
                             >
                                 {label}
+                                {rowsOn(i) > 0 && <span className="ms-1.5 rounded-full bg-zanix-paper px-1.5 py-0.5 text-xs tabular-nums text-zanix-graphite">{rowsOn(i)}</span>}
                             </button>
                         ))}
+                    </div>
+                )}
+
+                {extras.image && (
+                    <div hidden={tab !== tabs[0].at}>
+                        <ImageHeader
+                            image={extras.image}
+                            uploadUrl={document ? `${base}/${document.id}/image` : undefined}
+                            onPick={document ? undefined : (file) => form.setData('image', file)}
+                            picked={form.data.image}
+                        />
                     </div>
                 )}
 
@@ -700,6 +723,7 @@ export default function DocumentFormPage() {
                         {viewing ? (
                             // Viewing: a card per part, as on NLD's invoice page; the totals sit in the items' card.
                             <div className="space-y-6">
+                                {tabs.length > 1 && nothingOn(tb) && <p className="rounded-2xl border border-zanix-orbit/60 bg-white p-6 text-sm text-zanix-graphite">{t('Nothing here yet.')}</p>}
                                 {grouped(tb.sections.filter((section) => !section.columns.flat().every((f) => f.name === 'name' || emptyTable(f)))).map((group, g) =>
                                     group.some(hasTable) ? (
                                         <section key={g} className="overflow-hidden rounded-2xl border border-zanix-orbit/60 bg-white">
@@ -1067,6 +1091,8 @@ function ChildTable({
     // Rows that only follow another field have nothing to add, move or remove.
     if (field.filledBy && rows.length === 0 && !note && !error(field.name)) return null;
     const movable = !disabled && !field.filledBy;
+    // In a column: only what is needed, so it fits beside the other fields.
+    const inline = !!field.inline;
 
     const input = (c: DocFieldDef, i: number, compact: boolean) => {
         const path = `${field.name}.${i}.${c.name}`;
@@ -1155,27 +1181,27 @@ function ChildTable({
             )}
             {field.help && <p className={`mb-2 text-xs text-zanix-graphite ${flush ? 'px-6 pt-3' : ''}`}>{field.help}</p>}
             {error(field.name) && <p className={`mb-2 text-xs text-zanix-red ${flush ? 'px-6 pt-3' : ''}`}>{error(field.name)}</p>}
-            <div className={`overflow-x-auto ${flush ? '' : 'rounded-xl border border-zanix-orbit/60'}`}>
+            {(!inline || rows.length > 0) && <div className={`overflow-x-auto ${flush ? '' : 'rounded-xl border border-zanix-orbit/60'}`}>
                 <table aria-label={field.label} className="w-full text-sm">
                     <thead className={`text-xs text-zanix-graphite ${flush ? 'bg-zanix-paper' : 'bg-white'}`}>
                         <tr className="border-b border-zanix-orbit/60">
-                            <th className="w-10 px-3 py-2.5 text-start font-semibold">#</th>
+                            {!inline && <th className="w-10 px-3 py-2.5 text-start font-semibold">#</th>}
                             {columns.map((c) => (
-                                <th key={c.name} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold uppercase tracking-wider ${['int', 'float', 'currency'].includes(c.type) ? 'text-end' : 'text-start'}`}>
+                                <th key={c.name} scope="col" className={`${inline ? '' : 'whitespace-nowrap'} px-3 py-2.5 font-semibold uppercase tracking-wider ${['int', 'float', 'currency'].includes(c.type) ? 'text-end' : 'text-start'}`}>
                                     {c.label}
                                     {c.required && <span className="ms-0.5 text-zanix-red">*</span>}
                                 </th>
                             ))}
-                            {(movable || more) && <th className="w-24" />}
+                            {(movable || more) && <th className={inline ? 'w-10' : 'w-24'} />}
                         </tr>
                     </thead>
                     <tbody ref={body}>
                         {rows.map((row, i) => (
                             <Fragment key={keyOf(row, i)}>
                             <tr data-row={keyOf(row, i)} className="border-t border-zanix-orbit/40 align-top">
-                                <td className="px-2 py-2 text-zanix-graphite">{i + 1}</td>
+                                {!inline && <td className="px-2 py-2 text-zanix-graphite">{i + 1}</td>}
                                 {columns.map((c) => (
-                                    <td key={c.name} className={`px-1 py-1 ${c.type === 'link' || c.listed ? 'min-w-56' : ['int', 'float', 'currency'].includes(c.type) ? 'min-w-28' : 'min-w-36'}`}>
+                                    <td key={c.name} className={`px-1 py-1 ${c.type === 'link' || c.listed ? (inline ? 'min-w-32' : 'min-w-56') : ['int', 'float', 'currency'].includes(c.type) ? (inline ? 'min-w-24' : 'min-w-28') : 'min-w-36'}`}>
                                         {input(c, i, true)}
                                     </td>
                                 ))}
@@ -1188,12 +1214,16 @@ function ChildTable({
                                         )}
                                         {movable && (
                                         <>
-                                        <IconButton label={t('Move up')} onClick={() => move(i, -1)} disabled={i === 0}>
-                                            <ArrowUpIcon className="size-4" />
-                                        </IconButton>
-                                        <IconButton label={t('Move down')} onClick={() => move(i, 1)} disabled={i === rows.length - 1}>
-                                            <ArrowDownIcon className="size-4" />
-                                        </IconButton>
+                                        {!inline && (
+                                            <>
+                                                <IconButton label={t('Move up')} onClick={() => move(i, -1)} disabled={i === 0}>
+                                                    <ArrowUpIcon className="size-4" />
+                                                </IconButton>
+                                                <IconButton label={t('Move down')} onClick={() => move(i, 1)} disabled={i === rows.length - 1}>
+                                                    <ArrowDownIcon className="size-4" />
+                                                </IconButton>
+                                            </>
+                                        )}
                                         <IconButton label={t('Remove row')} onClick={() => onChange(rows.filter((_, r) => r !== i))}>
                                             <TrashIcon className="size-4" />
                                         </IconButton>
@@ -1230,7 +1260,7 @@ function ChildTable({
                         ))}
                     </tbody>
                 </table>
-            </div>
+            </div>}
         </div>
     );
 }

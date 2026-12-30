@@ -477,6 +477,8 @@ final class DocumentFormController
             FieldType::Check => (bool) $value,
             FieldType::Date => $value instanceof CarbonInterface ? $value->toDateString() : ($value === null || $value === '' ? null : substr((string) $value, 0, 10)),
             FieldType::Datetime => $value === null || $value === '' ? null : Carbon::parse($value)->format('Y-m-d\TH:i'),
+            // 24.000000000 as 24: the zeros are only how the database keeps it.
+            FieldType::Float => is_string($value) && preg_match('/^-?\d+\.\d+$/', $value) ? rtrim(rtrim($value, '0'), '.') : $value,
             default => $value instanceof \BackedEnum ? $value->value : $value,
         };
     }

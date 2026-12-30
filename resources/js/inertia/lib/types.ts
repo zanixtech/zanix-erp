@@ -89,6 +89,8 @@ export type DocFieldDef = {
     filledBy?: { field: string; action: string };
     /** In such a table: filled in, not typed over. */
     fixed?: boolean;
+    /** A short table shown in its column, right under the field before it. */
+    inline?: boolean;
     /** One question standing for a few fields (DocumentController::formChoices). */
     choices?: FormChoice[];
 };
