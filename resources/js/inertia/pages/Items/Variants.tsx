@@ -672,7 +672,7 @@ function PriceBar({ text, button, priceLists, units, stockUnit, onSet, busy, err
             <p className="mb-2 text-sm text-zanix-graphite">{text}</p>
             <div className="flex flex-wrap items-center gap-2">
                 <NewPrice price={price} priceLists={priceLists} units={units} stockUnit={stockUnit} onChange={setPrice} />
-                <Button onClick={() => onSet(price, () => setPrice({ ...price, rate: '' }))} disabled={busy || !price.price_list_id || !price.rate}>
+                <Button onClick={() => onSet(price, () => setPrice((now) => ({ ...now, rate: '' })))} disabled={busy || !price.price_list_id || !price.rate}>
                     {button}
                 </Button>
             </div>
