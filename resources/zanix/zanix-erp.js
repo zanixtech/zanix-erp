@@ -14,14 +14,21 @@
   }
   window.ZanixDigits = { normalize: toWestern };
 
+  // The browser's own setter. React puts its own on each field to know what it has seen: set through
+  // that one, the change looks already handled, so the form shows the number but keeps the field empty.
+  function setValue(el, value) {
+    var proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+  }
+
   document.addEventListener('input', function (e) {
     var el = e.target;
-    if (!el || !('value' in el) || typeof el.value !== 'string') return;
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
     if (el.type === 'file') return;
     if (!DIGITS.test(el.value)) return;
     DIGITS.lastIndex = 0;
     var start = el.selectionStart, end = el.selectionEnd;
-    el.value = toWestern(el.value); // same length, so the caret stays put
+    setValue(el, toWestern(el.value)); // same length, so the caret stays put
     try { if (start !== null) el.setSelectionRange(start, end); } catch (_) { /* not a text input */ }
   }, true);
 
