@@ -35,8 +35,10 @@ class ItemVariants
             ->get(['p.id', 'p.item_id', 'p.price_list_id', 'p.uom_id', 'p.valid_from', 'l.price_list_name', 'p.price_list_rate', 'u.uom_name'])->groupBy('item_id');
         $unitNames = DataTranslations::map('uom', 'uom_name');
         $unit = fn (int $id) => ['id' => $id, 'name' => $unitNames[$id] ?? (string) DB::table('uoms')->where('id', $id)->value('uom_name')];
-        $shown = fn (object $p, int $stock) => ['list' => $p->price_list_name, 'unit' => $p->uom_id && (int) $p->uom_id !== $stock ? ($unitNames[(int) $p->uom_id] ?? $p->uom_name) : null, 'rate' => self::plain((string) $p->price_list_rate)];
+        // The unit is named unless it is the main item's stock unit; a price without one is for the variant's stock unit.
+        $shown = fn (object $p, int $stock) => ['list' => $p->price_list_name, 'unit' => ($uom = (int) $p->uom_id ?: $stock) !== (int) $item->stock_uom_id ? $unit($uom)['name'] : null, 'rate' => self::plain((string) $p->price_list_rate)];
         $mainToday = self::today($prices[$item->getKey()] ?? [], (int) $item->stock_uom_id);
+        $units = DB::table('item_uoms')->where('parent_type', 'item')->whereIn('parent_id', $variants->modelKeys())->orderBy('idx')->get(['parent_id', 'uom_id'])->groupBy('parent_id');
         $usage = $this->usage->of($variants->map(fn (Document $v) => (int) $v->getKey())->all());
         $used = $values->flatten(1)->pluck('attribute_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
 
@@ -58,8 +60,11 @@ class ItemVariants
                 'values' => ($values[$v->getKey()] ?? collect())->mapWithKeys(fn ($r) => [(int) $r->attribute_id => (string) $r->attribute_value])->all(),
                 'barcode' => ($barcodes[$v->getKey()] ?? collect())->pluck('barcode')->join(', '),
                 'prices' => ($prices[$v->getKey()] ?? collect())->map(fn ($p) => ['id' => (int) $p->id, 'from' => $p->valid_from ? substr((string) $p->valid_from, 0, 10) : null] + $shown($p, (int) $v->stock_uom_id))->values()->all(),
+                // Its own units: they can differ from the main item's.
+                'stockUnit' => $unit((int) $v->stock_uom_id)['name'],
+                'units' => ($units[$v->getKey()] ?? collect())->map(fn ($r) => $unit((int) $r->uom_id))->values()->all(),
                 // The main item's prices it sells at, where it has none of its own (PriceLookup).
-                'inherited' => array_map(fn ($p) => $shown($p, (int) $item->stock_uom_id), self::inherited($mainToday, self::today($prices[$v->getKey()] ?? [], (int) $v->stock_uom_id))),
+                'inherited' => array_map(fn ($p) => $shown($p, (int) $v->stock_uom_id), self::inherited($mainToday, self::today($prices[$v->getKey()] ?? [], (int) $v->stock_uom_id))),
             ])->all(),
         ];
     }
@@ -147,7 +152,8 @@ class ItemVariants
 
     /**
      * One price for several variants at once, for the stock unit or a set: changes the price each has
-     * today in that list and unit, or adds one. All of them, or none and why.
+     * today in that list and unit, or adds one. No unit is the main item's stock unit, also for a variant
+     * that is counted in another one. All of them, or none and why.
      *
      * @param  list<int>  $ids
      */
@@ -155,8 +161,9 @@ class ItemVariants
     {
         return DB::transaction(function () use ($item, $ids, $price, $user) {
             $variants = Document::for(DocType::named('item'))->newQuery()->where('variant_of_id', $item->getKey())->whereIn('id', $ids)->orderBy('id')->get();
-            $unit = (int) ($price['uom_id'] ?? 0);
+            $chosen = (int) ($price['uom_id'] ?? 0) ?: (int) $item->stock_uom_id;
             foreach ($variants as $variant) {
+                $unit = $chosen === (int) $variant->stock_uom_id ? 0 : $chosen;
                 // The price in use today (PriceLookup): one without a unit comes before one for the stock unit.
                 $today = fn (?int $uom) => Document::for(DocType::named('item_price'))->newQuery()->where(['item_id' => $variant->getKey(), 'price_list_id' => $price['price_list_id'] ?? null, 'uom_id' => $uom])
                     ->where(fn ($q) => $q->whereNull('valid_from')->orWhere('valid_from', '<=', now()->toDateString()))->orderByRaw('valid_from desc nulls last')->first();

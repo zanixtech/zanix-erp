@@ -298,6 +298,30 @@ class SellingInSetsTest extends MetadataTestCase
         $this->assertSame('Variants and prices', $actions->firstWhere('name', 'allVariants')['label'] ?? null);
     }
 
+    public function test_a_variant_counted_in_another_unit_is_priced_in_its_own_units(): void
+    {
+        $this->withoutVite();
+        [$small, $large] = $this->variants(['S', 'L']);
+        $page = self::HOST."/next/items/{$small->variant_of_id}/variants";
+        // One variant is counted in sets and isn't sold by the piece.
+        $this->documents->update($large, ['stock_uom_id' => $this->set, 'uoms' => []], $this->admin);
+        $shown = collect($this->get($page)->assertOk()->viewData('page')['props']['variants'])->keyBy('id');
+        $this->assertSame(['Piece', ['Set']], [$shown[$small->id]['stockUnit'], array_column($shown[$small->id]['units'], 'name')]);
+        $this->assertSame(['Set', []], [$shown[$large->id]['stockUnit'], $shown[$large->id]['units']]);
+
+        // "Piece" for both: never saved as the price of a set.
+        $both = ['variants' => [$small->id, $large->id], 'price_list_id' => $this->list];
+        $this->post("{$page}/prices", $both + ['uom_id' => '', 'rate' => '1000'])->assertSessionHasErrors('price');
+        $this->assertSame(0, DB::table('item_prices')->whereIn('item_id', [$small->id, $large->id])->count());
+
+        // "Set" for both: a set of the one, and the stock unit of the other, once.
+        foreach (['50000', '52000'] as $rate) {
+            $this->post("{$page}/prices", $both + ['uom_id' => $this->set, 'rate' => $rate])->assertSessionHasNoErrors();
+        }
+        $this->assertSame([['Set'], ['Set']], collect($this->get($page)->viewData('page')['props']['variants'])->map(fn ($v) => array_column($v['prices'], 'unit'))->all());
+        $this->assertSame([[$this->set, '52000.000'], [null, '52000.000']], DB::table('item_prices')->whereIn('item_id', [$small->id, $large->id])->orderBy('item_id')->get()->map(fn ($p) => [$p->uom_id, $p->price_list_rate])->all());
+    }
+
     public function test_an_own_piece_price_hides_the_main_items_set_price(): void
     {
         $this->withoutVite();

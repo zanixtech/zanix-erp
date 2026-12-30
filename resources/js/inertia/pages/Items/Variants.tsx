@@ -8,7 +8,7 @@ import { useT } from '../../lib/i18n';
 import type { SharedProps } from '../../lib/types';
 
 type Attribute = { id: number; name: string; several: boolean; values: { value: string; code: string | null }[] };
-type Variant = { id: number; code: string; name: string; url: string; enabled: boolean; usedIn: string | null; values: Record<number, string>; barcode: string; prices: OwnPrice[]; inherited: ShownPrice[] };
+type Variant = { id: number; code: string; name: string; url: string; enabled: boolean; usedIn: string | null; values: Record<number, string>; barcode: string; prices: OwnPrice[]; inherited: ShownPrice[]; stockUnit: string; units: Unit[] };
 type PriceList = { id: number; name: string; currency: string };
 type ShownPrice = { list: string; unit: string | null; rate: string };
 /** "from": the day it starts, when it has one. */
@@ -197,7 +197,7 @@ export default function ItemVariantsPage() {
                                         </td>
                                         <td className="px-3 py-2">
                                             {pricing === v.id ? (
-                                                <EditPrices variant={v} priceLists={priceLists} units={units} stockUnit={stockUnit} canRemove={canUnprice} url={`${saveUrl}/${v.id}/prices`} onClose={() => setPricing(null)} />
+                                                <EditPrices variant={v} mainUnit={stockUnit} priceLists={priceLists} canRemove={canUnprice} url={`${saveUrl}/${v.id}/prices`} onClose={() => setPricing(null)} />
                                             ) : (
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div>
@@ -511,10 +511,10 @@ function Combinations({ columns, allowed, onClose, onAdd }: { columns: Attribute
     );
 }
 
-/** What a price is for: one of the stock unit, or a set. Shown only when the item has other units. */
-function UnitSelect({ units, stockUnit, value, onChange }: { units: Unit[]; stockUnit: string; value: string; onChange: (value: string) => void }) {
+/** What a price is for: one of the stock unit, or a set. Shown when the item has other units, or "always". */
+function UnitSelect({ units, stockUnit, always, value, onChange }: { units: Unit[]; stockUnit: string; always?: boolean; value: string; onChange: (value: string) => void }) {
     const t = useT();
-    if (units.length === 0) return null;
+    if (units.length === 0 && !always) return null;
     return (
         <select aria-label={t('Unit')} className={`${control} shrink-0`} style={{ width: '7rem' }} value={value} onChange={(e) => onChange(e.target.value)}>
             <option value="">{stockUnit}</option>
@@ -538,7 +538,7 @@ function withPrice(prices: Price[], price: Price): Price[] {
 }
 
 /** A price not saved yet: its list, its unit and the amount. */
-function NewPrice({ price, priceLists, units, stockUnit, onChange, onRemove, error }: { price: Price; priceLists: PriceList[]; units: Unit[]; stockUnit: string; onChange: (price: Price) => void; onRemove?: () => void; error?: string }) {
+function NewPrice({ price, priceLists, units, stockUnit, showUnit, onChange, onRemove, error }: { price: Price; priceLists: PriceList[]; units: Unit[]; stockUnit: string; showUnit?: boolean; onChange: (price: Price) => void; onRemove?: () => void; error?: string }) {
     const t = useT();
     return (
         <div>
@@ -551,7 +551,7 @@ function NewPrice({ price, priceLists, units, stockUnit, onChange, onRemove, err
                         </option>
                     ))}
                 </select>
-                <UnitSelect units={units} stockUnit={stockUnit} value={price.uom_id} onChange={(uom_id) => onChange({ ...price, uom_id })} />
+                <UnitSelect units={units} stockUnit={stockUnit} always={showUnit} value={price.uom_id} onChange={(uom_id) => onChange({ ...price, uom_id })} />
                 <Amount value={price.rate} onChange={(rate) => onChange({ ...price, rate })} />
                 {onRemove && (
                     <button type="button" aria-label={t('Remove')} className="p-1 text-zanix-graphite hover:text-zanix-red" onClick={onRemove}>
@@ -581,13 +581,16 @@ function Amount({ value, onChange, label, autoFocus }: { value: string; onChange
 }
 
 /** One variant's own prices, edited in its row: change, add or remove. They are the item prices themselves. */
-function EditPrices({ variant, priceLists, units, stockUnit, canRemove, url, onClose }: { variant: Variant; priceLists: PriceList[]; units: Unit[]; stockUnit: string; canRemove: boolean; url: string; onClose: () => void }) {
+function EditPrices({ variant, mainUnit, priceLists, canRemove, url, onClose }: { variant: Variant; mainUnit: string; priceLists: PriceList[]; canRemove: boolean; url: string; onClose: () => void }) {
     const t = useT();
-    const form = useForm<{ saved: { id: number; rate: string }[]; added: Price[] }>({ saved: variant.prices.map((p) => ({ id: p.id, rate: p.rate })), added: variant.prices.length ? [] : [noPrice()] });
+    // The prices as they were when this opened. The page can refresh meanwhile (a price set on all, a save that
+    // was refused): what this person didn't see or touch is neither changed back nor removed.
+    const [opened] = useState(variant.prices);
+    const form = useForm<{ saved: { id: number; rate: string }[]; added: Price[] }>({ saved: opened.map((p) => ({ id: p.id, rate: p.rate })), added: opened.length ? [] : [noPrice()] });
     const errors = form.errors as Record<string, string | undefined>;
     const { saved, added } = form.data;
     const save = () => {
-        form.transform((data) => ({ prices: [...data.saved.map((s) => ({ ...s, was: variant.prices.find((p) => p.id === s.id)?.rate })), ...data.added], removed: variant.prices.map((p) => p.id).filter((id) => !data.saved.some((s) => s.id === id)) }));
+        form.transform((data) => ({ prices: [...data.saved.map((s) => ({ ...s, was: opened.find((p) => p.id === s.id)?.rate })), ...data.added], removed: opened.map((p) => p.id).filter((id) => !data.saved.some((s) => s.id === id)) }));
         form.put(url, { preserveScroll: true, preserveState: true, onSuccess: onClose });
     };
 
@@ -602,7 +605,7 @@ function EditPrices({ variant, priceLists, units, stockUnit, canRemove, url, onC
             onKeyDown={(e) => e.key === 'Escape' && onClose()}
         >
             {saved.map((row, i) => {
-                const price = variant.prices.find((p) => p.id === row.id);
+                const price = opened.find((p) => p.id === row.id);
                 if (!price) return null;
                 const name = `${priceName(price)}${price.from ? ` ${t('from :date', { date: price.from })}` : ''}`;
                 return (
@@ -627,8 +630,9 @@ function EditPrices({ variant, priceLists, units, stockUnit, canRemove, url, onC
                     key={i}
                     price={price}
                     priceLists={priceLists}
-                    units={units}
-                    stockUnit={stockUnit}
+                    units={variant.units}
+                    stockUnit={variant.stockUnit}
+                    showUnit={variant.stockUnit !== mainUnit}
                     onChange={(next) => form.setData('added', added.map((x, j) => (j === i ? next : x)))}
                     onRemove={() => (form.clearErrors(), form.setData('added', added.filter((_, j) => j !== i)))}
                     error={errors[`prices.${saved.length + i}`]}
