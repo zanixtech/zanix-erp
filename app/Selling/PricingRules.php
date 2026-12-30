@@ -17,7 +17,7 @@ class PricingRules
     private const SPECIFIC = ['Item' => 4, 'Brand' => 3, 'Item Group' => 2, 'All Items' => 1];
 
     /** Lines copied from an earlier document point at their source line. */
-    private const SOURCES = ['quotation_detail_id' => 'quotation_items', 'so_detail_id' => 'sales_order_items', 'dn_detail_id' => 'delivery_note_items',
+    public const SOURCES = ['quotation_detail_id' => 'quotation_items', 'so_detail_id' => 'sales_order_items', 'dn_detail_id' => 'delivery_note_items',
         'po_detail_id' => 'purchase_order_items', 'pr_detail_id' => 'purchase_receipt_items'];
 
     /** @var array<string, Collection> */
@@ -54,9 +54,8 @@ class PricingRules
     {
         $plr = $row['price_list_rate'] ?? null;
         $rule = Decimal::is($plr) && bccomp((string) $plr, '0', 3) > 0 ? $this->best($context, $item, (string) ($row['stock_qty'] ?? '0'), false) : null;
-        $fromRule = filled($row['pricing_rule_id'] ?? null) && Decimal::is($row['discount_percentage'] ?? null) && Decimal::is($row['rule_discount'] ?? null)
-            && bccomp((string) $row['discount_percentage'], (string) $row['rule_discount'], 6) === 0;
-        $untouched = blank($row['discount_percentage'] ?? null) && (blank($row['rate'] ?? null) || ($plr !== null && Decimal::is($row['rate']) && Decimal::is($plr) && bccomp((string) $row['rate'], (string) $plr, 3) === 0));
+        $fromRule = self::fromRule($row);
+        $untouched = blank($row['discount_percentage'] ?? null) && blank($row['discount_amount'] ?? null) && (blank($row['rate'] ?? null) || ($plr !== null && Decimal::is($row['rate']) && Decimal::is($plr) && bccomp((string) $row['rate'], (string) $plr, 3) === 0));
 
         if (! $rule) {
             if ($fromRule) {
@@ -83,6 +82,13 @@ class PricingRules
         $row['rule_discount'] = $pct;
 
         return $row;
+    }
+
+    /** Whether the line's percentage is the one its rule gave, not the user's own. */
+    public static function fromRule(array $row): bool
+    {
+        return filled($row['pricing_rule_id'] ?? null) && Decimal::is($row['discount_percentage'] ?? null) && Decimal::is($row['rule_discount'] ?? null)
+            && bccomp((string) $row['discount_percentage'], (string) $row['rule_discount'], 6) === 0;
     }
 
     /** Lines with the free items their rules give (lines copied from an earlier document keep theirs). */

@@ -12,6 +12,14 @@ use Illuminate\Support\Facades\DB;
  */
 class PriceLookup
 {
+    /** The list used when a customer or supplier has none of their own: the first one enabled. */
+    public static function mainList(bool $selling = true): ?int
+    {
+        $id = DB::table('price_lists')->where([$selling ? 'selling' : 'buying' => true, 'is_enabled' => true])->orderBy('id')->value('id');
+
+        return $id === null ? null : (int) $id;
+    }
+
     /** @return ?array{rate: string, from: string} from = item, unit or template */
     public function rate(int $itemId, int $priceListId, ?int $uomId, string $date): ?array
     {

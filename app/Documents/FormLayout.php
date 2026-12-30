@@ -140,6 +140,7 @@ final class FormLayout
             'columns' => $columns->map($input)->all(),
             'rowFields' => $fields->map($input)->all(),
         ] + ($buttons ? ['actions' => array_map(fn (FormAction $a) => ['name' => $a->name, 'label' => $a->label], $buttons)] : [])
+            + (($clears = $docType->controllerInstance()->rowClears()[$field->fieldname] ?? []) ? ['clears' => $clears] : [])
             + ($filledBy ? ['filledBy' => ['field' => $filledBy->onChange, 'action' => $filledBy->name]] : []);
     }
 

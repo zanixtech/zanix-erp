@@ -49,6 +49,39 @@ abstract class DocumentController
     }
 
     /**
+     * Row fields the form empties when another one is typed (a discount as a percentage replaces the amount),
+     * each only while the row field named beside it has a value, or always (null).
+     *
+     * @return array<string, array<string, array<string, ?string>>> table field => typed field => [emptied field => needed field]
+     */
+    public function rowClears(): array
+    {
+        return [];
+    }
+
+    /**
+     * What to say under a row's field before saving (why a line has no price).
+     *
+     * @param  array<string, mixed>  $data  as prepare() left it
+     * @return array<string, array<int, array<string, string>>> table field => row number from 0 => row field => text
+     */
+    public function rowHints(array $data): array
+    {
+        return [];
+    }
+
+    /**
+     * What a new form starts with that can't be a field's fixed default (the main price list); the user's and
+     * the company's own defaults win. Only the form: the API and imports say what they mean.
+     *
+     * @return array<string, mixed> field name => value
+     */
+    public function newValues(): array
+    {
+        return [];
+    }
+
+    /**
      * After field validation on every save: rules across fields (a balanced
      * journal entry, accounts of the right company ...). Throw a
      * ValidationException keyed by field (rows as "items.1.qty").

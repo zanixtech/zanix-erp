@@ -278,7 +278,7 @@ class ProductBundleController extends DocumentController
     /** The one sales use when a customer has none of their own (TransactionController). */
     private function priceList(): int
     {
-        return (int) DB::table('price_lists')->where(['selling' => true, 'is_enabled' => true])->orderBy('id')->value('id');
+        return (int) PriceLookup::mainList();
     }
 
     private function item(Document $bundle): ?Document

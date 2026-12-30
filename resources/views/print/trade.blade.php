@@ -8,6 +8,7 @@
     $rows = $doc['items'] ?? [];
     $withImages = collect($rows)->contains(fn ($r) => ! empty($r['image']));
     $withDiscount = collect($rows)->contains(fn ($r) => ($r['discount_percentage'] ?? '') !== '' && (float) str_replace(',', '', $r['discount_percentage']) != 0);
+    $withAmountOff = collect($rows)->contains(fn ($r) => ($r['discount_amount'] ?? '') !== '');
     $dates = array_values(array_filter(['posting_date', 'valid_till', 'delivery_date', 'schedule_date', 'due_date', 'bill_no', 'bill_date'], fn ($f) => ($doc[$f] ?? '') !== ''));
     $foreign = $currency['code'] && $currency['code'] !== $company['currency'];
     $taxes = array_values(array_filter($doc['taxes'] ?? [], fn ($t) => ($t['tax_amount'] ?? '') !== ''));
@@ -47,9 +48,9 @@
         @if ($withImages)<th></th>@endif
         <th>{{ $labels['items.item_id'] ?? __('Item') }}</th>
         <th class="zx-amount">{{ $labels['items.qty'] ?? __('Quantity') }}</th>
-        @if ($withDiscount)
+        @if ($withDiscount || $withAmountOff)
             <th class="zx-amount">{{ $labels['items.price_list_rate'] ?? __('Price List Rate') }}</th>
-            <th class="zx-amount">{{ $labels['items.discount_percentage'] ?? __('Discount (%)') }}</th>
+            <th class="zx-amount">{{ $withAmountOff ? ($withDiscount ? __('Discount') : ($labels['items.discount_amount'] ?? __('Discount per Unit'))) : ($labels['items.discount_percentage'] ?? __('Discount (%)')) }}</th>
         @endif
         <th class="zx-amount">{{ $labels['items.rate'] ?? __('Rate') }}</th>
         <th class="zx-amount">{{ $labels['items.amount'] ?? __('Amount') }}</th>
@@ -70,9 +71,9 @@
                     @if (($row['is_free_item'] ?? '') === __('Yes'))<div class="zx-free">{{ __('Free') }}</div>@endif
                 </td>
                 <td class="zx-amount">{{ $row['qty'] ?? '' }} {{ $row['uom_id'] ?? '' }}</td>
-                @if ($withDiscount)
+                @if ($withDiscount || $withAmountOff)
                     <td class="zx-amount">{{ $row['price_list_rate'] ?? '' }}</td>
-                    <td class="zx-amount">{{ ($row['discount_percentage'] ?? '') !== '' ? $row['discount_percentage'].'%' : '' }}</td>
+                    <td class="zx-amount">{{ ($row['discount_percentage'] ?? '') !== '' ? $row['discount_percentage'].'%' : ($row['discount_amount'] ?? '') }}</td>
                 @endif
                 <td class="zx-amount">{{ $row['rate'] ?? '' }}</td>
                 <td class="zx-amount">{{ $row['amount'] ?? '' }}</td>

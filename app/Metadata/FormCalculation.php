@@ -18,7 +18,7 @@ final class FormCalculation
 
     /**
      * @param  array<string, mixed>  $input  the form's values, as the API takes them
-     * @return array{values: array<string, mixed>, fills: array<string, mixed>, rowFills: array<string, list<string>>, labels: array<string, array<string, string>>}
+     * @return array{values: array<string, mixed>, fills: array<string, mixed>, rowFills: array<string, list<string>>, labels: array<string, array<string, string>>, hints: array<string, array<int, array<string, string>>>}
      */
     public function for(DocType $docType, array $input, ?User $user): array
     {
@@ -71,6 +71,6 @@ final class FormCalculation
             }
         }
 
-        return ['values' => $values, 'fills' => $fills, 'rowFills' => $rowFills, 'labels' => $labels];
+        return ['values' => $values, 'fills' => $fills, 'rowFills' => $rowFills, 'labels' => $labels, 'hints' => $docType->controllerInstance()->rowHints($data)];
     }
 }

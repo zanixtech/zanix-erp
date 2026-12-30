@@ -11,7 +11,9 @@ use App\Models\Company;
 use App\Models\Document;
 use App\Models\User;
 use App\Permissions\SecurityLog;
+use App\Printing\Money;
 use App\Selling\Approvals;
+use App\Selling\MissingPrice;
 use App\Selling\PartyAccounts;
 use App\Selling\PriceLookup;
 use App\Selling\PricingRules;
@@ -64,7 +66,7 @@ abstract class TransactionController extends DocumentController
     {
         foreach (app(DocumentService::class)->rows($document, 'items')->values() as $i => $row) {
             if ($row->rate === null) {
-                throw ValidationException::withMessages(["items.{$i}.rate" => __('Row :n: :item has no price in this price list. Enter the rate.', ['n' => $i + 1, 'item' => $row->item_name])]);
+                throw ValidationException::withMessages(["items.{$i}.rate" => __('Row :n', ['n' => $i + 1]).': '.($this->missingPrice($row->attributesToArray(), $document->attributesToArray()) ?? __('Enter the rate.'))]);
             }
         }
         $this->checkApproval($document);
@@ -219,6 +221,74 @@ abstract class TransactionController extends DocumentController
         return false;
     }
 
+    /**
+     * The line's discount as an amount off one unit's price: nothing when it is 0, and it takes the place of a
+     * percentage a pricing rule gave. A line copied from an earlier document whose price is gone keeps its rate.
+     */
+    private static function amountOff(array $row): array
+    {
+        if (! Decimal::is($row['discount_amount'] ?? null)) {
+            return $row;
+        }
+        $copied = array_filter(array_keys(PricingRules::SOURCES), fn (string $link) => filled($row[$link] ?? null)) !== [];
+        if (bccomp((string) $row['discount_amount'], '0', 3) === 0 || ($copied && $row['price_list_rate'] === null && filled($row['rate'] ?? null))) {
+            return ['discount_amount' => null] + $row;
+        }
+        $percent = $row['discount_percentage'] ?? null;
+        if (Decimal::is($percent) && (bccomp((string) $percent, '0', 9) === 0 || PricingRules::fromRule($row))) {
+            $row['discount_percentage'] = null;
+        }
+
+        return $row;
+    }
+
+    /** The unit, the price and a pricing rule's discount show on the line as soon as its item is chosen. */
+    public function rowFills(): array
+    {
+        return ['items' => $this->appliesPricingRules() ? ['uom_id', 'rate', 'discount_percentage'] : ['uom_id', 'rate']];
+    }
+
+    /** A line has one discount or a rate of its own; another item or unit has another price. */
+    public function rowClears(): array
+    {
+        if (! $this->appliesPricingRules()) {
+            return [];
+        }
+        // A typed rate is only given up when the price list has one to put in its place.
+        $rate = ['rate' => 'price_list_rate'];
+
+        return ['items' => [
+            'item_id' => ['uom_id' => null] + $rate,
+            'uom_id' => $rate,
+            'discount_percentage' => ['discount_amount' => null] + $rate,
+            'discount_amount' => ['discount_percentage' => null] + $rate,
+            'rate' => ['discount_percentage' => null, 'discount_amount' => null],
+        ]];
+    }
+
+    /** Under an empty rate: why there is no price. */
+    public function rowHints(array $data): array
+    {
+        $hints = [];
+        foreach (array_values($data['items'] ?? []) as $i => $row) {
+            if ($reason = $this->missingPrice($row, $data)) {
+                $hints['items'][$i]['rate'] = $reason;
+            }
+        }
+
+        return $hints;
+    }
+
+    private function missingPrice(array $row, array $data): ?string
+    {
+        if (blank($row['item_id'] ?? null) || filled($row['rate'] ?? null) || blank($data['currency_id'] ?? null)) {
+            return null;
+        }
+
+        return app(MissingPrice::class)->reason((int) $row['item_id'], filled($data['price_list_id'] ?? null) ? (int) $data['price_list_id'] : null,
+            filled($row['uom_id'] ?? null) ? (int) $row['uom_id'] : null, Carbon::parse($data['posting_date'] ?? now())->toDateString(), (int) $data['currency_id']);
+    }
+
     protected function prepareLines(array $data): array
     {
         $data = $this->readApprovalPin($data);
@@ -230,7 +300,7 @@ abstract class TransactionController extends DocumentController
         $date = Carbon::parse($data['posting_date'] ?? now())->toDateString();
 
         $data['price_list_id'] = ($data['price_list_id'] ?? null) ?: ($party?->default_price_list_id
-            ?: DB::table('price_lists')->where([$this->kind() === 'sales' ? 'selling' : 'buying' => true, 'is_enabled' => true])->orderBy('id')->value('id'));
+            ?: PriceLookup::mainList($this->kind() === 'sales'));
         $listCurrency = DB::table('price_lists')->where('id', $data['price_list_id'])->value('currency_id');
         $data['currency_id'] = ($data['currency_id'] ?? null) ?: ($listCurrency ?? $company->default_currency_id);
         if ((int) $data['currency_id'] === (int) $company->default_currency_id) {
@@ -312,11 +382,14 @@ abstract class TransactionController extends DocumentController
 
             $price = $data['price_list_id'] ? app(PriceLookup::class)->rate($item->id, (int) $data['price_list_id'], (int) $row['uom_id'], $date) : null;
             $row['price_list_rate'] = $price && $listToInvoice ? TaxCalculator::round(bcmul($price['rate'], $listToInvoice, 9)) : null;
+            $row = self::amountOff($row);
             if ($rules && empty($row['is_free_item'])) {
                 $row = $rules->applyDiscount($row, $item, $context, $listToInvoice ?: '1');
             }
             if (Decimal::is($row['discount_percentage'] ?? null) && $row['price_list_rate'] !== null) {
                 $row['rate'] = TaxCalculator::round(bcdiv(bcmul($row['price_list_rate'], bcsub('100', (string) $row['discount_percentage'], 9), 9), '100', 9));
+            } elseif (Decimal::is($row['discount_amount'] ?? null) && $row['price_list_rate'] !== null) {
+                $row['rate'] = bcsub($row['price_list_rate'], (string) $row['discount_amount'], 3);
             } elseif (blank($row['rate'] ?? null)) {
                 $row['rate'] = $row['price_list_rate'];
             }
@@ -404,6 +477,20 @@ abstract class TransactionController extends DocumentController
             if (Decimal::is($row['discount_percentage'] ?? null) && (bccomp((string) $row['discount_percentage'], '0', 9) < 0 || bccomp((string) $row['discount_percentage'], '100', 9) > 0)) {
                 $errors["items.{$i}.discount_percentage"] = __('Row :n: a discount is a percentage from 0 to 100.', ['n' => $n]);
             }
+            if (Decimal::is($row['discount_amount'] ?? null)) {
+                $listPrice = $row['price_list_rate'] ?? null;
+                $wrong = match (true) {
+                    bccomp((string) $row['discount_amount'], '0', 3) < 0 => __('Row :n: the discount can\'t be negative.', ['n' => $n]),
+                    Decimal::is($row['discount_percentage'] ?? null) => __('Row :n: give the discount as a percentage or as an amount, not both.', ['n' => $n]),
+                    $listPrice === null => __('Row :n: :item has no price in the price list to take the discount off. Leave the discount empty and type the rate after it.', ['n' => $n, 'item' => $item->item_name]),
+                    bccomp((string) $row['discount_amount'], (string) $listPrice, 3) > 0 => __('Row :n: the discount is more than the price of one unit (:price).', ['n' => $n, 'price' => Money::format((string) $listPrice, (int) (DB::table('currencies')->where('id', $data['currency_id'])->value('fraction_digits') ?? 0))]),
+                    default => null,
+                };
+                if ($wrong) {
+                    unset($errors["items.{$i}.rate"]); // the rate is only negative because of it
+                    $errors["items.{$i}.discount_amount"] = $wrong;
+                }
+            }
             $errors += $this->rowErrors($i, $n, $item, $row, $data, $company);
         }
 
@@ -438,7 +525,7 @@ abstract class TransactionController extends DocumentController
         $territory = PartyAccounts::territory($company->id, $customer->territory_id ? (int) $customer->territory_id : null);
         $usual = fn (?string $v, int $scale) => $v !== null && bccomp($v, '0', $scale) > 0 ? $v : null;
         // The usual amount is in the company's currency: offered when the document will be in it too (else saving converts it).
-        $list = $customer->default_price_list_id ?: DB::table('price_lists')->where(['selling' => true, 'is_enabled' => true])->orderBy('id')->value('id');
+        $list = $customer->default_price_list_id ?: PriceLookup::mainList();
         $listCurrency = $list ? DB::table('price_lists')->where('id', $list)->value('currency_id') : null;
         $inCompanyCurrency = ! $listCurrency || (int) $listCurrency === (int) $company->default_currency_id;
 

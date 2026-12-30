@@ -56,7 +56,7 @@ final class DocumentFormController
 
         // Values in the address prefill the form, e.g. "Add sub-account" opens /d/account/new?parent_account_id=12.
         $prefill = collect($request->query())->only($docType->dataFields()->pluck('fieldname'))->all();
-        $values = array_merge(app(FieldDefaults::class)->for($docType, $user, $company), $prefill);
+        $values = array_merge($docType->controllerInstance()->newValues(), app(FieldDefaults::class)->for($docType, $user, $company), $prefill);
         if (count($patterns) > 1) {
             $values['naming_pattern'] = $patterns[0];
         }
@@ -479,7 +479,7 @@ final class DocumentFormController
             FieldType::Date => $value instanceof CarbonInterface ? $value->toDateString() : ($value === null || $value === '' ? null : substr((string) $value, 0, 10)),
             FieldType::Datetime => $value === null || $value === '' ? null : Carbon::parse($value)->format('Y-m-d\TH:i'),
             // 24.000000000 as 24: the zeros are only how the database keeps it.
-            FieldType::Float => is_string($value) && preg_match('/^-?\d+\.\d+$/', $value) ? rtrim(rtrim($value, '0'), '.') : $value,
+            FieldType::Float, FieldType::Currency => is_string($value) && preg_match('/^-?\d+\.\d+$/', $value) ? rtrim(rtrim($value, '0'), '.') : $value,
             default => $value instanceof \BackedEnum ? $value->value : $value,
         };
     }

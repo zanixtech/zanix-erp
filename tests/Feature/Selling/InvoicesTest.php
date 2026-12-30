@@ -159,7 +159,7 @@ class InvoicesTest extends MetadataTestCase
             $this->documents->submit($draft, $this->admin);
             $this->fail();
         } catch (ValidationException $e) {
-            $this->assertSame('Row 1: No price yet has no price in this price list. Enter the rate.', $e->errors()['items.0.rate'][0]);
+            $this->assertSame('Row 1: No price yet has no price in Standard Selling. Type the rate, or add its price under Item Price.', $e->errors()['items.0.rate'][0]);
         }
 
         $this->expectExceptionMessage('has no stock or cost in Main Store');

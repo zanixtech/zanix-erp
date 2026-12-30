@@ -57,6 +57,7 @@ class SellingChain
                 'items' => $rows->map(fn ($r) => array_filter([
                     'item_id' => $r->item_id, 'qty' => $remaining($r), 'uom_id' => $r->uom_id,
                     'rate' => $r->getAttribute('rate') !== null ? (string) $r->rate : null, 'discount_percentage' => $r->getAttribute('discount_percentage'),
+                    'discount_amount' => $r->getAttribute('discount_amount'),
                     'warehouse_id' => $r->getAttribute('warehouse_id'), 'cost_center_id' => $r->getAttribute('cost_center_id'),
                     'batch_id' => $r->getAttribute('batch_id'), 'serial_nos' => $r->getAttribute('serial_nos'),
                     // A delivery or receipt line passes its order line on, so the order counts the invoice as billed.
