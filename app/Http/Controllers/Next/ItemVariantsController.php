@@ -33,6 +33,8 @@ final class ItemVariantsController
             'saveUrl' => '/next/items/'.$item->getKey().'/variants',
             'canDelete' => app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Delete),
             'seesPrices' => $seesPrices,
+            // On new variants' rows.
+            'canAddPrices' => app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Create),
             'canPrice' => $seesPrices && app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Create) && app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Write),
             'canUnprice' => app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Delete),
             'newAttributeUrl' => DocumentUrls::create('item_attribute'),

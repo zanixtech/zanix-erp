@@ -2963,7 +2963,8 @@
     "Fill in price": "پڕکردنەوەی نرخ",
     "This price was removed meanwhile. Reload the page.": "ئەم نرخە لەو کاتەدا لابراوە. پەڕەکە نوێ بکەرەوە.",
     "Prices of :item saved.": "نرخەکانی :item پاشەکەوت کران.",
-    "Variants and prices": "جۆرەکان و نرخەکان"
+    "Variants and prices": "جۆرەکان و نرخەکان",
+    "This variant already has a price in this list for this unit. Change that one instead.": "ئەم جۆرە پێشتر لەم لیستەدا نرخێکی بۆ ئەم یەکەیە هەیە. لەبری ئەوە، ئەو نرخە بگۆڕە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

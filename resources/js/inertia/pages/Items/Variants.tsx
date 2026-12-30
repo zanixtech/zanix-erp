@@ -25,6 +25,7 @@ type Props = SharedProps & {
     stockUnit: string;
     units: Unit[];
     seesPrices: boolean;
+    canAddPrices: boolean;
     canPrice: boolean;
     canUnprice: boolean;
     variants: Variant[];
@@ -43,12 +44,13 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  */
 export default function ItemVariantsPage() {
     const t = useT();
-    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl, canDelete, seesPrices, canPrice, canUnprice, stockUnit, units } = usePage<Props>().props;
+    const { item, attributes, chosen: savedChosen, used, priceLists, variants, saveUrl, newAttributeUrl, canDelete, seesPrices, canAddPrices, canPrice, canUnprice, stockUnit, units } = usePage<Props>().props;
     const form = useForm<{ attributes: number[]; rows: Row[] }>({ attributes: savedChosen, rows: variants.length === 0 ? [newRow()] : [] });
     const [combining, setCombining] = useState(false);
     // Narrows "Variants made" by value: Size = XL shows every XL.
     const [filters, setFilters] = useState<Record<number, string>>({});
     const [deleting, setDeleting] = useState<Variant | null>(null);
+    // One save at a time on this page: a second one would cut off the first one's answer.
     const [busy, setBusy] = useState(false);
     // The variants whose prices are being edited, each on its own row.
     const [pricing, setPricing] = useState<number[]>([]);
@@ -80,7 +82,7 @@ export default function ItemVariantsPage() {
     const save = () => {
         form.transform((data) => ({ attributes: data.attributes, rows: data.rows.map((r) => ({ name: r.name, values: r.values, barcode: r.barcode, prices: r.prices })) }));
         // Saved rows move up to "Variants made"; the table starts empty again.
-        form.post(saveUrl, { preserveScroll: true, onSuccess: () => form.setData('rows', []) });
+        form.post(saveUrl, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onSuccess: () => form.setData('rows', []) });
     };
 
     return (
@@ -179,8 +181,9 @@ export default function ItemVariantsPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {shownVariants.map((v) => (
-                                    <tr key={v.id} className={`${v.enabled ? '' : 'text-zanix-graphite'} border-t border-zanix-orbit/40`}>
+                                {/* A row being edited is only hidden by the filters, so what was typed in it stays. */}
+                                {variants.filter((v) => shownVariants.includes(v) || pricing.includes(v.id)).map((v) => (
+                                    <tr key={v.id} hidden={!shownVariants.includes(v)} className={`${v.enabled ? '' : 'text-zanix-graphite'} border-t border-zanix-orbit/40`}>
                                         <td className="whitespace-nowrap px-3 py-2">
                                             <Link href={v.url} className="text-zanix-red hover:underline">
                                                 {v.code}
@@ -201,7 +204,7 @@ export default function ItemVariantsPage() {
                                         {seesPrices && (
                                             <td className="px-3 py-2">
                                                 {pricing.includes(v.id) ? (
-                                                    <EditPrices variant={v} mainUnit={stockUnit} priceLists={priceLists} canRemove={canUnprice} url={`${saveUrl}/${v.id}/prices`} onClose={() => setPricing((open) => open.filter((id) => id !== v.id))} />
+                                                    <EditPrices variant={v} mainUnit={stockUnit} priceLists={priceLists} canRemove={canUnprice} busy={busy} setBusy={setBusy} url={`${saveUrl}/${v.id}/prices`} onClose={() => setPricing((open) => open.filter((id) => id !== v.id))} />
                                                 ) : (
                                                     <div className="flex items-start justify-between gap-2">
                                                         <div>
@@ -239,7 +242,7 @@ export default function ItemVariantsPage() {
                             </tbody>
                         </table>
                     </div>
-                    {canPrice && shownVariants.length > 0 && <PriceForAll key={variants.length} variants={shownVariants.map((v) => v.id)} priceLists={priceLists} units={priceableUnits} stockUnit={stockUnit} url={`${saveUrl}/prices`} />}
+                    {canPrice && shownVariants.length > 0 && <PriceForAll key={variants.length} variants={shownVariants.map((v) => v.id)} priceLists={priceLists} units={priceableUnits} stockUnit={stockUnit} url={`${saveUrl}/prices`} busy={busy} setBusy={setBusy} />}
                 </section>
             )}
 
@@ -283,7 +286,7 @@ export default function ItemVariantsPage() {
                                         </th>
                                     ))}
                                     <th className="px-3 py-2.5 text-start font-semibold">{t('Barcode')}</th>
-                                    <th className="px-3 py-2.5 text-start font-semibold">{t('Price list and price')}</th>
+                                    {canAddPrices && <th className="px-3 py-2.5 text-start font-semibold">{t('Price list and price')}</th>}
                                     <th className="w-10" />
                                 </tr>
                             </thead>
@@ -332,25 +335,27 @@ export default function ItemVariantsPage() {
                                             <input aria-label={t('Barcode')} dir="ltr" className={control} value={row.barcode} onChange={(e) => setRow(i, { barcode: e.target.value })} />
                                             {errors[`rows.${i}.barcode`] && <p className="mt-1 text-xs text-zanix-red">{errors[`rows.${i}.barcode`]}</p>}
                                         </td>
-                                        <td className="min-w-80 px-1 py-2">
-                                            <div className="space-y-2">
-                                                {row.prices.map((price, p) => (
-                                                    <NewPrice
-                                                        key={p}
-                                                        price={price}
-                                                        priceLists={priceLists}
-                                                        units={units}
-                                                        stockUnit={stockUnit}
-                                                        onChange={(next) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? next : x)) })}
-                                                        onRemove={row.prices.length > 1 ? () => setRow(i, { prices: row.prices.filter((_, q) => q !== p) }) : undefined}
-                                                        error={errors[`rows.${i}.prices.${p}`]}
-                                                    />
-                                                ))}
-                                                <button type="button" className="text-xs text-zanix-red hover:underline" onClick={() => setRow(i, { prices: [...row.prices, { price_list_id: '', uom_id: '', rate: '' }] })}>
-                                                    + {t('Add price')}
-                                                </button>
-                                            </div>
-                                        </td>
+                                        {canAddPrices && (
+                                            <td className="min-w-80 px-1 py-2">
+                                                <div className="space-y-2">
+                                                    {row.prices.map((price, p) => (
+                                                        <NewPrice
+                                                            key={p}
+                                                            price={price}
+                                                            priceLists={priceLists}
+                                                            units={units}
+                                                            stockUnit={stockUnit}
+                                                            onChange={(next) => setRow(i, { prices: row.prices.map((x, q) => (q === p ? next : x)) })}
+                                                            onRemove={row.prices.length > 1 ? () => setRow(i, { prices: row.prices.filter((_, q) => q !== p) }) : undefined}
+                                                            error={errors[`rows.${i}.prices.${p}`]}
+                                                        />
+                                                    ))}
+                                                    <button type="button" className="text-xs text-zanix-red hover:underline" onClick={() => setRow(i, { prices: [...row.prices, { price_list_id: '', uom_id: '', rate: '' }] })}>
+                                                        + {t('Add price')}
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        )}
                                         <td className="px-1 py-2">
                                             <button type="button" aria-label={t('Remove row')} className="p-1.5 text-zanix-graphite hover:text-zanix-red" onClick={() => form.setData('rows', form.data.rows.filter((_, j) => j !== i))}>
                                                 <TrashIcon className="size-4" />
@@ -369,7 +374,7 @@ export default function ItemVariantsPage() {
                         </table>
                     </div>
                 )}
-                {form.data.rows.length > 1 && columns.length > 0 && (
+                {canAddPrices && form.data.rows.length > 1 && columns.length > 0 && (
                     <PriceBar
                         text={t('Put one price on all the new rows above (:count). You can still change it on a row.', { count: form.data.rows.length })}
                         button={t('Fill in price')}
@@ -383,7 +388,7 @@ export default function ItemVariantsPage() {
                     />
                 )}
                 <div className="mt-6 flex flex-wrap items-center gap-2">
-                    <Button tone="primary" onClick={save} disabled={form.processing || columns.length === 0}>
+                    <Button tone="primary" onClick={save} disabled={busy || columns.length === 0}>
                         {t('Save variants')}
                     </Button>
                     <Link href={item.url} className="rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm font-medium hover:border-zanix-red">
@@ -586,7 +591,7 @@ function Amount({ value, onChange, label, autoFocus }: { value: string; onChange
 }
 
 /** One variant's own prices, edited in its row: change, add or remove. They are the item prices themselves. */
-function EditPrices({ variant, mainUnit, priceLists, canRemove, url, onClose }: { variant: Variant; mainUnit: string; priceLists: PriceList[]; canRemove: boolean; url: string; onClose: () => void }) {
+function EditPrices({ variant, mainUnit, priceLists, canRemove, busy, setBusy, url, onClose }: { variant: Variant; mainUnit: string; priceLists: PriceList[]; canRemove: boolean; busy: boolean; setBusy: (busy: boolean) => void; url: string; onClose: () => void }) {
     const t = useT();
     // The prices as they were when this opened. The page can refresh meanwhile (a price set on all, a save that
     // was refused): what this person didn't see or touch is neither changed back nor removed.
@@ -595,8 +600,9 @@ function EditPrices({ variant, mainUnit, priceLists, canRemove, url, onClose }: 
     const errors = form.errors as Record<string, string | undefined>;
     const { saved, added } = form.data;
     const save = () => {
+        if (busy) return;
         form.transform((data) => ({ prices: [...data.saved.map((s) => ({ ...s, was: opened.find((p) => p.id === s.id)?.rate })), ...data.added], removed: opened.map((p) => p.id).filter((id) => !data.saved.some((s) => s.id === id)) }));
-        form.put(url, { preserveScroll: true, preserveState: true, onSuccess: onClose });
+        form.put(url, { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onSuccess: onClose });
     };
 
     return (
@@ -644,7 +650,7 @@ function EditPrices({ variant, mainUnit, priceLists, canRemove, url, onClose }: 
                 />
             ))}
             <div className="flex flex-wrap items-center gap-2">
-                <Button type="submit" tone="primary" disabled={form.processing}>
+                <Button type="submit" tone="primary" disabled={busy}>
                     {t('Save')}
                 </Button>
                 <Button onClick={onClose}>{t('Cancel')}</Button>
@@ -658,7 +664,9 @@ function EditPrices({ variant, mainUnit, priceLists, canRemove, url, onClose }: 
 
 /** A price list, a unit and an amount, for many rows at once. */
 function PriceBar({ text, button, priceLists, units, stockUnit, onSet, busy, error }: { text: string; button: string; priceLists: PriceList[]; units: Unit[]; stockUnit: string; onSet: (price: Price, done: () => void) => void; busy?: boolean; error?: string }) {
-    const [price, setPrice] = useState<Price>(noPrice);
+    const [typed, setPrice] = useState<Price>(noPrice);
+    // A unit the filters took off the list isn't sent unseen.
+    const price = units.some((u) => String(u.id) === typed.uom_id) ? typed : { ...typed, uom_id: '' };
     return (
         <div className="mt-4 border-t border-zanix-orbit/40 pt-4">
             <p className="mb-2 text-sm text-zanix-graphite">{text}</p>
@@ -674,9 +682,8 @@ function PriceBar({ text, button, priceLists, units, stockUnit, onSet, busy, err
 }
 
 /** One price for every variant shown above: filter Size = XL, then price every XL at once. */
-function PriceForAll({ variants, url, ...lists }: { variants: number[]; priceLists: PriceList[]; units: Unit[]; stockUnit: string; url: string }) {
+function PriceForAll({ variants, url, busy, setBusy, ...lists }: { variants: number[]; busy: boolean; setBusy: (busy: boolean) => void; priceLists: PriceList[]; units: Unit[]; stockUnit: string; url: string }) {
     const t = useT();
-    const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
     return (
         <PriceBar

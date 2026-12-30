@@ -289,6 +289,13 @@ class SellingInSetsTest extends MetadataTestCase
         $this->assertSame([$small->id], $this->changed($since));
         $this->assertSame('10000.000', $this->catalogue($small)['price']);
 
+        // One that would be saved and never used is refused: the price in use started on a date.
+        $this->price($small, '40000', null, now()->subDay()->toDateString());
+        $new = ['prices' => [['price_list_id' => $this->list, 'uom_id' => '', 'rate' => '45000']]];
+        $this->put("{$page}/{$small->id}/prices", $new)->assertSessionHasErrors(['prices.0' => 'This variant already has a price in this list for this unit. Change that one instead.']);
+        $this->put("{$page}/{$small->id}/prices", $new + ['removed' => array_column($row($small)['prices'], 'id')])->assertSessionHasNoErrors();
+        $this->assertSame('45000.000', $this->catalogue($small)['price']);
+
         // Only the variant's own prices, and only this item's variants.
         $theirs = DB::table('item_prices')->where('item_id', $main)->value('id');
         $this->put("{$page}/{$small->id}/prices", ['prices' => [['id' => $theirs, 'rate' => '1', 'was' => '2']], 'removed' => [$theirs]])->assertSessionHasErrors('prices.0');
@@ -343,7 +350,7 @@ class SellingInSetsTest extends MetadataTestCase
         $clerk = app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']);
         $clerk->roles()->attach($role);
         $props = $this->actingAs($clerk)->get(self::HOST."/next/items/{$small->variant_of_id}/variants")->assertOk()->viewData('page')['props'];
-        $this->assertSame([false, false, [], []], [$props['seesPrices'], $props['canPrice'], $props['variants'][0]['prices'], $props['variants'][0]['inherited']]);
+        $this->assertSame([false, false, false, [], []], [$props['seesPrices'], $props['canAddPrices'], $props['canPrice'], $props['variants'][0]['prices'], $props['variants'][0]['inherited']]);
     }
 
     public function test_an_own_piece_price_hides_the_main_items_set_price(): void
