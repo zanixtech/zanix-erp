@@ -44,7 +44,7 @@ class HomeFigures
 
     public function can(string $doctype, PermissionType $permission = PermissionType::Read): bool
     {
-        $docType = DocType::query()->where('name', $doctype)->first();
+        $docType = DocType::byName($doctype);
 
         return $docType !== null && app(Permissions::class)->can($this->user, $docType, $permission);
     }

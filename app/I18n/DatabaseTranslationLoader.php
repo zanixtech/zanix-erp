@@ -18,6 +18,9 @@ class DatabaseTranslationLoader implements Loader
     /** @var array<string, array{0: int, 1: int}> locale => [version, read at] */
     private static array $versions = [];
 
+    /** @var array<string, array{0: int, 1: array<string, true>}> locale => [version, groups] */
+    private static array $groups = [];
+
     public function __construct(private readonly Loader $files) {}
 
     public function load($locale, $group, $namespace = null): array
@@ -26,8 +29,10 @@ class DatabaseTranslationLoader implements Loader
         $ns = ($namespace === null || $namespace === '*') ? '' : $namespace;
 
         try {
-            $version = $this->version($locale);
-            $db = Cache::remember("zx-translations:{$locale}:{$ns}:{$group}:{$version}", now()->addDay(), fn () => $this->fromDatabase($locale, $ns, $group));
+            $version = self::version($locale);
+            // Laravel asks for every sentence without a translation as if it were a group of its own ("Save changes"),
+            // hundreds of times a page in English: only groups that hold something are worth reading.
+            $db = $group !== '*' && ! isset($this->groups($locale, $version)["{$ns}:{$group}"]) ? [] : Cache::remember("zx-translations:{$locale}:{$ns}:{$group}:{$version}", now()->addDay(), fn () => $this->fromDatabase($locale, $ns, $group));
         } catch (Throwable) {
             $db = []; // database not ready (fresh install, migrations): files only
         }
@@ -70,10 +75,23 @@ class DatabaseTranslationLoader implements Loader
     /** Forget the versions read so far (tests: a rolled-back transaction can lower a version, which never happens on a server). */
     public static function forgetVersions(): void
     {
-        self::$versions = [];
+        self::$versions = self::$groups = [];
     }
 
-    private function version(string $locale): int
+    /** @return array<string, true> "namespace:group" of the language's translations in the database */
+    private function groups(string $locale, int $version): array
+    {
+        if ((self::$groups[$locale][0] ?? null) !== $version) {
+            self::$groups[$locale] = [$version, Cache::remember("zx-translation-groups:{$locale}:{$version}", now()->addDay(), fn () => DB::connection('central')->table('translation_keys')
+                ->whereExists(fn ($q) => $q->from('translations')->whereColumn('translations.translation_key_id', 'translation_keys.id')->where('translations.locale', $locale))
+                ->distinct()->get(['namespace', 'group'])->mapWithKeys(fn ($k) => ["{$k->namespace}:{$k->group}" => true])->all())];
+        }
+
+        return self::$groups[$locale][1];
+    }
+
+    /** Changes whenever someone edits a translation of the language. */
+    public static function version(string $locale): int
     {
         // Re-read at most every 30 s, so long-running queue workers see edits too.
         if (! isset(self::$versions[$locale]) || self::$versions[$locale][1] < time() - 30) {

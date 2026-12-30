@@ -80,10 +80,10 @@ export default function DocumentIndex() {
                 </button>
                 <span className="flex-1" />
                 {customizeUrl && (
-                    <a href={customizeUrl} className="inline-flex items-center gap-1.5 rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm hover:border-zanix-red">
+                    <Link href={customizeUrl} className="inline-flex items-center gap-1.5 rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm hover:border-zanix-red">
                         <AdjustmentsHorizontalIcon className="size-4" aria-hidden="true" />
                         {t('Customize form')}
-                    </a>
+                    </Link>
                 )}
                 {createUrl && (
                     <Link href={createUrl} className="inline-flex items-center gap-1.5 rounded-lg bg-zanix-red px-3 py-2 text-sm font-medium text-white hover:bg-zanix-deep-red">

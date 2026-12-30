@@ -143,7 +143,7 @@ class AuditTrail
 
     private function linkTitle(DocField $field, mixed $id): string
     {
-        $target = DocType::query()->where('name', $field->linkTarget())->first();
+        $target = DocType::byName($field->linkTarget());
         $record = $target ? Document::for($target)->newQuery()->find($id) : null;
 
         return $record ? $record->title() : (string) $id;

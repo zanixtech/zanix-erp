@@ -93,6 +93,7 @@ export default function DocumentFormPage() {
     }, []);
     const tabs = [...(extras.overview ? [{ at: -1, label: t('Connections') }] : []), ...layout.map((tb, at) => ({ at, label: tb.label || t('Details') }))];
     const [asking, setAsking] = useState<{ step: keyof Props['steps'] } | { action: Action } | null>(null);
+    const [stepping, setStepping] = useState(false);
     const base = `/next/d/${docType.name}`;
     const title = document ? document.title : t('New :doctype', { doctype: docType.label });
     const options = { preserveScroll: true, preserveState: 'errors' as const };
@@ -369,13 +370,14 @@ export default function DocumentFormPage() {
     };
 
     const run = (step: keyof Props['steps']) => {
-        setAsking(null);
         if (!document) return;
+        // The question stays, its button busy, until the answer is there.
+        const started = { ...options, onStart: () => setStepping(true), onFinish: () => (setStepping(false), setAsking(null)) };
         const instead = steps[step]?.action;
-        if (instead) return router.post(`${base}/${document.id}/actions/${instead}`, {}, options);
-        if (step === 'delete') return router.delete(`${base}/${document.id}`, options);
+        if (instead) return router.post(`${base}/${document.id}/actions/${instead}`, {}, started);
+        if (step === 'delete') return router.delete(`${base}/${document.id}`, started);
         // Submitting saves the draft first, as on the current form.
-        router.post(`${base}/${document.id}/${step}`, step === 'submit' && editable ? { values: withoutFilled(form.data.values) } : {}, options);
+        router.post(`${base}/${document.id}/${step}`, step === 'submit' && editable ? { values: withoutFilled(form.data.values) } : {}, started);
     };
 
     const viewing = !editable;
@@ -811,6 +813,7 @@ export default function DocumentFormPage() {
                     yes={steps[asking.step]!.yes ?? steps[asking.step]!.label}
                     danger={asking.step !== 'submit' && !steps[asking.step]!.action}
                     blocked={steps[asking.step]!.blocked && !steps[asking.step]!.action}
+                    busy={stepping}
                     onYes={() => run(asking.step)}
                     onNo={() => setAsking(null)}
                 />

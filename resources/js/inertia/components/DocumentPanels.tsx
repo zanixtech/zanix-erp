@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { DocumentIcon, PaperClipIcon, PhotoIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../lib/i18n';
@@ -250,9 +250,9 @@ export function Summary({ summary }: { summary: SummaryInfo }) {
                             <dt className="text-xs text-zanix-graphite">{line.label}</dt>
                             <dd>
                                 {line.url ? (
-                                    <a href={line.url} className="text-zanix-red hover:underline" dir="ltr">
+                                    <Link href={line.url} className="text-zanix-red hover:underline" dir="ltr">
                                         {line.value}
-                                    </a>
+                                    </Link>
                                 ) : (
                                     line.value
                                 )}

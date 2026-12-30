@@ -298,7 +298,7 @@ class PrintContext
     /** The linked record's title, in the print language when it has one (e.g. the item's Arabic name). */
     private function linkTitle(DocField $field, mixed $id, ?string $locale): string
     {
-        $target = DocType::query()->where('name', $field->linkTarget())->first();
+        $target = DocType::byName($field->linkTarget());
         $record = $target ? Document::for($target)->newQuery()->find($id) : null;
         if (! $record) {
             return '';

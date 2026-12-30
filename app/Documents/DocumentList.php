@@ -45,7 +45,7 @@ final class DocumentList
         $query = Document::for($docType)->newQuery()->select("{$table}.*");
 
         foreach (self::listedFields($docType) as $field) {
-            if ($field->fieldtype !== FieldType::Link || ! $target = DocType::query()->where('name', $field->linkTarget())->first()) {
+            if ($field->fieldtype !== FieldType::Link || ! $target = DocType::byName($field->linkTarget())) {
                 continue;
             }
 
@@ -225,7 +225,7 @@ final class DocumentList
         $title = $record->getAttribute("{$field->fieldname}__title");
         // The linked doc type's translated title field, looked up once per column.
         $translated = $this->translatedTitles[$field->fieldname] ??= (function () use ($field) {
-            $target = DocType::query()->where('name', $field->linkTarget())->first();
+            $target = DocType::byName($field->linkTarget());
             $titleField = $target?->title_field ? $target->field($target->title_field) : null;
 
             return $titleField?->is_translatable ? [$target->name, $titleField->fieldname] : false;

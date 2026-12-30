@@ -174,7 +174,7 @@ final class DashboardWidgets
     /** @return list<array{company: string, from: string, to: string, rate: ?string, date: ?string, text: string, url: string}> */
     public function missingRates(): array
     {
-        $rates = DocType::query()->where('name', 'currency_exchange')->first();
+        $rates = DocType::byName('currency_exchange');
         $permissions = app(Permissions::class);
         if (! $rates || ! $permissions->can($this->user, $rates, PermissionType::Create)) {
             return [];
@@ -209,7 +209,7 @@ final class DashboardWidgets
     /** @return list<array{batch_no: string, expiry_date: string, expired: bool, text: string}> */
     public function expiringBatches(): array
     {
-        $items = DocType::query()->where('name', 'item')->first();
+        $items = DocType::byName('item');
         $permissions = app(Permissions::class);
         if (! $items || ! $permissions->can($this->user, $items, PermissionType::Read)) {
             return [];

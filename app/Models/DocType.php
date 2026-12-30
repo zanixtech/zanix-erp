@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Metadata\DocStatus;
+use App\Metadata\DocTypeMemory;
 use App\Metadata\DocumentController;
 use App\Metadata\FieldType;
 use App\Metadata\NamingRule;
@@ -47,6 +48,12 @@ class DocType extends Model
     public static function named(string $name): self
     {
         return static::query()->with('fields')->where('name', $name)->firstOrFail();
+    }
+
+    /** The doc type of that name, or null; remembered for the request (App\Metadata\DocTypeMemory). Without its fields: named() has them. */
+    public static function byName(?string $name): ?self
+    {
+        return $name === null ? null : app(DocTypeMemory::class)->get($name);
     }
 
     /** @return HasMany<DocField, $this> */

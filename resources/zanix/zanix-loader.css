@@ -303,3 +303,41 @@ a[data-zx-busy] { pointer-events: none; }
 }
 @keyframes zx-soft { 50% { opacity: .55; } }
 
+/* ---------------------------------------------------------------------
+   Zanix ERP: waiting after a click (resources/js/inertia/lib/waiting.ts)
+   --------------------------------------------------------------------- */
+.zx-line {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0 auto;
+  z-index: 9998;
+  height: 3px;
+  width: 92%;
+  background: #C8102E;
+  border-start-end-radius: 3px;
+  border-end-end-radius: 3px;
+  pointer-events: none;
+  animation: zx-line-grow 8s cubic-bezier(.1, .7, .2, 1) both;
+}
+.zx-line-done { animation: none; width: 100%; opacity: 0; transition: opacity .25s ease; }
+@keyframes zx-line-grow { from { width: 0; } }
+
+button[data-waiting] { position: relative; color: transparent !important; cursor: progress; pointer-events: none; }
+button[data-waiting]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1rem;
+  height: 1rem;
+  box-sizing: border-box;
+  border: 2px solid var(--waiting-color, #C8102E);
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: zx-waiting-turn .7s linear infinite;
+}
+@keyframes zx-waiting-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .zx-line { animation: none; }
+  button[data-waiting]::after { animation-duration: 2.4s; }
+}

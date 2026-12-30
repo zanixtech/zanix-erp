@@ -271,7 +271,13 @@
   global.ZanixLoader = api;
 
   // Page loader written in the HTML (for the very first paint): hide it once the page has loaded.
-  function autoHide() { if (document.getElementById('zx-page')) page.hide(); }
+  // Zanix ERP change: the mark builds itself once, when Zanix is opened in a tab; a reload only waits for the page.
+  function autoHide() {
+    if (!document.getElementById('zx-page')) return;
+    var opened = false;
+    try { opened = !!sessionStorage.getItem('zx-opened'); sessionStorage.setItem('zx-opened', '1'); } catch (_) { /* no storage: as the first time */ }
+    page.hide(opened ? { minVisible: 300 } : undefined);
+  }
   if (document.readyState === 'complete') autoHide();
   else global.addEventListener('load', autoHide, { once: true });
 })(window);
