@@ -80,6 +80,26 @@ abstract class DocumentController
      */
     public function afterChange(Document $document, array $before, ?User $user): void {}
 
+    /** After a new document is made, inside its transaction, with who made it (a bundle's item and price). */
+    public function afterCreate(Document $document, ?User $user): void {}
+
+    /**
+     * Fields of this record that are kept somewhere else (a bundle's price is its item's price): their values
+     * now. The form, the API and the change log use them instead of the record's own columns.
+     *
+     * @return array<string, mixed>
+     */
+    public function liveValues(Document $document): array
+    {
+        return [];
+    }
+
+    /** @return list<string> optional fields this user may not see (a bundle's price, without access to prices) */
+    public function hiddenFor(User $user): array
+    {
+        return [];
+    }
+
     /** Before a draft becomes submitted: last checks (stock available, credit limit ...). */
     public function beforeSubmit(Document $document): void {}
 

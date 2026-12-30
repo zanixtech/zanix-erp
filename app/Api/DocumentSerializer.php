@@ -8,6 +8,7 @@ use App\Metadata\FieldType;
 use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Models\User;
 use Carbon\CarbonInterface;
 
 /**
@@ -28,8 +29,13 @@ class DocumentSerializer
             $data['name'] = $document->getAttribute('name');
         }
 
+        // Values kept elsewhere (a bundle's price) are read for one document, not for each of a list.
+        $live = $withRows ? $docType->controllerInstance()->liveValues($document) : [];
+        if ($live && ($user = auth()->user()) instanceof User) {
+            $live = array_merge($live, array_fill_keys($docType->controllerInstance()->hiddenFor($user), null));
+        }
         foreach ($docType->dataFields() as $field) {
-            $data[$field->fieldname] = $this->value($field, $document->getAttribute($field->fieldname));
+            $data[$field->fieldname] = $this->value($field, array_key_exists($field->fieldname, $live) ? $live[$field->fieldname] : $document->getAttribute($field->fieldname));
         }
 
         if ($withRows) {

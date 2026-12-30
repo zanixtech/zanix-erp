@@ -311,10 +311,19 @@ final class InventoryDocTypes
             ->module('stock')->label('Product Bundle')->titleField('bundle_name')->enabledField('is_enabled')
             ->controller(ProductBundleController::class)
             ->fields([
-                Field::link('item_id', 'item', 'Bundle Item')->required()->unique()->inListView()->linkFilters(['is_stock_item' => false, 'has_variants' => false])
-                    ->description('An item with "Keep Stock" off: the bundle is sold as this item, and its components leave stock.'),
-                Field::data('bundle_name', 'Bundle Name')->readOnly()->inListView()->inSearch(),
-                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inFilter(),
+                Field::data('bundle_name', 'Bundle Name')->required()->inListView()->inSearch()
+                    ->description('Any name, e.g. Summer Set. Invoices and the till show it.'),
+                // The item the bundle is sold as: made with the bundle, or an existing one given by the API or an import.
+                Field::link('item_id', 'item', 'Bundle Item')->unique()->hidden()->linkFilters(['is_stock_item' => false, 'has_variants' => false]),
+                Field::data('barcode', 'Barcode')->description('Optional: the barcode on the packed bundle, to scan it at the till.'),
+                Field::column('column_break_1'),
+                // The bundle item's own price and barcode, not copies (ProductBundleController::liveValues).
+                Field::make('price', FieldType::Currency, 'Price')
+                    ->description('For one whole bundle, in your main selling price list. It is also under Item Price, where other price lists can have their own.'),
+                Field::make('separate_price', FieldType::Currency, 'Price if Bought Separately')->readOnly()
+                    ->description('What its items cost one by one today. Empty while one of them has no price.'),
+                Field::make('is_enabled', FieldType::Check, 'Enabled')->default('1')->inListView()->inFilter(),
+                Field::section('items_section', 'Items in the Bundle'),
                 Field::table('items', 'product_bundle_item', 'Items in the Bundle')->required(),
             ]));
 

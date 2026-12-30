@@ -70,7 +70,22 @@ Attributes combine, so a T-shirt has **one** level of variants: size *XL* and co
 
 ## Product bundles
 
-A bundle is several items sold as one product, for example *TV with stand*. Create an item for the bundle with **Keep Stock** off, then **Items → Product Bundle → New**: choose that item and list the items in it with their quantities. The bundle has no stock of its own; when it is sold, its items leave stock and its cost is what they cost; when it is returned, they come back. Items with batch or serial numbers can't be in a bundle, because its sale can't say which of them left; sell those on their own row.
+A bundle is several different items sold as one product, for example a *Summer Set* of a T-shirt, shorts and two pairs of socks. Everything is on one page: **Items → Product Bundle → New**.
+
+1. Type a **Bundle Name**. Any name works; invoices and the till show it.
+2. Type its **Price**, and a **Barcode** if the packed bundle has one.
+3. Under **Items in the Bundle**, add each item and how many of it are in one bundle.
+4. **Save**. The bundle can now be chosen on invoices and at the till like any item.
+
+**Price:** you decide one price for the whole bundle. **Price if Bought Separately** shows what its items cost one by one today, so you can see the discount you give. The bundle's price stays as it is when the price of an item in it changes. It is an ordinary price in your main selling price list: the same one is under **Items → Item Price**, where you can also give the bundle a price in other price lists.
+
+**Stock:** the bundle has no stock of its own. When it is sold, its items leave stock and its cost is what they cost; when it is returned, they come back.
+
+**Image, taxes and more** on a saved bundle opens the item Zanix made for it, for its picture, group, taxes and accounts.
+
+**Deleting:** a bundle that was never used can be deleted. One that was sold stays in your history; disable it, and new documents no longer offer it.
+
+A bundle can't contain another bundle, or items with batch or serial numbers, because its sale can't say which of them left. For several of the *same* item, such as a pack of 6 T-shirts, use **Other Units** on the item instead.
 
 ## Warehouses
 

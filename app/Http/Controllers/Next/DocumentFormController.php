@@ -96,7 +96,7 @@ final class DocumentFormController
 
         $activity = max(DocumentExtras::ACTIVITY_PAGE, min(1000, (int) $request->query('activity', DocumentExtras::ACTIVITY_PAGE)));
 
-        return $this->render($docType, $user, $document, $this->values($docType, $document), FormLayout::for($docType, 'edit', $this->hidden($user, $docType)),
+        return $this->render($docType, $user, $document, $this->values($docType, $document, $user), FormLayout::for($docType, 'edit', $this->hidden($user, $docType)),
             app(DocumentExtras::class)->forDocument($docType, $user, $document, $activity));
     }
 
@@ -430,7 +430,7 @@ final class DocumentFormController
     /** @return list<string> */
     private function hidden(User $user, DocType $docType): array
     {
-        return app(UserFormPreferences::class)->hiddenFields($user, $docType);
+        return [...app(UserFormPreferences::class)->hiddenFields($user, $docType), ...$docType->controllerInstance()->hiddenFor($user)];
     }
 
     private function url(DocType $docType, Document $document): string
@@ -439,9 +439,10 @@ final class DocumentFormController
     }
 
     /** The record and its rows as the inputs take them. */
-    private function values(DocType $docType, Document $document): array
+    private function values(DocType $docType, Document $document, User $user): array
     {
-        $values = $document->attributesToArray();
+        $controller = $docType->controllerInstance();
+        $values = array_merge($document->attributesToArray(), $controller->liveValues($document), array_fill_keys($controller->hiddenFor($user), null));
         foreach ($docType->tableFields() as $table) {
             $values[$table->fieldname] = $this->documents->rows($document, $table->fieldname)->map->attributesToArray()->all();
         }
