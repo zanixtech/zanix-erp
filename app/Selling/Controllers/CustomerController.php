@@ -2,9 +2,13 @@
 
 namespace App\Selling\Controllers;
 
+use App\Dashboard\HomeFigures;
+use App\Documents\DocumentUrls;
 use App\Forms\Input;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentController;
+use App\Metadata\DocumentService;
+use App\Models\Account;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
@@ -141,7 +145,14 @@ class CustomerController extends DocumentController
 
     public function actions(): array
     {
-        return [new DocumentAction('inviteToPortal', __('Invite to portal'), 'heroicon-o-user-plus',
+        return [new DocumentAction('adjustBalance', __('Adjust Balance'), 'heroicon-o-banknotes',
+            fn (Document $d, User $u) => (new HomeFigures($u))->company() !== null
+                && app(Permissions::class)->can($u, DocType::named('customer_adjustment'), PermissionType::Create)
+                && app(Permissions::class)->can($u, DocType::named('customer_adjustment'), PermissionType::Submit),
+            fn (Document $d, User $u, array $data) => $this->adjustBalance($d, $u, $data),
+            __('Balance adjusted. It is on the customer\'s statement.'),
+            form: fn (Document $d) => $this->adjustmentForm($d),
+        ), new DocumentAction('inviteToPortal', __('Invite to portal'), 'heroicon-o-user-plus',
             fn (Document $d, User $u) => (bool) $d->is_enabled && app(Permissions::class)->can($u, DocType::named('customer'), PermissionType::Write),
             function (Document $d, User $u, array $data) {
                 $result = app(PortalInvites::class)->invite((int) $d->getKey(), (string) $data['name'], (string) $data['email'], (string) request()->route('subdomain', tenant()?->domains()->value('domain')));
@@ -158,5 +169,50 @@ class CustomerController extends DocumentController
                 Input::email('email', __('Email'))->required()->maxLength(190)->help(__('They sign in to the customer portal with it and see this customer\'s invoices.')),
             ],
         )];
+    }
+
+    /** The questions of "Adjust Balance", with what the customer owes now. */
+    private function adjustmentForm(Document $customer): array
+    {
+        $figures = HomeFigures::forCurrentUser();
+        $company = $figures?->company();
+        if (! $company) {
+            return [];
+        }
+        $balance = CustomerAdjustmentController::balance($company->id, (int) $customer->getKey());
+        $now = ['amount' => $figures->money(ltrim($balance, '-')), 'company' => $company->name];
+        $labels = fn (array $values) => array_combine($values, array_map(fn ($v) => __($v), $values));
+        $accounts = Account::query()->where(['company_id' => $company->id, 'is_group' => false, 'is_enabled' => true])->whereIn('root_type', ['Income', 'Expense', 'Equity'])
+            ->orderBy('account_number')->get()->mapWithKeys(fn (Account $a) => [$a->id => $a->label()])->all();
+
+        return [
+            Input::select('direction', __('Change'), $labels(CustomerAdjustmentController::DIRECTIONS))->required()->help(match (bccomp($balance, '0', 3)) {
+                1 => __('Now they owe :company :amount.', $now),
+                -1 => __('Now :company owes them :amount.', $now),
+                default => __('Now nothing is owed either way (:company).', $now),
+            }),
+            Input::number('amount', __('Amount'))->required()->min(0.001)->help(__('How much to add or take off, not the new balance. For money they paid, make a Payment instead.')),
+            Input::select('reason', __('Reason'), $labels(CustomerAdjustmentController::REASONS))->required(),
+            Input::select('account_id', __('Account'), $accounts)->searchable()->help(__('Where the other side goes. Empty: the one last used for this reason.')),
+            Input::date('posting_date', __('Date'))->required()->default(now()->toDateString()),
+            Input::textarea('remarks', __('Remark'), 2)->help(__('Shown on the customer\'s statement. Required for Correction and Other.')),
+        ];
+    }
+
+    /** "Adjust Balance": the Customer Adjustment made and submitted in one step; the user stays on the customer. */
+    private function adjustBalance(Document $customer, User $user, array $data): string
+    {
+        $asked = ['direction', 'amount', 'reason', 'account_id', 'posting_date', 'remarks'];
+        $documents = app(DocumentService::class);
+        try {
+            $adjustment = DB::transaction(fn () => $documents->submit($documents->create(DocType::named('customer_adjustment'), [
+                'customer_id' => $customer->getKey(), 'company_id' => (new HomeFigures($user))->company()?->id,
+            ] + array_filter(array_intersect_key($data, array_flip($asked)), fn ($v) => filled($v)), $user)->refresh(), $user));
+        } catch (ValidationException $e) {
+            // Its own questions' messages go under them in the dialog.
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $key) => [(in_array($key, $asked, true) ? 'data.' : '').$key => $m])->all());
+        }
+
+        return DocumentUrls::edit('customer_adjustment', $adjustment->getKey());
     }
 }

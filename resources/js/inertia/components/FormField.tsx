@@ -71,10 +71,11 @@ function Control({ id, field, onChange, searchUrl }: { id: string; field: Field;
     }
 }
 
-/** Text and numbers: typing stays local and is sent half a second after the last key. */
+/** Text and numbers: typing stays local and is sent half a second after the last key, or at once on leaving the field (e.g. straight to the button). */
 function TypedInput({ id, field, onChange }: { id: string; field: Field; onChange: (value: FieldValue) => void }) {
     const [text, setText] = useState(stringOf(field.value));
     const timer = useRef<number>(undefined);
+    const waiting = useRef(false);
     useEffect(() => setText(stringOf(field.value)), [field.value]);
     useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -86,7 +87,17 @@ function TypedInput({ id, field, onChange }: { id: string; field: Field; onChang
         onChange: (e: { target: { value: string } }) => {
             setText(e.target.value);
             window.clearTimeout(timer.current);
-            timer.current = window.setTimeout(() => onChange(e.target.value || null), 500);
+            waiting.current = true;
+            timer.current = window.setTimeout(() => {
+                waiting.current = false;
+                onChange(e.target.value || null);
+            }, 500);
+        },
+        onBlur: () => {
+            if (!waiting.current) return;
+            waiting.current = false;
+            window.clearTimeout(timer.current);
+            onChange(text || null);
         },
     };
 

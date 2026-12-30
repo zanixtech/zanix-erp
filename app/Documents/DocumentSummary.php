@@ -104,13 +104,14 @@ class DocumentSummary
         $invoice = in_array($kind, ['sales_invoice', 'purchase_invoice'], true);
         $returned = $invoice ? (string) DB::table(str_replace('invoice', 'return', $kind).'s')
             ->where(['return_against_id' => $document->getKey(), 'docstatus' => 1])->sum('applied_to_invoice') : '0';
-        $credits = $invoice ? (string) DB::table('credit_allocations')
-            ->where(['parent_type' => $kind, 'parent_id' => $document->getKey()])->where('source_type', '!=', 'payment_entry')->sum('amount') : '0';
+        $used = fn (string $source) => $invoice ? (string) DB::table('credit_allocations')
+            ->where(['parent_type' => $kind, 'parent_id' => $document->getKey(), 'source_type' => $source])->sum('amount') : '0';
         $settled = [
             [__('Tax withheld'), (string) ($get('withholding_amount') ?? '0')],
             [__('Points used'), (string) ($get('loyalty_amount') ?? '0')],
             [__('Returned'), $returned],
-            [__('Return credit used'), $credits],
+            [__('Return credit used'), $used(str_replace('invoice', 'return', $kind))],
+            [__('Balance adjustment'), $used('customer_adjustment')],
         ];
         foreach ($settled as [$label, $amount]) {
             $has($amount) && $lines[] = ['label' => $label, 'value' => '−'.$money($amount)];

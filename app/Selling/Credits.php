@@ -4,6 +4,7 @@ namespace App\Selling;
 
 use App\Models\Company;
 use App\Models\Document;
+use App\Selling\Controllers\CustomerAdjustmentController;
 use App\Selling\Controllers\PaymentEntryController;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,8 @@ use Illuminate\Validation\ValidationException;
  * unallocated part and a return's credit left on the account both already sit
  * on the party's account, so using them on an invoice posts nothing: it only
  * lowers what the invoice still owes and what is left of the advance or credit.
+ * A Customer Adjustment is either: credit to use (They Owe Less), or an amount
+ * owed that credit is used on like an invoice (They Owe More).
  * Kept to the company's currency, where no exchange difference can arise.
  */
 class Credits
@@ -21,7 +24,7 @@ class Credits
     /** What the party has left to use, oldest first: [source_type, source_id, name, date, left]. */
     public function available(string $invoiceType, object $invoice): Collection
     {
-        $sales = $invoiceType === 'sales_invoice';
+        $sales = $invoiceType !== 'purchase_invoice';
         $party = $sales ? 'customer_id' : 'supplier_id';
         $currency = Company::query()->whereKey($invoice->company_id)->value('default_currency_id');
 
@@ -39,7 +42,12 @@ class Credits
             ->get(['id', 'name', 'posting_date', DB::raw($left.' as left_amount')])
             ->map(fn ($r) => [$kind, (int) $r->id, $r->name, (string) $r->posting_date, (string) $r->left_amount]);
 
-        return $payments->concat($returns)->sortBy(fn ($s) => $s[3].sprintf('%012d', $s[1]))->values();
+        $adjustments = $sales ? DB::table('customer_adjustments')
+            ->where(['company_id' => $invoice->company_id, 'customer_id' => $invoice->customer_id, 'docstatus' => 1, 'direction' => CustomerAdjustmentController::LESS])
+            ->whereRaw('amount - credit_used > 0')->get(['id', 'name', 'posting_date', DB::raw('amount - credit_used as left_amount')])
+            ->map(fn ($a) => ['customer_adjustment', (int) $a->id, $a->name, (string) $a->posting_date, (string) $a->left_amount]) : collect();
+
+        return $payments->concat($returns)->concat($adjustments)->sortBy(fn ($s) => $s[3].sprintf('%012d', $s[1]))->values();
     }
 
     /** Takes the party's advances and credit, oldest first, off what the invoice still owes. */
@@ -48,12 +56,12 @@ class Credits
         $type = $invoice->docType()->name;
         $row = DB::table($type.'s')->where('id', $invoice->getKey())->lockForUpdate()->first();
         $company = Company::query()->findOrFail($row->company_id);
-        if ((int) $row->currency_id !== (int) $company->default_currency_id) {
+        if (isset($row->currency_id) && (int) $row->currency_id !== (int) $company->default_currency_id) {
             throw ValidationException::withMessages(['docstatus' => __('This invoice is in another currency than the company\'s. Settle it with a Payment, which handles the exchange difference.')]);
         }
         $sources = $this->available($type, $row);
         if (bccomp((string) $row->outstanding_amount, '0', 3) <= 0 || $sources->isEmpty()) {
-            throw ValidationException::withMessages(['docstatus' => __('There is nothing to use: the invoice is paid, or the :party has no advance or credit left.', ['party' => $type === 'sales_invoice' ? __('customer') : __('supplier')])]);
+            throw ValidationException::withMessages(['docstatus' => __('There is nothing to use: the invoice is paid, or the :party has no advance or credit left.', ['party' => $type !== 'purchase_invoice' ? __('customer') : __('supplier')])]);
         }
 
         $left = (string) $row->outstanding_amount;
@@ -85,16 +93,17 @@ class Credits
      * Uses what is left of a payment (its unallocated money, the party's credit) on the party's
      * unpaid invoices, oldest due first, then oldest invoice: the last one reached may be partly
      * paid. Like apply(), it posts nothing (the money is already on the party's account) and
-     * keeps to invoices in the company's currency. Returns how many invoices it paid.
+     * keeps to invoices in the company's currency. What a Customer Adjustment added to the debt
+     * is paid in its turn, by its date. Returns how many it paid; "quiet": none is no mistake.
      */
-    public function applySource(string $sourceType, int $sourceId): int
+    public function applySource(string $sourceType, int $sourceId, bool $quiet = false): int
     {
-        return DB::transaction(function () use ($sourceType, $sourceId) {
+        return DB::transaction(function () use ($sourceType, $sourceId, $quiet) {
             $source = DB::table($this->table($sourceType))->where('id', $sourceId)->first();
             if (! $source || (int) $source->docstatus !== 1) {
                 throw ValidationException::withMessages(['docstatus' => __('Only a submitted payment\'s credit can be used on invoices.')]);
             }
-            $sales = $sourceType === 'payment_entry' ? $source->payment_type === 'Receive' : $sourceType === 'sales_return';
+            $sales = $sourceType === 'payment_entry' ? $source->payment_type === 'Receive' : $sourceType !== 'purchase_return';
             $type = $sales ? 'sales_invoice' : 'purchase_invoice';
             $party = $sales ? 'customer_id' : 'supplier_id';
             $currency = Company::query()->whereKey($source->company_id)->value('default_currency_id');
@@ -103,7 +112,12 @@ class Credits
             $ids = DB::table($type.'s')
                 ->where(['company_id' => $source->company_id, $party => $source->{$party}, 'docstatus' => 1, 'currency_id' => $currency])
                 ->where('outstanding_amount', '>', 0)->orderBy('id')->lockForUpdate()->pluck('id');
-            if ($ids->isEmpty()) {
+            $raised = $sales ? DB::table('customer_adjustments')->where(['company_id' => $source->company_id, 'customer_id' => $source->customer_id, 'docstatus' => 1])
+                ->where('outstanding_amount', '>', 0)->orderBy('id')->lockForUpdate()->get(['id', 'posting_date', 'outstanding_amount']) : collect();
+            if ($ids->isEmpty() && $raised->isEmpty()) {
+                if ($quiet) {
+                    return 0;
+                }
                 throw ValidationException::withMessages(['docstatus' => __('There is nothing to use the credit on: the :party has no unpaid invoices in the company\'s currency.', ['party' => $sales ? __('customer') : __('supplier')])]);
             }
             $left = $this->left($sourceType, $sourceId);
@@ -113,26 +127,39 @@ class Credits
 
             $paid = 0;
             $invoices = DB::table($type.'s')->whereIn('id', $ids)
-                ->orderByRaw('coalesce(due_date, posting_date)')->orderBy('posting_date')->orderBy('id')->get(['id', 'outstanding_amount']);
+                ->get(['id', 'posting_date', 'due_date', 'outstanding_amount'])->map(fn ($i) => ['type' => $type, 'due' => (string) ($i->due_date ?? $i->posting_date)] + (array) $i)
+                ->concat($raised->map(fn ($a) => ['type' => 'customer_adjustment', 'due' => (string) $a->posting_date] + (array) $a))
+                ->map(fn ($i) => (object) $i)->sortBy(fn ($i) => $i->due.$i->posting_date.sprintf('%012d', $i->id))->values();
             foreach ($invoices as $invoice) {
                 if (bccomp($left, '0', 3) <= 0) {
                     break;
                 }
                 $amount = bccomp($left, (string) $invoice->outstanding_amount, 3) < 0 ? $left : (string) $invoice->outstanding_amount;
                 DB::table('credit_allocations')->insert([
-                    'parent_type' => $type, 'parent_id' => $invoice->id, 'parent_field' => 'advances',
-                    'idx' => (int) DB::table('credit_allocations')->where(['parent_type' => $type, 'parent_id' => $invoice->id])->max('idx') + 1,
+                    'parent_type' => $invoice->type, 'parent_id' => $invoice->id, 'parent_field' => 'advances',
+                    'idx' => (int) DB::table('credit_allocations')->where(['parent_type' => $invoice->type, 'parent_id' => $invoice->id])->max('idx') + 1,
                     'source_type' => $sourceType, 'source_id' => $sourceId, 'source_name' => $source->name,
                     'posting_date' => now()->toDateString(), 'amount' => $amount, 'created_at' => now(), 'updated_at' => now(),
                 ]);
                 DB::table($this->table($sourceType))->where('id', $sourceId)->increment($this->usedColumn($sourceType), $amount);
-                self::settle($type, (int) $invoice->id, $amount);
+                self::settle($invoice->type, (int) $invoice->id, $amount);
                 $left = bcsub($left, $amount, 3);
                 $paid++;
             }
 
             return $paid;
         });
+    }
+
+    /** Whether the party has anything unpaid that this credit could be used on. */
+    public function owes(string $sourceType, object $source): bool
+    {
+        $sales = $sourceType !== 'purchase_return';
+        $open = fn (string $table, string $party) => DB::table($table)->where(['company_id' => $source->company_id, $party => $source->{$party}, 'docstatus' => 1])->where('outstanding_amount', '>', 0);
+        $currency = Company::query()->whereKey($source->company_id)->value('default_currency_id');
+
+        return $open($sales ? 'sales_invoices' : 'purchase_invoices', $sales ? 'customer_id' : 'supplier_id')->where('currency_id', $currency)->exists()
+            || ($sales && $open('customer_adjustments', 'customer_id')->exists());
     }
 
     /** A cancelled invoice gives back the advances and credit it used. */
@@ -157,6 +184,11 @@ class Credits
     /** Lowers (a negative amount raises) what an invoice still owes, with its status and schedule. */
     public static function settle(string $invoiceType, int $invoiceId, string $amount): void
     {
+        if ($invoiceType === 'customer_adjustment') {
+            DB::table('customer_adjustments')->where('id', $invoiceId)->decrement('outstanding_amount', $amount);
+
+            return;
+        }
         $invoice = DB::table($invoiceType.'s')->where('id', $invoiceId)->lockForUpdate()->first();
         $outstanding = bcsub((string) $invoice->outstanding_amount, $amount, 3);
         $full = bcsub((string) $invoice->grand_total, (string) $invoice->withholding_amount, 3);
@@ -172,6 +204,10 @@ class Credits
     private function left(string $sourceType, int $sourceId): string
     {
         $source = DB::table($this->table($sourceType))->where('id', $sourceId)->lockForUpdate()->first();
+
+        if ($sourceType === 'customer_adjustment') {
+            return bcsub((string) $source->amount, (string) $source->credit_used, 3);
+        }
 
         return $sourceType === 'payment_entry'
             ? bcsub((string) $source->unallocated_amount, (string) $source->advance_used, 3)

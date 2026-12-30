@@ -5,6 +5,7 @@ import Shell from '../../components/Shell';
 import DocInput, { type DocValue } from '../../components/DocInput';
 import FormField from '../../components/FormField';
 import { Button, Dialog } from '../../components/ui';
+import { CustomerOverview, type OverviewInfo } from '../../components/CustomerOverview';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
 import { useT } from '../../lib/i18n';
@@ -25,6 +26,7 @@ type Extras = {
     attachments?: AttachmentInfo;
     activity?: ActivityInfo;
     summary?: SummaryInfo | null;
+    overview?: OverviewInfo | null;
     print?: PrintInfo;
     send?: SendInfo;
     repeatUrl?: string | null;
@@ -80,7 +82,9 @@ export default function DocumentFormPage() {
         sections: tb.sections.map((s) => ({ ...s, columns: s.columns.map((c) => c.filter((f) => !hiddenNow.has(f.name))).filter((c) => c.length > 0) })).filter((s) => s.columns.length > 0),
     }));
     const [sendMenu, setSendMenu] = useState(false);
-    const [tab, setTab] = useState(0);
+    // A customer's page opens on "Connections", which stands before the form's own tabs.
+    const [tab, setTab] = useState(extras.overview ? -1 : 0);
+    const tabs = [...(extras.overview ? [{ at: -1, label: t('Connections') }] : []), ...layout.map((tb, at) => ({ at, label: tb.label || t('Details') }))];
     const [asking, setAsking] = useState<{ step: keyof Props['steps'] } | { action: Action } | null>(null);
     const base = `/next/d/${docType.name}`;
     const title = document ? document.title : t('New :doctype', { doctype: docType.label });
@@ -346,7 +350,10 @@ export default function DocumentFormPage() {
     const viewing = !editable;
     const totalField = docType.totalField;
     const hasTable = (section: FormSection) => section.columns.flat().some((f) => f.type === 'table');
-    const isTotals = (section: FormSection) => !!totalField && section.columns.flat().some((f) => f.name === totalField);
+    // Viewing, a table without rows isn't shown; a part with nothing else would leave an empty card.
+    const emptyTable = (f: DocFieldDef) => f.type === 'table' && !(form.data.values[f.name] as Row[] | undefined)?.length;
+    // While filling in, a total that is typed (an asset's cost, an adjustment's amount) is a field like the others, not a worked-out one.
+    const isTotals = (section: FormSection) => !!totalField && section.columns.flat().some((f) => f.name === totalField && (viewing || f.readOnly));
     // Parts shown together: one with no heading carries on the one before; the totals go with the items above them.
     const grouped = (sections: FormSection[]) =>
         sections.reduce<FormSection[][]>((groups, section) => {
@@ -665,9 +672,9 @@ export default function DocumentFormPage() {
 
                 <div className={viewing && extras.summary ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]' : undefined}>
                 <div className="min-w-0">
-                {layout.length > 1 && (
+                {tabs.length > 1 && (
                     <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-zanix-orbit/60">
-                        {layout.map((tb, i) => (
+                        {tabs.map(({ at: i, label }) => (
                             <button
                                 key={i}
                                 type="button"
@@ -676,18 +683,24 @@ export default function DocumentFormPage() {
                                 onClick={() => setTab(i)}
                                 className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm ${tab === i ? 'border-zanix-red font-medium text-zanix-ink' : 'border-transparent text-zanix-graphite hover:text-zanix-ink'}`}
                             >
-                                {tb.label}
+                                {label}
                             </button>
                         ))}
                     </div>
                 )}
 
+                {extras.overview && (
+                    <div role="tabpanel" hidden={tab !== -1}>
+                        <CustomerOverview overview={extras.overview} />
+                    </div>
+                )}
+
                 {layout.map((tb, i) => (
-                    <div key={i} role={layout.length > 1 ? 'tabpanel' : undefined} hidden={i !== tab}>
+                    <div key={i} role={tabs.length > 1 ? 'tabpanel' : undefined} hidden={i !== tab}>
                         {viewing ? (
                             // Viewing: a card per part, as on NLD's invoice page; the totals sit in the items' card.
                             <div className="space-y-6">
-                                {grouped(tb.sections.filter((section) => !section.columns.flat().every((f) => f.name === 'name'))).map((group, g) =>
+                                {grouped(tb.sections.filter((section) => !section.columns.flat().every((f) => f.name === 'name' || emptyTable(f)))).map((group, g) =>
                                     group.some(hasTable) ? (
                                         <section key={g} className="overflow-hidden rounded-2xl border border-zanix-orbit/60 bg-white">
                                             {group.map((section, s) => (
@@ -708,7 +721,7 @@ export default function DocumentFormPage() {
                         ) : (
                             // Filling in: one card, its parts under small headings with a line between them, as on NLD's form.
                             <div className="space-y-8 rounded-2xl border border-zanix-orbit/60 bg-white p-5 sm:p-8">
-                                {grouped(tb.sections).map((group, g) => (
+                                {grouped(tb.sections.filter((section) => !section.columns.flat().every((f) => f.readOnly && !f.actions?.length && emptyTable(f)))).map((group, g) => (
                                     <Fragment key={g}>
                                         {g > 0 && <div className="border-t border-zanix-orbit/60" />}
                                         <div className="space-y-6">
@@ -1252,7 +1265,7 @@ function ActionDialog({ action, url, onClose }: { action: Action; url: string; o
             <div className="space-y-3">
                 {action.fields.map((f) => (
                     <div key={f.name}>
-                        <FormField field={{ ...f, value: data[f.name] }} onChange={(v) => setData({ ...data, [f.name]: v })} searchUrl={`${url}/options/${f.name}`} />
+                        <FormField field={{ ...f, value: data[f.name] }} onChange={(v) => setData((answers) => ({ ...answers, [f.name]: v }))} searchUrl={`${url}/options/${f.name}`} />
                         {errors[`data.${f.name}`] && <p className="mt-1 text-xs text-zanix-red">{errors[`data.${f.name}`]}</p>}
                     </div>
                 ))}

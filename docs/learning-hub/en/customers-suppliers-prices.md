@@ -19,6 +19,21 @@ screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, 
 - **Accounts:** one row per company with the account what this customer owes is kept in, for example *Erbil Debtors*. With no row, the company's receivable account is used. When the customer's territory has a receivable account, it is filled in for you, and moving the customer to another territory changes it. Their invoices, returns and payments all use this account.
 - **Credit Limits:** one row per company with the most this customer may owe that company. Leave the amount empty, or add no row, for unlimited. Sales over the limit will be blocked unless a manager approves them.
 
+A saved customer opens on **Connections**: how much they were sold, owe, paid and returned in your company, and their latest invoices and payments. **See all** opens the full list. You see only what your role may see.
+
+### Change what a customer owes without an invoice
+
+Use this for a balance from before Zanix, a debt you give up on, or a mistake. For money the customer really paid, make a **Payment** instead.
+
+1. Open the customer and click **Adjust Balance**. It shows what they owe now.
+2. Choose **They Owe More** or **They Owe Less**, and enter the amount to add or take off (not the new balance).
+3. Choose the reason. *Correction* and *Other* also need a remark.
+4. **Account** is where the other side goes, for example an expense account for a bad debt. Leave it empty to use the one you last used for that reason. The first time, you may have to choose it.
+
+*They Owe Less* pays their oldest unpaid invoices first; anything left stays as their credit. *They Owe More* is owed until a payment covers it: on a submitted payment with money left, click **Allocate credit to invoices**.
+
+Both show on the customer's statement. To undo one, open it under **Accounting → Customer Adjustment** and cancel it. If you don't see the button, ask an administrator to allow your role to create and submit Customer Adjustments.
+
 ## Territories
 
 **Selling → Territory** holds your areas as a tree. Every company starts with *All Territories*. Add a territory such as *Erbil* under it and tick **Is Group** when it will hold others, then add its zones (*Erbil Zone 1*, *Erbil Zone 2*) with *Erbil* as their **Parent Territory**. Zones can hold smaller zones in the same way. A territory that still holds others must stay a group, and a territory can't be put inside itself. A customer can be in a group territory (*Erbil*) when you don't know their zone yet.
