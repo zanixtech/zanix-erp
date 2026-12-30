@@ -58,6 +58,10 @@ When an item comes in versions (a shirt in colours and sizes, or a software in S
 
 Each variant is a normal item with its **own code, barcodes, prices and stock**. The item itself becomes the template and never holds stock, so an item that has already moved stock can't have variants. **Stock Balance** can show each variant, or add them up under their template with **Add variants up by template**. Two variants can't have the same values (in any order), and an attribute value that variants use can't be removed.
 
+**Prices while making variants:** type a price on each new row, or put one price on all of them with **Fill in price** under the rows and then change the rows that differ.
+
+**Editing prices:** under **Variants made**, click the pencil beside a variant's prices to change, add or remove them. These are the same prices as under **Items → Item Price**: a change in either place shows in the other, on new invoices and at the till. Documents already made keep their prices. A price marked *from the main item* is the main item's; give the variant its own to use another. **Variants and prices** on a variant opens this page.
+
 **One price for many variants:** under **Variants made**, choose a price list, a unit and a price, then click **Set price**. It applies to every variant shown, so filter by *Size: XL* first to price only those.
 
 **Units:** variants get the item's other units. Add *Set = 6* to the item later and its variants get it too; correct the quantity on the item and it is corrected on them, except where a variant was given its own quantity. Removing a unit from the item leaves it on the variants.

@@ -2954,7 +2954,17 @@
     "Check in at :customer first: your company asks reps to be checked in at the customer to sell, collect or deliver.": "سەرەتا لای :customer سەردان تۆمار بکە: کۆمپانیاکەت داوا دەکات نوێنەران لای کڕیار سەردانیان تۆمار کردبێت بۆ فرۆشتن، وەرگرتنی پارە یان گەیاندن.",
     "Where the customer is, for check-ins in the field app. Saved by the first check-in when empty; correct it here if it is wrong.": "شوێنی کڕیارەکە، بۆ سەردانیکردن لە ئەپی مەیدانی. ئەگەر بەتاڵ بێت یەکەم سەردان پاشەکەوتی دەکات؛ ئەگەر هەڵەیە لێرە ڕاستی بکەرەوە.",
     "Enter both the latitude and the longitude, or neither.": "هەردوو هێڵی پانی و درێژی بنووسە، یان هیچیان.",
-    "That isn't a place on the map: latitude goes from -90 to 90 and longitude from -180 to 180, e.g. 36.191 and 44.009 for Erbil.": "ئەمە شوێنێک نییە لەسەر نەخشە: هێڵی پانی لە -90 بۆ 90 و هێڵی درێژی لە -180 بۆ 180 ە، بۆ نموونە 36.191 و 44.009 بۆ هەولێر."
+    "That isn't a place on the map: latitude goes from -90 to 90 and longitude from -180 to 180, e.g. 36.191 and 44.009 for Erbil.": "ئەمە شوێنێک نییە لەسەر نەخشە: هێڵی پانی لە -90 بۆ 90 و هێڵی درێژی لە -180 بۆ 180 ە، بۆ نموونە 36.191 و 44.009 بۆ هەولێر.",
+    "from :date": "لە :date ەوە",
+    "from the main item": "لە کاڵا سەرەکییەکەوە",
+    "Edit prices": "دەستکاریکردنی نرخەکان",
+    "Edit prices of :name": "دەستکاریکردنی نرخەکانی :name",
+    "Put one price on all the new rows above (:count). You can still change it on a row.": "یەک نرخ بخە سەر هەموو ڕیزە نوێیەکانی سەرەوە (:count). هێشتا دەتوانیت لە هەر ڕیزێکدا بیگۆڕیت.",
+    "Fill in price": "پڕکردنەوەی نرخ",
+    "This price was removed meanwhile. Reload the page.": "ئەم نرخە لەو کاتەدا لابراوە. پەڕەکە نوێ بکەرەوە.",
+    "Prices of :item saved.": "نرخەکانی :item پاشەکەوت کران.",
+    "Variants and prices": "جۆرەکان و نرخەکان",
+    "This variant already has a price in this list for this unit. Change that one instead.": "ئەم جۆرە پێشتر لەم لیستەدا نرخێکی بۆ ئەم یەکەیە هەیە. لەبری ئەوە، ئەو نرخە بگۆڕە."
   },
   "auth": {
     "failed": "ئەم زانیارییانە لەگەڵ تۆمارەکانماندا ناگونجێن.",

@@ -317,6 +317,14 @@ class ItemController extends DocumentController
             handler: fn (Document $d) => '/next/items/'.$d->getKey().'/variants',
             navigate: true,
         ), new DocumentAction(
+            name: 'allVariants',
+            label: __('Variants and prices'),
+            icon: 'heroicon-o-squares-plus',
+            visible: fn (Document $d, User $user) => $d->variant_of_id !== null && app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Create)
+                && app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Write),
+            handler: fn (Document $d) => '/next/items/'.$d->variant_of_id.'/variants',
+            navigate: true,
+        ), new DocumentAction(
             // Offered by the delete question when the item is used (ItemDeletion::dialog).
             name: 'disable',
             label: __('Disable'),
