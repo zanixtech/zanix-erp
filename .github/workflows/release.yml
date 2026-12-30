@@ -23,7 +23,11 @@ on:
     types: [published]
 
 jobs:
+  # Repeats the PHP tests only when this exact code has not passed yet; always makes the React build.
   tests:
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
 
   staging:

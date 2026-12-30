@@ -45,3 +45,4 @@ Thumbs.db
 
 # Two-factor recovery codes (secret: never commit)
 /owner-recovery-codes.txt
+/phpunit.group.xml

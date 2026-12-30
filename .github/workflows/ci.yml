@@ -6,9 +6,56 @@ on:
     branches: [main]
   workflow_call: # the release workflow runs the same tests first
 
+permissions:
+  contents: read
+  actions: read # to look up earlier results
+
 jobs:
-  tests:
+  # Has this exact code already passed? A pull request is tested as it will be
+  # after merging, so main (and then the release) often holds the very same
+  # files. The answer comes from the "tested-<tree>" artifact the "passed" job
+  # leaves, where <tree> is git's fingerprint of every file. Only a successful
+  # run of this workflow, in this repository, counts; any doubt runs the tests.
+  earlier:
     runs-on: ubuntu-24.04
+    outputs:
+      tree: ${{ steps.look.outputs.tree }}
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Look for an earlier pass of the same code
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          passed=false
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree&per_page=100" \
+              --jq '.artifacts[] | select(.workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id') || runs=''
+            for run in $runs; do
+              result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.path + " " + (.conclusion // "")') || result=''
+              if [ "$result" = ".github/workflows/ci.yml success" ]; then
+                passed=true
+                echo "The same code passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run, so the PHP tests are not repeated." | tee -a "$GITHUB_STEP_SUMMARY"
+                break
+              fi
+            done
+          fi
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
+  # The PHP tests, on four machines at once (tests/Support/TestGroups.php).
+  # When the code already passed, the steps are skipped and not the job: a
+  # skipped job would also skip the release's deploy jobs, which need it.
+  tests:
+    needs: earlier
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -30,27 +77,45 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        if: needs.earlier.outputs.passed != 'true'
 
       - uses: shivammathur/setup-php@v2
+        if: needs.earlier.outputs.passed != 'true'
         with:
           php-version: '8.4'
           extensions: pgsql, pdo_pgsql, intl, bcmath, redis, gd, zip
           coverage: none
 
       - name: Install Composer dependencies
+        if: needs.earlier.outputs.passed != 'true'
         run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Prepare environment
+        if: needs.earlier.outputs.passed != 'true'
         run: |
           cp .env.example .env
           php artisan key:generate
 
       - name: Code style (Pint)
+        if: needs.earlier.outputs.passed != 'true' && matrix.group == 1
         run: vendor/bin/pint --test
 
+      - name: Don't wait for the disk
+        # Safe only because this database is thrown away with the machine.
+        if: needs.earlier.outputs.passed != 'true'
+        env:
+          PGPASSWORD: zanix
+        run: |
+          psql -h 127.0.0.1 -U zanix zanix_testing -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' -c 'ALTER SYSTEM SET synchronous_commit = off' \
+            -c 'ALTER SYSTEM SET full_page_writes = off' -c 'SELECT pg_reload_conf()'
+
       - name: Tests
+        if: needs.earlier.outputs.passed != 'true'
         # In parallel: each process has its own central test database and tenant prefix (tests/TestCase.php).
-        run: php artisan test --parallel --processes=4
+        run: |
+          php .github/test-group.php ${{ matrix.group }} 4
+          php artisan test --parallel --processes=4 --configuration=phpunit.group.xml
 
   # The React screens (spec §3): type check and production build. The release
   # workflow deploys this build (the servers don't run Node).
@@ -81,3 +146,16 @@ jobs:
           name: frontend-build
           path: public/build
           retention-days: 7
+
+  # Everything passed: remember it for this exact code (see "earlier").
+  passed:
+    needs: [earlier, tests, frontend]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "$GITHUB_SHA" > tested.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-${{ needs.earlier.outputs.tree }}
+          path: tested.txt
+          overwrite: true
+          retention-days: 30

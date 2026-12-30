@@ -24,7 +24,7 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 2. **Write tests with the change.** Every behaviour change needs a test that would fail without it.
 3. **Before pushing**: `vendor/bin/pint --dirty` and `php artisan test --parallel`; for React changes also `npx tsc --noEmit` and `npm run build`.
 4. **Open a PR to `main`.** The description says what changes, why, and how it was checked (tests, screenshots for screens, a rendered PDF for print changes).
-5. **CI must pass**: Pint, then PHPUnit on PostgreSQL 16, and the React type check and build (`.github/workflows/ci.yml`).
+5. **CI must pass**: Pint, then PHPUnit on PostgreSQL 16, and the React type check and build (`.github/workflows/ci.yml`). The PHP tests run on four machines at once. On `main` and in a release they are not repeated when exactly the same code has already passed; if anything differs, they run.
 6. **Aga (or Hunar) reviews and merges** with **"Create a merge commit"**. Never merge your own PR, and never push to `main` directly.
 
 **Commits and PRs carry only the human author's name.** No `Co-Authored-By: Claude` lines and no "Generated with Claude Code" lines, even if Claude Code adds them by default. This is a project rule.
