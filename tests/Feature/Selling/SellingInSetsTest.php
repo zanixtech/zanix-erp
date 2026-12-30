@@ -7,6 +7,8 @@ use App\Inventory\Labels;
 use App\Metadata\DocumentService;
 use App\Models\DocType;
 use App\Models\Document;
+use App\Permissions\RoleManager;
+use App\Permissions\UserManager;
 use App\Pos\HeldSale;
 use App\Pos\HeldSales;
 use App\Selling\PriceLookup;
@@ -306,8 +308,15 @@ class SellingInSetsTest extends MetadataTestCase
         // One variant is counted in sets and isn't sold by the piece.
         $this->documents->update($large, ['stock_uom_id' => $this->set, 'uoms' => []], $this->admin);
         $shown = collect($this->get($page)->assertOk()->viewData('page')['props']['variants'])->keyBy('id');
-        $this->assertSame(['Piece', ['Set']], [$shown[$small->id]['stockUnit'], array_column($shown[$small->id]['units'], 'name')]);
-        $this->assertSame(['Set', []], [$shown[$large->id]['stockUnit'], $shown[$large->id]['units']]);
+        $this->assertSame(['Piece', ['Set']], [$shown[$small->id]['stockUnit']['name'], array_column($shown[$small->id]['units'], 'name')]);
+        $this->assertSame(['Set', []], [$shown[$large->id]['stockUnit']['name'], $shown[$large->id]['units']]);
+
+        // From the main item it shows the one price it sells at.
+        $this->price($small->variant_of_id, '10000');
+        $this->price($small->variant_of_id, '55000', $this->set);
+        $inherited = fn (Document $v) => array_map(fn ($p) => [$p['unit'], $p['rate']], collect($this->get($page)->viewData('page')['props']['variants'])->firstWhere('id', $v->id)['inherited']);
+        $this->assertSame([[[null, '10000'], ['Set', '55000']], [['Set', '10000']]], [$inherited($small), $inherited($large)]);
+        $this->assertSame('10000.000', app(PriceLookup::class)->rate($large->id, $this->list, null, now()->toDateString())['rate']);
 
         // "Piece" for both: never saved as the price of a set.
         $both = ['variants' => [$small->id, $large->id], 'price_list_id' => $this->list];
@@ -320,6 +329,21 @@ class SellingInSetsTest extends MetadataTestCase
         }
         $this->assertSame([['Set'], ['Set']], collect($this->get($page)->viewData('page')['props']['variants'])->map(fn ($v) => array_column($v['prices'], 'unit'))->all());
         $this->assertSame([[$this->set, '52000.000'], [null, '52000.000']], DB::table('item_prices')->whereIn('item_id', [$small->id, $large->id])->orderBy('item_id')->get()->map(fn ($p) => [$p->uom_id, $p->price_list_rate])->all());
+    }
+
+    public function test_prices_are_shown_only_to_who_may_read_them(): void
+    {
+        $this->withoutVite();
+        [$small] = $this->variants(['S']);
+        $this->price($small, '10000');
+        $this->price($small->variant_of_id, '55000', $this->set);
+        $roles = app(RoleManager::class);
+        $role = $roles->create('Stock Clerk');
+        $roles->setPermissions($role, [DocType::named('item')->id => ['read', 'create', 'write']]);
+        $clerk = app(UserManager::class)->create(['name' => 'Clerk', 'email' => 'clerk@acme.test', 'password' => 'secret-secret-1']);
+        $clerk->roles()->attach($role);
+        $props = $this->actingAs($clerk)->get(self::HOST."/next/items/{$small->variant_of_id}/variants")->assertOk()->viewData('page')['props'];
+        $this->assertSame([false, false, [], []], [$props['seesPrices'], $props['canPrice'], $props['variants'][0]['prices'], $props['variants'][0]['inherited']]);
     }
 
     public function test_an_own_piece_price_hides_the_main_items_set_price(): void

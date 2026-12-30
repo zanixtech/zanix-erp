@@ -23,21 +23,20 @@ class ItemVariants
 {
     public function __construct(private readonly DocumentService $documents, private readonly ItemUsage $usage) {}
 
-    /** @return array<string, mixed> what the page shows */
-    public function page(Document $item): array
+    /** @return array<string, mixed> what the page shows; prices only to a user who may read them */
+    public function page(Document $item, bool $withPrices = true): array
     {
         $chosen = DB::table('item_variant_attributes')->where(['parent_type' => 'item', 'parent_id' => $item->getKey()])->orderBy('idx')->get(['attribute_id', 'attribute_value']);
         $variants = Document::for(DocType::named('item'))->newQuery()->where('variant_of_id', $item->getKey())->orderBy('id')->get();
         $values = DB::table('item_variant_attributes')->where('parent_type', 'item')->whereIn('parent_id', $variants->modelKeys())->get()->groupBy('parent_id');
         $barcodes = DB::table('item_barcodes')->where('parent_type', 'item')->whereIn('parent_id', $variants->modelKeys())->get()->groupBy('parent_id');
-        $prices = DB::table('item_prices as p')->join('price_lists as l', 'l.id', '=', 'p.price_list_id')
+        $prices = ! $withPrices ? collect() : DB::table('item_prices as p')->join('price_lists as l', 'l.id', '=', 'p.price_list_id')
             ->leftJoin('uoms as u', 'u.id', '=', 'p.uom_id')->whereIn('p.item_id', [...$variants->modelKeys(), $item->getKey()])->orderBy('l.price_list_name')->orderByRaw('p.uom_id nulls first')->orderByRaw('p.valid_from nulls first')->orderBy('p.id')
             ->get(['p.id', 'p.item_id', 'p.price_list_id', 'p.uom_id', 'p.valid_from', 'l.price_list_name', 'p.price_list_rate', 'u.uom_name'])->groupBy('item_id');
         $unitNames = DataTranslations::map('uom', 'uom_name');
         $unit = fn (int $id) => ['id' => $id, 'name' => $unitNames[$id] ?? (string) DB::table('uoms')->where('id', $id)->value('uom_name')];
-        // The unit is named unless it is the main item's stock unit; a price without one is for the variant's stock unit.
-        $shown = fn (object $p, int $stock) => ['list' => $p->price_list_name, 'unit' => ($uom = (int) $p->uom_id ?: $stock) !== (int) $item->stock_uom_id ? $unit($uom)['name'] : null, 'rate' => self::plain((string) $p->price_list_rate)];
-        $mainToday = self::today($prices[$item->getKey()] ?? [], (int) $item->stock_uom_id);
+        // A price without a unit is for the variant's stock unit, which is named only where it isn't the main item's.
+        $shown = fn (object $p, int $stock) => ['list' => $p->price_list_name, 'unit' => ($uom = (int) $p->uom_id ?: $stock) !== $stock || $stock !== (int) $item->stock_uom_id ? $unit($uom)['name'] : null, 'rate' => self::plain((string) $p->price_list_rate)];
         $units = DB::table('item_uoms')->where('parent_type', 'item')->whereIn('parent_id', $variants->modelKeys())->orderBy('idx')->get(['parent_id', 'uom_id'])->groupBy('parent_id');
         $usage = $this->usage->of($variants->map(fn (Document $v) => (int) $v->getKey())->all());
         $used = $values->flatten(1)->pluck('attribute_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
@@ -61,10 +60,14 @@ class ItemVariants
                 'barcode' => ($barcodes[$v->getKey()] ?? collect())->pluck('barcode')->join(', '),
                 'prices' => ($prices[$v->getKey()] ?? collect())->map(fn ($p) => ['id' => (int) $p->id, 'from' => $p->valid_from ? substr((string) $p->valid_from, 0, 10) : null] + $shown($p, (int) $v->stock_uom_id))->values()->all(),
                 // Its own units: they can differ from the main item's.
-                'stockUnit' => $unit((int) $v->stock_uom_id)['name'],
+                'stockUnit' => $unit((int) $v->stock_uom_id),
                 'units' => ($units[$v->getKey()] ?? collect())->map(fn ($r) => $unit((int) $r->uom_id))->values()->all(),
                 // The main item's prices it sells at, where it has none of its own (PriceLookup).
-                'inherited' => array_map(fn ($p) => $shown($p, (int) $v->stock_uom_id), self::inherited($mainToday, self::today($prices[$v->getKey()] ?? [], (int) $v->stock_uom_id))),
+                'inherited' => array_map(fn ($p) => $shown($p, (int) $v->stock_uom_id), self::inherited(
+                    self::today($prices[$item->getKey()] ?? [], (int) $v->stock_uom_id),
+                    self::today($prices[$v->getKey()] ?? [], (int) $v->stock_uom_id),
+                    [0, ...($units[$v->getKey()] ?? collect())->map(fn ($r) => (int) $r->uom_id)->all()],
+                )),
             ])->all(),
         ];
     }
@@ -242,14 +245,17 @@ class ItemVariants
         return $today;
     }
 
-    /** @return list<object> the main item's prices that a variant with these own ones sells at */
-    private static function inherited(array $main, array $own): array
+    /**
+     * @param  list<int>  $has  the variant's units (0: its stock unit)
+     * @return list<object> the main item's prices that a variant with these own ones sells at
+     */
+    private static function inherited(array $main, array $own, array $has): array
     {
         $out = [];
         foreach ($main as $list => $units) {
             foreach ($units as $unit => $price) {
                 // Its own piece price also prices its sets.
-                if (! isset($own[$list][0]) && ! isset($own[$list][$unit])) {
+                if (in_array($unit, $has, true) && ! isset($own[$list][0]) && ! isset($own[$list][$unit])) {
                     $out[] = $price;
                 }
             }

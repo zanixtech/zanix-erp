@@ -26,15 +26,17 @@ final class ItemVariantsController
     public function show(Request $request, string $subdomain, int $id): Response
     {
         [$item, $user] = $this->open($request, $id);
+        $seesPrices = app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Read);
 
         return Inertia::render('Items/Variants', [
             'item' => ['id' => (int) $item->getKey(), 'code' => $item->name, 'name' => $item->item_name, 'url' => DocumentUrls::edit('item', $item->getKey())],
             'saveUrl' => '/next/items/'.$item->getKey().'/variants',
             'canDelete' => app(Permissions::class)->can($user, DocType::named('item'), PermissionType::Delete),
-            'canPrice' => app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Create) && app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Write),
+            'seesPrices' => $seesPrices,
+            'canPrice' => $seesPrices && app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Create) && app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Write),
             'canUnprice' => app(Permissions::class)->can($user, DocType::named('item_price'), PermissionType::Delete),
             'newAttributeUrl' => DocumentUrls::create('item_attribute'),
-        ] + $this->variants->page($item));
+        ] + $this->variants->page($item, $seesPrices));
     }
 
     public function store(Request $request, string $subdomain, int $id): RedirectResponse
