@@ -289,6 +289,12 @@ abstract class TransactionController extends DocumentController
             filled($row['uom_id'] ?? null) ? (int) $row['uom_id'] : null, Carbon::parse($data['posting_date'] ?? now())->toDateString(), (int) $data['currency_id']);
     }
 
+    /** Whether taxes are worked out on this document: as the company's switch says. */
+    protected function isTaxed(Company $company, array $data): bool
+    {
+        return (bool) $company->taxes_enabled;
+    }
+
     protected function prepareLines(array $data): array
     {
         $data = $this->readApprovalPin($data);
@@ -342,7 +348,8 @@ abstract class TransactionController extends DocumentController
         }
         $data['cost_center_id'] = ($data['cost_center_id'] ?? null) ?: $company->default_cost_center_id;
 
-        if ($company->taxes_enabled && blank($data['tax_template_id'] ?? null) && empty($data['taxes'])) {
+        $taxed = $this->isTaxed($company, $data);
+        if ($taxed && blank($data['tax_template_id'] ?? null) && empty($data['taxes'])) {
             $data['tax_template_id'] = DB::table('tax_templates')->where(['company_id' => $company->id, 'tax_type' => $this->kind() === 'sales' ? 'Sales' : 'Purchase', 'is_default' => true, 'is_enabled' => true])->value('id');
         }
         if (filled($data['tax_template_id'] ?? null) && empty($data['taxes'])) {
@@ -422,7 +429,7 @@ abstract class TransactionController extends DocumentController
         $result = app(TaxCalculator::class)->compute($company, $lines, array_map(fn ($t) => [
             'account_id' => (int) ($t['account_id'] ?? 0), 'rate' => Decimal::is($t['rate'] ?? null) ? (string) $t['rate'] : '0',
             'description' => $t['description'] ?? null, 'included_in_price' => ! empty($t['included_in_price']),
-        ], $data['taxes'] ?? []));
+        ], $data['taxes'] ?? []), $taxed);
         foreach ($data['items'] ?? [] as $i => $row) {
             $data['items'][$i]['net_amount'] = $result['lines'][$i]['net_amount'] ?? $row['amount'] ?? '0.000';
         }

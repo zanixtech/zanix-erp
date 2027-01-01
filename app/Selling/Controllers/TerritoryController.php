@@ -2,6 +2,7 @@
 
 namespace App\Selling\Controllers;
 
+use App\Accounting\AccountUse;
 use App\Inventory\TreeRules;
 use App\Metadata\DocumentController;
 use App\Models\Document;
@@ -30,6 +31,9 @@ class TerritoryController extends DocumentController
                 $account = filled($row[$field] ?? null) ? DB::table('accounts')->find($row[$field]) : null;
                 if ($account && ((int) $account->company_id !== $company || $account->is_group)) {
                     $errors["accounts.{$i}.{$field}"] = __('Row :n: choose an account of that company that isn\'t a group.', ['n' => $n]);
+                } elseif ($account && AccountUse::isForeign((int) $account->id)
+                    && ! ($existing && DB::table('territory_accounts')->where(['parent_type' => 'territory', 'parent_id' => $existing->getKey(), $field => $account->id])->exists())) {
+                    $errors["accounts.{$i}.{$field}"] = __('Row :n: this account is kept in another currency. Choose one in the company\'s currency: invoices in any currency are posted to it at their exchange rate.', ['n' => $n]);
                 }
             }
             $warehouse = filled($row['warehouse_id'] ?? null) ? DB::table('warehouses')->find($row['warehouse_id']) : null;

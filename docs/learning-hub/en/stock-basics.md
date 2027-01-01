@@ -146,7 +146,7 @@ Stock counts don't take batch or serial items yet; enter their differences with 
 - Cancelling a count puts the books back as they were.
 - If the company has a **Stock Surplus Account** (Setup → Company → Stock), counts post surpluses (more found than in the books) there and shortages to the stock adjustment account. In the Iraqi chart these are 232682 فروقات مخزنية and 1326812 فروقات مخزنية لظروف عادية.
 
-**Opening stock.** When you start using Zanix, enter what you have with a Stock Count whose **Purpose** is **Opening Stock**, with each item's quantity and cost. The other side goes to the company's **opening stock account** (usually Opening Balance Equity).
+**Opening stock.** When you start using Zanix, enter what you have with a Stock Count whose **Purpose** is **Opening Stock**, with each item's quantity and cost. The other side goes to the company's **opening stock account** (usually Opening Balance Equity; on the Iraqi chart, 2631 الفائض المتراكم, accumulated surplus). Ask your accountant if it should go elsewhere, and change it under **Setup → Company → Stock**.
 
 ## How stock is valued
 

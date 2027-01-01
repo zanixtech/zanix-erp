@@ -79,6 +79,34 @@ class ReturnsTest extends MetadataTestCase
         $this->assertSame('70000.000', (string) $invoice->refresh()->outstanding_amount, 'Cancelling owes it again');
     }
 
+    public function test_a_return_gives_back_the_tax_its_invoice_charged_whatever_the_switch_says_now(): void
+    {
+        $tax = (int) Account::query()->where(['company_id' => $this->company->id, 'account_number' => '2140'])->value('id');
+        $taxes = ['taxes' => [['account_id' => $tax, 'rate' => '10']]];
+        $switch = fn (bool $on) => $this->company->forceFill(['taxes_enabled' => $on])->save();
+
+        $switch(true);
+        $sale = $this->sell('2', '60000', $taxes);
+        $purchase = $this->buy('2', '40000', $taxes);
+        $this->assertSame('132000.000', (string) $sale->refresh()->grand_total);
+
+        $switch(false);
+        $untaxed = $this->sell('1', '60000', $taxes);
+        $this->assertSame('60000.000', (string) $untaxed->refresh()->grand_total);
+        $return = $this->documents->submit(app(SalesInvoiceController::class)->makeReturn($sale, $this->admin), $this->admin);
+        $this->assertSame(['12000.000', '132000.000'], [(string) $return->refresh()->total_taxes, (string) $return->grand_total]);
+        $this->assertSame('12000.000', $this->gl($return)['2140']['debit']);
+        $this->assertSame('0.000', (string) $sale->refresh()->outstanding_amount);
+        $back = $this->documents->submit(app(PurchaseInvoiceController::class)->makeReturn($purchase, $this->admin), $this->admin);
+        $this->assertSame('88000.000', (string) $back->refresh()->grand_total);
+
+        // The other way round: switched on since, a sale made without tax gives none back, with a default template or not.
+        $switch(true);
+        $this->documents->create(DocType::named('tax_template'), ['template_name' => 'Sales tax', 'company_id' => $this->company->id, 'tax_type' => 'Sales', 'is_default' => true] + $taxes, $this->admin);
+        $plain = app(SalesInvoiceController::class)->makeReturn($untaxed, $this->admin);
+        $this->assertSame(['0.000', '60000.000'], [(string) $plain->refresh()->total_taxes, (string) $plain->grand_total]);
+    }
+
     public function test_a_return_of_a_partly_billed_delivery_brings_back_only_what_was_billed(): void
     {
         $delivery = $this->documents->submit($this->documents->create(DocType::named('delivery_note'), ['customer_id' => $this->customer, 'set_warehouse_id' => $this->main,
@@ -168,15 +196,15 @@ class ReturnsTest extends MetadataTestCase
         $response->assertRedirect('/next/d/sales_return/'.DB::table('sales_returns')->sole()->id); // opens the draft return
     }
 
-    private function sell(string $qty, string $rate): Document
+    private function sell(string $qty, string $rate, array $extra = []): Document
     {
-        return $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->customer, 'set_warehouse_id' => $this->main,
+        return $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), $extra + ['customer_id' => $this->customer, 'set_warehouse_id' => $this->main,
             'items' => [['item_id' => $this->fan, 'qty' => $qty, 'rate' => $rate]]], $this->admin), $this->admin);
     }
 
-    private function buy(string $qty, string $rate): Document
+    private function buy(string $qty, string $rate, array $extra = []): Document
     {
-        return $this->documents->submit($this->documents->create(DocType::named('purchase_invoice'), ['supplier_id' => $this->supplier, 'set_warehouse_id' => $this->main,
+        return $this->documents->submit($this->documents->create(DocType::named('purchase_invoice'), $extra + ['supplier_id' => $this->supplier, 'set_warehouse_id' => $this->main,
             'items' => [['item_id' => $this->fan, 'qty' => $qty, 'rate' => $rate]]], $this->admin), $this->admin);
     }
 

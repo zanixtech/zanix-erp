@@ -115,6 +115,14 @@ abstract class ReturnController extends TransactionController
         return $data;
     }
 
+    /** A return gives back the tax its invoice charged, and only that, whatever the company's switch says today. */
+    protected function isTaxed(Company $company, array $data): bool
+    {
+        $charged = filled($data['return_against_id'] ?? null) ? DB::table($this->invoiceType().'s')->where('id', $data['return_against_id'])->value('total_taxes') : null;
+
+        return $charged === null ? parent::isTaxed($company, $data) : bccomp((string) $charged, '0', 3) !== 0;
+    }
+
     protected function keepsDiscountShare(): bool
     {
         return false; // worked out from the invoice in prepare()

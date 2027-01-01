@@ -57,7 +57,9 @@ In both styles, search by name, or by number from the beginning (for example "13
 
 To add an account: **New account**, type the name and an optional number, choose the **parent group**, and choose the **root type**, which must match the parent (Asset, Liability, Equity, Income or Expense). Optionally choose an **account type** (Cash, Bank, Receivable, Payable, Tax …) and an **account currency** if the account is kept in another currency, for example a USD bank account.
 
-Zanix stops mistakes: an account can't be placed under a non-group, numbers can't repeat in a company, and a group that still holds accounts can't stop being a group.
+Zanix stops mistakes: an account can't be placed under a non-group, numbers can't repeat in a company, a group that still holds accounts can't stop being a group, and an account that is still a default (for example the company's Sales Account) can't be deleted until you choose another one there. Once an account has entries, its root type and currency stay as they are; its name, number and group can still change.
+
+The company's default accounts, and the receivable accounts of customers and territories, are kept in the **company's currency**. Invoices in any currency are posted to them at their exchange rate, so you don't need a separate customers account for USD.
 
 ## Cost centers
 
@@ -76,7 +78,7 @@ The budget applies once it is **submitted**. To change amounts, cancel it and am
 
 ## Taxes
 
-Taxes are **off** for a new company. Switch them on under **Setup → Company → Taxes Enabled**; while they are off, no taxes are added to that company's documents.
+Taxes are **off** for a new company. Switch them on under **Setup → Company → Taxes Enabled**; while they are off, no taxes are added to that company's documents. A return always follows its invoice: it gives back the tax the invoice charged, even if taxes were switched off (or on) since.
 
 - **Tax Template** (Accounting → Tax Template): a set of taxes for **Sales** or **Purchase**, each row with a **tax account**, a **rate** and a description printed on invoices. Tick **Included in Price** when your prices already include the tax: it is then taken out of the price instead of added on top, and the total stays exactly what the customer pays. Mark one template per kind as the **Default** for new documents.
 - **Item Tax Template**: different rates for some items. Iraqi sales tax only applies to some goods (for example 20% on recharge cards), so a common setup is a sales tax template with rate 0, plus an item tax template *Recharge cards 20%* set on the *Recharge cards* item group. An item uses its own item tax template if it has one, otherwise its item group's (or a group above it); variants use their template item's.

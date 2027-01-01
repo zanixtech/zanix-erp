@@ -2,6 +2,7 @@
 
 namespace App\Selling\Controllers;
 
+use App\Accounting\AccountUse;
 use App\Dashboard\HomeFigures;
 use App\Documents\DocumentUrls;
 use App\Forms\Input;
@@ -95,6 +96,8 @@ class CustomerController extends DocumentController
             $account = DB::table('accounts')->find($row['receivable_account_id'] ?? null);
             if ($account && ((int) $account->company_id !== $company || $account->is_group)) {
                 $errors["accounts.{$i}.receivable_account_id"] = __('Row :n: choose an account of that company that isn\'t a group, e.g. its Debtors account.', ['n' => $i + 1]);
+            } elseif ($account && AccountUse::isForeign((int) $account->id) && ! $this->hasAccount($data, $existing, $company, (int) $account->id)) {
+                $errors["accounts.{$i}.receivable_account_id"] = __('Row :n: this account is kept in another currency. Choose one in the company\'s currency: invoices in any currency are posted to it at their exchange rate.', ['n' => $i + 1]);
             }
         }
 
@@ -121,6 +124,13 @@ class CustomerController extends DocumentController
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /** Set before accounts in another currency were refused: on the customer already, or given by their territory. */
+    private function hasAccount(array $data, ?Document $existing, int $companyId, int $accountId): bool
+    {
+        return ($existing && DB::table('customer_accounts')->where(['parent_type' => 'customer', 'parent_id' => $existing->getKey(), 'company_id' => $companyId, 'receivable_account_id' => $accountId])->exists())
+            || (int) PartyAccounts::territory($companyId, filled($data['territory_id'] ?? null) ? (int) $data['territory_id'] : null)?->receivable_account_id === $accountId;
     }
 
     /**

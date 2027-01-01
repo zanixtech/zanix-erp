@@ -2,6 +2,7 @@
 
 namespace App\Accounting\Controllers;
 
+use App\Accounting\AccountUse;
 use App\Billing\PlanLimits;
 use App\Metadata\DocumentController;
 use App\Models\Account;
@@ -33,6 +34,10 @@ class CompanyController extends DocumentController
                 throw ValidationException::withMessages([$field => $root
                     ? __('Choose an account of this company that is not a group (:root).', ['root' => __($root)])
                     : __('Choose an account of this company that is not a group.')]);
+            }
+            // These are posted in the company's currency. One set before this rule is left alone.
+            if ($account && (int) $existing?->getAttribute($field) !== $account->id && AccountUse::isForeign($account->id)) {
+                throw ValidationException::withMessages([$field => __(':account is kept in another currency. Choose an account in the company\'s currency: invoices in any currency are posted to it at their exchange rate.', ['account' => $account->label()])]);
             }
         }
     }
