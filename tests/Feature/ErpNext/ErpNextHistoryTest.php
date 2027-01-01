@@ -18,6 +18,7 @@ class ErpNextHistoryTest extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->setBusinessClock(); // the imported fiscal years end with 2026
         ErpNextFixture::make();
         ErpNextFixture::withHistory();
     }
