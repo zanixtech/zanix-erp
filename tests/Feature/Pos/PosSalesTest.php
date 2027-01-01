@@ -105,6 +105,31 @@ class PosSalesTest extends MetadataTestCase
         $this->assertSame('8.000000', (string) DB::table('bins')->where(['item_id' => $this->fan, 'warehouse_id' => $this->main])->value('actual_qty'));
     }
 
+    public function test_the_refund_button_shows_what_the_refund_will_be(): void
+    {
+        $tax = Account::query()->where(['company_id' => $this->company->id, 'account_number' => '2140'])->value('id');
+        $this->company->forceFill(['taxes_enabled' => true])->save();
+        $this->documents->create(DocType::named('tax_template'), ['template_name' => 'Sales tax', 'company_id' => $this->company->id, 'tax_type' => 'Sales', 'is_default' => true,
+            'taxes' => [['account_id' => $tax, 'rate' => '10']]], $this->admin);
+        $url = self::HOST."/shifts/{$this->shift->id}";
+        $invoice = $this->documents->submit($this->documents->create(DocType::named('sales_invoice'), ['customer_id' => $this->profile->customer_id, 'set_warehouse_id' => $this->main,
+            'discount_amount' => '18000', 'items' => [['item_id' => $this->fan, 'qty' => '3']]], $this->admin), $this->admin); // 162,000 and 16,200 tax
+        $line = $this->getJson("{$url}/sale?number={$invoice->name}")->assertOk()->json('lines.0.invoice_detail_id');
+        $this->company->forceFill(['taxes_enabled' => false])->save(); // the sale's tax comes back all the same
+
+        $ask = fn (string $qty) => ['invoice_id' => $invoice->id, 'lines' => [['invoice_detail_id' => $line, 'qty' => $qty]]];
+        $this->postJson("{$url}/refund-quote", $ask('2'))->assertOk()->assertJsonPath('grand_total', '118800.000');
+        $this->postJson("{$url}/refund-quote", $ask('9'))->assertOk()->assertJsonPath('grand_total', '178200.000');
+        $this->postJson("{$url}/refund-quote", $ask('0'))->assertOk()->assertJsonPath('grand_total', '0.000');
+        $this->assertSame(0, DB::table('sales_returns')->count(), 'Asking saves nothing');
+        $this->postJson("{$url}/refund", $ask('2') + ['client_id' => (string) Str::uuid(), 'payment_method_id' => $this->cash])->assertOk()->assertJsonPath('grand_total', '118800.000');
+
+        // Without a receipt: today's price and today's taxes.
+        $this->company->forceFill(['taxes_enabled' => true])->save();
+        $this->postJson("{$url}/refund-quote", ['without_receipt' => true, 'lines' => [['item_id' => $this->fan, 'qty' => '1']]])->assertOk()->assertJsonPath('grand_total', '66000.000');
+        $this->postJson("{$url}/refund-quote", ['invoice_id' => 999999, 'lines' => []])->assertNotFound();
+    }
+
     public function test_only_the_cashier_uses_their_open_shift(): void
     {
         $other = app(UserManager::class)->create(['name' => 'Other', 'email' => 'other@acme.test', 'password' => 'secret-secret-1', 'is_admin' => true]);

@@ -16,7 +16,7 @@ export type TillConfig = {
     methods: { id: number; name: string; cash: boolean }[];
     decimals: number;
     currency: string;
-    urls: { catalogue: string; quote: string; checkout: string; price: string; sale: string; refund: string; customers: string; receipt: string; shift: string; offline: string; sw: string };
+    urls: { catalogue: string; quote: string; checkout: string; price: string; sale: string; refund: string; refundQuote: string; customers: string; receipt: string; shift: string; offline: string; sw: string };
     company: { name: string; taxId: string | null };
     csrf: string;
 };
@@ -58,6 +58,8 @@ export class Till {
     private version: string | null = null;
     private storeKey: string;
     private quoteTimer: ReturnType<typeof setTimeout> | undefined;
+    private returnTimer: ReturnType<typeof setTimeout> | undefined;
+    private returnAsked = 0;
     private messageTimer: ReturnType<typeof setTimeout> | undefined;
     private cardTimer: ReturnType<typeof setTimeout> | undefined;
     private timers: ReturnType<typeof setInterval>[] = [];
@@ -81,6 +83,7 @@ export class Till {
     priceCard: PriceCard | null = null;
     returnSale: ReturnSale | null = null;
     returnQty: Record<string, string> = {};
+    returnTotal: string | null = null;
     returnMethod: number | null;
     amounts: Record<number, string> = {};
     busy = false;
@@ -149,6 +152,7 @@ export class Till {
     stop() {
         this.timers.forEach(clearInterval);
         clearTimeout(this.quoteTimer);
+        clearTimeout(this.returnTimer);
         clearTimeout(this.messageTimer);
         clearTimeout(this.cardTimer);
         window.removeEventListener('online', this.wentOnline);
@@ -724,27 +728,55 @@ export class Till {
             .then((sale) => {
                 this.returnSale = sale;
                 this.returnQty = {};
+                this.requestReturnTotal();
                 this.message = null;
                 this.emit();
             })
             .catch((e: Failure) => this.say('error', e.message));
     }
-    returnTotal() {
+    /** What comes back, as the server takes it. */
+    private returnLines() {
         const sale = this.returnSale;
-        if (!sale) return 0;
-        if (sale.noReceipt) return sale.lines.reduce((s, l) => s + num(l.qty) * num(l.rate), 0);
-        return sale.lines.reduce((s, l) => s + Math.min(num(this.returnQty[l.invoice_detail_id]), num(l.returnable)) * num(l.rate), 0);
+        if (!sale) return [];
+        return sale.noReceipt
+            ? sale.lines.map((l) => ({ item_id: l.item_id, uom_id: l.uom_id ?? null, qty: String(l.qty), serial_nos: l.serials })).filter((l) => num(l.qty) > 0)
+            : sale.lines.map((l) => ({ invoice_detail_id: l.invoice_detail_id, qty: String(num(this.returnQty[l.invoice_detail_id])) })).filter((l) => num(l.qty) > 0);
+    }
+    /** The refund's exact amount (discounts and taxes of the sale), asked from the server; unknown until it answers. */
+    private requestReturnTotal() {
+        clearTimeout(this.returnTimer);
+        this.returnTotal = null;
+        const asked = ++this.returnAsked;
+        const sale = this.returnSale;
+        const lines = this.returnLines();
+        if (!sale || !lines.length) return;
+        this.returnTimer = setTimeout(() => {
+            this.call<{ grand_total: string }>('POST', this.cfg.urls.refundQuote, {
+                invoice_id: sale.noReceipt ? null : sale.id,
+                without_receipt: !!sale.noReceipt,
+                customer_id: this.cart.customer ? this.cart.customer.id : null,
+                lines,
+            })
+                .then((data) => {
+                    if (asked !== this.returnAsked || sale !== this.returnSale) return;
+                    this.returnTotal = data.grand_total;
+                    this.emit();
+                })
+                .catch(() => undefined); // The button then shows no amount; refunding says what is wrong.
+        }, 250);
     }
     /** No receipt: scan what comes back; priced at today's price, a manager approves (spec §6.4). */
     noReceipt() {
         this.mode = 'return';
         this.returnSale = { noReceipt: true, name: this.t('No receipt'), lines: [] };
+        this.requestReturnTotal();
         this.focusScan();
         this.emit();
     }
     setReturnQty(line: ReturnLine, value: string) {
         if (this.returnSale?.noReceipt) line.qty = value;
         else this.returnQty = { ...this.returnQty, [line.invoice_detail_id]: value };
+        this.requestReturnTotal();
         this.emit();
     }
     private addReturn(item: CatalogueItem, qty: number, serial?: string, unit: CatalogueUnit | null = null) {
@@ -766,6 +798,7 @@ export class Till {
         } else {
             line.qty = num(line.qty) + qty;
         }
+        this.requestReturnTotal();
         this.focusScan();
         this.emit();
     }
@@ -773,9 +806,7 @@ export class Till {
         const sale = this.returnSale;
         if (!sale) return;
         const noReceipt = !!sale.noReceipt;
-        const lines = noReceipt
-            ? sale.lines.map((l) => ({ item_id: l.item_id, uom_id: l.uom_id ?? null, qty: String(l.qty), serial_nos: l.serials })).filter((l) => num(l.qty) > 0)
-            : sale.lines.map((l) => ({ invoice_detail_id: l.invoice_detail_id, qty: String(num(this.returnQty[l.invoice_detail_id])) })).filter((l) => num(l.qty) > 0);
+        const lines = this.returnLines();
         this.call<{ grand_total: string }>('POST', this.cfg.urls.refund, {
             client_id: clientId,
             invoice_id: noReceipt ? null : sale.id,
