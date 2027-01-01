@@ -269,7 +269,7 @@ Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
 Each module below ships with its tests and its English Learning Hub page.
 
 ### 6.1 Accounting (core; cannot be uninstalled while others depend on it)
-- **Chart of accounts:** a default COA applied at setup; users can **edit it or design their own easily**.
+- **Chart of accounts:** a default COA applied at setup; users can **edit it or design their own easily**. An account with entries keeps its root type and currency; an account that is a default can't be deleted; the company's default accounts and customers' receivable accounts are in the company's currency (Aga, 2027-01-01).
 - **Multi-currency like ERPNext**, with **daily exchange rates** (IQD and USD are the main pair).
 - **Rounding: none.** Totals are **never rounded** (no IQD rounding to 250 or similar).
 - **Decimals:** all amounts are **stored exactly to 3 decimal places**. Each currency is **displayed** with its usual decimals (IQD 0, USD 2), but display never changes the saved value or totals. **Reports never round (Aga, 2026-11-24):** they show the usual decimals plus any further decimals an amount really has, up to the stored 3 (an IQD amount of 113,333.333 shows as such, not 113,333).
@@ -282,7 +282,7 @@ Each module below ships with its tests and its English Learning Hub page.
 - **Closing the year:** an admin closes a fiscal year with a **closing entry that moves the year's profit or loss to retained earnings** (like ERPNext's Period Closing Voucher). Zanix **reminds the admin when it is time to close the year**.
 - **No cancelling documents dated in a closed fiscal year.** Example: in March 2027 nobody can cancel an invoice dated December 2026 once 2026 is closed. This is **not** period locking: new entries (including corrections dated in the open year) are still allowed.
 - **Period locking: NOT wanted.** Do not build closing/locking of past periods.
-- **Taxes:** configurable tax setup, **enable/disable per company**.
+- **Taxes:** configurable tax setup, **enable/disable per company**. A return gives back the tax its invoice charged, whatever the switch says now.
   - **Tax per item or item group** (Iraqi sales tax applies only to some goods, for example 20% on recharge cards, 15% on cars and travel tickets, 10% at deluxe restaurants and hotels). Prices can be entered **including or excluding tax**.
   - **Withholding tax** on both sides, like ERPNext's Tax Withholding Category: deducted from supplier invoices/payments, and tracked when a customer withholds from what they pay (for example an oil company paying 10M IQD minus 3.3%).
   - **Tax numbers:** each company, customer and supplier stores its tax identification number (the unified number Iraq's tax office issues), printed on invoices.

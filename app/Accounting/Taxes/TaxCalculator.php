@@ -19,12 +19,13 @@ class TaxCalculator
     /**
      * @param  list<array{item_id?: ?int, amount: string}>  $lines  line amounts as entered (quantity × rate)
      * @param  list<array{account_id: int, rate: string, description?: ?string, included_in_price?: bool}>  $taxes
+     * @param  bool|null  $taxed  whether taxes apply; null: as the company's switch says (a return follows its invoice instead)
      * @return array{lines: list<array{net_amount: string, rates: array<int, string>}>, taxes: list<array{account_id: int, rate: string, description: ?string, included_in_price: bool, tax_amount: string}>, net_total: string, total_taxes: string, grand_total: string}
      */
-    public function compute(Company $company, array $lines, array $taxes): array
+    public function compute(Company $company, array $lines, array $taxes, ?bool $taxed = null): array
     {
         $gross = array_reduce($lines, fn (string $s, array $l) => bcadd($s, (string) $l['amount'], 3), '0');
-        if (! $company->taxes_enabled || $taxes === []) {
+        if (! ($taxed ?? $company->taxes_enabled) || $taxes === []) {
             return ['lines' => array_map(fn ($l) => ['net_amount' => bcadd((string) $l['amount'], '0', 3), 'rates' => []], $lines),
                 'taxes' => [], 'net_total' => $gross, 'total_taxes' => '0.000', 'grand_total' => $gross];
         }

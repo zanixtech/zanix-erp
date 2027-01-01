@@ -4,6 +4,7 @@
     "format": "flat",
     "roles": {
         "retained_earnings": "2631",
+        "opening_balance": "2631",
         "accumulated_deficit": "2632",
         "partner_capital_group": "2611",
         "equity_root": "26",

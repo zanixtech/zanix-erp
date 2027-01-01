@@ -2,6 +2,7 @@
 
 namespace App\Accounting;
 
+use App\Accounting\Taxes\TaxCalculator;
 use App\Models\Account;
 use App\Models\Company;
 use App\Models\Document;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 class GeneralLedger
 {
-    public function __construct(private readonly FiscalYears $fiscalYears) {}
+    public function __construct(private readonly FiscalYears $fiscalYears, private readonly ExchangeRates $rates) {}
 
     /**
      * @param  list<array{account_id: int, debit?: string, credit?: string, debit_in_account_currency?: string,
@@ -51,6 +52,7 @@ class GeneralLedger
 
         foreach ($lines as $line) {
             $account = $accounts->get($line['account_id']);
+            $line = $this->inAccountCurrency($line, $account, $company, $voucher, $postingDate);
             GlEntry::query()->create([
                 'company_id' => $companyId,
                 'posting_date' => $postingDate,
@@ -73,6 +75,25 @@ class GeneralLedger
                 'created_by' => $user?->id,
             ]);
         }
+    }
+
+    /**
+     * A line given only in the company's currency, on an account kept in
+     * another one: its amount in the account's currency, at the document's own
+     * rate when it is in that currency, else at the day's. Without this,
+     * dinars would be written down as dollars.
+     */
+    private function inAccountCurrency(array $line, Account $account, Company $company, Document $voucher, string $date): array
+    {
+        $currency = (int) ($account->account_currency_id ?: $company->default_currency_id);
+        if ($currency === (int) $company->default_currency_id || isset($line['debit_in_account_currency']) || isset($line['credit_in_account_currency'])) {
+            return $line;
+        }
+        $own = (int) $voucher->getAttribute('currency_id') === $currency ? (string) $voucher->getAttribute('conversion_rate') : '';
+        $rate = $own !== '' && bccomp($own, '0', 9) > 0 ? $own : $this->rates->rate($company->id, $currency, (int) $company->default_currency_id, $date, 'accounts')['rate'];
+        $convert = fn (string $amount) => TaxCalculator::round(bcdiv($amount, $rate, 12));
+
+        return ['debit_in_account_currency' => $convert((string) ($line['debit'] ?? '0')), 'credit_in_account_currency' => $convert((string) ($line['credit'] ?? '0')), 'exchange_rate' => $rate] + $line;
     }
 
     /** Reverses everything a document posted (spec §6.1: reversed, never deleted). */
