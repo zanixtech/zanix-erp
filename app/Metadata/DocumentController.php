@@ -192,6 +192,63 @@ abstract class DocumentController
         return [];
     }
 
+    /**
+     * The name of this doc type's own form design in the React screens (the sales invoice), or null for the
+     * generic form. Either way the fields, their words and who sees them come from the metadata.
+     */
+    public function screen(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * What that design needs besides the form's values: what stays the same while typing (screenProps),
+     * and what follows the values, as prepare() left them (screenInfo).
+     *
+     * @return array<string, mixed>
+     */
+    public function screenProps(User $user, ?Document $document): array
+    {
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function screenInfo(array $data, User $user, ?Document $document = null): array
+    {
+        return [];
+    }
+
+    /**
+     * The options on this doc type's own "My form" page, by part: the fields each one shows, and the field
+     * whose default it can start with. Without any, "My form" is the generic list of fields.
+     *
+     * @return list<array{title: string, options: list<array{key: string, label: string, help?: string, fields: list<string>, start?: string, always?: bool, simple?: bool}>}>
+     */
+    public function personalForm(): array
+    {
+        return [];
+    }
+
+    /** @return list<string> optional fields the form can't do without, whatever a user hid */
+    public function alwaysShown(): array
+    {
+        return [];
+    }
+
+    /**
+     * A recurring document's copy, before it is made: dates that hang on the document's date move with it.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function copiedTo(string $from, string $to, array $data): array
+    {
+        return $data;
+    }
+
     /** @return list<DocumentAction> extra buttons on the document page */
     public function actions(): array
     {

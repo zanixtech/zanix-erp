@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Permissions\SecurityLog;
 use App\Printing\Money;
 use App\Support\Decimal;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -83,9 +84,10 @@ class Approvals
     /**
      * What on this document needs a manager's approval.
      *
+     * @param  Collection<int, object>|null  $rows  its lines, for a document that isn't saved yet
      * @return list<string>
      */
-    public function needed(Document $document, User $user): array
+    public function needed(Document $document, User $user, ?Collection $rows = null): array
     {
         $type = $document->docType()->name;
         $reasons = [];
@@ -96,12 +98,19 @@ class Approvals
         $referral = bccomp((string) ($document->total ?? '0'), '0', 3) > 0 && bccomp($whole, '0', 3) > 0
             ? bcdiv(bcmul($whole, '100', 9), (string) $document->total, 9) : '0';
         if ($limit !== null && $type !== 'sales_return') {
-            foreach (app(DocumentService::class)->rows($document, 'items')->values() as $i => $row) {
+            foreach (($rows ?? app(DocumentService::class)->rows($document, 'items'))->values() as $i => $row) {
                 if (! empty($row->is_free_item)) {
                     continue; // given by a pricing rule
                 }
                 // A pricing rule's discount is the company's own offer; only what the user adds on top counts.
-                $discount = bcadd(bcsub($this->discount($row), (string) ($row->rule_discount ?? '0'), 9), $referral, 9);
+                $discount = bcsub($this->discount($row), (string) ($row->rule_discount ?? '0') ?: '0', 9);
+                // Goods the user gives free on the line are a discount too: 1 free with 9 sold is 10% off.
+                $free = self::freeStockQty($row);
+                $sold = (string) ($row->stock_qty ?? '0') ?: '0';
+                if (bccomp($free, '0', 6) > 0 && bccomp($sold, '0', 6) > 0) {
+                    $discount = bcsub('100', bcdiv(bcmul(bcsub('100', $discount, 9), $sold, 12), bcadd($sold, $free, 6), 9), 9);
+                }
+                $discount = bcadd($discount, $referral, 9);
                 if (bccomp($discount, $limit, 3) > 0) {
                     $reasons[] = __('Row :n: a :discount% discount is more than your :limit% limit.', ['n' => $i + 1, 'discount' => self::pct($discount), 'limit' => self::pct($limit)]);
                 }
@@ -120,6 +129,19 @@ class Approvals
         }
 
         return $reasons;
+    }
+
+    /** What a line gives free by hand, in the item's stock unit. */
+    public static function freeStockQty(object $row): string
+    {
+        if (! Decimal::is($row->free_qty ?? null) || bccomp((string) $row->free_qty, '0', 6) <= 0) {
+            return '0';
+        }
+        $uom = ($row->free_uom_id ?? null) ?: ($row->uom_id ?? null);
+        $factor = (int) $uom === (int) ($row->uom_id ?? 0) ? (string) ($row->conversion_factor ?? '1')
+            : (string) (DB::table('item_uoms')->where(['parent_type' => 'item', 'parent_id' => $row->item_id, 'uom_id' => $uom])->value('conversion_factor') ?? '1');
+
+        return bcmul((string) $row->free_qty, $factor ?: '1', 6);
     }
 
     /** Cash a refund pays back: what the invoice still owes is lowered first (ReturnController::onSubmit). */

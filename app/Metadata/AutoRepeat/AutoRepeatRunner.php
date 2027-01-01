@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\RecurringDocumentFailed;
 use App\Support\ErrorReference;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -75,6 +76,10 @@ class AutoRepeatRunner
         foreach ($docType->tableFields() as $table) {
             $data[$table->fieldname] = $this->documents->rows($source, $table->fieldname)
                 ->map(fn ($row) => Arr::except($row->getAttributes(), ['id', 'parent_type', 'parent_id', 'parent_field', 'idx', 'created_at', 'updated_at']))->all();
+        }
+
+        if (filled($from = $source->getAttribute($docType->date_field))) {
+            $data = $docType->controllerInstance()->copiedTo(Carbon::parse($from)->toDateString(), $date, $data);
         }
 
         $previous = Auth::guard('web')->user();

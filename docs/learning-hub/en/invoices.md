@@ -8,47 +8,80 @@ screens: [d/sales_invoice, d/purchase_invoice, d/payment_terms_template]
 
 ## Sales Invoice
 
-**Selling → Sales Invoice → New.** Choose the **customer** and add the items with their quantities. Then **Save**: Zanix fills in the rest, and you can check it before you **Submit**.
+**Selling → Sales Invoice → New.** Work from top to bottom: the customer, the items, the payment. The dark bar at the bottom always shows the **total**, what is **paid now** and what is **left to pay**. Press **1. Save** to keep a draft, check it, then **2. Submit** to post it.
 
-- **Prices** come from the price list: the customer's, or *Standard Selling*. The **Rate** is the price of one unit after the line's discount, and fills in as soon as the item is chosen; **Amount** is Qty × Rate. For a discount, type a **Discount (%)** or a **Discount per Unit** (an amount off the price of one unit), or type the **Rate** yourself: each takes the place of the others. When the rate stays empty, the text under it says why, for example that the item only has a price in *Standard Buying*. The **pencil** opens the line's other details (warehouse, accounts, serial numbers); most sales don't need it. Quantities can be in any of the item's units (for example 2 cartons).
-- **Currency:** the invoice is in the price list's currency unless you choose another. For a currency other than the company's, the **exchange rate** is your rate for the day (change it on the invoice if needed); the accounts are posted in the company's currency.
+1. **Customer.** Type a name or phone number. Under it you see what they already owe and how much of it is late. Check the **date** and the **currency**.
+2. **Items.** Scan a barcode or type an item's name, and choose it. Scanning the same item again adds one to its quantity. Each line shows what is in stock.
+3. **Payment.** Say whether they pay now, and when the rest is due.
+
+More about the lines:
+
+- **Prices** come from the price list: the customer's, or *Standard Selling*. You can type another price. When there is none, the text under the box says why, for example that the item only has a price in *Standard Buying*. **Total** is the quantity times the price after discount.
+- **Discount:** type a percent, or an amount off the price of **one unit**; the other box follows. An item without a price in the price list can't take a discount: type its price with the discount already taken off.
+- **Free:** how many you give free on top of the quantity sold. They leave stock and aren't charged. For an item with several units you can choose the unit of the free ones. Free goods count as a discount against your limit. For items with serial numbers, add the free one on a line of its own with a 100% discount.
+- **Unit:** any of the item's units, for example 2 cartons.
+- The **pencil** opens the line's other details (warehouse, accounts, serial numbers). Most sales don't need it.
+
+Under **More options**:
+
+- **Goods leave from:** the warehouse. Left empty, it is the customer's territory's, or the item's default for the company.
+- **Price list**, **sales person** and a **note** printed on the invoice.
+- **Update Stock** (on by default): the invoice also takes the goods out of the warehouse and posts what they cost. A **product bundle** takes its component items out of stock. Services just appear on the invoice.
 - **Taxes:** when the company has taxes switched on, the default sales tax template is filled in. Items with their own tax rates (for example recharge cards at 20%) are taxed at those rates. You can change the rates on one invoice without changing the template.
-- **Payment terms:** the customer's terms (or those you choose) make the **payment schedule** and the **due date**, for example half now and half in 30 days. Without terms the invoice is due on its date, or on the due date you enter.
-- **Update Stock** (on by default): the invoice also takes the goods out of the **warehouse** (set it above the table, per row, or as the item's default for the company) and posts what they cost. A **product bundle** takes its component items out of stock. Items that don't keep stock, such as services, just appear on the invoice.
 
-When you submit, the customer owes the **grand total** (the **Outstanding** amount, which payments will reduce), the sale goes to the sales account (the item's for this company, or the company's), taxes go to their accounts, and the stock and its cost leave the warehouse. The invoice shows **Unpaid**. Cancelling reverses everything.
+For a currency other than the company's, the **exchange rate** is your rate for the day (change it on the invoice if needed); the accounts are posted in the company's currency.
 
-### Paid now
+**Accounting details** is filled in by Zanix. If you may open the General Ledger, it also shows the entries the invoice will post. The **Account for goods given free** is where the cost of free goods goes; empty, it goes with the cost of goods sold.
 
-When the customer pays on the spot, choose how under **Paid Now → Paid With** (for example Cash or FIB) before you submit. Zanix makes and submits the **Payment** by itself, and the invoice shows **Paid**. To take only part now, type the **Amount Paid Now**; the rest stays owed. If you type an amount and leave **Paid With** empty, the money goes to the customer's territory's **Cash Payment Method**. The payment is a normal Payment (it shows which invoice made it), so reports and the cash account are the same as when you enter it yourself. Cancelling the invoice cancels its payment too. What is paid now doesn't count against the customer's credit limit.
+When you submit, the customer owes what is left to pay, the sale goes to the sales account (the item's for this company, or the company's), taxes go to their accounts, and the stock and its cost leave the warehouse. Cancelling reverses everything.
 
-Purchase invoices have the same option for paying a supplier at once. The method must be in the invoice's currency.
+### Choose what your invoice shows
 
-### Instalment sales
+Press **Change this form** at the top of an invoice. Switch off what you don't use and choose what new invoices start with, for example your warehouse or *Cash*. It changes the form for you only. **Use the simple form** keeps just the essentials.
 
-To sell on instalments (for example a 1,200,000 IQD fridge with 200,000 now and 10 monthly payments of 100,000), fill **Instalments** on the invoice: the number of **Monthly Instalments**, the **Down Payment**, and optionally when the **First Instalment** is due (empty: a month after the invoice). The payment schedule becomes the down payment today and one payment a month; amounts are rounded to the currency and the last one takes the rest. With **Paid Now**, the down payment is taken at once.
+### Paid now or later
 
-Three days before each instalment, the people who handle payments are reminded in Zanix and on Telegram, with the customer's phone number. The customer is emailed too when they have an email address and your email is set up (untick **Email the Customer** to stop that). Payments settle the oldest instalments first. **Reports → Late Payers** lists customers with instalments past due: how many, how much, the oldest due date and how many days late.
+**Are they paying now?**
+
+- **Yes, all of it:** choose the payment method, for example Cash or FIB. When you submit, Zanix makes the **Payment** by itself and the invoice shows **Paid**.
+- **Yes, part of it:** type the amount; the rest stays owed.
+- **No, later:** the whole invoice stays owed.
+
+The payment is a normal Payment (it shows which invoice made it), so reports and the cash account are the same as when you enter it yourself. Cancelling the invoice cancels its payment too. What is paid now doesn't count against the customer's credit limit. The method must be in the invoice's currency.
+
+**When will they pay?** By their usual terms (if the customer has payment terms), **In 7 days**, **In 30 days**, **On a date**, or **In parts**.
+
+Purchase invoices have **Paid Now → Paid With** for paying a supplier at once.
+
+### Selling in parts (instalments)
+
+Choose **In parts** to sell, for example, a 1,200,000 IQD fridge with 200,000 now and 10 monthly payments of 100,000:
+
+1. Choose **Yes, part of it** and type 200,000.
+2. Choose **In parts**. Type **10** under **Equal monthly payments**, check the date of the first one, and press **Fill in the payments**.
+3. Change any date or amount, or add and remove payments. They must add up to what is left to pay; the text under them says how much is missing.
+
+Three days before each payment, the people who handle payments are reminded in Zanix and on Telegram, with the customer's phone number. The customer is emailed too when they have an email address, your email is set up and **Email the customer before each payment is due** is ticked. Payments settle the oldest parts first. **Reports → Late Payers** lists customers with payments past due: how many, how much, the oldest due date and how many days late.
 
 ### Van sales
 
 A sales van is a warehouse that sells from its own stock. Open the van's warehouse (or create one) and tick **Sales Van**; fill in the **Sales Rep**, the warehouse it **Loads From**, and **Cash Collected With**: a payment method on the van's own cash account (for example *Van 1 Cash*, on an account like *Cash - Van 1*). Restrict the rep to the van's warehouse under **Users → Restrictions**, so their invoices use it.
 
 - **Load van** (on the van) opens a stock transfer from its warehouse into the van: add the items and submit.
-- The rep sells with normal sales invoices from the van; the goods always leave the van's stock. When the customer pays on the spot, choose the van's cash method under **Paid Now**; later collections are Payments with the same method.
+- The rep sells with normal sales invoices from the van; the goods always leave the van's stock. When the customer pays on the spot, choose the van's cash method as the payment method; later collections are Payments with the same method.
 - At the end of the day, **Unload van** makes a draft transfer of everything left back to its warehouse, and **Hand in cash** makes a draft journal entry moving the van's cash to the main cash or bank. Submit them when the goods and money are counted.
 
 **Reports → Van Sales** shows a van's day per item (opening, loaded, sold, returned by customers, unloaded, adjusted, closing), its sales, the cash collected and the cash it still holds. Routes, visit plans and GPS will come with the mobile app.
 
 ### Sales commission
 
-Add your salespeople under **Selling → Sales Person**, each with their **Commission (%)**, and choose each customer's usual **Sales Person**. A sales invoice starts with the customer's salesperson and their rate; change either under **Sales Commission** on the invoice. The invoice shows the **Commission**: the rate times its net total (before taxes), in the company's currency. If you change the salesperson after the rate was filled in, the rate stays as it was: clear **Commission (%)** and save to take the new salesperson's rate.
+Add your salespeople under **Selling → Sales Person**, each with their **Commission (%)**, and choose each customer's usual **Sales Person**. A sales invoice starts with the customer's salesperson and their rate; change either under **More options** on the invoice. The invoice shows the **Commission**: the rate times its net total (before taxes), in the company's currency. If you change the salesperson after the rate was filled in, the rate stays as it was: clear **Commission (%)** and save to take the new salesperson's rate.
 
 **Reports → Sales Commission** lists, per salesperson and period, their invoices, net sales, returns (which take their share of the commission back) and the commission. Switch on **Only invoices fully paid** to pay commission on collected sales only. Pay it through payroll or a journal entry.
 
 ### Discount on the whole invoice
 
-Quotations, orders, delivery notes and sales invoices have **Discount (%)** and **Discount Amount** under the items: a discount off the whole document, before taxes, spread over the lines. Leave both empty to take the territory's usual discount. An invoice made from an order keeps the order's discount (an amount in proportion to what is billed). It counts against a role's maximum discount like a line discount. When the territory has a discount account, the invoice shows it as **Discount Account** and books the sale at its full amount with the discount apart; a return takes back its share the same way.
+Quotations, orders and delivery notes have **Discount (%)** and **Discount Amount** under the items, and sales invoices have **Discount on the whole invoice**: a discount off the whole document, before taxes, spread over the lines. Leave both empty to take the territory's usual discount. An invoice made from an order keeps the order's discount (an amount in proportion to what is billed). It counts against a role's maximum discount like a line discount. When the territory has a discount account, the invoice shows it as **Discount Account** and books the sale at its full amount with the discount apart; a return takes back its share the same way.
 
 ### Territories
 
@@ -115,7 +148,7 @@ Some sales need a manager's approval before they can be submitted:
 - a sales order or invoice that would take the customer over their **credit limit** for the company (set on the customer, under Credit Limits; what they already owe counts);
 - a return that **refunds** money.
 
-Zanix says which rule was passed. A manager types their PIN in **Manager PIN** under *Manager Approval*, then save and submit. The manager's name is kept on the document (the PIN never is) and the approval goes into the security log. Managers approve their own sales without a PIN.
+Zanix says which rule was passed. A manager types their PIN in **Manager PIN** (on a sales invoice, beside **Approve** above the dark bar), then save and submit. The manager's name is kept on the document (the PIN never is) and the approval goes into the security log. On a sales invoice, the approval is for the invoice the manager saw: changing the customer, an item, a discount or the payment asks again. Managers approve their own sales without a PIN.
 
 When an invoice sells an item for less than its current cost, Zanix warns you (**Selling below cost**) but lets you go on.
 

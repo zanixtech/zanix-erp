@@ -13,13 +13,18 @@ type Props = {
     id: string;
     field: DocFieldDef;
     value: DocValue;
-    onChange: (value: DocValue) => void;
+    /** For a link, also the chosen record's name. */
+    onChange: (value: DocValue, label?: string) => void;
     disabled: boolean;
     invalid?: boolean;
     /** For link fields (and fields whose choices the doc type lists): where to search, and the chosen record's title. */
     search?: ChoiceSearch;
     linkLabel?: string;
     compact?: boolean;
+    /** Shown while it is empty. */
+    placeholder?: string;
+    /** The box's own classes, for a screen with its own design. */
+    look?: string;
 };
 
 /**
@@ -27,7 +32,7 @@ type Props = {
  * metadata field type. The value is kept as typed; DocumentService checks
  * and converts it on save, with the same messages as everywhere else.
  */
-export default function DocInput({ id, field, value, onChange, disabled, invalid, search, linkLabel, compact }: Props) {
+export default function DocInput({ id, field, value, onChange, disabled, invalid, search, linkLabel, compact, placeholder, look }: Props) {
     const t = useT();
     const text = value === null || value === undefined || typeof value === 'boolean' ? '' : String(value);
     const common = {
@@ -35,12 +40,13 @@ export default function DocInput({ id, field, value, onChange, disabled, invalid
         disabled,
         'aria-invalid': invalid || undefined,
         'aria-label': compact ? field.label : undefined,
-        className: `${control} ${invalid ? 'border-zanix-red' : ''}`,
+        placeholder,
+        className: `${look ?? control} ${invalid ? '!border-zanix-red' : ''}`,
     };
 
     // Text whose choices the doc type lists (a payment's open invoices): the same dropdown, keeping the chosen text.
     if (field.listed && search && field.type !== 'link') {
-        return <LinkInput {...common} value={text} label={linkLabel} search={search} onChange={(v) => onChange(v)} />;
+        return <LinkInput {...common} value={text} label={linkLabel} search={search} onChange={onChange} />;
     }
 
     switch (field.type) {
@@ -81,7 +87,7 @@ export default function DocInput({ id, field, value, onChange, disabled, invalid
             );
         case 'link':
             return search ? (
-                <LinkInput {...common} value={text} label={linkLabel} search={search} onChange={(v) => onChange(v)} />
+                <LinkInput {...common} value={text} label={linkLabel} search={search} onChange={onChange} />
             ) : (
                 <input {...common} value={linkLabel ?? text} readOnly />
             );
@@ -110,6 +116,7 @@ function LinkInput({
     onChange,
     disabled,
     className,
+    placeholder,
     ...aria
 }: {
     id: string;
@@ -119,6 +126,7 @@ function LinkInput({
     onChange: (value: string | null, label?: string) => void;
     disabled: boolean;
     className: string;
+    placeholder?: string;
     'aria-invalid'?: boolean;
     'aria-label'?: string;
 }) {
@@ -186,7 +194,7 @@ function LinkInput({
     const choose = (option: Option | null) => {
         close();
         setChosen(option?.display ?? option?.label);
-        onChange(option?.value ?? null);
+        onChange(option?.value ?? null, option?.display ?? option?.label);
     };
     const shown = value ? (chosen ?? value) : '';
     // "Clear" first when there is a value, then what was found; arrows move through all of them.
@@ -272,7 +280,7 @@ function LinkInput({
                 aria-activedescendant={open && active >= 0 && active < entries.length ? optionId(active) : undefined}
                 disabled={disabled}
                 className={className}
-                placeholder={shown || t('Search…')}
+                placeholder={shown || (placeholder ?? t('Search…'))}
                 value={open ? query : shown}
                 onFocus={() => {
                     window.clearTimeout(closing.current);

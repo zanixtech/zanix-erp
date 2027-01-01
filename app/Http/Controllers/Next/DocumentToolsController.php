@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Next;
 use App\Attachments\AttachmentService;
 use App\Audit\Activity;
 use App\Audit\AuditTrail;
+use App\Documents\FormLayout;
 use App\Jobs\SendDocumentEmail;
 use App\Messaging\EmailNotConfigured;
 use App\Messaging\EmailSettings;
 use App\Metadata\DefaultScope;
 use App\Metadata\FieldDefaults;
+use App\Metadata\LinkOptions;
 use App\Metadata\UserFormPreferences;
 use App\Models\Attachment;
 use App\Models\DocType;
@@ -17,6 +19,7 @@ use App\Models\Document;
 use App\Models\Language;
 use App\Models\PrintFormat;
 use App\Models\User;
+use App\Navigation\SidebarLayout;
 use App\Notices\Notice;
 use App\Permissions\PermissionDenied;
 use App\Permissions\Permissions;
@@ -28,6 +31,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 /**
  * The tools around a document:
@@ -185,6 +190,43 @@ final class DocumentToolsController
             'phone' => $phone,
             'message' => $data['message'],
             'fileName' => Str::slug($docType->displayLabel().' '.$document->title()).'.pdf',
+        ]);
+    }
+
+    /** "My form" as a page of switches, for a doc type with its own form design (DocumentController::personalForm). */
+    public function myFormPage(Request $request, string $subdomain, string $doctype): Response
+    {
+        $docType = $this->docType($doctype);
+        $controller = $docType->controllerInstance();
+        $parts = $controller->personalForm();
+        abort_if($parts === [], 404);
+        /** @var User $user */
+        $user = $request->user();
+        $this->authorize($user, $docType, PermissionType::Read);
+
+        $hidden = app(UserFormPreferences::class)->hiddenFields($user, $docType);
+        $own = app(FieldDefaults::class)->at($docType, DefaultScope::User, $user->id);
+        $links = app(LinkOptions::class);
+
+        return Inertia::render('Documents/MyForm', [
+            'docType' => ['name' => $docType->name, 'label' => $docType->displayLabel(), 'module' => SidebarLayout::label(SidebarLayout::moduleOf($docType))],
+            'parts' => array_map(fn (array $part) => ['title' => $part['title'], 'options' => array_values(array_filter(array_map(function (array $option) use ($docType, $hidden, $own, $links) {
+                // Hidden for everyone by an administrator ("Customize form"): nothing to switch on.
+                $first = str_contains($option['fields'][0], '.') ? null : $docType->field($option['fields'][0]);
+                if ($first?->is_hidden) {
+                    return null;
+                }
+                $start = isset($option['start']) ? $docType->field($option['start']) : null;
+                $value = $start ? ($own[$start->fieldname] ?? null) : null;
+
+                return ['key' => $option['key'], 'label' => $option['label'], 'help' => $option['help'] ?? null, 'fields' => $option['fields'], 'always' => $option['always'] ?? false, 'simple' => $option['simple'] ?? false,
+                    'on' => ($option['always'] ?? false) || ! in_array($option['fields'][0], $hidden, true),
+                    'start' => $start ? ['field' => ['required' => false] + FormLayout::field($start), 'value' => $value,
+                        'label' => $value !== null && $start->linkTarget() ? $links->label((string) $start->linkTarget(), $value) : null] : null];
+            }, $part['options'])))], $parts),
+            'hidden' => $hidden,
+            'company' => $user->currentCompany()?->id,
+            'taxesOff' => $user->currentCompany()?->taxes_enabled === false,
         ]);
     }
 

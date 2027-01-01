@@ -23,7 +23,11 @@ class UserFormPreferences
     public function setHiddenFields(User $user, DocType $docType, array $fieldnames): void
     {
         foreach ($fieldnames as $fieldname) {
-            $field = $docType->field($fieldname);
+            // "items.free_qty": a column of one of the form's tables.
+            [$table, $column] = str_contains($fieldname, '.') ? explode('.', $fieldname, 2) : [null, $fieldname];
+            $tableField = $table === null ? null : $docType->field($table);
+            $owner = $table === null ? $docType : ($tableField?->fieldtype === FieldType::Table ? $docType->childDocType($tableField) : null);
+            $field = $owner?->field($column);
 
             if (! $field || ! $field->fieldtype->hasColumn()) {
                 throw ValidationException::withMessages([

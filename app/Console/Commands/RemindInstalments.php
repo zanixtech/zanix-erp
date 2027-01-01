@@ -33,7 +33,11 @@ class RemindInstalments extends Command
             ->each(fn (Tenant $tenant) => $tenant->run(function () use ($permissions, $mailer, $until) {
                 $due = DB::table('payment_schedules as s')->join('sales_invoices as i', fn ($j) => $j->on('i.id', '=', 's.parent_id')->where('s.parent_type', 'sales_invoice'))
                     ->join('customers as c', 'c.id', '=', 'i.customer_id')
-                    ->where('i.docstatus', 1)->where('i.instalment_count', '>', 0)->where('s.outstanding', '>', 0)->whereNull('s.reminded_at')
+                    ->where('i.docstatus', 1)
+                    // Monthly instalments, and payments planned one by one.
+                    ->where(fn ($q) => $q->where('i.instalment_count', '>', 0)
+                        ->orWhereExists(fn ($p) => $p->from('planned_payments as p')->whereColumn('p.parent_id', 'i.id')->where('p.parent_type', 'sales_invoice')))
+                    ->where('s.outstanding', '>', 0)->whereNull('s.reminded_at')
                     ->whereBetween('s.due_date', [now()->toDateString(), $until])->orderBy('s.due_date')
                     ->get(['s.id', 's.due_date', 's.outstanding', 'i.name as invoice', 'i.company_id', 'i.currency_id', 'i.remind_customer', 'c.customer_name', 'c.phone', 'c.email']);
                 if ($due->isEmpty()) {

@@ -15,6 +15,8 @@ Open any new or existing record and click **My form** at the top right. The sett
 - **Hide fields.** Tick the optional fields you never use and they disappear from the form for you. Required fields (marked with a red star) can't be hidden, because the record can't be saved without them.
 - **My default values.** Fill in values you use most of the time. They're entered for you whenever you create a new record. Example: a cashier who always sells from the "Shop" warehouse sets it as their default warehouse.
 
+The **sales invoice** has a page of its own for this: press **Change this form** on an invoice (see *Sales and purchase invoices*).
+
 Where a default comes from, from strongest to weakest:
 
 1. Your own default (My form)

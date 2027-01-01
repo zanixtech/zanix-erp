@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -98,7 +99,7 @@ class DocType extends Model
 
     public function childDocType(DocField $tableField): self
     {
-        return static::named((string) $tableField->options);
+        return static::byName((string) $tableField->options) ?? throw (new ModelNotFoundException)->setModel(static::class);
     }
 
     /** The doc type's business rules, or a controller that does nothing. */
