@@ -46,6 +46,9 @@ use Inertia\Response;
  */
 final class DocumentFormController
 {
+    /** The most link fields loaded ahead for one form. */
+    private const AHEAD = 60;
+
     public function __construct(private readonly DocumentService $documents, private readonly Permissions $permissions) {}
 
     public function create(Request $request, string $subdomain, string $doctype): Response
@@ -229,6 +232,43 @@ final class DocumentFormController
 
         return response()->json(collect(app(LinkOptions::class)->search((string) $link->linkTarget(), (string) $request->query('q'), $filters))
             ->map(fn ($label, $value) => ['value' => (string) $value, 'label' => (string) $label])->values());
+    }
+
+    /**
+     * The first choices of many link fields in one go, loaded ahead when a form opens so its lists
+     * are there on the first click. "customer_id", or "items.item_id" for a table's column; a field
+     * whose choices the doc type lists itself is left out.
+     */
+    public function linksAhead(Request $request, string $subdomain, string $doctype): JsonResponse
+    {
+        [$docType] = $this->open($request, $doctype, PermissionType::Read);
+        $values = (array) $request->query('values', []);
+        $listed = $docType->controllerInstance()->optionFields();
+        $links = app(LinkOptions::class);
+        $searched = $answer = [];
+
+        foreach (array_slice(array_filter((array) $request->query('fields', []), 'is_string'), 0, self::AHEAD) as $path) {
+            [$table, $name] = str_contains($path, '.') ? explode('.', $path, 2) : [null, $path];
+            $tableField = $table === null ? null : $docType->field($table);
+            if ($table !== null && $tableField?->fieldtype !== FieldType::Table) {
+                continue;
+            }
+            $field = ($tableField ? $docType->childDocType($tableField) : $docType)->field($name);
+            if ($field?->fieldtype !== FieldType::Link || in_array($path, $listed, true)) {
+                continue;
+            }
+            $target = (string) $field->linkTarget();
+            $filters = $field->resolvedLinkFilters(fn (string $of) => $values[$of] ?? null);
+            // The same list (cost centers on the document and on its rows) is looked up once.
+            $answer[$path] = $searched[$target.json_encode($filters)] ??= (function () use ($links, $target, $filters) {
+                $options = $links->search($target, null, $filters);
+
+                return ['options' => collect($options)->map(fn ($label, $value) => ['value' => (string) $value, 'label' => (string) $label])->values()->all(),
+                    'whole' => $links->isWhole($target, $options)];
+            })();
+        }
+
+        return response()->json((object) $answer);
     }
 
     /**

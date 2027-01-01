@@ -129,6 +129,13 @@ class DocField extends Model
         return $filters;
     }
 
+    /** @return list<string> the other fields this link's choices depend on ("$company_id"): the screen asks again when one changes */
+    public function linkFilterFields(): array
+    {
+        return collect($this->link_filters ?? [])->filter(fn ($value) => is_string($value) && str_starts_with($value, '$'))
+            ->map(fn (string $value) => substr($value, 1))->unique()->values()->all();
+    }
+
     /** Required fields are always shown; only optional ones can be hidden (spec §4.2). */
     public function canBeHidden(): bool
     {

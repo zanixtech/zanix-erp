@@ -74,6 +74,8 @@ export type DocFieldDef = {
     maxLength?: number;
     options?: Option[];
     link?: string;
+    /** The other fields a link's choices depend on, e.g. "company_id". */
+    needs?: string[];
     /** Filled from the record another link points at, e.g. "customer_id.territory_id". */
     fetchFrom?: string;
     translatable?: boolean;

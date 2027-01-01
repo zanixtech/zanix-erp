@@ -1,7 +1,8 @@
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import type { ChoiceSearch } from '../lib/choices';
 import { useT } from '../lib/i18n';
-import type { DocFieldDef, Found, Option, SharedProps } from '../lib/types';
+import type { DocFieldDef, Option, SharedProps } from '../lib/types';
 import DocInput, { control, type DocValue } from './DocInput';
 import { Dialog } from './ui';
 
@@ -217,7 +218,7 @@ export function WhatsAppDialog({ info, title, base, onClose }: { info: SendInfo[
 }
 
 /** "My form": each user hides optional fields and sets their own defaults (spec §4.2). */
-export function MyFormDialog({ info, docLabel, url, search, onClose }: { info: MyFormInfo; docLabel: string; url: string; search: (field: string) => (q: string) => Promise<Found>; onClose: () => void }) {
+export function MyFormDialog({ info, docLabel, url, search, onClose }: { info: MyFormInfo; docLabel: string; url: string; search: (field: DocFieldDef) => ChoiceSearch; onClose: () => void }) {
     const t = useT();
     const [hidden, setHidden] = useState<string[]>(info.hidden);
     const [defaults, setDefaults] = useState<Record<string, DocValue>>(
@@ -267,7 +268,7 @@ export function MyFormDialog({ info, docLabel, url, search, onClose }: { info: M
                                         value={defaults[f.name]}
                                         onChange={(v) => setDefaults({ ...defaults, [f.name]: v })}
                                         disabled={false}
-                                        search={f.type === 'link' ? search(f.name) : undefined}
+                                        search={f.type === 'link' ? search(f) : undefined}
                                     />
                                 </div>
                             ))}

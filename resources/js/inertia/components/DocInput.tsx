@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { TYPING, type ChoiceSearch } from '../lib/choices';
 import { useT } from '../lib/i18n';
-import type { DocFieldDef, Found, Option } from '../lib/types';
+import type { DocFieldDef, Option } from '../lib/types';
 
 export type DocValue = string | number | boolean | null | undefined;
 
@@ -16,7 +17,7 @@ type Props = {
     disabled: boolean;
     invalid?: boolean;
     /** For link fields (and fields whose choices the doc type lists): where to search, and the chosen record's title. */
-    search?: (q: string) => Promise<Found>;
+    search?: ChoiceSearch;
     linkLabel?: string;
     compact?: boolean;
 };
@@ -114,7 +115,7 @@ function LinkInput({
     id: string;
     value: string;
     label?: string;
-    search: (q: string) => Promise<Found>;
+    search: ChoiceSearch;
     onChange: (value: string | null, label?: string) => void;
     disabled: boolean;
     className: string;
@@ -132,11 +133,23 @@ function LinkInput({
     useEffect(() => setChosen(label), [label]);
 
     // The latest search, so a parent re-render (another field typed) doesn't restart the search or lose the highlight.
+    const showing = useRef<{ active: number; entries: (Option | null)[] }>({ active: -1, entries: [] });
     const searchRef = useRef(search);
     searchRef.current = search;
     useEffect(() => {
         if (!open) return;
         let live = true;
+        // The first record found is highlighted, not "Clear" above it: Enter must never empty the field by surprise.
+        const first = (found: Option[]) => (found.length === 0 ? -1 : value ? 1 : 0);
+        // What the page remembers is there at once; the server is asked when that may not be all.
+        const known = searchRef.current.known?.(query);
+        if (known) {
+            setEmpty(known.empty ?? null);
+            // None here, but the server may know some: still loading, not "No matches".
+            setFound(known.found.length > 0 || known.final ? known.found : null);
+            setActive(first(known.found));
+            if (known.final) return;
+        }
         const wait = window.setTimeout(() => {
             searchRef
                 .current(query)
@@ -144,11 +157,17 @@ function LinkInput({
                     if (!live) return;
                     const options = Array.isArray(answer) ? answer : answer.options;
                     setEmpty(Array.isArray(answer) ? null : (answer.empty ?? null));
+                    // The highlighted choice stays highlighted when the server's answer replaces what was shown.
+                    const now = showing.current;
+                    const marked = now.active >= 0 ? now.entries[now.active] : undefined;
+                    const at = marked ? options.findIndex((o) => o.value === marked.value) : -1;
+                    const clear = now.entries[0] === null ? 1 : 0;
                     setFound(options);
-                    setActive(options.length > 0 ? 0 : -1);
+                    setActive(at >= 0 ? at + clear : first(options));
                 })
-                .catch(() => live && (setEmpty(null), setFound([])));
-        }, 250);
+                // What was shown from memory stays when the server can't be reached.
+                .catch(() => live && !known?.found.length && (setEmpty(null), setFound([])));
+        }, query === '' ? 0 : TYPING);
         return () => {
             live = false;
             window.clearTimeout(wait);
@@ -172,6 +191,7 @@ function LinkInput({
     const shown = value ? (chosen ?? value) : '';
     // "Clear" first when there is a value, then what was found; arrows move through all of them.
     const entries: (Option | null)[] = [...(value ? [null] : []), ...(found ?? [])];
+    showing.current = { active, entries };
     const listId = `${id}-list`;
     const optionId = (i: number) => `${id}-option-${i}`;
 
@@ -260,13 +280,23 @@ function LinkInput({
                     setFound(null);
                     setOpen(true);
                 }}
+                onClick={() => {
+                    // After a pick or Escape the field still has the cursor: a click opens it again.
+                    if (open) return;
+                    setFound(null);
+                    setOpen(true);
+                }}
                 onBlur={() => {
                     closing.current = window.setTimeout(close, 150);
                 }}
                 onKeyDown={onKeyDown}
                 onChange={(e) => {
-                    setQuery(e.target.value);
-                    if (!open) setOpen(true);
+                    // Typing into a closed field starts a new search, not an edit of the chosen record's name.
+                    setQuery(open ? e.target.value : ((e.nativeEvent as InputEvent).data ?? ''));
+                    if (!open) {
+                        setFound(null);
+                        setOpen(true);
+                    }
                 }}
                 {...aria}
             />
