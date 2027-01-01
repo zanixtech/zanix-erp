@@ -47,13 +47,21 @@ class HomeDashboardTest extends AccountingTestCase
         $this->assertSame('0', $figures->outstanding('purchase'), 'A draft bill is owed to nobody yet');
         $this->assertSame('75000.000', $figures->cashAndBank());
         $monthly = $figures->monthlySales();
-        $this->assertCount(12, $monthly);
+        $this->assertCount(6, $monthly);
         $this->assertSame(['100000.000', '0', '250000.000'], array_slice(array_values($monthly), -3));
         $this->assertSame(['overdue_invoices', 'drafts_purchase_invoice'], array_column($figures->todos(), 'key'), 'The old invoice is overdue; the bill is a draft');
 
         $widgets = collect($this->home()['widgets'])->keyBy('key');
-        $stats = collect($widgets['business_overview']['data']['stats'])->pluck('value', 'label')->all();
-        $this->assertSame(['Sales this month' => 'IQD 250,000', 'Customers owe you' => 'IQD 350,000', 'You owe suppliers' => 'IQD 0', 'Cash and bank' => 'IQD 75,000'], $stats);
+        $money = $widgets['business_overview']['data'];
+        $this->assertSame(['Cash and bank' => '75,000', 'Customers owe you' => '350,000', 'You owe suppliers' => '0'], collect($money['parts'])->pluck('value', 'label')->all());
+        $this->assertSame('100,000 of it is overdue', $money['parts'][1]['detail']);
+        $this->assertSame('IQD 425,000', $money['settled']['value'], 'Cash, plus what is owed to us, less what we owe');
+        $this->assertSame('IQD 250,000', $widgets['sales_chart']['data']['total']);
+
+        $owes = $widgets['who_owes']['data'];
+        $this->assertEquals(350000, array_sum(array_column($owes['buckets'], 'amount')), 'The parts add up to what customers owe');
+        $this->assertSame([['Jaff Home', true, '100,000']], array_map(fn (array $c) => [$c['name'], $c['late'], $c['amount']], $owes['customers']), 'A late customer shows what is late');
+        $this->assertStringEndsWith('?send=whatsapp', $owes['customers'][0]['remindUrl']);
         $this->assertSame(['1 customer invoice is overdue.', '1 draft purchase invoice is waiting to be submitted.'], array_column($widgets['to_do']['data']['items'], 'label'));
         $this->assertEquals([100000, 0, 250000], array_slice(array_column($widgets['sales_chart']['data']['months'], 'total'), -3));
     }
@@ -71,7 +79,7 @@ class HomeDashboardTest extends AccountingTestCase
     {
         $standard = (new DashboardWidgets($this->admin))->arranged();
         $this->assertContains('to_do', $standard);
-        $this->assertLessThan(array_search('to_do', $standard), array_search('business_overview', $standard), 'The figures come before the to-dos');
+        $this->assertLessThan(array_search('to_do', $standard), array_search('business_overview', $standard), 'The money comes before the to-dos');
 
         $this->admin->forceFill(['dashboard' => ['order' => ['to_do', 'missing_rates'], 'hidden' => ['sales_chart']]])->save();
         $mine = (new DashboardWidgets($this->admin))->arranged();

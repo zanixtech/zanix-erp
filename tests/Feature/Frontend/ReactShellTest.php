@@ -39,9 +39,11 @@ class ReactShellTest extends MetadataTestCase
 
     public function test_the_sidebar_follows_the_users_own_order(): void
     {
-        $this->admin->forceFill(['sidebar' => ['order' => ['accounting', 'selling']]])->save();
+        $this->admin->forceFill(['sidebar' => ['order' => ['reports', 'stock']]])->save();
 
-        $this->assertSame(['general', 'accounting', 'selling'], array_slice(array_column($this->sidebar(), 'key'), 0, 3));
+        $keys = array_column($this->sidebar(), 'key');
+        $this->assertSame(['general', 'stock', 'selling'], array_slice($keys, 0, 3), 'Trade comes first');
+        $this->assertLessThan(array_search('accounting', $keys, true), array_search('reports', $keys, true));
     }
 
     public function test_choosing_a_language_turns_the_screen_right_to_left(): void

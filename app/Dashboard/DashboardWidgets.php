@@ -10,8 +10,10 @@ use App\Models\DocType;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Printing\Money;
 use App\Reports\ReportUrls;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The home page's widgets (spec §4.13), as data for any screen: what each one
@@ -21,13 +23,16 @@ use Illuminate\Support\Facades\DB;
  */
 final class DashboardWidgets
 {
-    /** The standard order: reminders that need action first, then the figures, then the to-dos. */
-    public const STANDARD = ['missing_rates', 'expiring_batches', 'business_overview', 'sales_chart', 'to_do'];
+    /** The standard order: the money, what needs attention, then the cards beside each other. The page shows the reminders inside "Needs attention". */
+    public const STANDARD = ['missing_rates', 'expiring_batches', 'business_overview', 'to_do', 'cash_forecast', 'sales_chart', 'who_owes'];
 
     /** Batches expiring within this many days are listed. */
     public const EXPIRY_DAYS = 30;
 
     private ?HomeFigures $figures = null;
+
+    /** @var array<string, array<string, mixed>|null> what each widget shows, worked out once a page */
+    private array $data = [];
 
     public function __construct(private readonly User $user) {}
 
@@ -36,9 +41,11 @@ final class DashboardWidgets
         return match ($key) {
             'missing_rates' => __('Missing exchange rates'),
             'expiring_batches' => __('Batches expiring soon'),
-            'business_overview' => __('Business at a glance'),
-            'sales_chart' => __('Sales per month'),
-            'to_do' => __('To do'),
+            'business_overview' => __('Your money'),
+            'sales_chart' => __('Sales'),
+            'to_do' => __('Needs attention'),
+            'cash_forecast' => __('Cash in the next :days days', ['days' => CashForecast::DAYS]),
+            'who_owes' => __('Who owes you'),
         };
     }
 
@@ -105,69 +112,188 @@ final class DashboardWidgets
     /** @return array<string, mixed>|null what the widget shows; null when there is nothing for this user */
     public function data(string $key): ?array
     {
-        return match ($key) {
+        return array_key_exists($key, $this->data) ? $this->data[$key] : $this->data[$key] = match ($key) {
             'missing_rates' => ($r = $this->missingRates()) ? ['reminders' => $r] : null,
             'expiring_batches' => ($b = $this->expiringBatches()) ? ['batches' => $b, 'reportUrl' => ReportUrls::show('batch-balance')] : null,
-            'business_overview' => $this->businessOverview(),
+            'business_overview' => $this->money(),
+            'cash_forecast' => $this->cashForecast(),
+            'who_owes' => $this->whoOwes(),
             'sales_chart' => $this->salesChart(),
             'to_do' => ['items' => $this->figures()->todos()],
             default => null,
         };
     }
 
-    /** @return array{heading: ?string, stats: list<array{label: string, value: string, description: string, trend: ?string, color: string, url: ?string}>}|null */
-    public function businessOverview(): ?array
+    /**
+     * The money strip: cash, plus what customers owe, less what suppliers are owed, and what is left once all is settled
+     * (only for someone who sees all three).
+     *
+     * @return array{currency: string, company: string, parts: list<array{key: string, label: string, value: string, detail: string, url: ?string}>, settled: array{value: string, detail: ?string}|null, rate: array{text: string, url: ?string}|null}|null
+     */
+    private function money(): ?array
     {
         $figures = $this->figures();
         if ($figures->company() === null) {
             return null;
         }
-        $stats = [];
+        $parts = [];
+        $left = '0';
 
+        if ($figures->canReport('balance-sheet')) {
+            $left = $cash = $figures->cashAndBank();
+            $kept = $figures->cashByCurrency();
+            $parts[] = ['key' => 'cash', 'label' => __('Cash and bank'), 'value' => $figures->amount($cash), 'detail' => count($kept) > 1 ? implode(' + ', $kept) : __('In cash and bank accounts today'),
+                'url' => ReportUrls::show('balance-sheet')];
+        }
         if ($figures->can('sales_invoice')) {
-            $now = $figures->sales(now()->startOfMonth()->toDateString(), now()->toDateString());
-            $last = $figures->sales(now()->subMonthNoOverflow()->startOfMonth()->toDateString(), now()->subMonthNoOverflow()->toDateString());
-            $change = bccomp($last, '0', 3) > 0 ? (int) round((float) bcdiv(bcmul(bcsub($now, $last, 3), '100', 3), $last, 3)) : null;
-            $stats[] = [
-                'label' => __('Sales this month'),
-                'value' => $figures->money($now),
-                'description' => $change === null ? __('Nothing sold by this day last month')
-                    : ($change >= 0 ? __(':percent% more than by this day last month', ['percent' => $change]) : __(':percent% less than by this day last month', ['percent' => -$change])),
-                'trend' => $change === null ? null : ($change >= 0 ? 'up' : 'down'),
-                'color' => $change === null ? 'gray' : ($change >= 0 ? 'success' : 'danger'),
-                'url' => DocumentUrls::list('sales_invoice'),
-            ];
-            $stats[] = ['label' => __('Customers owe you'), 'value' => $figures->money($figures->outstanding('sales')), 'description' => __('Unpaid sales invoices'),
-                'trend' => null, 'color' => 'gray', 'url' => $figures->canReport('accounts-receivable') ? ReportUrls::show('accounts-receivable') : null];
+            $left = bcadd($left, $owed = $figures->outstanding('sales'), 3);
+            $late = $figures->aging()['late'];
+            $parts[] = ['key' => 'customers', 'label' => __('Customers owe you'), 'value' => $figures->amount($owed),
+                'detail' => bccomp($late, '0', 3) > 0 ? __(':amount of it is overdue', ['amount' => $figures->amount($late)]) : __('Nothing is overdue'),
+                'url' => $figures->canReport('accounts-receivable') ? ReportUrls::show('accounts-receivable') : null];
         }
         if ($figures->can('purchase_invoice')) {
-            $stats[] = ['label' => __('You owe suppliers'), 'value' => $figures->money($figures->outstanding('purchase')), 'description' => __('Unpaid purchase invoices'),
-                'trend' => null, 'color' => 'gray', 'url' => $figures->canReport('accounts-payable') ? ReportUrls::show('accounts-payable') : null];
+            $left = bcsub($left, $owed = $figures->outstanding('purchase'), 3);
+            $due = $figures->billsDue(HomeFigures::BILLS_DAYS);
+            $parts[] = ['key' => 'suppliers', 'label' => __('You owe suppliers'), 'value' => $figures->amount($owed),
+                'detail' => bccomp($due, '0', 3) > 0 ? __(':amount due within :days days', ['amount' => $figures->amount($due), 'days' => HomeFigures::BILLS_DAYS]) : __('Nothing due within :days days', ['days' => HomeFigures::BILLS_DAYS]),
+                'url' => $figures->canReport('accounts-payable') ? ReportUrls::show('accounts-payable') : null];
         }
-        if ($figures->canReport('balance-sheet')) {
-            $stats[] = ['label' => __('Cash and bank'), 'value' => $figures->money($figures->cashAndBank()), 'description' => __('In cash and bank accounts today'),
-                'trend' => null, 'color' => 'gray', 'url' => ReportUrls::show('balance-sheet')];
+        if ($parts === []) {
+            return null;
         }
+        $rate = $this->rate();
 
-        return $stats ? ['heading' => $figures->company()->name, 'stats' => $stats] : null;
+        return ['currency' => (string) $figures->company()->defaultCurrency?->code, 'company' => $figures->company()->name, 'parts' => $parts,
+            'settled' => count($parts) < 3 ? null : ['value' => $figures->money($left),
+                'detail' => $rate ? __('About :amount', ['amount' => $rate['code'].' '.Money::format(ExchangeRates::convert($left, $rate['inverse']), $rate['digits'])]) : null],
+            'rate' => $rate ? ['text' => $rate['text'], 'url' => $rate['url']] : null];
     }
 
-    /** @return array{description: ?string, months: list<array{label: string, total: float, value: string}>}|null */
-    public function salesChart(): ?array
+    /** @return array{code: string, digits: int, inverse: string, text: string, url: ?string}|null the rate to the first other currency the company works in */
+    private function rate(): ?array
+    {
+        $company = $this->figures()->company();
+        $rates = app(ExchangeRates::class);
+        $other = Currency::query()->find($rates->currenciesInUse($company)[0] ?? 0);
+        if (! $other || ! $company->defaultCurrency) {
+            return null;
+        }
+        try {
+            $one = $rates->rate($company->id, $other->id, $company->default_currency_id, now());
+            $inverse = $rates->rate($company->id, $company->default_currency_id, $other->id, now());
+        } catch (ValidationException) {
+            return null; // no rate at all yet: "Needs attention" asks for it
+        }
+        // Written the way people say it: one of the dearer currency.
+        [$from, $to, $value] = bccomp($one['rate'], '1', 9) >= 0 ? [$other->code, $company->defaultCurrency->code, $one['rate']] : [$company->defaultCurrency->code, $other->code, $inverse['rate']];
+        $what = ['currency' => $company->defaultCurrency->code, 'from' => $from, 'to' => $to, 'rate' => Money::format($value, null), 'date' => HomeFigures::day($one['date'])];
+        $today = DB::table('currency_exchanges')->where(['company_id' => $company->id, 'rate_date' => now()->toDateString()])
+            ->whereIn('from_currency_id', [$other->id, $company->default_currency_id])->whereIn('to_currency_id', [$other->id, $company->default_currency_id])->value('id');
+
+        return ['code' => $other->code, 'digits' => (int) $other->fraction_digits, 'inverse' => $inverse['rate'],
+            'text' => $one['stale'] ? __('Totals in :currency at 1 :from = :rate :to, the rate of :date', $what) : __("Totals in :currency at 1 :from = :rate :to, today's rate", $what),
+            'url' => match (true) {
+                $today !== null && $this->figures()->can('currency_exchange', PermissionType::Write) => DocumentUrls::edit('currency_exchange', $today),
+                $today === null && $this->figures()->can('currency_exchange', PermissionType::Create) => DocumentUrls::create('currency_exchange', ['company_id' => $company->id,
+                    'rate_date' => now()->toDateString(), 'from_currency_id' => $other->id, 'to_currency_id' => $company->default_currency_id]),
+                default => null,
+            }];
+    }
+
+    /**
+     * Sales this month beside the same days of last month, and the last months as bars.
+     *
+     * @return array{total: string, month: string, compared: string, months: list<array{label: string, total: float, value: string}>, url: string}|null
+     */
+    private function salesChart(): ?array
     {
         $figures = $this->figures();
         if ($figures->company() === null || ! $figures->can('sales_invoice')) {
             return null;
         }
-        $currency = $figures->company()->defaultCurrency?->code;
+        $then = now()->subMonthNoOverflow();
+        $now = $figures->sales(now()->startOfMonth()->toDateString(), now()->toDateString());
+        $last = $figures->sales($then->copy()->startOfMonth()->toDateString(), $then->toDateString());
+        $change = bccomp($last, '0', 3) > 0 ? (int) round((float) bcdiv(bcmul(bcsub($now, $last, 3), '100', 3), $last, 3)) : null;
+        $what = ['percent' => abs((int) $change), 'date' => HomeFigures::day($then->toDateString()), 'amount' => $figures->money($last)];
 
         return [
-            'description' => $currency ? __('Submitted sales invoices, less returns, in :currency.', ['currency' => $currency]) : null,
+            'total' => $figures->money($now),
+            'month' => now()->locale(app()->getLocale())->translatedFormat('F'),
+            'compared' => match (true) {
+                $change === null => __('Nothing was sold by :date.', $what),
+                $change >= 0 => __(':percent% more than by :date, when it was :amount.', $what),
+                default => __(':percent% less than by :date, when it was :amount.', $what),
+            },
             'months' => collect($figures->monthlySales())->map(fn (string $total, string $month) => [
                 'label' => HomeFigures::monthLabel($month),
                 'total' => round((float) $total, 2),
-                'value' => $figures->money($total),
+                'value' => $figures->amount($total),
             ])->values()->all(),
+            'url' => $figures->canReport('sales-and-discounts') ? ReportUrls::show('sales-and-discounts') : DocumentUrls::list('sales_invoice'),
+        ];
+    }
+
+    /** @return array<string, mixed>|null the forecast, with its amounts written out */
+    private function cashForecast(): ?array
+    {
+        $forecast = new CashForecast($this->figures());
+        if (! $forecast->canSee()) {
+            return null;
+        }
+        $run = $forecast->run();
+        $figures = $this->figures();
+        $late = $figures->aging();
+        $what = ['amount' => $figures->amount($run['short'] ?? '0'), 'date' => HomeFigures::day($run['lowest']['date']), 'late' => $figures->amount($late['late'])];
+
+        return [
+            'days' => array_map(fn (array $day) => ['label' => HomeFigures::day($day['date']), 'balance' => (float) $day['balance'], 'value' => $figures->amount($day['balance'])], $run['days']),
+            'lowest' => array_search($run['lowest']['date'], array_column($run['days'], 'date'), true),
+            'headline' => __('Lowest on :date: :amount', ['amount' => $figures->money($run['lowest']['balance'])] + $what),
+            'detail' => implode(' ', array_filter([
+                match (true) {
+                    $run['short'] !== null && $run['safeLevel'] !== null => __('That is :amount under your safe level.', $what),
+                    $run['short'] !== null => __('That is :amount short.', $what),
+                    $run['safeLevel'] !== null => __('That stays above your safe level.'),
+                    default => __('From what customers owe you, what you owe suppliers and the cheques in hand, each on its day.'),
+                },
+                $run['covered'] ? __('Collecting the :late that is overdue would cover it.', $what) : null,
+            ])),
+            // The line under today's date, when there is something to do about it.
+            'warning' => $run['short'] === null ? null : implode(' ', array_filter([
+                $run['safeLevel'] !== null ? __('Cash dips below your safe level on :date.', $what) : __('Cash runs out on :date.', $what),
+                $run['covered'] ? trans_choice('Your overdue invoice would cover it.|Your :count overdue invoices would cover it.', $late['count']) : null,
+            ])),
+            'safeLevel' => $run['safeLevel'] === null ? null : ['amount' => (float) $run['safeLevel'], 'value' => $figures->amount($run['safeLevel'])],
+            'canSet' => $forecast->canSetSafeLevel(),
+            'currency' => (string) $figures->company()->defaultCurrency?->code,
+        ];
+    }
+
+    /** @return array{currency: string, buckets: list<array{key: string, label: string, amount: float, value: string}>, customers: list<array<string, mixed>>, url: string}|null */
+    private function whoOwes(): ?array
+    {
+        $figures = $this->figures();
+        if ($figures->company() === null || ! $figures->can('sales_invoice')) {
+            return null;
+        }
+        $aging = $figures->aging();
+        $labels = ['not_due' => __('Not due yet'), 'b30' => __('1–30 days late'), 'b60' => __('31–60 days'), 'over60' => __('Over 60 days')];
+
+        return [
+            'currency' => (string) $figures->company()->defaultCurrency?->code,
+            'buckets' => collect($labels)->map(fn (string $label, string $key) => ['key' => $key, 'label' => $label, 'amount' => (float) $aging[$key], 'value' => $figures->amount($aging[$key])])->values()->all(),
+            'customers' => array_map(fn (array $row) => [
+                'name' => $row['customer'],
+                'url' => $figures->can('customer') ? DocumentUrls::edit('customer', $row['id']) : null,
+                'late' => $row['late'],
+                'status' => $row['late'] ? trans_choice(':count day late|:count days late', HomeFigures::daysLate($row['due'])) : __('Due :date', ['date' => HomeFigures::day($row['due'])]),
+                'amount' => $figures->amount($row['amount']),
+                // Opens their oldest late invoice with "Send via WhatsApp" ready.
+                'remindUrl' => $row['invoice'] ? DocumentUrls::edit('sales_invoice', $row['invoice']).'?send=whatsapp' : null,
+            ], $figures->whoOwes()),
+            'url' => $figures->canReport('accounts-receivable') ? ReportUrls::show('accounts-receivable') : DocumentUrls::list('customer'),
         ];
     }
 

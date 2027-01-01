@@ -76,7 +76,7 @@ export default function DocumentFormPage() {
     const t = useT();
     const { docType, document, layout: fullLayout, values, labels, editable, steps, actions, extras, clears, urls, errors: pageErrors } = usePage<Props>().props;
     const form = useForm<{ values: Values; image: File | null }>({ values: keyed(values), image: null });
-    const [tool, setTool] = useState<Tool | null>(null);
+    const [tool, setTool] = useState<Tool | null>(() => (new URLSearchParams(window.location.search).get('send') === 'whatsapp' ? 'whatsapp' : null)); // "Remind" on Home opens it ready
     // Questions standing for a few fields (an item's variants): the answer picked, else the one the values say.
     const [picked, setPicked] = useState<Record<string, string>>({});
     const questions = fullLayout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).filter((f) => f.type === 'choice');

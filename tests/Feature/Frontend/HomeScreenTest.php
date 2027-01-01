@@ -25,14 +25,14 @@ class HomeScreenTest extends MetadataTestCase
     {
         $props = $this->props(self::APP.'/next');
 
-        $this->assertSame(['business_overview', 'sales_chart', 'to_do'], array_column($props['widgets'], 'key'), 'No rates or batches missing: no empty reminder boxes');
+        $this->assertSame(['business_overview', 'to_do', 'cash_forecast', 'sales_chart', 'who_owes'], array_column($props['widgets'], 'key'), 'No rates or batches missing: no empty reminder boxes');
         $overview = $props['widgets'][0]['data'];
-        $this->assertSame('Acme Trading', $overview['heading']);
-        $this->assertSame(['Sales this month', 'Customers owe you', 'You owe suppliers', 'Cash and bank'], array_column($overview['stats'], 'label'));
-        $this->assertStringStartsWith(self::APP.'/next/reports/', $overview['stats'][1]['url']);
-        $this->assertCount(12, $props['widgets'][1]['data']['months']);
-        $this->assertSame([], $props['widgets'][2]['data']['items']);
-        $this->assertSame(['business_overview', 'sales_chart', 'to_do'], array_column($props['arrangement'], 'key'));
+        $this->assertSame('Acme Trading', $overview['company']);
+        $this->assertSame(['Cash and bank', 'Customers owe you', 'You owe suppliers'], array_column($overview['parts'], 'label'));
+        $this->assertStringStartsWith(self::APP.'/next/reports/', $overview['parts'][1]['url']);
+        $this->assertSame([], $props['widgets'][1]['data']['items']);
+        $this->assertCount(6, $props['widgets'][3]['data']['months']);
+        $this->assertSame(['business_overview', 'to_do', 'cash_forecast', 'sales_chart', 'who_owes'], array_column($props['arrangement'], 'key'));
     }
 
     public function test_each_person_arranges_their_own_dashboard(): void
@@ -43,8 +43,8 @@ class HomeScreenTest extends MetadataTestCase
 
         $this->assertSame(['order' => ['to_do', 'sales_chart'], 'hidden' => ['sales_chart']], $this->admin->refresh()->dashboard);
         $props = $this->props(self::APP.'/next');
-        $this->assertSame(['to_do', 'business_overview'], array_column($props['widgets'], 'key'), 'Placed ones first; ones not placed keep the standard order after them');
-        $this->assertSame([['key' => 'to_do', 'show' => true], ['key' => 'sales_chart', 'show' => false], ['key' => 'business_overview', 'show' => true]],
+        $this->assertSame(['to_do', 'business_overview', 'cash_forecast', 'who_owes'], array_column($props['widgets'], 'key'), 'Placed ones first; ones not placed keep the standard order after them');
+        $this->assertSame([['key' => 'to_do', 'show' => true], ['key' => 'sales_chart', 'show' => false], ['key' => 'business_overview', 'show' => true], ['key' => 'cash_forecast', 'show' => true], ['key' => 'who_owes', 'show' => true]],
             array_map(fn ($r) => ['key' => $r['key'], 'show' => $r['show']], $props['arrangement']));
 
         $this->delete(self::APP.'/next/dashboard')->assertRedirect();
@@ -119,14 +119,14 @@ class HomeScreenTest extends MetadataTestCase
         $this->get(self::APP.'/next')->assertInertia(fn (Assert $page) => $page->where('banners', [])->where('update', null)->etc());
     }
 
-    public function test_each_user_arranges_their_own_sidebar(): void
+    public function test_saving_the_cards_alone_leaves_the_menu_as_it_is(): void
     {
-        $this->post(self::APP.'/next/sidebar', ['modules' => ['accounting', 'stock', 'made_up']])->assertRedirect();
-        $this->assertSame(['order' => ['accounting', 'stock']], $this->admin->refresh()->sidebar);
-        $this->assertSame(['accounting', 'stock', 'selling'], array_slice(array_column(array_slice($this->props(self::APP.'/next')['sidebar'], 1), 'key'), 0, 3));
+        $this->admin->forceFill(['sidebar' => ['order' => ['stock']]])->save();
+        $this->post(self::APP.'/next/dashboard', ['widgets' => [['key' => 'to_do', 'show' => true]]])->assertRedirect();
+        $this->assertSame(['order' => ['stock']], $this->admin->refresh()->sidebar);
 
-        $this->delete(self::APP.'/next/sidebar')->assertRedirect();
-        $this->assertNull($this->admin->refresh()->sidebar);
+        $this->delete(self::APP.'/next/dashboard')->assertRedirect();
+        $this->assertNull($this->admin->refresh()->sidebar, 'Back to the standard layout: the cards and the menu');
     }
 
     /** @return array<string, mixed> */

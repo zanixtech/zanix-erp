@@ -2,21 +2,27 @@
 
 namespace App\Http\Controllers\Next;
 
+use App\Dashboard\CashForecast;
 use App\Dashboard\DashboardWidgets;
+use App\Dashboard\HomeFigures;
 use App\Desktop\DesktopLinks;
+use App\Documents\DocumentUrls;
 use App\Frontend\ReactUrl;
 use App\Frontend\Sidebar;
 use App\Models\User;
+use App\Navigation\GlobalSearch;
 use App\Navigation\SidebarLayout;
 use App\Notices\Notice;
+use App\Permissions\PermissionType;
 use App\Setup\SetupWizard;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The home page (the dashboard, spec §4.13) and the Desktop on the React
+ * The home page (spec §4.13) and All apps (the Desktop) on the React
  * screens. Both are arranged by each person for themselves only.
  */
 final class HomeController
@@ -29,28 +35,70 @@ final class HomeController
             return redirect()->to(ReactUrl::to('setup'));
         }
         $widgets = new DashboardWidgets($user);
+        $figures = new HomeFigures($user);
+        $make = ['payment_entry' => __('Record payment'), 'purchase_invoice' => __('New purchase'), 'sales_invoice' => __('New invoice')];
 
         return Inertia::render('Home', [
+            'today' => now()->locale(app()->getLocale())->translatedFormat('l, j F'),
+            // The last is the main one.
+            'actions' => collect($make)->filter(fn (string $label, string $doctype) => $figures->can($doctype, PermissionType::Create))
+                ->map(fn (string $label, string $doctype) => ['label' => $label, 'url' => DocumentUrls::create($doctype)])->values()->all(),
             'widgets' => $widgets->visible(),
             'arrangement' => $widgets->arrangement(),
         ]);
     }
 
-    /** "Arrange": the order and which widgets show. */
+    /** "Customise home and menu": which cards show and their order, and the sidebar's modules in this user's order. */
     public function arrange(Request $request): RedirectResponse
     {
-        (new DashboardWidgets($this->user($request)))->save(array_values((array) $request->input('widgets', [])));
-        Notice::success(__('Dashboard saved.'))->send();
+        $user = $this->user($request);
+        (new DashboardWidgets($user))->save(array_values((array) $request->input('widgets', [])));
+        if ($request->has('modules')) {
+            $keys = array_values(array_intersect(array_filter((array) $request->input('modules'), 'is_string'), array_keys(SidebarLayout::MODULES)));
+            $user->forceFill(['sidebar' => ['order' => $keys]])->save();
+        }
+        Notice::success(__('Home and menu saved.'))->send();
 
         return back();
     }
 
     public function resetDashboard(Request $request): RedirectResponse
     {
-        (new DashboardWidgets($this->user($request)))->reset();
-        Notice::success(__('Dashboard reset.'))->send();
+        $user = $this->user($request);
+        (new DashboardWidgets($user))->reset();
+        $user->forceFill(['sidebar' => null])->save();
+        Notice::success(__('Home and menu are back to the standard.'))->send();
 
         return back();
+    }
+
+    /** "See every payment": what the cash forecast counts, asked for when it is opened. */
+    public function forecast(Request $request): JsonResponse
+    {
+        $figures = new HomeFigures($this->user($request));
+        $forecast = new CashForecast($figures);
+        abort_unless($forecast->canSee(), 403);
+
+        return response()->json(array_map(fn (array $e) => ['date' => HomeFigures::day($e['day']), 'party' => $e['party'], 'name' => $e['name'],
+            'url' => $figures->can($e['doctype']) ? DocumentUrls::edit($e['doctype'], $e['id']) : null, 'in' => ! str_starts_with($e['amount'], '-'), 'amount' => $figures->amount($e['amount'])], $forecast->entries()));
+    }
+
+    /** "Your safe level": the least the company wants in cash and bank; empty removes it. */
+    public function safeLevel(Request $request): RedirectResponse
+    {
+        $forecast = new CashForecast(new HomeFigures($this->user($request)));
+        abort_unless($forecast->canSetSafeLevel(), 403);
+        $amount = $request->validate(['amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999999', 'decimal:0,3']])['amount'] ?? null;
+        $forecast->setSafeLevel($amount === null ? null : (string) $amount);
+        Notice::success(__('Safe level saved.'))->send();
+
+        return back();
+    }
+
+    /** The search box on top of every screen. */
+    public function search(Request $request): JsonResponse
+    {
+        return response()->json(app(GlobalSearch::class, ['user' => $this->user($request)])->find((string) $request->query('q')));
     }
 
     public function desktop(Request $request): Response
@@ -79,7 +127,7 @@ final class HomeController
             'actions' => array_slice($keep('actions', $links->actionOptions()), 0, DesktopLinks::MAX_ACTIONS),
             'shortcuts' => $keep('shortcuts', $links->shortcutOptions()),
         ]])->save();
-        Notice::success(__('Desktop saved.'))->send();
+        Notice::success(__('All apps saved.'))->send();
 
         return back();
     }
@@ -87,25 +135,7 @@ final class HomeController
     public function resetDesktop(Request $request): RedirectResponse
     {
         $this->user($request)->forceFill(['desktop' => null])->save();
-        Notice::success(__('Desktop reset.'))->send();
-
-        return back();
-    }
-
-    /** "Arrange sidebar": the modules in this user's order, most used at the top. */
-    public function arrangeSidebar(Request $request): RedirectResponse
-    {
-        $keys = array_values(array_intersect(array_filter((array) $request->input('modules', []), 'is_string'), array_keys(SidebarLayout::MODULES)));
-        $this->user($request)->forceFill(['sidebar' => ['order' => $keys]])->save();
-        Notice::success(__('Sidebar saved.'))->send();
-
-        return back();
-    }
-
-    public function resetSidebar(Request $request): RedirectResponse
-    {
-        $this->user($request)->forceFill(['sidebar' => null])->save();
-        Notice::success(__('Sidebar reset.'))->send();
+        Notice::success(__('All apps is back to the standard.'))->send();
 
         return back();
     }

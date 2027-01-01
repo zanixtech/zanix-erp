@@ -26,11 +26,12 @@ class SidebarTest extends MetadataTestCase
     public function test_modules_come_most_used_first_with_icons_and_everyday_documents_on_top(): void
     {
         $sidebar = $this->sidebar();
-        $this->assertSame(['Selling', 'POS', 'Stock', 'Items', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->modules($sidebar));
+        $this->assertSame(['Selling', 'POS', 'Buying', 'Stock', 'Items', 'Accounting', 'CRM', 'Reports', 'Settings and users'], $this->modules($sidebar));
+        $this->assertSame(['', 'Trade', 'Trade', 'Trade', 'Trade', 'Trade', 'Business', 'Business', 'Business', ''], array_column($sidebar, 'section'));
 
         $general = $sidebar[0];
         $this->assertSame(['general', '', null], [$general['key'], $general['label'], $general['icon']], 'The dashboard and the Desktop first, in no module');
-        $this->assertSame([['Dashboard', '/next', null], ['Desktop', '/next/desktop', 'squares-2x2']],
+        $this->assertSame([['Home', '/next', 'home'], ['All apps', '/next/desktop', 'squares-2x2']],
             array_map(fn (array $item) => [$item['label'], $item['url'], $item['icon']], $general['items']));
 
         $selling = collect($sidebar)->firstWhere('key', 'selling');
@@ -40,12 +41,14 @@ class SidebarTest extends MetadataTestCase
         $this->assertContains('/next/portal-users', array_column($selling['items'], 'url'));
 
         $accounting = collect($sidebar)->firstWhere('key', 'accounting');
-        $this->assertSeeInOrder(array_column($accounting['items'], 'label'), ['Payment', 'Journal Entry', 'Chart of Accounts', 'Cheque']);
+        $this->assertSeeInOrder(array_column($accounting['items'], 'label'), ['Payment', 'Journal Entry', 'Cheque', 'Bank Statement', 'Chart of Accounts', 'General Ledger', 'Fiscal Year']);
         $this->assertNotContains('Account', array_column($accounting['items'], 'label'), 'Accounts open from the chart');
 
-        $this->assertSame(['Users', 'Roles', 'Security Log', 'Security settings'], array_column(collect($sidebar)->firstWhere('key', 'users')['items'], 'label'));
+        $settings = fn (string $group) => collect(collect($sidebar)->firstWhere('key', 'settings')['items'])->where('group', $group)->pluck('label')->values()->all();
+        $this->assertSame(['Users', 'Roles', 'Security Log', 'Security settings'], $settings('Users and permissions'));
         $this->assertSame(['Export all data', 'Email', 'Storage', 'Form labels', 'Naming Series', 'Print Formats', 'Webhooks'],
-            array_column(collect($sidebar)->firstWhere('key', 'settings')['items'], 'label'));
+            $settings('Settings'));
+        $this->assertSame('Company', $settings('Setup')[0]);
         $this->assertContains('/next/reports/stock-balance', array_column(collect($sidebar)->firstWhere('key', 'reports')['items'], 'url'));
     }
 
@@ -58,13 +61,13 @@ class SidebarTest extends MetadataTestCase
 
     public function test_each_user_drags_the_modules_into_their_own_order(): void
     {
-        $this->post(self::APP.'/next/sidebar', ['modules' => ['accounting', 'stock', 'made_up']])->assertRedirect();
+        $this->post(self::APP.'/next/dashboard', ['widgets' => [], 'modules' => ['reports', 'stock', 'made_up']])->assertRedirect();
 
-        $this->assertSame(['order' => ['accounting', 'stock']], $this->admin->refresh()->sidebar);
-        $this->assertSame(['accounting', 'stock', 'selling', 'pos'], array_slice(SidebarLayout::order($this->admin), 0, 4), 'Modules not placed keep the standard order after');
-        $this->assertSame(['general', 'accounting', 'stock', 'selling', 'pos'], array_slice(array_column($this->sidebar(), 'key'), 0, 5));
+        $this->assertSame(['order' => ['reports', 'stock']], $this->admin->refresh()->sidebar);
+        $this->assertSame(['stock', 'selling', 'pos', 'buying', 'items', 'reports', 'accounting', 'crm', 'settings'], SidebarLayout::order($this->admin), 'Trade stays first; in each part, modules not placed keep the standard order after');
+        $this->assertSame(['general', 'stock', 'selling', 'pos', 'buying'], array_slice(array_column($this->sidebar(), 'key'), 0, 5));
 
-        $this->delete(self::APP.'/next/sidebar')->assertRedirect();
+        $this->delete(self::APP.'/next/dashboard')->assertRedirect();
         $this->assertSame(array_keys(SidebarLayout::MODULES), SidebarLayout::order($this->admin->refresh()), 'Back to the standard order');
     }
 
@@ -83,7 +86,7 @@ class SidebarTest extends MetadataTestCase
 
         $this->flushSession(); // a new person signs in
         $this->actingAs($nobody = $this->clerk([]));
-        $this->assertSame(['general'], array_column($this->sidebar(), 'key'), 'Only the dashboard and the Desktop');
+        $this->assertSame(['general'], array_column($this->sidebar(), 'key'), 'Only Home and All apps');
         $this->assertSame([], array_values(array_filter(Screens::app($nobody), fn (Screen $s) => $s->module !== null)));
     }
 
@@ -114,7 +117,7 @@ class SidebarTest extends MetadataTestCase
         $this->tenant->forceFill(['plan_id' => $plan->id])->save();
         app(PlanLimits::class)->forget();
 
-        $this->assertSame(['Selling', 'Stock', 'Items', 'Buying', 'Accounting', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $this->modules($this->sidebar()));
+        $this->assertSame(['Selling', 'Buying', 'Stock', 'Items', 'Accounting', 'Reports', 'Settings and users'], $this->modules($this->sidebar()));
         $this->assertNull(Screens::appPage('crm_pipeline', $this->admin));
         $this->assertNull(Screens::appPage('pos_holds', $this->admin));
     }

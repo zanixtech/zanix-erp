@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 final class Sidebar
 {
     /**
-     * @return list<array{key: string, label: string, icon: ?string, items: list<array{label: string, url: string, icon: ?string, active: bool}>}>
+     * @return list<array{key: string, label: string, section: string, icon: ?string, items: list<array{label: string, url: string, icon: ?string, group: ?string, active: bool}>}>
      */
     public static function for(User $user, string $currentUrl): array
     {
@@ -30,11 +30,13 @@ final class Sidebar
                     default => Str::slug(SidebarLayout::label($module)),
                 },
                 'label' => $module === '' ? '' : SidebarLayout::label($module),
+                'section' => SidebarLayout::sectionLabel(SidebarLayout::sectionOf($module)),
                 'icon' => isset(SidebarLayout::MODULES[$module]) ? self::icon(SidebarLayout::icon($module)) : null,
                 'items' => array_map(fn (Screen $screen) => [
                     'label' => $screen->label,
                     'url' => self::link($screen->url, $currentUrl),
                     'icon' => self::icon($screen->icon),
+                    'group' => SidebarLayout::groupLabel($screen->group),
                     'active' => self::isCurrent($screen->url, $currentUrl),
                 ], $screens),
             ])
@@ -57,7 +59,7 @@ final class Sidebar
             'active' => self::isCurrent($screen->url, $currentUrl),
         ], Screens::owner($user instanceof OwnerUser ? $user : null));
 
-        return $items === [] ? [] : [['key' => 'general', 'label' => '', 'icon' => null, 'items' => $items]];
+        return $items === [] ? [] : [['key' => 'general', 'label' => '', 'section' => '', 'icon' => null, 'items' => $items]];
     }
 
     /**

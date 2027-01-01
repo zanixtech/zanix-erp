@@ -280,8 +280,9 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::get('/desktop', 'desktop')->name('zanix.next.desktop');
             Route::post('/desktop', 'saveDesktop')->name('zanix.next.desktop.save');
             Route::delete('/desktop', 'resetDesktop')->name('zanix.next.desktop.reset');
-            Route::post('/sidebar', 'arrangeSidebar')->name('zanix.next.sidebar.arrange');
-            Route::delete('/sidebar', 'resetSidebar')->name('zanix.next.sidebar.reset');
+            Route::get('/cash-forecast', 'forecast')->name('zanix.next.cash-forecast');
+            Route::post('/cash-forecast/safe-level', 'safeLevel')->name('zanix.next.cash-forecast.safe-level');
+            Route::get('/search', 'search')->name('zanix.next.search');
         });
         Route::post('/language', function (Request $request) {
             $data = $request->validate(['locale' => ['required', 'string', Rule::in(Language::enabled()->pluck('code')->all())]],

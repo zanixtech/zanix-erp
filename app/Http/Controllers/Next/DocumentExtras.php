@@ -29,6 +29,7 @@ use App\Selling\CustomerNotes;
 use App\Selling\CustomerOverview;
 use App\Selling\CustomerPrivateDetails;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What surrounds a document's form: its picture (items, companies), attachments, activity, the summary
@@ -160,11 +161,20 @@ final class DocumentExtras
                 'format' => (string) (PrintFormat::query()->where('doc_type_id', $docType->id)->where('is_default', true)->value('id') ?? 'standard'),
             ],
             'whatsapp' => [
-                'phone' => $this->firstValueOf($docType, $document, FieldType::Phone),
+                'phone' => $this->firstValueOf($docType, $document, FieldType::Phone) ?? $this->customerPhone($document),
                 'message' => __(':doctype :name from :company', $what),
                 'about' => __('On a phone or tablet, choose WhatsApp in the share menu. On a computer, the PDF downloads and WhatsApp opens: attach the PDF and press send.'),
             ],
         ];
+    }
+
+    /** The customer's own number, as WhatsApp needs it: a local 0750 … is written with Iraq's code. Shown before sending. */
+    private function customerPhone(Document $document): ?string
+    {
+        $id = $document->getAttribute('customer_id');
+        $phone = $id ? (string) DB::table('customers')->where('id', $id)->value('phone') : '';
+
+        return $phone === '' ? null : preg_replace('/^0(?=[1-9])/', '+964', $phone);
     }
 
     /** Opens a new recurring document that copies this one, e.g. monthly rent (spec §4.13). */

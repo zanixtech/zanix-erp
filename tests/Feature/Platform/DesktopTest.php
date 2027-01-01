@@ -20,7 +20,15 @@ class DesktopTest extends MetadataTestCase
         $this->assertContains('Accounts Receivable', array_column($desk['shortcuts'], 'label'));
 
         $modules = array_column($desk['modules'], 'label');
-        $this->assertSame(['Selling', 'POS', 'Stock', 'Items', 'Buying', 'Accounting', 'CRM', 'Reports', 'Setup', 'Settings', 'Users and permissions'], $modules, 'Modules in the sidebar order');
+        $this->assertSame(['Selling', 'POS', 'Buying', 'Stock', 'Items', 'Accounting', 'CRM', 'Reports', 'Settings and users'], $modules, 'Modules in the sidebar order');
+
+        $links = collect($desk['modules'])->keyBy('module')->map(fn (array $m) => collect($m['links']));
+        $this->assertSame(['Payment', 'Journal Entry', 'General Ledger', 'Chart of Accounts'], $links['accounting']->where('front', true)->pluck('label')->sortBy(fn ($l) => array_search($l, ['Payment', 'Journal Entry', 'General Ledger', 'Chart of Accounts']))->values()->all());
+        $this->assertSame(['Daily work', 'Cash and bank', 'Books and assets', 'Setup'], $links['accounting']->pluck('group')->unique()->values()->all());
+        $this->assertSame(['Financial', 'Customers and suppliers', 'Sales', 'POS', 'Stock'], $links['reports']->pluck('group')->unique()->values()->all(), 'Every report has its heading, none under Other');
+        $this->assertSame(4, $links['reports']->where('front', true)->count());
+        $this->assertSame(4, $links['settings']->where('front', true)->count());
+        $this->assertSame('selling', collect($desk['shortcuts'])->firstWhere('label', 'Customer')['app']);
     }
 
     public function test_each_user_picks_and_orders_their_own_actions_and_shortcuts(): void

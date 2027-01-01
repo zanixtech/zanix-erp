@@ -191,8 +191,17 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 - **Data import** (for example from Excel).
 - **Open API and webhooks** for third-party developers.
 - **Home dashboards per role** with charts and to-dos; **users can rearrange them**.
-- **Sidebar (Aga, 2026-11-04):** each module has an icon. Modules come in a standard order, most used first (Selling, POS, Stock, Buying, Accounting, CRM, Reports, Setup, Settings, Users and permissions), and everyday documents come first inside each module. **Each user can drag the modules into their own order** ("Arrange sidebar" at the foot of the sidebar).
-- **Desktop (Aga, 2026-11-04):** a page of its own, separate from the dashboard and the home page. It shows the user's **quick actions** (buttons such as "New sales invoice"), their **shortcuts** (tiles for the lists, reports and screens they open most) and **every module as a tile** (in their sidebar order; a tile opens the module's links). Each user chooses and drags their quick actions and shortcuts ("Customize"); only what their roles allow can be chosen.
+- **Home (Aga's design, 2027-01-01):** the first page, named **Home**. Each person sees only what their roles allow.
+  - **Today's date**, one line on what matters most, and the buttons Record payment, New purchase and New invoice.
+  - **Money strip:** cash and bank, plus what customers owe, less what suppliers are owed, and what is left once all is settled, in the company's currency and about how much in its second currency, with the rate used.
+  - **Needs attention:** missing exchange rates, batches expiring, overdue invoices, bills due, cheques, follow-ups and drafts, each with a button that opens it.
+  - **Cash in the next 30 days:** today's cash, plus what customers owe and less what suppliers are owed on the day each is due, with the cheques in hand on their dates. What customers are already late with is not counted; late bills count as paid today. A company can set a **safe level** (someone who may edit the company): Home warns when cash would fall below it.
+  - **Sales:** this month against the same days of last month, and six months as bars. **Who owes you:** what is owed by how late it is, and the customers to ask first; **Remind** opens their oldest late invoice with Send via WhatsApp ready.
+  - **Customise home and menu** (foot of the page) changes the cards and the order of the menu, for that person only.
+  - Not in it yet, because Zanix has nothing behind them: items below their reorder level, and quotations waiting for approval.
+- **Search box (Aga's design, 2027-01-01):** on top of every ERP screen: pages, customers, items, suppliers and everyday documents, only what the person may open.
+- **Sidebar (Aga, 2026-11-04; his design of 2027-01-01):** each module has an icon in its own colour. Home and All apps come first, then **Trade** (Selling, POS, Buying, Stock, Items), **Business** (Accounting, CRM, Reports) and **Settings and users** (setup, settings, users). Long modules have headings inside, and everyday documents come first. **Each user can put the modules of a part in their own order** (Customise home and menu, on Home).
+- **All apps (Aga, 2026-11-04 as "Desktop"; his design of 2027-01-01):** a page of its own, separate from Home. It shows the user's **quick actions** (buttons such as "New Sales Invoice"), their **shortcuts** (tiles for the lists, reports and screens they open most) and **every module as a card** with its main screens; a card opens to show all of them. Each user chooses and orders their quick actions and shortcuts ("Edit shortcuts"); only what their roles allow can be chosen.
 - **Branding:** light mode, dark mode, company logo, themes.
 - **Fully responsive UI:** phones, tablets/iPads, laptops, PCs and big monitors.
 - **Backups:** customers can create and restore their own backups; a **safety backup is taken automatically before any restore.**

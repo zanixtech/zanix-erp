@@ -50,7 +50,7 @@ class DocType extends Model
         return static::query()->with('fields')->where('name', $name)->firstOrFail();
     }
 
-    /** The doc type of that name, or null; remembered for the request (App\Metadata\DocTypeMemory). Without its fields: named() has them. */
+    /** The doc type of that name, or null; remembered for the request (App\Metadata\DocTypeMemory). Its fields are read when first asked for; named() has them at once. */
     public static function byName(?string $name): ?self
     {
         return $name === null ? null : app(DocTypeMemory::class)->get($name);
