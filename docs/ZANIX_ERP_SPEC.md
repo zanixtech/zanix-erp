@@ -244,6 +244,7 @@ Aga supplied the brand files. They are in `/mnt/project-files/brand/`:
 - Respects the user's **reduce motion** setting, and uses `role="status"`, `aria-live` and `aria-busy` for screen readers. Keep these.
 - **Clicks don't cover the screen (Aga, 2026-12-31):** the page stays in sight until the next one is ready, with a thin red line at the top; a button that saves or submits shows a small spinner and can't be pressed twice. The mark builds itself once, when Zanix is opened in a tab; a reload shows it only until the page is ready. Inertia's own progress bar is off (`resources/js/inertia/lib/waiting.ts`).
 - **Menu pages load ahead (Aga, 2026-12-31):** a page starts loading when the mouse rests on its menu item, so the click feels instant. It is used only within 5 seconds and dropped after any save; reports and the till don't load ahead. Loading ahead shows no notices and never writes to the session.
+- **Lists open at once (Aga, 2027-01-01):** the first 50 choices of a form's link fields (customer, item, warehouse) load in one request just after the form opens, so the first click shows them. The page remembers each list until it is left and refreshes it in the background. Typing searches what is loaded straight away, and the server adds the rest. Nothing is kept after the form is closed, and a list that depends on the company is loaded again when the company changes.
 - Forms, tables and actions use the kit's other variants while they wait, instead of default spinners.
 
 ## 5. Onboarding

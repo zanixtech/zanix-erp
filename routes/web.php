@@ -439,6 +439,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::controller(DocumentFormController::class)->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])->group(function () {
             Route::get('/d/{doctype}/new', 'create')->name('zanix.next.documents.create');
             Route::post('/d/{doctype}', 'store')->name('zanix.next.documents.store');
+            Route::get('/d/{doctype}/links', 'linksAhead')->name('zanix.next.documents.links-ahead');
             Route::get('/d/{doctype}/links/{field}', 'links')->name('zanix.next.documents.links');
             Route::get('/d/{doctype}/fetch/{field}', 'fetched')->name('zanix.next.documents.fetch');
             Route::post('/d/{doctype}/calculate', 'calculate')->name('zanix.next.documents.calculate');

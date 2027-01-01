@@ -9,6 +9,7 @@ import { CustomerOverview, type OverviewInfo } from '../../components/CustomerOv
 import { CustomerNotes, type NotesInfo } from '../../components/CustomerNotes';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
+import { Choices, optionsOf, type ChoiceSearch } from '../../lib/choices';
 import { useT } from '../../lib/i18n';
 import type { DocFieldDef, Field, FieldValue, FormChoice, FormSection, FormTab, Found, SharedProps } from '../../lib/types';
 
@@ -276,24 +277,77 @@ export default function DocumentFormPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [errorKeys.join('|')]);
 
+    // The lists this form has loaded: there at once on the next click.
+    const choices = useRef(new Choices());
+    /** A list is the same while what it depends on is: the values its link filters name, from the row or the form. */
+    const choiceKey = useCallback(
+        (field: DocFieldDef, table?: string, row?: Row) =>
+            JSON.stringify([table ?? '', field.name, ...(field.needs ?? []).map((name) => String(row?.[name] ?? (typeof form.data.values[name] === 'object' ? '' : form.data.values[name]) ?? ''))]),
+        [form.data.values],
+    );
+    const offer = (path: string, found: Found) => {
+        for (const o of optionsOf(found)) (offered.current[path] ??= {})[o.value] = o.display ?? o.label;
+    };
+
     /** The form's own values for link filters ("$company_id"): only plain values travel; in a table, also what the other rows chose. */
     const search = useCallback(
-        (field: string, table?: string, row?: Row) =>
-            async (q: string): Promise<Found> => {
+        (field: DocFieldDef, table?: string, row?: Row): ChoiceSearch => {
+            // Choices the doc type lists itself may depend on anything typed, so they are never remembered.
+            const key = field.listed ? null : choiceKey(field, table, row);
+            const ask = async (q: string): Promise<Found> => {
                 const params = new URLSearchParams({ q });
                 if (table) params.set('table', table);
                 for (const [k, v] of Object.entries(form.data.values)) if (v !== null && v !== undefined && typeof v !== 'object') params.set(`values[${k}]`, String(v));
                 for (const [k, v] of Object.entries(row ?? {})) if (v !== null && v !== undefined) params.set(`row[${k}]`, String(v));
                 const others = table && Array.isArray(form.data.values[table]) ? (form.data.values[table] as Row[]).filter((r) => r !== row) : [];
-                for (const other of others) if (!blank(other[field])) params.append('taken[]', String(other[field]));
-                const response = await fetch(`${base}/links/${field}?${params}`, { headers: { Accept: 'application/json' } });
+                for (const other of others) if (!blank(other[field.name])) params.append('taken[]', String(other[field.name]));
+                const response = await fetch(`${base}/links/${field.name}?${params}`, { headers: { Accept: 'application/json' } });
                 if (!response.ok) return [];
                 const answer: Found = await response.json();
-                if (table) for (const o of Array.isArray(answer) ? answer : answer.options) (offered.current[`${table}.${field}`] ??= {})[o.value] = o.display ?? o.label;
+                if (table) offer(`${table}.${field.name}`, answer);
+                if (key) choices.current.remember(key, q, answer);
                 return answer;
-            },
-        [base, form.data.values],
+            };
+            return key ? Object.assign(ask, { known: (q: string) => choices.current.known(key, q) }) : ask;
+        },
+        [base, form.data.values, choiceKey],
     );
+
+    // The lists are loaded just after the form opens, in one request, before anyone clicks; and again
+    // when something they depend on changes (another company). Lists that depend on a row wait for the click.
+    const ahead = !editable ? [] : layout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat())).flatMap((f) => {
+        if (f.type === 'table') {
+            const inRow = new Set((f.rowFields ?? f.columns ?? []).map((c) => c.name));
+            return (f.columns ?? []).filter((c) => c.type === 'link' && !c.listed && !c.readOnly && !c.needs?.some((name) => inRow.has(name))).map((c) => ({ path: `${f.name}.${c.name}`, key: choiceKey(c, f.name), table: true }));
+        }
+        return f.type === 'link' && !f.listed && !f.readOnly ? [{ path: f.name, key: choiceKey(f), table: false }] : [];
+    });
+    const aheadKeys = ahead.map((a) => a.key).join('\n');
+    useEffect(() => {
+        const missing = ahead.filter((a) => !choices.current.has(a.key));
+        if (missing.length === 0) return;
+        const gone = new AbortController();
+        const timer = setTimeout(() => {
+            const params = new URLSearchParams();
+            for (const { path } of missing) params.append('fields[]', path);
+            for (const [k, v] of Object.entries(form.data.values)) if (v !== null && v !== undefined && typeof v !== 'object') params.set(`values[${k}]`, String(v));
+            fetch(`${base}/links?${params}`, { headers: { Accept: 'application/json' }, signal: gone.signal })
+                .then((response) => (response.ok ? response.json() : {}))
+                .then((lists: Record<string, { options: Found; whole: boolean }>) => {
+                    for (const { path, key, table } of missing) {
+                        if (!lists[path]) continue;
+                        choices.current.remember(key, '', lists[path].options, lists[path].whole);
+                        if (table) offer(path, lists[path].options);
+                    }
+                })
+                .catch(() => undefined); // a click asks for its own list, as before
+        }, 50);
+        return () => {
+            clearTimeout(timer);
+            gone.abort();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [aheadKeys]);
 
     // A field whose change empties tables (a payment's customer and its invoices): ask first, when they have rows.
     const [clearing, setClearing] = useState<{ name: string; value: DocValue; tables: string[] } | null>(null);
@@ -421,7 +475,7 @@ export default function DocumentFormPage() {
             onChange={(v) => change(field.name, v)}
             disabled={!editable || field.readOnly}
             invalid={!!error(field.name)}
-            search={field.type === 'link' || field.listed ? search(field.name) : undefined}
+            search={field.type === 'link' || field.listed ? search(field) : undefined}
             linkLabel={linkLabel(field.name, form.data.values[field.name])}
             compact={compact}
         />
@@ -1113,7 +1167,7 @@ function ChildTable({
     /** Every field marked wrong ("items.2.rate"), to open the row whose mistake the table doesn't show. */
     errorKeys: string[];
     labels: Record<string, Record<string, string>>;
-    search: (field: string, row: Row) => (q: string) => Promise<Found>;
+    search: (field: DocFieldDef, row: Row) => ChoiceSearch;
     /** Runs one of the table's buttons (field.actions) on the unsaved form. */
     onAction?: (name: string) => void;
     busy?: boolean;
@@ -1173,7 +1227,7 @@ function ChildTable({
                     onChange={(v) => change(i, c.name, v)}
                     disabled={disabled || c.readOnly}
                     invalid={!!error(path)}
-                    search={c.type === 'link' || c.listed ? search(c.name, rows[i]) : undefined}
+                    search={c.type === 'link' || c.listed ? search(c, rows[i]) : undefined}
                     linkLabel={linkLabel}
                     compact={compact}
                 />

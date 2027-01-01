@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TYPING } from '../lib/choices';
 import { useT } from '../lib/i18n';
 import type { Field, FieldValue, Option } from '../lib/types';
 
@@ -131,7 +132,7 @@ function LinkSelect({ id, field, onChange, searchUrl }: { id: string; field: Fie
                 .then((r) => (r.ok ? r.json() : []))
                 .then(setFound)
                 .catch(() => {});
-        }, 250);
+        }, query === '' ? 0 : TYPING);
         return () => {
             window.clearTimeout(wait);
             controller.abort();

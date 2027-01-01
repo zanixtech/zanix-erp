@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import { CheckIcon, MagnifyingGlassIcon, PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { TYPING } from '../lib/choices';
 import { useT } from '../lib/i18n';
 import type { Option } from '../lib/types';
 import { control } from './DocInput';
@@ -230,7 +231,7 @@ export function MultiSearch({ id, chosen, onChange, searchUrl }: { id: string; c
                 .then((r) => (r.ok ? r.json() : []))
                 .then((rows: Option[]) => setFound(rows))
                 .catch(() => undefined);
-        }, 250);
+        }, q === '' ? 0 : TYPING);
         return () => {
             clearTimeout(timer);
             ctrl.abort();

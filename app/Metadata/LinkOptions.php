@@ -63,8 +63,23 @@ class LinkOptions
             $query->orderByRaw('case when '.implode(' or ', array_map(fn ($c) => "{$c}::text ilike ?", $columns)).' then 0 else 1 end', array_fill(0, count($columns), $like.'%'));
         }
 
-        return $query->orderBy($title)->limit(self::LIMIT)->get()
+        return $query->orderBy($title)->limit(self::LIMIT)->get(array_values(array_unique([$query->getModel()->getKeyName(), ...$columns])))
             ->mapWithKeys(fn (Document $d) => [$d->getKey() => $this->labelFor($docType, $d)])->all();
+    }
+
+    /**
+     * Whether these choices are all there are, and their labels hold everything a search looks in: the
+     * screen then searches them by itself. Not so for names in other languages or rows (an item's barcodes).
+     *
+     * @param  array<int, string>  $options  what search() gave without a search
+     */
+    public function isWhole(string $target, array $options): bool
+    {
+        $docType = DocType::named($target);
+
+        return count($options) < self::LIMIT
+            && ! $docType->field((string) $docType->title_field)?->is_translatable
+            && ! $docType->tableFields()->contains(fn ($table) => $docType->childDocType($table)->dataFields()->contains('in_search', true));
     }
 
     public function label(string $target, mixed $id): ?string
