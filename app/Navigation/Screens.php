@@ -67,7 +67,7 @@ final class Screens
         return collect(self::app($user))
             ->groupBy(fn (Screen $screen) => (string) $screen->module)
             ->sortBy(fn ($screens, string $module) => $module === '' ? -1 : ($position[$module] ?? count($position)))
-            ->map(fn ($screens) => $screens->values()->all())
+            ->map(fn ($screens, string $module) => $screens->sortBy(fn (Screen $screen) => SidebarLayout::groupSort($module, $screen->group))->values()->all())
             ->all();
     }
 
@@ -97,9 +97,8 @@ final class Screens
         $can = fn (string $doctype, PermissionType $permission) => fn (User $user) => app(Permissions::class)->can($user, DocType::named($doctype), $permission);
 
         return [
-            // The home page is /next itself; it shows no icon of its own.
-            'dashboard' => self::page(null, fn () => __('Dashboard'), null, '', -2, fn () => true),
-            'desktop' => self::page(null, fn () => __('Desktop'), 'heroicon-o-squares-2x2', 'desktop', -1, fn () => true), // right after the dashboard
+            'dashboard' => self::page(null, fn () => __('Home'), 'heroicon-o-home', '', -2, fn () => true),
+            'desktop' => self::page(null, fn () => __('All apps'), 'heroicon-o-squares-2x2', 'desktop', -1, fn () => true), // right after Home
             'pos' => self::page('pos', fn () => __('Point of Sale'), null, 'pos', SidebarLayout::itemSort('pos'), fn (User $user) => PosScreen::canUse($user)),
             'pos_holds' => self::page('pos', fn () => __('Offline Sales to Review'), null, 'pos-held-sales', SidebarLayout::itemSort('pos_holds'),
                 fn (User $user) => HeldSales::canReview($user)),
@@ -135,7 +134,7 @@ final class Screens
         $ownerOrSupport = fn (?OwnerRole $role) => in_array($role, [OwnerRole::Owner, OwnerRole::Support], true);
 
         return [
-            'home' => self::page(null, fn () => __('Dashboard'), null, $path(), -2, fn () => true),
+            'home' => self::page(null, fn () => __('Dashboard'), 'heroicon-o-home', $path(), -2, fn () => true),
             'demo' => self::page(null, fn () => __('Demo'), 'heroicon-o-play', $path('demo'), -1, $managesCustomers),
             'learning_hub' => self::page(null, fn () => __('Learning Hub'), 'heroicon-o-academic-cap', $path('learning-hub'), -1, $managesCustomers),
             'number_words' => self::page(null, fn () => __('Number words'), 'heroicon-o-hashtag', $path('number-words'), -1, $ownerOrSupport),
@@ -160,7 +159,7 @@ final class Screens
         return DocType::query()->where('is_child', false)->where('name', '!=', 'account')->orderBy('module')->orderBy('id')->get()
             ->filter(fn (DocType $docType) => $permissions->can($user, $docType, PermissionType::Read))
             ->map(fn (DocType $docType) => new Screen('doctype:'.$docType->name, SidebarLayout::moduleOf($docType), $docType->displayLabel(), null,
-                ReactUrl::to('d/'.$docType->name), SidebarLayout::itemSort($docType->name)))
+                ReactUrl::to('d/'.$docType->name), SidebarLayout::itemSort($docType->name), SidebarLayout::groupOf((string) $docType->module, $docType->name)))
             ->values()->all();
     }
 
@@ -174,7 +173,7 @@ final class Screens
         return collect(ReportRegistry::all())
             ->filter(fn (Report $report) => ReportRegistry::canOpen($user, $report))
             ->map(fn (Report $report, string $key) => new Screen('report:'.$key, $report->module(), $report->label(), null, ReactUrl::to('reports/'.$key),
-                $report->module() === 'reports' ? -1 : SidebarLayout::itemSort('report:'.$key)))
+                $report->module() === 'reports' ? -1 : SidebarLayout::itemSort('report:'.$key), SidebarLayout::groupOf($report->module(), 'report:'.$key)))
             ->values()->all();
     }
 
@@ -186,7 +185,10 @@ final class Screens
 
     private static function make(string $key, array $page): Screen
     {
-        return new Screen($key, $page['module'], ($page['label'])(), $page['icon'], ($page['url'])(), $page['sort']);
+        $module = $page['module'];
+
+        return new Screen($key, $module === null ? null : SidebarLayout::shownIn($module), ($page['label'])(), $page['icon'], ($page['url'])(), $page['sort'],
+            $module === null ? null : SidebarLayout::groupOf($module, $key));
     }
 
     /**

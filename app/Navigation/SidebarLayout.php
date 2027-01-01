@@ -4,10 +4,11 @@ namespace App\Navigation;
 
 use App\Models\DocType;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 /**
- * The sidebar (spec §4.13): modules in a standard order, most used first, each
- * with its icon; every user can drag the modules into their own order, kept in
+ * The sidebar (spec §4.13): modules under Trade and Business, settings last, in a standard order, each
+ * with its icon; every user can put a part's modules in their own order, kept in
  * users.sidebar. Inside a module, everyday documents come before records and setup.
  */
 final class SidebarLayout
@@ -16,15 +17,50 @@ final class SidebarLayout
     public const MODULES = [
         'selling' => 'heroicon-o-shopping-bag',
         'pos' => 'heroicon-o-shopping-cart',
+        'buying' => 'heroicon-o-truck',
         'stock' => 'heroicon-o-cube',
         'items' => 'heroicon-o-tag',
-        'buying' => 'heroicon-o-truck',
         'accounting' => 'heroicon-o-banknotes',
         'crm' => 'heroicon-o-user-group',
         'reports' => 'heroicon-o-chart-bar',
-        'setup' => 'heroicon-o-building-office-2',
-        'settings' => 'heroicon-o-cog-6-tooth',
-        'users' => 'heroicon-o-shield-check',
+        'settings' => 'heroicon-o-adjustments-horizontal',
+    ];
+
+    /** The parts of the sidebar (Aga's design, 2027-01-01); modules in neither (Settings and users) come last, without a heading. */
+    public const SECTIONS = [
+        'trade' => ['selling', 'pos', 'buying', 'stock', 'items'],
+        'business' => ['accounting', 'crm', 'reports'],
+    ];
+
+    /** Modules shown together as "Settings and users", each under its own heading there. */
+    private const TOGETHER = ['setup' => 'settings', 'users' => 'settings'];
+
+    /** Headings inside the long modules, in order; what none of them names comes under the last. */
+    private const GROUPS = [
+        'accounting' => [
+            'daily' => ['payment_entry', 'journal_entry', 'cheque', 'invoice_discount', 'customer_adjustment', 'customer_balance_transfer', 'petty_cash_voucher'],
+            'cash' => ['bank_statement', 'petty_cash_box', 'currency_exchange'],
+            'books' => ['report:general-ledger', 'chart_of_accounts', 'budget', 'asset', 'partner', 'year_closing'],
+            'setup' => [],
+        ],
+        'reports' => [
+            'financial' => ['income-statement', 'balance-sheet', 'trial-balance', 'iraqi-statements', 'budget-vs-actual', 'bank-reconciliation', 'petty-cash', 'asset-register'],
+            'parties' => ['accounts-receivable', 'accounts-payable', 'late-payers', 'customer-statement', 'customer-ledger-summary', 'linked-party-balances', 'crm-leads'],
+            'sales' => ['sales-and-discounts', 'sales-by-territory', 'sales-commission', 'van-sales', 'free-items', 'loyalty-points', 'referrals'],
+            'pos' => ['pos-shifts', 'pos-review'],
+            'stock' => ['stock-balance', 'stock-ledger', 'goods-in-transit', 'batch-balance'],
+            'other' => [],
+        ],
+        'settings' => ['setup' => [], 'settings' => [], 'users' => []],
+    ];
+
+    /** The screens a module's card on All apps shows before it is opened; other modules show their first ones. */
+    public const FRONT = [
+        'selling' => ['sales_invoice', 'quotation', 'sales_order', 'customer'],
+        'buying' => ['purchase_invoice', 'purchase_order', 'purchase_receipt', 'supplier'],
+        'accounting' => ['payment_entry', 'journal_entry', 'report:general-ledger', 'chart_of_accounts'],
+        'reports' => ['report:income-statement', 'report:balance-sheet', 'report:accounts-receivable', 'report:stock-balance'],
+        'settings' => ['company', 'users', 'roles', 'print_formats'],
     ];
 
     /**
@@ -67,8 +103,7 @@ final class SidebarLayout
     {
         return match ($module) {
             'reports' => __('Reports'),
-            'settings' => __('Settings'),
-            'users' => __('Users and permissions'),
+            'settings' => __('Settings and users'),
             default => DocType::moduleLabel($module),
         };
     }
@@ -76,7 +111,79 @@ final class SidebarLayout
     /** The module a doc type is shown in: its own, or the one SHOWN_IN puts it in. */
     public static function moduleOf(DocType $docType): string
     {
-        return self::SHOWN_IN[$docType->name] ?? (string) $docType->module;
+        return self::shownIn(self::SHOWN_IN[$docType->name] ?? (string) $docType->module);
+    }
+
+    public static function shownIn(string $module): string
+    {
+        return self::TOGETHER[$module] ?? $module;
+    }
+
+    public static function sectionOf(string $module): ?string
+    {
+        foreach (self::SECTIONS as $section => $modules) {
+            if (in_array($module, $modules, true)) {
+                return $section;
+            }
+        }
+
+        return null;
+    }
+
+    public static function sectionLabel(?string $section): string
+    {
+        return match ($section) {
+            'trade' => __('Trade'),
+            'business' => __('Business'),
+            default => '',
+        };
+    }
+
+    /**
+     * The heading a screen comes under, in its module.
+     *
+     * @param  string  $module  the screen's own module, before it is shown together with others
+     * @param  string  $name  a doc type, a page or a report ("report:stock-balance")
+     */
+    public static function groupOf(string $module, string $name): ?string
+    {
+        $shown = self::shownIn($module);
+        if ($shown === 'settings') {
+            return $module;
+        }
+        $groups = self::GROUPS[$shown] ?? [];
+        foreach ($groups as $group => $names) {
+            if (in_array($shown === 'reports' ? Str::after($name, 'report:') : $name, $names, true)) {
+                return $group;
+            }
+        }
+
+        return array_key_last($groups);
+    }
+
+    /** A heading's place in its module, top first. */
+    public static function groupSort(string $module, ?string $group): int
+    {
+        return (int) array_search($group, array_keys(self::GROUPS[$module] ?? []), true);
+    }
+
+    public static function groupLabel(?string $group): ?string
+    {
+        return match ($group) {
+            'daily' => __('Daily work'),
+            'cash' => __('Cash and bank'),
+            'books' => __('Books and assets'),
+            'setup' => __('Setup'),
+            'financial' => __('Financial'),
+            'parties' => __('Customers and suppliers'),
+            'sales' => __('Sales'),
+            'pos' => __('POS'),
+            'stock' => __('Stock'),
+            'settings' => __('Settings'),
+            'users' => __('Users and permissions'),
+            'other' => __('Other'),
+            default => null,
+        };
     }
 
     public static function icon(string $module): string
@@ -84,12 +191,15 @@ final class SidebarLayout
         return self::MODULES[$module] ?? self::DEFAULT_ICON;
     }
 
-    /** @return list<string> module keys: the user's order, then any module they haven't placed (e.g. new in an update) in the standard order */
+    /** @return list<string> module keys, Trade first and settings last: in each part the user's order, then any module they haven't placed (e.g. new in an update) in the standard order */
     public static function order(?User $user): array
     {
         $mine = array_values(array_intersect($user?->sidebar['order'] ?? [], array_keys(self::MODULES)));
 
-        return [...$mine, ...array_values(array_diff(array_keys(self::MODULES), $mine))];
+        $all = collect([...$mine, ...array_diff(array_keys(self::MODULES), $mine)]);
+        $sections = [...array_keys(self::SECTIONS), null];
+
+        return $all->sortBy(fn (string $module) => array_search(self::sectionOf($module), $sections, true))->values()->all();
     }
 
     /** Position of a doc type or page inside its module. */

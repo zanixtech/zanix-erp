@@ -8,8 +8,8 @@ export type Notice = {
 };
 
 /** What the server shares with every React screen (App\Http\Middleware\HandleInertiaRequests). */
-export type SidebarItem = { label: string; url: string; icon: string | null; active: boolean };
-export type SidebarGroup = { key: string; label: string; icon: string | null; items: SidebarItem[] };
+export type SidebarItem = { label: string; url: string; icon: string | null; /** The heading it comes under, in a long module. */ group?: string | null; active: boolean };
+export type SidebarGroup = { key: string; label: string; /** Trade, Business, or none. */ section: string; icon: string | null; items: SidebarItem[] };
 
 export type SharedProps = {
     app: { name: string; company: string | null; version: string | null; helpUrl: string | null };

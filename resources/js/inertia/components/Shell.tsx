@@ -1,10 +1,7 @@
 import { Banners, UpdatePrompt } from "./ShellNotices";
 import { Link, router, usePage } from "@inertiajs/react";
 import {
-    ArrowDownIcon,
     ArrowRightStartOnRectangleIcon,
-    ArrowsUpDownIcon,
-    ArrowUpIcon,
     Bars3Icon,
     ChevronDownIcon,
     LanguageIcon,
@@ -12,10 +9,10 @@ import {
     XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { useState, type ReactNode } from "react";
-import Icon from "./Icon";
+import { IconTile } from "./Icon";
 import Bell from "./Bell";
+import GlobalSearch from "./GlobalSearch";
 import Notices from "./Notices";
-import { Button, Dialog } from "./ui";
 import { useT } from "../lib/i18n";
 import type { SharedProps, SidebarItem } from "../lib/types";
 
@@ -27,9 +24,12 @@ const loadsAhead = (path: string) =>
 function NavLink({
     item,
     className,
+    children,
 }: {
     item: SidebarItem;
     className: string;
+    /** In place of the label alone. */
+    children?: ReactNode;
 }) {
     const path = new URL(item.url, window.location.origin).pathname;
     return path === "/next" || path.startsWith("/next/") ? (
@@ -39,7 +39,7 @@ function NavLink({
             aria-current={item.active ? "page" : undefined}
             prefetch={!item.active && loadsAhead(path)}
         >
-            {item.label}
+            {children ?? item.label}
         </Link>
     ) : (
         <a
@@ -47,163 +47,85 @@ function NavLink({
             className={className}
             aria-current={item.active ? "page" : undefined}
         >
-            {item.label}
+            {children ?? item.label}
         </a>
     );
 }
 
 function Sidebar() {
-    const t = useT();
-    const { sidebar, area } = usePage<SharedProps>().props;
-    const [arranging, setArranging] = useState(false);
+    const { sidebar } = usePage<SharedProps>().props;
     const [open, setOpen] = useState<Record<string, boolean>>(() =>
         Object.fromEntries(
             sidebar.map((g) => [g.key, g.items.some((i) => i.active)]),
         ),
     );
+    const sections = [...new Set(sidebar.map((g) => g.section))].map((name) => ({
+        name,
+        general: sidebar.filter((g) => g.section === name && g.label === ""),
+        modules: sidebar.filter((g) => g.section === name && g.label !== ""),
+    }));
+    // Home and All apps first, then Trade and Business, and the settings last, under a line.
+    const general = sections.flatMap((s) => s.general.flatMap((g) => g.items));
+    const parts = [
+        ...sections.filter((s) => s.name !== ""),
+        ...sections.filter((s) => s.name === ""),
+    ].filter((s) => s.modules.length > 0);
 
     return (
-        <nav className="flex flex-col gap-1 p-3" aria-label="Zanix">
-            {sidebar.map((group) =>
-                group.label === "" ? (
-                    <ul key={group.key} className="mb-2 flex flex-col">
-                        {group.items.map((item) => (
-                            <li key={item.url}>
-                                <NavLink
-                                    item={item}
-                                    className={`block rounded-lg px-3 py-2 text-sm font-medium ${item.active ? "bg-zanix-blush/40 text-zanix-deep-red" : "text-zanix-ink hover:bg-zanix-paper"}`}
-                                />
-                            </li>
-                        ))}
-                    </ul>
-                ) : (
-                    <div key={group.key}>
-                        <button
-                            type="button"
-                            onClick={() =>
-                                setOpen((o) => ({
-                                    ...o,
-                                    [group.key]: !o[group.key],
-                                }))
-                            }
-                            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm font-medium text-zanix-ink hover:bg-zanix-paper"
-                            aria-expanded={!!open[group.key]}
+        <nav className="flex flex-col gap-5 px-3 pt-4 pb-6 text-[15px] font-medium" aria-label="Zanix">
+            <ul className="flex flex-col">
+                {general.map((item, i) => (
+                    <li key={item.url}>
+                        <NavLink
+                            item={item}
+                            className={`flex min-h-11 items-center gap-3 rounded-[10px] px-2 ${item.active ? "bg-zanix-blush/30 text-zanix-deep-red" : "hover:bg-zanix-paper"}`}
                         >
-                            <Icon
-                                name={group.icon}
-                                className="size-5 shrink-0 text-zanix-graphite"
-                            />
-                            <span className="flex-1">{group.label}</span>
-                            <ChevronDownIcon
-                                className={`size-4 text-zanix-graphite transition-transform ${open[group.key] ? "rotate-180" : ""}`}
-                                aria-hidden="true"
-                            />
-                        </button>
-                        {open[group.key] && (
-                            <ul className="mb-1 ms-8 flex flex-col border-s border-zanix-orbit/60">
-                                {group.items.map((item) => (
-                                    <li key={item.url}>
-                                        <NavLink
-                                            item={item}
-                                            className={`block rounded-e-lg px-3 py-1.5 text-sm ${item.active ? "bg-zanix-blush/40 font-medium text-zanix-deep-red" : "text-zanix-graphite hover:bg-zanix-paper hover:text-zanix-ink"}`}
-                                        />
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
-                ),
-            )}
-            {area.name === "app" && (
-                <button
-                    type="button"
-                    onClick={() => setArranging(true)}
-                    className="mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-zanix-graphite hover:bg-zanix-paper hover:text-zanix-ink"
-                >
-                    <ArrowsUpDownIcon className="size-4" aria-hidden="true" />
-                    {t("Arrange sidebar")}
-                </button>
-            )}
-            {arranging && (
-                <ArrangeSidebar
-                    modules={sidebar.filter((g) => g.label !== "")}
-                    onClose={() => setArranging(false)}
-                />
-            )}
-        </nav>
-    );
-}
-
-function ArrangeSidebar({
-    modules,
-    onClose,
-}: {
-    modules: SharedProps["sidebar"];
-    onClose: () => void;
-}) {
-    const t = useT();
-    const [order, setOrder] = useState(modules);
-    const move = (i: number, by: number) => {
-        const next = [...order];
-        [next[i], next[i + by]] = [next[i + by], next[i]];
-        setOrder(next);
-    };
-    const options = { preserveScroll: true, onSuccess: onClose };
-
-    return (
-        <Dialog
-            title={t("Arrange your sidebar")}
-            detail={t(
-                "Put the modules in the order you use them, most used at the top. Only your own sidebar changes.",
-            )}
-            yes={t("Save")}
-            onNo={onClose}
-            onYes={() =>
-                router.post(
-                    "/next/sidebar",
-                    { modules: order.map((m) => m.key) },
-                    options,
-                )
-            }
-            extra={
-                <Button onClick={() => router.delete("/next/sidebar", options)}>
-                    {t("Back to the standard order")}
-                </Button>
-            }
-        >
-            <ul className="divide-y divide-zanix-orbit/40 rounded-xl border border-zanix-orbit/60">
-                {order.map((m, i) => (
-                    <li
-                        key={m.key}
-                        className="flex items-center gap-2 px-3 py-2 text-sm"
-                    >
-                        <Icon
-                            name={m.icon}
-                            className="size-5 text-zanix-graphite"
-                        />
-                        <span className="flex-1">{m.label}</span>
-                        <button
-                            type="button"
-                            className="rounded p-1 text-zanix-graphite hover:text-zanix-red disabled:opacity-30"
-                            disabled={i === 0}
-                            onClick={() => move(i, -1)}
-                            aria-label={t("Move up")}
-                        >
-                            <ArrowUpIcon className="size-4" />
-                        </button>
-                        <button
-                            type="button"
-                            className="rounded p-1 text-zanix-graphite hover:text-zanix-red disabled:opacity-30"
-                            disabled={i === order.length - 1}
-                            onClick={() => move(i, 1)}
-                            aria-label={t("Move down")}
-                        >
-                            <ArrowDownIcon className="size-4" />
-                        </button>
+                            <IconTile name={item.icon} module={i === 0 ? "home" : undefined} />
+                            {item.label}
+                        </NavLink>
                     </li>
                 ))}
             </ul>
-        </Dialog>
+            {parts.map((part) => (
+                <div key={part.name} className={part.name === "" ? "border-t border-zanix-line pt-3" : ""}>
+                    {part.name !== "" && (
+                        <h2 className="px-3 pb-1.5 text-[13px] text-zanix-graphite">{part.name}</h2>
+                    )}
+                    {part.modules.map((group) => (
+                        <div key={group.key}>
+                            <button
+                                type="button"
+                                onClick={() => setOpen((o) => ({ ...o, [group.key]: !o[group.key] }))}
+                                className="flex min-h-11 w-full items-center gap-3 rounded-[10px] px-2 text-start hover:bg-zanix-paper"
+                                aria-expanded={!!open[group.key]}
+                            >
+                                <IconTile name={group.icon} module={group.key} />
+                                <span className="flex-1">{group.label}</span>
+                                <ChevronDownIcon
+                                    className={`size-4 text-zanix-graphite transition-transform ${open[group.key] ? "rotate-180" : ""}`}
+                                    aria-hidden="true"
+                                />
+                            </button>
+                            {open[group.key] && (
+                                <ul className="ps-[42px] pt-0.5 pb-2 text-sm font-normal">
+                                    {group.items.map((item, i) => (
+                                        <li key={item.url}>
+                                            {item.group && item.group !== group.items[i - 1]?.group && (
+                                                <div className="px-2 pt-2.5 pb-0.5 text-[13px] text-zanix-graphite">{item.group}</div>
+                                            )}
+                                            <NavLink
+                                                item={item}
+                                                className={`flex min-h-10 items-center rounded-lg px-2 py-1.5 leading-tight ${item.active ? "bg-zanix-blush/30 font-medium text-zanix-deep-red" : "hover:bg-zanix-paper"}`}
+                                            />
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            ))}
+        </nav>
     );
 }
 
@@ -300,9 +222,12 @@ function UserMenu() {
 /** The frame of every ERP screen: sidebar, top bar with the company and the user menu. */
 export default function Shell({
     title,
+    ownHeading,
     children,
 }: {
     title: string;
+    /** The page shows its own title, so the top bar doesn't repeat it. */
+    ownHeading?: boolean;
     children: ReactNode;
 }) {
     const t = useT();
@@ -312,15 +237,18 @@ export default function Shell({
     return (
         <div className="min-h-screen bg-zanix-paper text-zanix-ink">
             <aside
-                className={`fixed inset-y-0 start-0 z-30 w-72 overflow-y-auto border-e border-zanix-orbit/60 bg-white transition-transform ${menu ? "translate-x-0" : "max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full"}`}
+                className={`fixed inset-y-0 start-0 z-30 w-64 overflow-y-auto border-e border-zanix-line bg-white transition-transform ${menu ? "translate-x-0" : "max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full"}`}
             >
-                <div className="flex h-16 items-center justify-between border-b border-zanix-orbit/60 px-5">
+                <div className="flex items-center justify-between px-3 pt-4">
                     <Link
                         href={area.home}
-                        className="flex items-center gap-2 font-semibold"
+                        className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 rounded-[10px] px-2 hover:bg-zanix-paper"
                     >
-                        <img src="/favicon.svg" alt="" className="size-7" />
-                        <span>{app.name}</span>
+                        <img src="/favicon.svg" alt="" className="size-9" />
+                        <span className="min-w-0">
+                            <span className="block text-[15px] font-semibold">{app.name}</span>
+                            {app.company && <span className="block truncate text-[13px] text-zanix-graphite">{app.company}</span>}
+                        </span>
                     </Link>
                     <button
                         type="button"
@@ -340,8 +268,8 @@ export default function Shell({
                     aria-hidden="true"
                 />
             )}
-            <div className="lg:ps-72">
-                <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-zanix-orbit/60 bg-white/90 px-4 backdrop-blur sm:px-6">
+            <div className="lg:ps-64">
+                <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-zanix-line bg-white/90 px-4 backdrop-blur sm:px-8">
                     <button
                         type="button"
                         className="lg:hidden"
@@ -350,14 +278,13 @@ export default function Shell({
                     >
                         <Bars3Icon className="size-6" aria-hidden="true" />
                     </button>
-                    <h1 className="flex-1 truncate text-lg font-semibold">
-                        {title}
-                    </h1>
-                    {app.company && (
-                        <span className="hidden text-sm text-zanix-graphite md:inline">
-                            {app.company}
-                        </span>
+                    {!ownHeading && (
+                        <h1 className={`truncate text-lg font-semibold ${area.name === "app" ? "max-md:flex-1 md:max-w-[40%]" : "flex-1"}`}>
+                            {title}
+                        </h1>
                     )}
+                    {area.name === "app" && <GlobalSearch />}
+                    <span className="ms-auto" />
                     {app.helpUrl && (
                         <a
                             href={app.helpUrl}
@@ -372,7 +299,7 @@ export default function Shell({
                     <UserMenu />
                 </header>
                 <Banners />
-                <main className="p-4 sm:p-6">{children}</main>
+                <main className={ownHeading ? "max-w-[1280px] p-4 sm:p-8" : "p-4 sm:p-6"}>{children}</main>
                 <UpdatePrompt />
                 <Notices />
             </div>

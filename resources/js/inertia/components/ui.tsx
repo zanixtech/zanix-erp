@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { useT } from '../lib/i18n';
 
@@ -70,3 +71,14 @@ export function Button({
     );
 }
 
+
+const ACTION = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-[10px] text-[15px]';
+
+/** A large button that opens a screen, as on Home and All apps; "main" is the one in red. */
+export function ActionLink({ href, main, label, children }: { href: string; main?: boolean; /** Said in full to a screen reader, e.g. which customer. */ label?: string; children: ReactNode }) {
+    return (
+        <Link href={href} aria-label={label} className={`${ACTION} ${main ? 'bg-zanix-red px-[18px] font-semibold text-white hover:bg-zanix-deep-red' : 'border border-zanix-orbit bg-white px-4 font-medium hover:border-zanix-red'}`}>
+            {children}
+        </Link>
+    );
+}

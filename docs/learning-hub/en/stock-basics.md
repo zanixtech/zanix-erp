@@ -130,7 +130,7 @@ Tick **Has Batch Numbers** or **Has Serial Numbers** on an item to follow it mor
 
 - you can't take more of a batch than the warehouse has of it, on that date or later;
 - stock from an **expired** batch can't be issued or transferred;
-- the dashboard lists batches with stock that expire within 30 days (or already have), and **Reports → Batch Balance** shows every batch with its quantity, expiry date and days left.
+- **Needs attention** on Home lists batches with stock that expire within 30 days (or already have), and **Reports → Batch Balance** shows every batch with its quantity, expiry date and days left.
 
 **Serial numbers** (for example phones, appliances, machines): type them in the row's **Serial Numbers** box, one per line (commas work too), as many as the quantity. Receiving creates them; afterwards each one is followed wherever it goes. A serial number can't be received while it is already in stock, or issued or transferred from a warehouse it isn't in. **Stock → Serial Number** shows where each one is now and whether it is **Active** (in stock) or **Delivered**. Cancelling an entry puts its serial numbers back where they were.
 

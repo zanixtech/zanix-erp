@@ -1,14 +1,15 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AdjustmentsHorizontalIcon, ArrowDownIcon, ArrowUpIcon, PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
-import Icon from '../components/Icon';
+import { IconTile } from '../components/Icon';
 import Shell from '../components/Shell';
-import { Button, Dialog } from '../components/ui';
+import { ActionLink, Button, Dialog } from '../components/ui';
 import { useT } from '../lib/i18n';
 import type { SharedProps } from '../lib/types';
 
-type DeskLink = { key: string; label: string; url: string; module: string; icon: string | null };
-type Module = { module: string; label: string; icon: string | null; links: { key: string; label: string; url: string }[] };
+type DeskLink = { key: string; label: string; url: string; module: string; /** The module's key, for its colour. */ app: string; icon: string | null };
+type ModuleLink = { key: string; label: string; url: string; group: string | null; front: boolean };
+type Module = { module: string; label: string; icon: string | null; links: ModuleLink[] };
 type Choice = { value: string; label: string; group: string };
 
 type Props = SharedProps & {
@@ -19,96 +20,121 @@ type Props = SharedProps & {
     maxActions: number;
 };
 
-/** The Desktop (spec §4.13): the user's quick actions and shortcuts, then every module as a tile. */
+/** All apps (the Desktop, spec §4.13): the user's quick actions and shortcuts, then every module with its screens. */
 export default function Desktop() {
     const t = useT();
     const { actions, shortcuts, modules } = usePage<Props>().props;
     const [open, setOpen] = useState<string | null>(null);
     const [customizing, setCustomizing] = useState(false);
-    const opened = modules.find((m) => m.module === open);
+    // The first quick action is the main one: red, at the end of the row.
+    const [main, ...others] = actions;
 
     return (
-        <Shell title={t('Desktop')}>
-            <Head title={t('Desktop')} />
-            <div className="mb-4 flex flex-wrap items-center gap-2">
-                {actions.map((action) => (
-                    <Link
-                        key={action.key}
-                        href={action.url}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-zanix-red px-3 py-2 text-sm font-medium text-white hover:bg-zanix-deep-red"
-                    >
-                        <PlusIcon className="size-4" aria-hidden="true" />
-                        {action.label}
-                    </Link>
-                ))}
-                <span className="flex-1" />
-                <button
-                    type="button"
-                    onClick={() => setCustomizing(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm hover:border-zanix-red"
-                >
-                    <AdjustmentsHorizontalIcon className="size-4" aria-hidden="true" />
-                    {t('Customize')}
-                </button>
-            </div>
+        <Shell title={t('All apps')} ownHeading>
+            <Head title={t('All apps')} />
+            <div className="flex flex-col gap-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <h1 className="text-[28px] leading-tight font-semibold tracking-tight">{t('All apps')}</h1>
+                    <div className="flex flex-wrap gap-2">
+                        {[...others].reverse().map((action) => (
+                            <ActionLink key={action.key} href={action.url}>
+                                {action.label}
+                            </ActionLink>
+                        ))}
+                        {main && (
+                            <ActionLink href={main.url} main>
+                                {main.label}
+                            </ActionLink>
+                        )}
+                    </div>
+                </div>
 
-            {shortcuts.length > 0 && (
-                <section className="mb-6">
-                    <h2 className="mb-3 text-sm font-semibold text-zanix-graphite">{t('Shortcuts')}</h2>
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {shortcuts.map((s) => (
-                            <Link key={s.key} href={s.url} className="flex items-center gap-3 rounded-xl border border-zanix-orbit/60 bg-white p-4 hover:border-zanix-red">
-                                <Icon name={s.icon} className="size-7 text-zanix-red" />
-                                <span className="min-w-0">
-                                    <span className="block truncate font-medium">{s.label}</span>
-                                    <span className="text-xs text-zanix-graphite">{s.module}</span>
-                                </span>
-                            </Link>
+                <section className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-4">
+                        <h2 className="text-lg font-semibold tracking-tight">{t('Your shortcuts')}</h2>
+                        <button type="button" onClick={() => setCustomizing(true)} className="-me-3 min-h-11 rounded-[10px] px-3 text-[15px] font-medium text-zanix-graphite hover:text-zanix-red">
+                            {t('Edit shortcuts')}
+                        </button>
+                    </div>
+                    {shortcuts.length > 0 ? (
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
+                            {shortcuts.map((s) => (
+                                <Link key={s.key} href={s.url} className="flex min-h-[108px] flex-col justify-between gap-3 rounded-[14px] border border-zanix-line bg-white p-4 text-[15px] font-medium hover:border-zanix-red">
+                                    <IconTile name={SHORTCUT_ICONS[s.key] ?? s.icon} module={s.app} size="large" />
+                                    <span>{s.label}</span>
+                                </Link>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="text-sm text-zanix-graphite">{t('Tiles for the lists, reports and screens you open most.')}</p>
+                    )}
+                </section>
+
+                <section className="flex flex-col gap-4">
+                    <h2 className="text-lg font-semibold tracking-tight">{t('Every app')}</h2>
+                    <div className="grid grid-flow-row-dense grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
+                        {modules.map((m) => (
+                            <ModuleCard key={m.module} module={m} open={open === m.module} onToggle={() => setOpen(open === m.module ? null : m.module)} />
                         ))}
                     </div>
                 </section>
-            )}
-
-            <section>
-                <h2 className="mb-3 text-sm font-semibold text-zanix-graphite">{t('Modules')}</h2>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                    {modules.map((m) => (
-                        <button
-                            key={m.module}
-                            type="button"
-                            aria-expanded={open === m.module}
-                            onClick={() => setOpen(open === m.module ? null : m.module)}
-                            className={`flex items-center gap-3 rounded-xl border bg-white p-4 text-start hover:border-zanix-red ${open === m.module ? 'border-zanix-red' : 'border-zanix-orbit/60'}`}
-                        >
-                            <Icon name={m.icon} className="size-7 text-zanix-red" />
-                            <span>
-                                <span className="block font-medium">{m.label}</span>
-                                <span className="text-xs text-zanix-graphite">{t(':count screens', { count: m.links.length })}</span>
-                            </span>
-                        </button>
-                    ))}
-                </div>
-                {opened && (
-                    <div className="mt-3 rounded-2xl border border-zanix-orbit/60 bg-white p-4">
-                        <div className="mb-2 flex items-center gap-2 font-medium">
-                            <Icon name={opened.icon} className="size-5 text-zanix-red" />
-                            {opened.label}
-                        </div>
-                        <ul className="grid gap-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                            {opened.links.map((link) => (
-                                <li key={link.key}>
-                                    <Link href={link.url} className="block rounded px-2 py-1 hover:bg-zanix-paper hover:text-zanix-red">
-                                        {link.label}
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
-            </section>
+            </div>
 
             {customizing && <CustomizeDialog onClose={() => setCustomizing(false)} />}
         </Shell>
+    );
+}
+
+/** Shortcuts people pin most have an icon of their own; the others wear their module's. */
+const SHORTCUT_ICONS: Record<string, string> = { '/d/sales_invoice': 'document-text', '/d/customer': 'user', '/reports/accounts-receivable': 'clock' };
+
+/** What a module's card shows before it is opened. */
+const FEW = 4;
+
+function ModuleCard({ module: m, open, onToggle }: { module: Module; open: boolean; onToggle: () => void }) {
+    const t = useT();
+    const long = m.links.length > FEW;
+    const front = m.links.filter((link) => link.front);
+    const few = [...front, ...m.links.filter((link) => !link.front)].slice(0, FEW);
+    const groups = [...new Set(m.links.map((link) => link.group))];
+    const list = (links: ModuleLink[]) =>
+        links.map((link) => (
+            <Link key={link.key} href={link.url} className="flex min-h-11 items-center hover:text-zanix-red">
+                {link.label}
+            </Link>
+        ));
+
+    return (
+        <section className={`flex min-w-0 flex-col rounded-[14px] border border-zanix-line bg-white px-5 pt-5 pb-2.5 text-[15px] ${open ? 'col-span-full' : ''}`}>
+            <div className="flex items-center gap-3 pb-2.5">
+                <IconTile name={m.icon} module={m.module} size="large" />
+                <h3 className="text-[17px] font-semibold tracking-tight">{m.label}</h3>
+            </div>
+            {open && groups.length > 1 ? (
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-5 gap-y-3 pb-3">
+                    {groups.map((group) => (
+                        <div key={group ?? ''}>
+                            <h4 className="pt-2 pb-1 text-[13px] font-medium text-zanix-graphite">{group}</h4>
+                            {list(m.links.filter((link) => link.group === group))}
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-5">{list(open || !long ? m.links : few)}</div>
+            )}
+            {long && (
+                <button
+                    type="button"
+                    onClick={onToggle}
+                    aria-expanded={open}
+                    aria-label={`${m.label}: ${open ? t('Show fewer') : t('All :count screens', { count: m.links.length })}`}
+                    className="mt-auto flex min-h-11 w-full items-center justify-between border-t border-zanix-line text-start font-medium text-zanix-graphite hover:text-zanix-red"
+                >
+                    {open ? t('Show fewer') : t('All :count screens', { count: m.links.length })}
+                    <ChevronDownIcon className={`size-4 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+                </button>
+            )}
+        </section>
     );
 }
 
@@ -120,12 +146,12 @@ function CustomizeDialog({ onClose }: { onClose: () => void }) {
 
     return (
         <Dialog
-            title={t('Customize your Desktop')}
-            detail={t('Choose your quick actions and shortcuts, and put them in order. Only your own Desktop changes.')}
+            title={t('Customize All apps')}
+            detail={t('Choose your quick actions and shortcuts, and put them in order. Only you see this arrangement.')}
             yes={t('Save')}
             onNo={onClose}
             onYes={() => router.post('/next/desktop', picked, options)}
-            extra={<Button onClick={() => router.delete('/next/desktop', options)}>{t('Back to the standard Desktop')}</Button>}
+            extra={<Button onClick={() => router.delete('/next/desktop', options)}>{t('Back to the standard layout')}</Button>}
         >
             <div className="max-h-[60vh] space-y-5 overflow-y-auto pe-1">
                 <PickList
