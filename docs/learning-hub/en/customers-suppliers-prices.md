@@ -21,6 +21,10 @@ screens: [d/customer, d/supplier, d/price_list, d/item_price, d/customer_group, 
 
 A saved customer opens on **Connections**: how much they were sold, owe, paid and returned in your company, and their latest invoices and payments. **See all** opens the full list. You see only what your role may see.
 
+**Notes** keeps what you want to remember about the customer. Write a note, attach files (or drop or paste them), and pin the important ones to the top. Everyone who can open the customer can read the notes, so don't write passwords there.
+
+For passwords, use **Notes → Private details**: emails and passwords, API keys and other sign-ins, with their files. They are encrypted, and only administrators see them, plus roles where **Sees customers' private details** is ticked (**Users → Roles**). Press the eye to show a password or the clipboard to copy it; each time goes to the security log. Private details are not part of **Export all data**.
+
 ### Change what a customer owes without an invoice
 
 Use this for a balance from before Zanix, a debt you give up on, or a mistake. For money the customer really paid, make a **Payment** instead.

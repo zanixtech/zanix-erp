@@ -48,10 +48,11 @@ class DataExport
             $secret = $docType->fields->where('fieldtype', FieldType::Password)->pluck('fieldname')->all();
             $tables[$docType->table_name] = $this->csv($zip, ($docType->is_child ? 'lines/' : 'records/').$docType->name.'.csv', $docType->table_name, $secret);
         }
+        $tables['customer_notes'] = $this->csv($zip, 'records/customer_notes.csv', 'customer_notes', []);
         $tables['users'] = $this->csv($zip, 'users.csv', 'users', []);
 
         $files = 0;
-        foreach (DB::table('attachments')->join('doc_types', 'doc_types.id', '=', 'attachments.doc_type_id')->get(['attachments.*', 'doc_types.name as doc_type']) as $file) {
+        foreach (DB::table('attachments')->join('doc_types', 'doc_types.id', '=', 'attachments.doc_type_id')->whereNull('attachments.private_detail_id')->get(['attachments.*', 'doc_types.name as doc_type']) as $file) {
             $attachments = Storage::disk(AttachmentService::DISK);
             if ($attachments->exists($file->path)) {
                 $zip->addFile($attachments->path($file->path), "files/{$file->doc_type}/{$file->document_id}/{$file->id}-".basename($file->file_name));
@@ -130,6 +131,6 @@ class DataExport
         $lines = collect($tables)->map(fn ($count, $table) => sprintf('  %-40s %d', $table, $count))->join("\n");
 
         return __("Zanix ERP full data export\nMade: :date\n\nrecords/  one CSV per kind of record (invoices, customers, items …)\nlines/    their lines (invoice items, payment lines …), linked by parent_type and parent_id\nusers.csv the users (no passwords)\nfiles/    attached files, by kind of record and record id\n\nCSV files are UTF-8; Excel and LibreOffice open them. Rows per table:\n", ['date' => now()->toDateTimeString()])
-            .$lines."\n\n".__('Attached files: :count', ['count' => $files])."\n";
+            .$lines."\n\n".__('Customers\' private details (passwords, API keys and their files) are not in this export. Copy them from each customer\'s Notes tab.')."\n\n".__('Attached files: :count', ['count' => $files])."\n";
     }
 }

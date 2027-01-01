@@ -16,6 +16,7 @@ use App\Notices\Notice;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Portal\PortalInvites;
+use App\Selling\CustomerNotes;
 use App\Selling\PartyAccounts;
 use App\Selling\Territories;
 use App\Support\Decimal;
@@ -62,6 +63,11 @@ class CustomerController extends DocumentController
         if (! $created && filled($document->getAttribute('territory_id'))) {
             Territories::fillFromCustomers((int) $document->getKey());
         }
+    }
+
+    public function beforeDelete(Document $document, ?User $user): void
+    {
+        app(CustomerNotes::class)->forget((int) $document->getKey());
     }
 
     public function validate(array $data, ?Document $existing): void

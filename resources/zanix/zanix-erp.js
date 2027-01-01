@@ -24,7 +24,7 @@
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
-    if (el.type === 'file') return;
+    if (el.type === 'file' || el.hasAttribute('data-as-typed')) return; // another system's password stays as it is
     if (!DIGITS.test(el.value)) return;
     DIGITS.lastIndex = 0;
     var start = el.selectionStart, end = el.selectionEnd;

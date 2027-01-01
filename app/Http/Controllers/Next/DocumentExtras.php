@@ -25,7 +25,9 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Printing\PrintContext;
+use App\Selling\CustomerNotes;
 use App\Selling\CustomerOverview;
+use App\Selling\CustomerPrivateDetails;
 use Illuminate\Support\Carbon;
 
 /**
@@ -96,6 +98,7 @@ final class DocumentExtras
                 'more' => $activities->count() > $activityLimit ? $activityLimit + self::ACTIVITY_PAGE : null,
             ],
             'overview' => $docType->name === 'customer' ? app(CustomerOverview::class)->for($document, $user) : null,
+            'notes' => $docType->name === 'customer' ? app(CustomerNotes::class)->for($document, $user) + ['private' => app(CustomerPrivateDetails::class)->for($document, $user)] : null,
             'summary' => DocumentSummary::applies($document) ? app(DocumentSummary::class)->for($document) : null,
             'print' => $this->print($docType, $document),
             'send' => $this->send($docType, $user, $document),

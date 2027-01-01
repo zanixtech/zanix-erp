@@ -10,7 +10,7 @@ type Matrix = Record<string, string[]>;
 type DocTypeRow = { id: number; label: string; permissions: Option[] };
 type Module = { label: string; docTypes: DocTypeRow[] };
 type Props = SharedProps & {
-    role: { id: number; name: string; description: string; max_discount: string; can_approve: boolean; permissions: Matrix } | null;
+    role: { id: number; name: string; description: string; max_discount: string; can_approve: boolean; can_see_private: boolean; permissions: Matrix } | null;
     modules: Module[];
     saveUrl: string;
     listUrl: string;
@@ -25,6 +25,7 @@ export default function RoleForm() {
         description: role?.description ?? '',
         max_discount: role?.max_discount ?? '',
         can_approve: role?.can_approve ?? false,
+        can_see_private: role?.can_see_private ?? false,
         permissions: (role?.permissions ?? {}) as Matrix,
     });
     const [open, setOpen] = useState<Set<string>>(() => new Set(modules.filter((m) => m.docTypes.some((d) => (role?.permissions[d.id] ?? []).length)).map((m) => m.label)));
@@ -69,12 +70,18 @@ export default function RoleForm() {
                         <Field label={t('Maximum discount (%)')} error={e.max_discount} help={t("Bigger discounts need a manager's approval PIN. Empty: no limit.")}>
                             {(id) => <input id={id} type="number" min={0} max={100} step="any" className={control} value={form.data.max_discount} onChange={(ev) => form.setData('max_discount', ev.target.value)} />}
                         </Field>
-                        <div className="pt-6">
+                        <div className="space-y-4 pt-6">
                             <Check
                                 label={t('Approves discounts, credit limits and refunds')}
                                 help={t('Users with this role approve with their approval PIN (set under "Approval PIN").')}
                                 checked={form.data.can_approve}
                                 onChange={(v) => form.setData('can_approve', v)}
+                            />
+                            <Check
+                                label={t("Sees customers' private details")}
+                                help={t("Passwords, API keys and files on a customer's Notes tab: see, add, change and delete them. Every view goes to the security log.")}
+                                checked={form.data.can_see_private}
+                                onChange={(v) => form.setData('can_see_private', v)}
                             />
                         </div>
                     </div>

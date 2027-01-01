@@ -11,8 +11,11 @@ use Illuminate\Foundation\Http\Middleware\TransformsRequest;
  */
 class NormalizeDigits extends TransformsRequest
 {
+    /** Another system's password or key (a customer's private details) is kept exactly as typed; bootstrap/app.php keeps its spaces too. */
+    public const AS_TYPED = 'secret_as_typed';
+
     protected function transform($key, $value)
     {
-        return Digits::normalize($value);
+        return $key === self::AS_TYPED ? $value : Digits::normalize($value);
     }
 }

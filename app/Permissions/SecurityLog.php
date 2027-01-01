@@ -54,6 +54,14 @@ class SecurityLog
 
     public const APPROVAL_PIN_SET = 'user.approval_pin_set';
 
+    public const PRIVATE_ADDED = 'customer.private_added';
+
+    public const PRIVATE_CHANGED = 'customer.private_changed';
+
+    public const PRIVATE_VIEWED = 'customer.private_viewed';
+
+    public const PRIVATE_DELETED = 'customer.private_deleted';
+
     /**
      * @param  array<string, mixed>  $details
      * @param  User|null  $actor  who did it; defaults to the signed-in user
@@ -78,6 +86,7 @@ class SecurityLog
         self::ROLE_CREATED, self::ROLE_RENAMED, self::ROLE_DELETED, self::ROLE_PERMISSIONS_CHANGED,
         self::USER_CREATED, self::USER_ROLES_CHANGED, self::USER_RESTRICTIONS_CHANGED,
         self::USER_ADMIN_CHANGED, self::USER_ACTIVE_CHANGED, self::USER_PASSWORD_SET,
+        self::PRIVATE_ADDED, self::PRIVATE_CHANGED, self::PRIVATE_VIEWED, self::PRIVATE_DELETED,
     ];
 
     /** A short readable summary of an event's details. */
@@ -121,6 +130,10 @@ class SecurityLog
             self::FISCAL_YEAR_REOPENED => __('Fiscal year reopened'),
             self::OVERRIDE_APPROVED => __('Manager approved a discount, credit limit or refund'),
             self::APPROVAL_PIN_SET => __('Approval PIN set'),
+            self::PRIVATE_ADDED => __('Customer\'s private details added'),
+            self::PRIVATE_CHANGED => __('Customer\'s private details changed'),
+            self::PRIVATE_VIEWED => __('Customer\'s private details viewed'),
+            self::PRIVATE_DELETED => __('Customer\'s private details deleted'),
             default => $event,
         };
     }
