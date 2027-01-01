@@ -86,4 +86,22 @@ for dir in $(ls -1d releases/*/ | sort | head -n -5); do
   d=$(basename "$dir")
   grep -qxF "$d" <<< "$IN_USE" || rm -rf "releases/$d"
 done
+# PHP keeps compiled code in memory, every release's its own. Left running through many releases, it answered
+# at half the speed (2027-01-01). So this site's web PHP (only this user's) is stopped once no page is being
+# answered (then only its parent process is left); the web server starts a fresh one on the next page.
+refresh_php() {
+  local pids wait
+  for wait in $(seq 1 150); do
+    pids=$(pgrep -u "$(id -u)" -x lsphp || true)
+    [ -n "$pids" ] || { echo "Web PHP was not running; the next page starts a fresh one."; return 0; }
+    if [ "$(wc -l <<< "$pids")" -eq 1 ]; then
+      kill -TERM "$pids" 2>/dev/null || true
+      echo "Web PHP refreshed."
+      return 0
+    fi
+    sleep 0.2
+  done
+  echo "Web PHP was busy for 30 seconds and was left running; the next release refreshes it."
+}
+refresh_php || true   # never fails a release that is already in place
 echo "Deployed $SHA"
