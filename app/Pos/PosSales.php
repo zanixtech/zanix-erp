@@ -12,6 +12,7 @@ use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
 use App\Selling\Controllers\SalesInvoiceController;
+use App\Selling\Controllers\SalesReturnController;
 use App\Selling\PricingRules;
 use App\Support\Decimal;
 use App\Support\ErrorReference;
@@ -261,6 +262,29 @@ class PosSales
         ];
     }
 
+    /** What a refund will come to, worked out as the return itself will be (its discounts and taxes), without saving anything. */
+    public function refundQuote(object $shift, array $request): array
+    {
+        $wanted = collect($request['lines'] ?? [])->filter(fn ($l) => is_array($l) && Decimal::is($l['qty'] ?? null) && bccomp((string) $l['qty'], '0', 6) > 0);
+        if (! empty($request['without_receipt'])) {
+            $data = $this->noReceiptData($shift, ['lines' => $wanted->filter(fn ($l) => filled($l['item_id'] ?? null))->all()] + $request);
+        } else {
+            $invoice = DB::table('sales_invoices')->where(['company_id' => $shift->company_id, 'docstatus' => 1])->find((int) ($request['invoice_id'] ?? 0));
+            abort_unless((bool) $invoice, 404);
+            $wanted = $wanted->keyBy(fn ($l) => (int) ($l['invoice_detail_id'] ?? 0));
+            $rows = DB::table('sales_invoice_items')->where(['parent_type' => 'sales_invoice', 'parent_id' => $invoice->id])->whereIn('id', $wanted->keys())->orderBy('idx')->get();
+            $data = ['customer_id' => $invoice->customer_id, 'company_id' => $invoice->company_id, 'return_against_id' => $invoice->id, 'posting_date' => now()->toDateString(),
+                'items' => $rows->map(function ($r) use ($wanted) {
+                    $left = bcsub((string) $r->qty, (string) $r->returned_qty, 6);
+                    $qty = (string) $wanted[(int) $r->id]['qty'];
+
+                    return ['invoice_detail_id' => $r->id, 'item_id' => $r->item_id, 'qty' => bccomp($qty, $left, 6) > 0 ? $left : $qty];
+                })->all()];
+        }
+
+        return ['grand_total' => $data['items'] ? (string) app(SalesReturnController::class)->prepare($data)['grand_total'] : '0.000'];
+    }
+
     /** A refund at the till: the chosen lines come back, the money goes out of the chosen method, in the shift. */
     public function refund(object $shift, array $request, User $user): Document
     {
@@ -291,23 +315,29 @@ class PosSales
     /** No receipt (spec §6.4): the goods come back at today's price, always approved by a manager's PIN. */
     private function refundWithoutReceipt(object $shift, array $request, User $user): Document
     {
-        $profile = DB::table('pos_profiles')->find($shift->pos_profile_id);
         if (empty($request['lines'])) {
             throw ValidationException::withMessages(['lines' => __('Scan what comes back.')]);
         }
 
-        return DB::transaction(function () use ($shift, $request, $user, $profile) {
-            $return = $this->documents->create(DocType::named('sales_return'), [
-                'customer_id' => ($request['customer_id'] ?? null) ?: $profile->customer_id, 'company_id' => $shift->company_id, 'posting_date' => now()->toDateString(),
-                'without_receipt' => true, 'refund_mode' => 'Refund', 'payment_method_id' => $request['payment_method_id'] ?? null, 'update_stock' => true,
-                'set_warehouse_id' => $profile->warehouse_id, 'price_list_id' => $profile->price_list_id, 'approval_pin' => $request['approval_pin'] ?? null,
-                'items' => array_map(fn ($l) => array_filter(['item_id' => (int) $l['item_id'], 'uom_id' => ($l['uom_id'] ?? null) ?: null, 'qty' => (string) $l['qty'], 'warehouse_id' => $profile->warehouse_id,
-                    'serial_nos' => ! empty($l['serial_nos']) ? implode("\n", (array) $l['serial_nos']) : null], fn ($v) => $v !== null), array_values($request['lines'])),
-            ], $user);
+        return DB::transaction(function () use ($shift, $request, $user) {
+            $return = $this->documents->create(DocType::named('sales_return'), $this->noReceiptData($shift, $request), $user);
             DB::table('sales_returns')->where('id', $return->getKey())->update(['pos_shift_id' => $shift->id, 'pos_client_id' => $request['client_id']]);
 
             return $this->documents->submit($return->refresh(), $user);
         });
+    }
+
+    private function noReceiptData(object $shift, array $request): array
+    {
+        $profile = DB::table('pos_profiles')->find($shift->pos_profile_id);
+
+        return [
+            'customer_id' => ($request['customer_id'] ?? null) ?: $profile->customer_id, 'company_id' => $shift->company_id, 'posting_date' => now()->toDateString(),
+            'without_receipt' => true, 'refund_mode' => 'Refund', 'payment_method_id' => $request['payment_method_id'] ?? null, 'update_stock' => true,
+            'set_warehouse_id' => $profile->warehouse_id, 'price_list_id' => $profile->price_list_id, 'approval_pin' => $request['approval_pin'] ?? null,
+            'items' => array_map(fn ($l) => array_filter(['item_id' => (int) $l['item_id'], 'uom_id' => ($l['uom_id'] ?? null) ?: null, 'qty' => (string) $l['qty'], 'warehouse_id' => $profile->warehouse_id,
+                'serial_nos' => ! empty($l['serial_nos']) ? implode("\n", (array) $l['serial_nos']) : null], fn ($v) => $v !== null), array_values($request['lines'])),
+        ];
     }
 
     /**

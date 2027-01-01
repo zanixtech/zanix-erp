@@ -72,6 +72,7 @@ final class PosScreen
                 'price' => $route('zanix.pos.price', ['shift' => $shift->id, 'item' => 0]),
                 'sale' => $route('zanix.pos.sale', ['shift' => $shift->id]),
                 'refund' => $route('zanix.pos.refund', ['shift' => $shift->id]),
+                'refundQuote' => $route('zanix.pos.refund-quote', ['shift' => $shift->id]),
                 'customers' => $route('zanix.pos.customers'),
                 'receipt' => $route('zanix.pos.receipt', ['invoice' => 0]),
                 'shift' => ReactUrl::to('d/pos_shift/'.$shift->id),

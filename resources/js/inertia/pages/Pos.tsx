@@ -293,7 +293,7 @@ function TillScreen({ cfg }: { cfg: TillConfig }) {
                                     </select>
                                 </label>
                                 <button type="button" className={`${primary} flex-1`} onClick={() => till.refund()}>
-                                    {t('Refund')} {money(till.returnTotal())}
+                                    {t('Refund')} {till.returnTotal !== null && money(till.returnTotal)}
                                 </button>
                             </div>
                         </Box>

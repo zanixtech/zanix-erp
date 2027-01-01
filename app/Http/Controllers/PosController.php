@@ -71,6 +71,12 @@ class PosController
         return response()->json($sales->sale($this->shift($request, $shift), (string) $request->query('number')));
     }
 
+    /** What the chosen lines come to, shown on the Refund button. */
+    public function refundQuote(Request $request, string $subdomain, int $shift, PosSales $sales): JsonResponse
+    {
+        return response()->json($sales->refundQuote($this->shift($request, $shift), $request->all()));
+    }
+
     public function refund(Request $request, string $subdomain, int $shift, PosSales $sales): JsonResponse
     {
         $request->validate(['client_id' => ['required', 'uuid'], 'invoice_id' => ['required_unless:without_receipt,true', 'nullable', 'integer']]);

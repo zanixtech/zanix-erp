@@ -521,6 +521,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::get('/shifts/{shift}/price/{item}', [PosController::class, 'price'])->whereNumber(['shift', 'item'])->name('zanix.pos.price');
             Route::get('/shifts/{shift}/sale', [PosController::class, 'sale'])->whereNumber('shift')->name('zanix.pos.sale');
             Route::post('/shifts/{shift}/refund', [PosController::class, 'refund'])->whereNumber('shift')->name('zanix.pos.refund');
+            Route::post('/shifts/{shift}/refund-quote', [PosController::class, 'refundQuote'])->whereNumber('shift')->name('zanix.pos.refund-quote');
             Route::get('/receipt/{invoice}', [PosController::class, 'receipt'])->whereNumber('invoice')->name('zanix.pos.receipt');
         });
     });
