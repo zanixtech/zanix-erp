@@ -18,9 +18,10 @@ final class FormCalculation
 
     /**
      * @param  array<string, mixed>  $input  the form's values, as the API takes them
+     * @param  bool  $forScreen  also what the doc type's own form design shows (DocumentController::screenInfo), as "info"
      * @return array{values: array<string, mixed>, fills: array<string, mixed>, rowFills: array<string, list<string>>, labels: array<string, array<string, string>>, hints: array<string, array<int, array<string, string>>>}
      */
-    public function for(DocType $docType, array $input, ?User $user): array
+    public function for(DocType $docType, array $input, ?User $user, bool $forScreen = false): array
     {
         $data = $this->documents->preview($docType, $input, $user);
         $label = fn (DocField $field, mixed $id) => $this->links->label((string) $field->linkTarget(), $id);
@@ -71,6 +72,7 @@ final class FormCalculation
             }
         }
 
-        return ['values' => $values, 'fills' => $fills, 'rowFills' => $rowFills, 'labels' => $labels, 'hints' => $docType->controllerInstance()->rowHints($data)];
+        return ['values' => $values, 'fills' => $fills, 'rowFills' => $rowFills, 'labels' => $labels, 'hints' => $docType->controllerInstance()->rowHints($data)]
+            + ($forScreen && $user && $docType->controllerInstance()->screen() ? ['info' => $docType->controllerInstance()->screenInfo($data, $user)] : []);
     }
 }

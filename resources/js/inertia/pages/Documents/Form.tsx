@@ -9,18 +9,20 @@ import { CustomerOverview, type OverviewInfo } from '../../components/CustomerOv
 import { CustomerNotes, type NotesInfo } from '../../components/CustomerNotes';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
+import SalesInvoice, { opened, type InvoiceInfo, type InvoiceScreen } from '../../components/SalesInvoice';
 import { Choices, optionsOf, type ChoiceSearch } from '../../lib/choices';
 import { useT } from '../../lib/i18n';
+import { amount, blank } from '../../lib/numbers';
 import type { DocFieldDef, Field, FieldValue, FormChoice, FormSection, FormTab, Found, SharedProps } from '../../lib/types';
 
-type Row = Record<string, DocValue> & { id?: number | null; _key?: string };
+export type Row = Record<string, DocValue> & { id?: number | null; _key?: string };
 
 /** Each line gets a key of its own, so removing or moving a line never mixes up the others (the server ignores it). */
 let lines = 0;
 const keyed = (values: Values): Values =>
     Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Array.isArray(v) ? v.map((row) => ({ ...row, _key: `line-${++lines}` })) : v]));
 type Translations = Record<string, Record<string, string | null>>;
-type Values = Record<string, DocValue | Row[] | Translations>;
+export type Values = Record<string, DocValue | Row[] | Translations>;
 type Extras = {
     image: ImageInfo | null;
     myForm: MyFormInfo;
@@ -54,6 +56,8 @@ type Props = SharedProps & {
     steps: Partial<Record<'submit' | 'cancel' | 'amend' | 'delete', Step>>;
     actions: Action[];
     extras: Extras;
+    /** The doc type's own design (DocumentController::screen), for the sales invoice; else the generic form. */
+    screen: (InvoiceScreen & { name: string }) | null;
     /** Tables a field empties when it changes (DocumentController::clearsOnChange): field => tables. */
     clears: Record<string, string[]>;
     urls: { list: string };
@@ -74,8 +78,16 @@ let savedOn: { page: string; tab: number } | null = null;
 /** New, edit or read-only form of any doc type (App\Http\Controllers\Next\DocumentFormController). */
 export default function DocumentFormPage() {
     const t = useT();
-    const { docType, document, layout: fullLayout, values, labels, editable, steps, actions, extras, clears, urls, errors: pageErrors } = usePage<Props>().props;
-    const form = useForm<{ values: Values; image: File | null }>({ values: keyed(values), image: null });
+    const { docType, document, layout: fullLayout, values, labels, editable, steps, actions, extras, screen, clears, urls, errors: pageErrors } = usePage<Props>().props;
+    // On the invoice's own design, free lines are made again from what is typed, so a draft's old ones aren't kept beside them.
+    const form = useForm<{ values: Values; image: File | null }>(() => ({
+        values: keyed(screen && editable ? opened(values) : values),
+        image: null,
+    }));
+    // What the design shows beside the values (stock, what the customer owes …), and whether something was changed since saving.
+    const [info, setInfo] = useState<InvoiceInfo>((screen?.info ?? {}) as InvoiceInfo);
+    const [changed, setChanged] = useState(false);
+    const [leaving, setLeaving] = useState(false);
     const [tool, setTool] = useState<Tool | null>(() => (new URLSearchParams(window.location.search).get('send') === 'whatsapp' ? 'whatsapp' : null)); // "Remind" on Home opens it ready
     // Questions standing for a few fields (an item's variants): the answer picked, else the one the values say.
     const [picked, setPicked] = useState<Record<string, string>>({});
@@ -126,6 +138,7 @@ export default function DocumentFormPage() {
     const asked = useRef<Record<string, number>>({});
 
     const set = (name: string, value: DocValue | Row[] | Translations) => {
+        setChanged(true);
         form.setData((data) => ({ ...data, values: { ...data.values, [name]: value } }));
         autoFilled.current.delete(name);
         filledByCalc.current.delete(name);
@@ -203,8 +216,9 @@ export default function DocumentFormPage() {
                 }),
             })
                 .then((response) => (response.ok ? response.json() : null))
-                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>>; hints?: Record<string, Record<number, Record<string, string>>> } | null) => {
+                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>>; hints?: Record<string, Record<number, Record<string, string>>>; info?: InvoiceInfo } | null) => {
                     if (!answer || ticket !== calculating.current) return;
+                    if (answer.info) setInfo(answer.info);
                     // The rows sent and the rows answered are paired as below: paid lines in order (free ones have a price).
                     const said: Record<string, string> = {};
                     for (const [name, byRow] of Object.entries(answer.hints ?? {})) {
@@ -412,7 +426,7 @@ export default function DocumentFormPage() {
             .finally(() => setTableBusy(null));
     };
 
-    const save = () => {
+    const save = (extra: Values = {}) => {
         // "A variant of another item" without saying which.
         const missing = questions.map((q) => answerOf(q)).filter((o): o is FormChoice => !!o?.needs && blank(form.data.values[o.needs] as DocValue));
         if (missing.length > 0) {
@@ -424,7 +438,7 @@ export default function DocumentFormPage() {
             savedOn = null;
         };
         // Prices the form filled in are worked out again on saving, so one that was still on its way isn't saved for another item.
-        form.transform((data) => ({ ...data, values: withoutFilled(data.values) }));
+        form.transform((data) => ({ ...data, values: { ...withoutFilled(data.values), ...extra } }));
         if (document) form.put(`${base}/${document.id}`, { ...options, onError: refused });
         else form.post(base, options);
     };
@@ -631,8 +645,109 @@ export default function DocumentFormPage() {
         );
     };
 
+    /** What can be done with the document besides saving and submitting it. */
+    const toolbar = (
+        <>
+            {extras.repeatUrl && (
+                <Link href={extras.repeatUrl} title={t('Repeat')} className="inline-flex items-center gap-1.5 rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm hover:border-zanix-red">
+                    <ArrowPathIcon className="size-4" aria-hidden="true" />
+                    {t('Repeat')}
+                </Link>
+            )}
+            {extras.send && (
+                <div className="relative">
+                    <ToolButton label={t('Send')} onClick={() => setSendMenu(!sendMenu)} expanded={sendMenu}>
+                        <PaperAirplaneIcon className="size-4" />
+                    </ToolButton>
+                    {sendMenu && (
+                        <div className="absolute end-0 z-20 mt-1 w-40 rounded-xl border border-zanix-orbit bg-white py-1 text-sm shadow-lg">
+                            {(['email', 'whatsapp'] as const).map((how) => (
+                                <button key={how} type="button" className="block w-full px-3 py-2 text-start hover:bg-zanix-paper" onClick={() => {
+                                    setSendMenu(false);
+                                    setTool(how);
+                                }}>
+                                    {how === 'email' ? t('Email') : t('WhatsApp')}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+            {extras.print && (
+                <ToolButton label={t('Print')} onClick={() => setTool('print')}>
+                    <PrinterIcon className="size-4" />
+                </ToolButton>
+            )}
+            {actions.filter((action) => !action.hidden).map((action) => (
+                <Button
+                    key={action.name}
+                    tone={action.primary ? 'primary' : 'plain'}
+                    // A button that only opens a page (an item's variants) goes there; others ask first.
+                    onClick={() => (action.navigate && action.fields.length === 0 && document ? router.post(`${base}/${document.id}/actions/${action.name}`) : setAsking({ action }))}
+                    disabled={form.processing}
+                >
+                    <span className="inline-flex items-center gap-1.5">
+                        {(() => {
+                            const Icon = actionIcons[action.icon];
+                            return Icon ? <Icon className="size-4" aria-hidden="true" /> : null;
+                        })()}
+                        {action.label}
+                    </span>
+                </Button>
+            ))}
+            {steps.delete && (
+                <Button tone="danger" onClick={() => setAsking({ step: 'delete' })} disabled={form.processing}>
+                    {steps.delete.label}
+                </Button>
+            )}
+            {steps.cancel && (
+                <Button tone="danger" onClick={() => setAsking({ step: 'cancel' })} disabled={form.processing}>
+                    {steps.cancel.label}
+                </Button>
+            )}
+            {steps.amend && (
+                <Button onClick={() => run('amend')} disabled={form.processing}>
+                    {steps.amend.label}
+                </Button>
+            )}
+        </>
+    );
+    const allFields = fullLayout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat()));
+    const invoice = screen && (
+        <SalesInvoice
+            screen={screen}
+            info={info}
+            docLabel={docType.label}
+            module={docType.module}
+            listUrl={urls.list}
+            document={document}
+            fields={allFields}
+            values={form.data.values}
+            approvedBy={(values.approved_by as string | null) ?? null}
+            editable={editable}
+            changed={changed}
+            busy={form.processing || stepping}
+            set={set}
+            change={change}
+            save={save}
+            submit={steps.submit ? () => run('submit') : null}
+            print={extras.print && document ? () => setTool('print') : null}
+            openMyForm={() => (changed ? setLeaving(true) : router.visit(screen.formUrl))}
+            errors={errors}
+            hint={(row, k) => hints[rowSlot('items', row, k)]}
+            filled={(row, k) => autoInRow('items', row, k)}
+            search={search}
+            linkLabel={linkLabel}
+            rowLabels={rowLabels}
+            block={(f) => fieldBlock(f, false, false)}
+            toolbar={toolbar}
+            summary={viewing && extras.summary ? <Summary summary={extras.summary} wide /> : null}
+            inWords={extras.totals?.inWords ?? null}
+        />
+    );
+
     return (
-        <Shell title={title}>
+        <Shell title={title} ownHeading={!!screen}>
             <Head title={title} />
             <form
                 onSubmit={(e) => {
@@ -653,6 +768,8 @@ export default function DocumentFormPage() {
                     }
                 }}
             >
+                {invoice ?? (
+                <>
                 {/* As on NLD: where it sits, its name, who it is for and when, and the buttons on the right. */}
                 <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">
@@ -680,68 +797,7 @@ export default function DocumentFormPage() {
                     <ToolButton label={t('My form')} onClick={() => setTool('myForm')}>
                         <EyeSlashIcon className="size-4" />
                     </ToolButton>
-                    {extras.repeatUrl && (
-                        <Link href={extras.repeatUrl} title={t('Repeat')} className="inline-flex items-center gap-1.5 rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm hover:border-zanix-red">
-                            <ArrowPathIcon className="size-4" aria-hidden="true" />
-                            {t('Repeat')}
-                        </Link>
-                    )}
-                    {extras.send && (
-                        <div className="relative">
-                            <ToolButton label={t('Send')} onClick={() => setSendMenu(!sendMenu)} expanded={sendMenu}>
-                                <PaperAirplaneIcon className="size-4" />
-                            </ToolButton>
-                            {sendMenu && (
-                                <div className="absolute end-0 z-20 mt-1 w-40 rounded-xl border border-zanix-orbit bg-white py-1 text-sm shadow-lg">
-                                    {(['email', 'whatsapp'] as const).map((how) => (
-                                        <button key={how} type="button" className="block w-full px-3 py-2 text-start hover:bg-zanix-paper" onClick={() => {
-                                            setSendMenu(false);
-                                            setTool(how);
-                                        }}>
-                                            {how === 'email' ? t('Email') : t('WhatsApp')}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    )}
-                    {extras.print && (
-                        <ToolButton label={t('Print')} onClick={() => setTool('print')}>
-                            <PrinterIcon className="size-4" />
-                        </ToolButton>
-                    )}
-                    {actions.filter((action) => !action.hidden).map((action) => (
-                        <Button
-                            key={action.name}
-                            tone={action.primary ? 'primary' : 'plain'}
-                            // A button that only opens a page (an item's variants) goes there; others ask first.
-                            onClick={() => (action.navigate && action.fields.length === 0 && document ? router.post(`${base}/${document.id}/actions/${action.name}`) : setAsking({ action }))}
-                            disabled={form.processing}
-                        >
-                            <span className="inline-flex items-center gap-1.5">
-                                {(() => {
-                                    const Icon = actionIcons[action.icon];
-                                    return Icon ? <Icon className="size-4" aria-hidden="true" /> : null;
-                                })()}
-                                {action.label}
-                            </span>
-                        </Button>
-                    ))}
-                    {steps.delete && (
-                        <Button tone="danger" onClick={() => setAsking({ step: 'delete' })} disabled={form.processing}>
-                            {steps.delete.label}
-                        </Button>
-                    )}
-                    {steps.cancel && (
-                        <Button tone="danger" onClick={() => setAsking({ step: 'cancel' })} disabled={form.processing}>
-                            {steps.cancel.label}
-                        </Button>
-                    )}
-                    {steps.amend && (
-                        <Button onClick={() => run('amend')} disabled={form.processing}>
-                            {steps.amend.label}
-                        </Button>
-                    )}
+                    {toolbar}
                     {editable && (
                         <Button type="submit" tone={steps.submit ? 'plain' : 'primary'} disabled={form.processing}>
                             {document ? t('Save changes') : t('Save')}
@@ -860,6 +916,8 @@ export default function DocumentFormPage() {
                     </aside>
                 )}
                 </div>
+                </>
+                )}
             </form>
 
             {/* Outside the form: its fields aren't the customer's, and Enter in them must not save the customer. */}
@@ -888,6 +946,9 @@ export default function DocumentFormPage() {
                     onYes={() => run(asking.step)}
                     onNo={() => setAsking(null)}
                 />
+            )}
+            {leaving && screen && (
+                <Dialog title={t('Leave without saving?')} detail={t('What you typed on this invoice is lost. Save it first to keep it.')} yes={t('Leave')} danger onYes={() => router.visit(screen.formUrl)} onNo={() => setLeaving(false)} />
             )}
             {clearing && (
                 <Dialog
@@ -1101,18 +1162,6 @@ function Shown({ field, value, label }: { field: DocFieldDef; value: DocValue; l
     if (field.type === 'link') return <>{label ?? String(value)}</>;
     if (field.type === 'select') return <>{field.options?.find((o) => String(o.value) === String(value))?.label ?? String(value)}</>;
     return <>{String(value)}</>;
-}
-
-function blank(value: unknown): boolean {
-    return value === null || value === undefined || value === '' || value === false || (Array.isArray(value) && value.length === 0);
-}
-
-/** "1234567.500" → "1,234,567.50": thousands grouped, no zeros past what the amount needs (two decimals when it has any). */
-function amount(value: string): string {
-    const [whole, fraction = ''] = value.split('.');
-    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    const kept = fraction.replace(/0+$/, '');
-    return kept === '' ? grouped : `${grouped}.${kept.padEnd(2, '0')}`;
 }
 
 /** One column on phones, two on tablets, all of them on wide screens. */

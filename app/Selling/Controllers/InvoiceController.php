@@ -60,6 +60,10 @@ abstract class InvoiceController extends TransactionController
     public function prepare(array $data): array
     {
         $data = $this->prepareLines($data);
+        // The invoice says itself when the rest is paid: the customer's usual terms don't.
+        if (filled($data['pay_rest'] ?? null)) {
+            $data['payment_terms_template_id'] = null;
+        }
         // Paid now goes into the account of the payment method chosen (the territory's, when none was).
         $data['paid_now_account_id'] = filled($data['paid_now_method_id'] ?? null) ? DB::table('payment_methods')->where('id', $data['paid_now_method_id'])->value('account_id') : null;
         $company = filled($data['company_id'] ?? null) ? Company::query()->find($data['company_id']) : null;
@@ -194,6 +198,35 @@ abstract class InvoiceController extends TransactionController
         }
 
         return $rows;
+    }
+
+    /** As many days to pay as the invoice it is copied from. */
+    public function copiedTo(string $from, string $to, array $data): array
+    {
+        $days = (int) Carbon::parse($from)->diffInDays(Carbon::parse($to));
+        $move = fn (mixed $date) => filled($date) ? Carbon::parse($date)->addDays($days)->toDateString() : null;
+        foreach (['due_date', 'instalment_start'] as $name) {
+            if (array_key_exists($name, $data)) {
+                $data[$name] = $move($data[$name]);
+            }
+        }
+        foreach ($data['planned_payments'] ?? [] as $i => $payment) {
+            $data['planned_payments'][$i]['due_date'] = $move($payment['due_date']);
+        }
+
+        return $data;
+    }
+
+    /** Payments planned one by one: what isn't planned (paid now, or with points) is due today. */
+    private function planned(array $payments, string $date, string $payable): array
+    {
+        $payments = collect($payments)->filter(fn ($p) => Decimal::is($p['payment_amount'] ?? null) && strtotime((string) ($p['due_date'] ?? '')) !== false)
+            ->map(fn ($p) => ['due_date' => Carbon::parse($p['due_date'])->toDateString(), 'amount' => bcadd((string) $p['payment_amount'], '0', 3)])->sortBy('due_date')->values();
+        $now = $payments->reduce(fn (string $left, array $p) => bcsub($left, $p['amount'], 3), $payable);
+
+        return $payments->when(bccomp($now, '0', 3) > 0, fn ($all) => $all->prepend(['due_date' => $date, 'amount' => $now]))
+            ->map(fn (array $p) => ['due_date' => $p['due_date'], 'invoice_portion' => bccomp($payable, '0', 3) > 0 ? bcdiv(bcmul($p['amount'], '100', 9), $payable, 9) : '0',
+                'payment_amount' => $p['amount'], 'outstanding' => $p['amount']])->values()->all();
     }
 
     /** Payments made by "Paid now" on this invoice. */
@@ -474,6 +507,9 @@ abstract class InvoiceController extends TransactionController
     private function schedule(array $data, string $date): array
     {
         $payable = $data['outstanding_amount'];
+        if (! empty($data['planned_payments'])) {
+            return $this->planned($data['planned_payments'], $date, $payable);
+        }
         if ((int) ($data['instalment_count'] ?? 0) > 0) {
             return $this->instalments($data, $date, $payable);
         }

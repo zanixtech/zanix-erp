@@ -219,6 +219,14 @@ final class SellingDocTypes
                 Field::make('outstanding', FieldType::Currency, 'Outstanding')->readOnly()->inListView(),
             ]));
 
+        // Payments planned one by one on a sales invoice; its payment schedule is made from them.
+        $registry->register('planned_payment', fn () => DocTypeDefinition::make('planned_payment', 'planned_payments')
+            ->module('accounting')->label('Planned Payment')->child()
+            ->fields([
+                Field::make('due_date', FieldType::Date, 'Due Date')->required()->inListView(),
+                Field::make('payment_amount', FieldType::Currency, 'Amount')->required()->inListView(),
+            ]));
+
         $registry->register('credit_allocation', fn () => DocTypeDefinition::make('credit_allocation', 'credit_allocations')
             ->module('accounting')->label('Advance or Credit Used')->child()
             ->fields([
@@ -259,7 +267,7 @@ final class SellingDocTypes
                     Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
                     Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link($account, 'account', $accountLabel)->linkFilters(array_filter(['is_group' => false, 'company_id' => '$company_id', 'root_type' => $root])),
-                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_transit' => false, 'company_id' => '$company_id']),
                     // A column on sales invoices, so the batch sold can be picked on the line.
                     Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id'])->inListView($kind === 'sales'),
                     Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
@@ -272,6 +280,9 @@ final class SellingDocTypes
                         Field::link('expense_account_id', 'account', 'Cost of Goods Account')->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id'])
                             ->description('Empty: the territory\'s, or the company\'s.'),
                         Field::make('distributed_discount_amount', FieldType::Currency, 'Share of the Invoice Discount')->readOnly(),
+                        Field::make('free_qty', FieldType::Float, 'Free Quantity')->description('Given free on top of the quantity sold: it leaves stock and isn\'t charged.'),
+                        Field::link('free_uom_id', 'uom', 'Unit of the Free Quantity')->description('Empty: the line\'s unit.'),
+                        Field::make('is_given_free', FieldType::Check, 'Made From a Free Quantity')->readOnly()->hidden(),
                     ] : [
                         Field::make('po_detail_id', FieldType::Int, 'Purchase Order Line')->hidden(),
                         Field::make('pr_detail_id', FieldType::Int, 'Purchase Receipt Line')->hidden(),
@@ -303,7 +314,7 @@ final class SellingDocTypes
                     Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms'),
                     Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
                         ->description($kind === 'sales' ? 'On: this invoice also takes the goods out of stock (no separate delivery).' : 'On: this invoice also adds the goods to stock (no separate receipt).'),
-                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])
+                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_transit' => false, 'company_id' => '$company_id'])
                         ->description('For rows that leave it empty.'),
                     Field::section('items_section', 'Items'),
                     Field::table('items', "{$kind}_invoice_item", 'Items')->required(),
@@ -332,6 +343,7 @@ final class SellingDocTypes
                             ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
                         Field::data('approved_by', 'Approved By')->readOnly(),
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                        Field::data('approved_for', 'Approved For')->length(64)->readOnly()->hidden(),
                     ] : []),
                     ...($kind === 'sales' ? [
                         Field::section('pos_review_section', 'Till Review'),
@@ -372,6 +384,14 @@ final class SellingDocTypes
                         ? 'Empty: the whole invoice. Less: the rest stays owed. An amount with "Paid With" empty: paid to the territory\'s cash payment method.'
                         : 'Empty: the whole invoice. Less: the rest stays owed.'),
                     Field::section('schedule_section', 'Payment Schedule'),
+                    ...($kind === 'sales' ? [
+                        Field::select('pay_rest', SalesInvoiceController::PAY_REST, 'When the Rest Is Due')
+                            ->description('Empty: from the payment terms, or the due date.'),
+                        Field::table('planned_payments', 'planned_payment', 'Planned Payments')
+                            ->description('For a rest paid in parts: each date and amount. Together they must be what is left to pay.'),
+                        Field::link('free_goods_account_id', 'account', 'Account for Goods Given Free')->linkFilters(['is_group' => false, 'root_type' => 'Expense', 'company_id' => '$company_id'])
+                            ->description('What goods given free cost is booked here. Empty: with the cost of goods sold.'),
+                    ] : []),
                     Field::table('payment_schedule', 'payment_schedule', 'Payment Schedule'),
                     Field::table('advances', 'credit_allocation', 'Advances and Credit Used')->readOnly()
                         ->description('Earlier payments and return credit taken off this invoice (Use advances and credit).'),
@@ -992,9 +1012,9 @@ final class SellingDocTypes
             'totals_section', 'total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id',
             'column_break_2', 'net_total', 'total_taxes', 'grand_total', Field::column('column_break_9'), 'outstanding_amount',
             Field::section('remarks_section', 'Remarks'), 'remarks',
-            'approval_section', 'approval_pin', Field::column('column_break_10'), 'approved_by', 'approved_by_id',
+            'approval_section', 'approval_pin', Field::column('column_break_10'), 'approved_by', 'approved_by_id', 'approved_for',
             Field::tab('more_tab', 'More'),
-            'currency_id', 'conversion_rate', 'tax_template_id', Field::column('column_break_7'), 'payment_terms_template_id', 'cost_center_id',
+            'currency_id', 'conversion_rate', 'tax_template_id', Field::column('column_break_7'), 'payment_terms_template_id', 'cost_center_id', 'free_goods_account_id',
             Field::column('column_break_8'), 'status', 'base_grand_total', 'total_qty', 'print_item_images',
             'taxes_section', 'taxes', 'pos_review_section', 'pos_review', Field::column('column_break_11'), 'pos_reviewed_by',
             'commission_section', 'commission_rate', Field::column('column_break_12'), 'total_commission',
@@ -1002,8 +1022,8 @@ final class SellingDocTypes
             Field::column('column_break_15'), 'loyalty_points',
             'referral_section', 'referral_code', 'referral_code_id', Field::column('column_break_16'), 'referral_discount',
             'instalment_section', 'instalment_count', Field::column('column_break_17'), 'down_payment', Field::column('column_break_18'), 'instalment_start',
-            Field::column('column_break_19'), 'remind_customer',
-            'schedule_section', 'payment_schedule', 'advances',
+            Field::column('column_break_19'), 'pay_rest', 'remind_customer',
+            'schedule_section', 'planned_payments', 'payment_schedule', 'advances',
         ];
 
         $arranged = array_map(fn (string|Field $entry) => is_string($entry) ? $byName[$entry] : $entry, $layout);

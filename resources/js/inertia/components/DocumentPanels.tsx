@@ -218,10 +218,11 @@ const tone: Record<string, string> = {
 };
 
 /** Beside a sales or purchase document: status, amounts with every discount, details, and when and by whom. */
-export function Summary({ summary }: { summary: SummaryInfo }) {
+/** "wide": its parts side by side, under a document instead of beside it. */
+export function Summary({ summary, wide }: { summary: SummaryInfo; wide?: boolean }) {
     const t = useT();
     return (
-        <aside className="space-y-4">
+        <aside className={wide ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4' : 'space-y-4'}>
             <Panel title={t('Status')}>
                 <div className="flex flex-wrap gap-1.5">
                     {summary.status.map((b) => (

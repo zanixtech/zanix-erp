@@ -48,7 +48,7 @@ final class FormLayout
                 FieldType::ColumnBreak => $tabs[$t]['sections'][$s]['columns'][] = [],
                 default => self::isVisible($field, $hiddenForUser)
                     ? $tabs[$t]['sections'][$s]['columns'][$c][] = $field->fieldtype === FieldType::Table
-                        ? self::table($docType, $field, $listed, $tableActions[$field->fieldname] ?? []) + (in_array($field->fieldname, $inline, true) ? ['inline' => true] : [])
+                        ? self::table($docType, $field, $listed, $tableActions[$field->fieldname] ?? [], $hiddenForUser) + (in_array($field->fieldname, $inline, true) ? ['inline' => true] : [])
                         : self::choice($choices[$field->fieldname] ?? null) + self::field($field, in_array($field->fieldname, $listed, true))
                     : null,
             };
@@ -121,11 +121,12 @@ final class FormLayout
      *
      * @param  list<string>  $listed  DocumentController::optionFields()
      * @param  list<FormAction>  $actions  buttons over the table
+     * @param  list<string>  $hiddenForUser  columns the user hides, as "table.column"
      */
-    private static function table(DocType $docType, DocField $field, array $listed = [], array $actions = []): array
+    private static function table(DocType $docType, DocField $field, array $listed = [], array $actions = [], array $hiddenForUser = []): array
     {
         $child = $docType->childDocType($field);
-        $fields = $child->dataFields()->reject(fn (DocField $f) => $f->is_hidden)->values();
+        $fields = $child->dataFields()->reject(fn (DocField $f) => $f->is_hidden || (! $f->is_required && in_array($field->fieldname.'.'.$f->fieldname, $hiddenForUser, true)))->values();
         // Like ERPNext's grid: when the line type marks "in list view" fields, the table shows those
         // (other values, e.g. a computed rate, are filled in by the document's rules), and each row
         // opens to show all its fields.

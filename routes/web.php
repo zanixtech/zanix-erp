@@ -43,6 +43,7 @@ use App\Http\Controllers\Next\PortalUsersController;
 use App\Http\Controllers\Next\PosController as NextPosController;
 use App\Http\Controllers\Next\PosHoldsController;
 use App\Http\Controllers\Next\ReportScreenController;
+use App\Http\Controllers\Next\SalesInvoiceItemsController;
 use App\Http\Controllers\Next\Settings\ChooseUsersController;
 use App\Http\Controllers\Next\Settings\DataExportController;
 use App\Http\Controllers\Next\Settings\EmailSettingsController;
@@ -436,6 +437,8 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/d/{doctype}', [DocumentListController::class, 'index'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.list');
         Route::get('/d/{doctype}/options/{field}', [DocumentListController::class, 'options'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.options');
 
+        // The sales invoice's search box: items with their stock and price.
+        Route::get('/d/sales_invoice/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-invoice.items');
         // One form for every doc type (spec §4.2); every write goes through DocumentService.
         Route::controller(DocumentFormController::class)->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])->group(function () {
             Route::get('/d/{doctype}/new', 'create')->name('zanix.next.documents.create');
@@ -461,6 +464,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::delete('/private/{detail}', 'deletePrivate')->name('private.delete');
         });
         Route::controller(DocumentToolsController::class)->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+', 'attachment' => '[0-9]+'])->group(function () {
+            Route::get('/d/{doctype}/my-form', 'myFormPage')->name('zanix.next.documents.my-form-page');
             Route::post('/d/{doctype}/my-form', 'myForm')->name('zanix.next.documents.my-form');
             Route::post('/d/{doctype}/{id}/attachments', 'attach')->name('zanix.next.documents.attach');
             Route::delete('/d/{doctype}/{id}/attachments/{attachment}', 'detach')->name('zanix.next.documents.detach');

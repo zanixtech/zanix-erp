@@ -289,6 +289,12 @@ abstract class TransactionController extends DocumentController
             filled($row['uom_id'] ?? null) ? (int) $row['uom_id'] : null, Carbon::parse($data['posting_date'] ?? now())->toDateString(), (int) $data['currency_id']);
     }
 
+    /** The lines, with one more for each quantity given free by hand (sales invoices). */
+    protected function withGivenFree(array $rows): array
+    {
+        return $rows;
+    }
+
     /** Whether taxes are worked out on this document: as the company's switch says. */
     protected function isTaxed(Company $company, array $data): bool
     {
@@ -367,6 +373,7 @@ abstract class TransactionController extends DocumentController
         if ($rules) {
             $data['items'] = $rules->withFreeItems($data['items'] ?? [], $context);
         }
+        $data['items'] = $this->withGivenFree($data['items'] ?? []);
         $items = DB::table('items')->whereIn('id', array_filter(array_column($data['items'] ?? [], 'item_id')))->get()->keyBy('id');
         $lines = [];
         foreach ($data['items'] ?? [] as $i => $row) {

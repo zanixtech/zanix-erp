@@ -302,7 +302,7 @@ final class DocumentFormController
     {
         [$docType, $user] = $this->open($request, $doctype, PermissionType::Read);
         try {
-            $answer = $calculation->for($docType, $this->fromScreen($docType, (array) $request->input('values', [])), $user);
+            $answer = $calculation->for($docType, $this->fromScreen($docType, (array) $request->input('values', [])), $user, forScreen: true);
         } catch (\Throwable) {
             return response()->json(['values' => (object) [], 'fills' => (object) [], 'labels' => (object) []]); // not enough on the form yet: nothing to show
         }
@@ -453,12 +453,43 @@ final class DocumentFormController
             ]) : [],
             'actions' => $document ? array_map(fn (DocumentAction $a) => app(DocumentActions::class)->describe($a, $document), app(DocumentActions::class)->available($docType, $document, $user)) : [],
             'extras' => $extras,
+            'screen' => $this->screen($docType, $user, $document, $values),
             // Tables a field empties when it changes (after the user confirms): its rows belong to the old choice.
             'clears' => (object) $docType->controllerInstance()->clearsOnChange(),
             'urls' => [
                 'list' => '/next/d/'.$docType->name,
             ],
         ]);
+    }
+
+    /** The doc type's own design, when it has one, with what it shows before anything is typed. */
+    private function screen(DocType $docType, User $user, ?Document $document, array $values): ?array
+    {
+        $controller = $docType->controllerInstance();
+        if (($name = $controller->screen()) === null) {
+            return null;
+        }
+        try {
+            $info = $document ? $controller->screenInfo($this->stored($docType, $document), $user, $document)
+                : (app(FormCalculation::class)->for($docType, $this->fromScreen($docType, $values), $user, forScreen: true)['info'] ?? []);
+        } catch (\Throwable $e) {
+            report($e);
+            $info = []; // the form still opens; it asks again as soon as something is typed
+        }
+
+        return ['name' => $name, 'info' => (object) $info, 'newUrl' => $this->permissions->can($user, $docType, PermissionType::Create) ? "/next/d/{$docType->name}/new" : null,
+            'formUrl' => "/next/d/{$docType->name}/my-form"] + $controller->screenProps($user, $document);
+    }
+
+    /** @return array<string, mixed> the saved document with its rows, as prepare() left them */
+    private function stored(DocType $docType, Document $document): array
+    {
+        $data = $document->attributesToArray();
+        foreach ($docType->tableFields() as $table) {
+            $data[$table->fieldname] = $this->documents->rows($document, $table->fieldname)->map->attributesToArray()->all();
+        }
+
+        return $data;
     }
 
     private function editable(DocType $docType, User $user, Document $document): bool
@@ -470,7 +501,9 @@ final class DocumentFormController
     /** @return list<string> */
     private function hidden(User $user, DocType $docType): array
     {
-        return [...app(UserFormPreferences::class)->hiddenFields($user, $docType), ...$docType->controllerInstance()->hiddenFor($user)];
+        $controller = $docType->controllerInstance();
+
+        return [...array_diff(app(UserFormPreferences::class)->hiddenFields($user, $docType), $controller->alwaysShown()), ...$controller->hiddenFor($user)];
     }
 
     private function url(DocType $docType, Document $document): string
