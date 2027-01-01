@@ -76,6 +76,7 @@ final class RolesController
                 'description' => $role->description ?? '',
                 'max_discount' => $role->max_discount === null ? '' : self::plain((string) $role->max_discount),
                 'can_approve' => (bool) $role->can_approve,
+                'can_see_private' => (bool) $role->can_see_private,
                 'permissions' => (object) app(RoleManager::class)->matrix($role),
             ] : null,
             // One group per module; one row of permissions per document type.
@@ -104,11 +105,11 @@ final class RolesController
     {
         $data = $request->validate([
             'name' => ['nullable', 'string'], 'description' => ['nullable', 'string'],
-            'max_discount' => ['nullable'], 'can_approve' => ['boolean'],
+            'max_discount' => ['nullable'], 'can_approve' => ['boolean'], 'can_see_private' => ['boolean'],
             'permissions' => ['array'], 'permissions.*' => ['array'], 'permissions.*.*' => ['string'],
         ]);
 
         return ['name' => (string) ($data['name'] ?? ''), 'description' => $data['description'] ?? null, 'max_discount' => ($data['max_discount'] ?? '') === '' ? null : $data['max_discount'],
-            'can_approve' => (bool) ($data['can_approve'] ?? false), 'permissions' => collect($data['permissions'] ?? [])->mapWithKeys(fn ($v, $k) => [(int) $k => array_values($v)])->all()];
+            'can_approve' => (bool) ($data['can_approve'] ?? false), 'can_see_private' => (bool) ($data['can_see_private'] ?? false), 'permissions' => collect($data['permissions'] ?? [])->mapWithKeys(fn ($v, $k) => [(int) $k => array_values($v)])->all()];
     }
 }

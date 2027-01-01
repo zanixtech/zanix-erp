@@ -19,7 +19,7 @@ class RoleManager
     /**
      * Saves a role from the roles screen: name and description, selling controls and permissions, in one go.
      *
-     * @param  array{name?: string, description?: ?string, max_discount?: mixed, can_approve?: bool, permissions?: array<int, list<string>>}  $data
+     * @param  array{name?: string, description?: ?string, max_discount?: mixed, can_approve?: bool, can_see_private?: bool, permissions?: array<int, list<string>>}  $data
      */
     public function save(?Role $role, array $data): Role
     {
@@ -29,6 +29,7 @@ class RoleManager
                 : $this->create((string) ($data['name'] ?? ''), $data['description'] ?? null);
             $this->setPermissions($role, $data['permissions'] ?? []);
             $this->setControls($role, $data['max_discount'] ?? null, (bool) ($data['can_approve'] ?? false));
+            $this->setSeesPrivate($role, (bool) ($data['can_see_private'] ?? false));
 
             return $role;
         });
@@ -76,6 +77,15 @@ class RoleManager
         $role->forceFill(['max_discount' => $max, 'can_approve' => $canApprove])->save();
         if ($before !== [$max === null ? null : (string) $role->refresh()->max_discount, $canApprove]) {
             $this->log->record(SecurityLog::ROLE_PERMISSIONS_CHANGED, ['role' => $role->name, 'max_discount' => $max, 'can_approve' => $canApprove]);
+        }
+    }
+
+    /** Whether the role's users see and manage customers' private details (App\Selling\CustomerPrivateDetails). */
+    public function setSeesPrivate(Role $role, bool $on): void
+    {
+        if ((bool) $role->can_see_private !== $on) {
+            $role->forceFill(['can_see_private' => $on])->save();
+            $this->log->record(SecurityLog::ROLE_PERMISSIONS_CHANGED, ['role' => $role->name, 'can_see_private' => $on]);
         }
     }
 

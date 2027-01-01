@@ -15,6 +15,7 @@ use App\Http\Controllers\Next\Account\TwoFactorController;
 use App\Http\Controllers\Next\Account\VersionController;
 use App\Http\Controllers\Next\Auth\SignInController;
 use App\Http\Controllers\Next\ChartOfAccountsController;
+use App\Http\Controllers\Next\CustomerNotesController;
 use App\Http\Controllers\Next\CustomizeFormController;
 use App\Http\Controllers\Next\DocumentFormController;
 use App\Http\Controllers\Next\DocumentListController;
@@ -448,6 +449,14 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
             Route::post('/d/{doctype}/{id}/{step}', 'lifecycle')->where('step', 'submit|cancel|amend')->name('zanix.next.documents.lifecycle');
             Route::post('/d/{doctype}/{id}/actions/{name}', 'action')->name('zanix.next.documents.action');
             Route::get('/d/{doctype}/{id}/actions/{name}/options/{field}', 'actionOptions')->name('zanix.next.documents.action-options');
+        });
+        Route::controller(CustomerNotesController::class)->prefix('/d/customer/{id}')->where(['id' => '[0-9]+', 'note' => '[0-9]+', 'detail' => '[0-9]+'])->name('zanix.next.customer-notes.')->group(function () {
+            Route::post('/notes/{note?}', 'saveNote')->name('save');
+            Route::post('/notes/{note}/pin', 'pinNote')->name('pin');
+            Route::delete('/notes/{note}', 'deleteNote')->name('delete');
+            Route::post('/private/{detail?}', 'savePrivate')->name('private.save');
+            Route::post('/private/{detail}/reveal', 'reveal')->name('private.reveal');
+            Route::delete('/private/{detail}', 'deletePrivate')->name('private.delete');
         });
         Route::controller(DocumentToolsController::class)->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+', 'attachment' => '[0-9]+'])->group(function () {
             Route::post('/d/{doctype}/my-form', 'myForm')->name('zanix.next.documents.my-form');

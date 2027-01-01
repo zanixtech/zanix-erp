@@ -234,6 +234,6 @@ final class DocumentToolsController
 
     private function attachment(DocType $docType, int $id, int $attachment): Attachment
     {
-        return Attachment::query()->where(['doc_type_id' => $docType->id, 'document_id' => $id])->findOrFail($attachment);
+        return Attachment::query()->where(['doc_type_id' => $docType->id, 'document_id' => $id])->whereNull(['customer_note_id', 'private_detail_id'])->findOrFail($attachment);
     }
 }

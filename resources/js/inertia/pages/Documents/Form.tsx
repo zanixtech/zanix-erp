@@ -6,6 +6,7 @@ import DocInput, { type DocValue } from '../../components/DocInput';
 import FormField from '../../components/FormField';
 import { Button, Dialog } from '../../components/ui';
 import { CustomerOverview, type OverviewInfo } from '../../components/CustomerOverview';
+import { CustomerNotes, type NotesInfo } from '../../components/CustomerNotes';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
 import { useT } from '../../lib/i18n';
@@ -27,6 +28,8 @@ type Extras = {
     activity?: ActivityInfo;
     summary?: SummaryInfo | null;
     overview?: OverviewInfo | null;
+    /** A customer's Notes tab. */
+    notes?: NotesInfo | null;
     print?: PrintInfo;
     send?: SendInfo;
     repeatUrl?: string | null;
@@ -61,6 +64,9 @@ const badge = {
     danger: 'bg-zanix-blush/40 text-zanix-deep-red ring-zanix-blush',
 };
 
+/** The Notes tab stands after the form's own tabs, which count from 0. */
+const NOTES_TAB = -2;
+
 /** The tab a document was saved on: the page is made anew after saving, and opens on it again. */
 let savedOn: { page: string; tab: number } | null = null;
 
@@ -91,7 +97,7 @@ export default function DocumentFormPage() {
     useEffect(() => {
         savedOn = null;
     }, []);
-    const tabs = [...(extras.overview ? [{ at: -1, label: t('Connections') }] : []), ...layout.map((tb, at) => ({ at, label: tb.label || t('Details') }))];
+    const tabs = [...(extras.overview ? [{ at: -1, label: t('Connections') }] : []), ...layout.map((tb, at) => ({ at, label: tb.label || t('Details') })), ...(extras.notes ? [{ at: NOTES_TAB, label: t('Notes') }] : [])];
     const [asking, setAsking] = useState<{ step: keyof Props['steps'] } | { action: Action } | null>(null);
     const [stepping, setStepping] = useState(false);
     const base = `/next/d/${docType.name}`;
@@ -718,6 +724,9 @@ export default function DocumentFormPage() {
                                 className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm ${tab === i ? 'border-zanix-red font-medium text-zanix-ink' : 'border-transparent text-zanix-graphite hover:text-zanix-ink'}`}
                             >
                                 {label}
+                                {i === NOTES_TAB && extras.notes!.items.length + (extras.notes!.private?.items.length ?? 0) > 0 && (
+                                    <span className="ms-1.5 rounded-full bg-zanix-paper px-1.5 py-0.5 text-xs tabular-nums text-zanix-graphite">{extras.notes!.items.length + (extras.notes!.private?.items.length ?? 0)}</span>
+                                )}
                                 {rowsOn(i) > 0 && <span className="ms-1.5 rounded-full bg-zanix-paper px-1.5 py-0.5 text-xs tabular-nums text-zanix-graphite">{rowsOn(i)}</span>}
                             </button>
                         ))}
@@ -799,9 +808,17 @@ export default function DocumentFormPage() {
                 </div>
             </form>
 
+            {/* Outside the form: its fields aren't the customer's, and Enter in them must not save the customer. */}
+            {document && extras.notes && (
+                <div role="tabpanel" hidden={tab !== NOTES_TAB}>
+                    <CustomerNotes info={extras.notes} url={`${base}/${document.id}`} />
+                </div>
+            )}
+
             {document && (
                 <div className="mt-4 space-y-4">
-                    {extras.attachments && <Attachments info={extras.attachments} url={`${base}/${document.id}/attachments`} />}
+                    {/* Not on the Notes tab, where files go on a note or on private details: here everyone would see them. */}
+                    {extras.attachments && tab !== NOTES_TAB && <Attachments info={extras.attachments} url={`${base}/${document.id}/attachments`} />}
                     {extras.activity && <ActivityLog info={extras.activity} />}
                 </div>
             )}

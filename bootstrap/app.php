@@ -36,7 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Joining words in amounts in words keep their spaces (" و "), so the
         // number-words screen gets its fields exactly as typed.
         $asTyped = fn (Request $request) => $request->is('next/'.config('zanix.owner_path').'/number-words', 'next/'.config('zanix.owner_path').'/number-words/*');
-        $middleware->trimStrings(except: [$asTyped]);
+        $middleware->trimStrings(except: [$asTyped, NormalizeDigits::AS_TYPED]);
         $middleware->convertEmptyStringsToNull(except: [$asTyped]);
 
         // Marker group for routes served on both the main domain and tenant

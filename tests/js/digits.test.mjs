@@ -12,6 +12,8 @@ test('digits typed as ١٢٣ or ۱۲۳ become 123 and React still sees a change'
         selectionEnd = 0;
         get value() { return this.#v; }
         set value(v) { this.#v = v; }
+        attributes = [];
+        hasAttribute(name) { return this.attributes.includes(name); }
         setSelectionRange() {}
     }
     class TextArea extends Input {}
@@ -34,4 +36,11 @@ test('digits typed as ١٢٣ or ۱۲۳ become 123 and React still sees a change'
         assert.equal(el.value, '123');
         assert.notEqual(seen, el.value, 'React compares the two: equal means "nothing changed"');
     }
+
+    // Another system's password (a customer's private details) stays as it was typed.
+    const secret = new TextArea();
+    secret.attributes.push('data-as-typed');
+    secret.value = 'p٣ss';
+    onInput({ target: secret });
+    assert.equal(secret.value, 'p٣ss');
 });

@@ -34,6 +34,7 @@ abstract class MetadataTestCase extends TenantTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->setBusinessClock();
 
         $this->tenant = $this->provisionTenant('acme');
         tenancy()->initialize($this->tenant);
@@ -45,6 +46,13 @@ abstract class MetadataTestCase extends TenantTestCase
         $this->admin = User::query()->firstOrFail();
         $this->company = Company::query()->firstOrFail();
         $this->actingAs($this->admin);
+    }
+
+    /** Back to the business clock, not to the real date. */
+    public function travelBack()
+    {
+        parent::travelBack();
+        $this->setBusinessClock();
     }
 
     protected function currencyId(string $code): int

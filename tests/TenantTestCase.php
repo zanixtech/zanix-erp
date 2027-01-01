@@ -6,7 +6,9 @@ use App\Enums\TenantStatus;
 use App\Models\Tenant;
 use App\Tenancy\NewTenant;
 use App\Tenancy\TenantProvisioner;
+use DateTimeImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -25,6 +27,19 @@ use Illuminate\Support\Str;
 abstract class TenantTestCase extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * Business tests live in the middle of December 2026: a new company has only the current
+     * fiscal year, so dates like "last month" or "2026-03-01" must fall in it, whatever the real
+     * date is. The clock runs on at its normal speed; travel() and travelTo() work as usual.
+     */
+    protected function setBusinessClock(): void
+    {
+        $real = new DateTimeImmutable;
+        $shift = $real->setDate(2026, 12, 15)->getTimestamp() - $real->getTimestamp();
+        // Made from a full date: building it from "now" would ask this clock again, without end.
+        Carbon::setTestNow(fn () => Carbon::instance((new DateTimeImmutable)->modify("{$shift} seconds")));
+    }
 
     protected function tearDown(): void
     {
