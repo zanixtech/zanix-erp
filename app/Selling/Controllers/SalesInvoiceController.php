@@ -150,6 +150,10 @@ class SalesInvoiceController extends InvoiceController
     /** A mistake on a line made from a free quantity is shown on the line the quantity was typed on. */
     public function validate(array $data, ?Document $existing): void
     {
+        if (filled($data['delivery_van_id'] ?? null)
+            && ! DB::table('warehouses')->where(['id' => $data['delivery_van_id'], 'company_id' => $data['company_id'] ?? null, 'is_van' => true, 'is_group' => false])->exists()) {
+            throw ValidationException::withMessages(['delivery_van_id' => __('Who delivers must be one of this company\'s sales vans. Choose a van from the list, or leave it empty when the customer collects.')]);
+        }
         try {
             parent::validate($data, $existing);
         } catch (ValidationException $e) {

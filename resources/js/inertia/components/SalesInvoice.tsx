@@ -28,6 +28,7 @@ export type InvoiceScreen = {
     formUrl: string;
     currencies: Currency[];
     methods: Method[];
+    vans: { id: number; name: string; rep: string | null; company: number }[];
     uses: Record<'companies' | 'warehouses' | 'loyalty' | 'referral' | 'territories' | 'salesPersons' | 'taxes', boolean>;
 };
 
@@ -81,7 +82,7 @@ const PLACED = new Set(
         'name customer_id posting_date due_date currency_id conversion_rate items total additional_discount_percentage discount_amount discount_account_id receivable_account_id net_total total_taxes grand_total ' +
         'outstanding_amount status base_grand_total total_qty approval_pin approved_by pos_review pos_reviewed_by sales_person_id commission_rate total_commission loyalty_balance redeem_points loyalty_amount ' +
         'loyalty_points referral_code referral_discount instalment_count down_payment instalment_start remind_customer paid_now_method_id paid_now_account_id paid_now_amount pay_rest planned_payments ' +
-        'free_goods_account_id payment_schedule advances remarks cost_center_id territory_id set_warehouse_id price_list_id'
+        'free_goods_account_id payment_schedule advances remarks cost_center_id territory_id set_warehouse_id delivery_van_id price_list_id'
     ).split(' '),
 );
 /** Row fields the table itself shows; the rest open under the line. */
@@ -301,9 +302,15 @@ export default function SalesInvoice(props: Props) {
         if (!editable && blank(values[f.name])) return false;
         return f.type !== 'table' || editable || ((values[f.name] as Row[] | undefined) ?? []).length > 0;
     }
-    const moreNames = ['set_warehouse_id', 'price_list_id', 'sales_person_id', 'commission_rate', 'remarks', 'territory_id', 'update_stock', ...extra.map((f) => f.name)];
+    const moreNames = ['set_warehouse_id', 'delivery_van_id', 'price_list_id', 'sales_person_id', 'commission_rate', 'remarks', 'territory_id', 'update_stock', ...extra.map((f) => f.name)];
+    // ---- Who delivers: one of the vans, or the customer collects.
+    const van = value('delivery_van_id');
+    const vanName = screen.vans.find((v) => v.id === figure(van))?.name ?? props.linkLabel('delivery_van_id', van) ?? text('delivery_van_id');
+    const vans = screen.vans.filter((v) => !company || v.company === company);
+    const asksVan = !!has.delivery_van_id && (!blank(van) || (editable && vans.length > 0));
     const moreTitle = [
         has.set_warehouse_id && screen.uses.warehouses && info.warehouse && t('From :warehouse', { warehouse: info.warehouse }),
+        asksVan && (blank(van) ? t('Customer collects') : vanName),
         ...['price_list_id', 'sales_person_id', 'remarks'].filter((n) => has[n]).map((n) => ({ price_list_id: info.priceList ?? t('Price list'), sales_person_id: props.linkLabel(n, value(n)) ?? t('Sales person'), remarks: t('Note') })[n]),
     ].filter(Boolean).join(' · ');
     const [more, setMore] = useState(false);
@@ -644,6 +651,21 @@ export default function SalesInvoice(props: Props) {
             <Fold title={t('More options')} detail={moreTitle} open={more} onToggle={() => setMore(!more)}>
                 <div className="flex flex-wrap items-start gap-3">
                     {screen.uses.warehouses && field('set_warehouse_id', { label: t('Goods leave from'), className: 'min-w-0 flex-[1_1_240px]', placeholder: info.warehouse ?? undefined })}
+                    {asksVan && editable && (
+                        <Labelled label={t('Who delivers?')} htmlFor="f-delivery_van_id" error={error('delivery_van_id')} className="min-w-0 flex-[1_1_240px]">
+                            <select id="f-delivery_van_id" className={TALL} value={String(van ?? '')} onChange={(e) => change('delivery_van_id', e.target.value || null)} aria-invalid={!!error('delivery_van_id') || undefined}>
+                                <option value="">{t('Customer collects')}</option>
+                                {/* One chosen earlier that is no longer offered still shows. */}
+                                {!blank(van) && !vans.some((v) => v.id === figure(van)) && <option value={String(van)}>{vanName}</option>}
+                                {vans.map((v) => (
+                                    <option key={v.id} value={v.id}>
+                                        {v.rep ? `${v.name} · ${v.rep}` : v.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Labelled>
+                    )}
+                    {asksVan && !editable && field('delivery_van_id', { label: t('Who delivers?'), className: 'min-w-0 flex-[1_1_240px]' })}
                     {field('price_list_id', { className: 'min-w-0 flex-[1_1_200px]', placeholder: info.priceList ?? undefined })}
                     {screen.uses.territories && field('territory_id', { label: t('Territory, from the customer'), className: 'min-w-0 flex-[1_1_200px]' })}
                     {screen.uses.salesPersons && field('sales_person_id', { className: 'min-w-0 flex-[1_1_200px]', placeholder: t('None') })}

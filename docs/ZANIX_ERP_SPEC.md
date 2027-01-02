@@ -351,6 +351,8 @@ Also:
 - **Sales invoice form (Aga, 2027-01-02):** the sales invoice has its own design instead of the generic form. The fields, their rules and who may change them stay the doc type's.
   - In order: customer (with what they owe and what is late), date and currency; items with one box to scan or search; payment; **More options** and **Accounting details**, closed until needed; and a bar with the total, what is paid now, what is left, and **1. Save**, **2. Submit**.
   - A submitted invoice has one card at its side with its status, amounts, details and timestamps (Aga, 2027-01-02).
+  - On a large screen it uses the whole width (Aga, 2027-01-02).
+  - **Who delivers?** (Aga, 2027-01-02): under More options, in a company with sales vans: one of its vans, or the customer collects. It only says who takes the goods; stock leaves from the warehouse chosen for the goods.
   - **Free quantity:** a line can give goods free, in its own or another of the item's units. They leave stock on a line of their own and aren't charged. Their cost goes to the **Account for Goods Given Free**, or else with the cost of goods sold. They count as a discount against the user's maximum. Not for items with serial numbers.
   - **Payment:** all now, part now, or later. The rest is due by the customer's terms, in 7 days, in 30 days, on a date, or **in parts**: payments each with a date and an amount, which must add up to what is left.
   - **Manager approval** is for the invoice as the manager saw it: changing the customer, items, prices, discounts or the payment asks again.

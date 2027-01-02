@@ -223,11 +223,14 @@ function UserMenu() {
 export default function Shell({
     title,
     ownHeading,
+    wide,
     children,
 }: {
     title: string;
     /** The page shows its own title, so the top bar doesn't repeat it. */
     ownHeading?: boolean;
+    /** With its own title, the page still uses the whole width of a large screen. */
+    wide?: boolean;
     children: ReactNode;
 }) {
     const t = useT();
@@ -299,7 +302,7 @@ export default function Shell({
                     <UserMenu />
                 </header>
                 <Banners />
-                <main className={ownHeading ? "max-w-[1280px] p-4 sm:p-8" : "p-4 sm:p-6"}>{children}</main>
+                <main className={ownHeading ? `p-4 sm:p-8 ${wide ? "" : "max-w-[1280px]"}` : "p-4 sm:p-6"}>{children}</main>
                 <UpdatePrompt />
                 <Notices />
             </div>

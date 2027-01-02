@@ -6,6 +6,7 @@ use App\Accounting\ExchangeRates;
 use App\Accounting\Taxes\TaxCalculator;
 use App\Inventory\Bundles;
 use App\Inventory\StockAccounts;
+use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Metadata\LinkOptions;
 use App\Models\Account;
@@ -53,6 +54,7 @@ final class SalesInvoiceScreen
             'currencies' => $currencies->map(fn ($c) => ['id' => (int) $c->id, 'code' => $c->code, 'digits' => (int) $c->fraction_digits])->values()->all(),
             'methods' => $methods->map(fn ($m) => ['id' => (int) $m->id, 'name' => $m->method_name, 'account' => $accounts[$m->account_id]?->displayName(), 'company' => (int) $m->company_id,
                 'currency' => (int) ($m->account_currency_id ?: $own[$m->company_id])])->all(),
+            'vans' => $this->vans($user, $companies->modelKeys()),
             'uses' => [
                 'companies' => $companies->count() > 1,
                 'warehouses' => DB::table('warehouses')->where(['is_group' => false, 'is_enabled' => true])->count() > 1,
@@ -63,6 +65,17 @@ final class SalesInvoiceScreen
                 'taxes' => $companies->contains('taxes_enabled', true),
             ],
         ];
+    }
+
+    /** The vans a sale can be delivered with ("Who delivers?"). */
+    private function vans(User $user, array $companies): array
+    {
+        $names = DataTranslations::map('warehouse', 'warehouse_name');
+
+        return DB::table('warehouses')->where(['is_van' => true, 'is_group' => false, 'is_enabled' => true])->whereIn('company_id', $companies)
+            ->when($this->allowed($user, 'warehouse') !== null, fn ($q) => $q->whereIn('id', $this->allowed($user, 'warehouse')))
+            ->orderBy('warehouse_name')->limit(LinkOptions::LIMIT)->get(['id', 'warehouse_name', 'sales_rep', 'company_id'])
+            ->map(fn ($v) => ['id' => (int) $v->id, 'name' => $names[(int) $v->id] ?? $v->warehouse_name, 'rep' => $v->sales_rep, 'company' => (int) $v->company_id])->all();
     }
 
     /** What follows the values on the form, as SalesInvoiceController::prepare left them. */
@@ -414,6 +427,8 @@ final class SalesInvoiceScreen
     /** "My sales invoice form": what each switch shows, and what it can start as. */
     public static function options(): array
     {
+        $vans = DB::table('warehouses')->where(['is_van' => true, 'is_enabled' => true])->exists();
+
         return [
             ['title' => __('Items and discounts'), 'options' => [
                 ['key' => 'free', 'label' => __('Free quantity'), 'fields' => ['items.free_qty', 'items.free_uom_id'], 'simple' => true],
@@ -430,6 +445,7 @@ final class SalesInvoiceScreen
             ]],
             ['title' => __('More options'), 'options' => [
                 ['key' => 'warehouse', 'label' => __('Warehouse'), 'fields' => ['set_warehouse_id'], 'start' => 'set_warehouse_id', 'simple' => true],
+                ...($vans ? [['key' => 'van', 'label' => __('Who delivers?'), 'fields' => ['delivery_van_id'], 'start' => 'delivery_van_id']] : []),
                 ['key' => 'price_list', 'label' => __('Price list'), 'fields' => ['price_list_id'], 'start' => 'price_list_id', 'simple' => true],
                 ['key' => 'sales_person', 'label' => __('Sales person'), 'fields' => ['sales_person_id'], 'start' => 'sales_person_id', 'simple' => true],
                 ['key' => 'commission', 'label' => __('Commission'), 'help' => __('Shows after you choose a sales person'), 'fields' => ['commission_rate']],

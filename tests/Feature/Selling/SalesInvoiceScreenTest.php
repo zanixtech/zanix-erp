@@ -239,6 +239,33 @@ class SalesInvoiceScreenTest extends MetadataTestCase
         $this->get('http://acme.zanix.test/next/d/quotation/my-form')->assertNotFound();
     }
 
+    public function test_an_invoice_says_which_van_delivers_without_moving_its_stock(): void
+    {
+        $this->assertSame([], $this->withoutVite()->get(self::APP.'/new')->assertOk()->inertiaProps('screen.vans'));
+        $switches = fn () => collect($this->get(self::APP.'/my-form')->assertOk()->inertiaProps('parts'))->flatMap(fn ($p) => array_column($p['options'], 'key'));
+        $this->assertNotContains('van', $switches(), 'Nothing to choose without vans');
+
+        $van = $this->create('warehouse', ['warehouse_name' => 'Van 1', 'company_id' => $this->company->id, 'is_van' => true, 'sales_rep' => 'Karwan'])->id;
+        $this->assertSame([['id' => $van, 'name' => 'Van 1', 'rep' => 'Karwan', 'company' => $this->company->id]], $this->get(self::APP.'/new')->assertOk()->inertiaProps('screen.vans'));
+        $this->assertContains('van', $switches());
+
+        $invoice = $this->documents->submit($this->draft(['delivery_van_id' => $van]), $this->admin);
+        $this->assertSame([$van, $this->warehouse], [(int) $invoice->delivery_van_id, (int) $invoice->set_warehouse_id]);
+        $this->assertSame('90.000000', (string) DB::table('bins')->where(['item_id' => $this->oil, 'warehouse_id' => $this->warehouse])->value('actual_qty'), 'From the warehouse, not the van');
+        $this->assertFalse(DB::table('bins')->where('warehouse_id', $van)->where('actual_qty', '!=', 0)->exists());
+        $this->assertContains(['Delivery Van', 'Van 1'], array_map(fn ($d) => [$d['label'], $d['value']], $this->get(self::APP.'/'.$invoice->id)->assertOk()->inertiaProps('extras.summary.details')));
+
+        $this->post(self::APP.'/my-form', ['hidden' => [], 'defaults' => ['delivery_van_id' => $van]])->assertSessionHasNoErrors();
+        $this->assertSame((string) $van, (string) $this->get(self::APP.'/new')->assertOk()->inertiaProps('values.delivery_van_id'));
+
+        try {
+            $this->draft(['delivery_van_id' => $this->warehouse]);
+            $this->fail('A warehouse that is not a van was taken');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('delivery_van_id', $e->errors());
+        }
+    }
+
     public function test_the_key_of_an_approval_does_not_depend_on_how_numbers_are_written(): void
     {
         $key = fn (string $qty, string $rate) => SalesInvoiceController::approvalKey(['customer_id' => 1, 'items' => [['item_id' => 1, 'qty' => $qty, 'rate' => $rate]]]);

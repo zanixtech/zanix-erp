@@ -153,6 +153,7 @@ class DocumentSummary
             ['label' => __('Due Date'), 'value' => $date($document->getAttribute('due_date'))],
             ['label' => __('Lines'), 'value' => trans_choice(':count line, :qty in all|:count lines, :qty in all', $this->lineCount($document), ['qty' => self::plain((string) $document->getAttribute('total_qty'))])],
             ['label' => __('Warehouse'), 'value' => $title('set_warehouse_id')],
+            ['label' => __('Delivery Van'), 'value' => $title('delivery_van_id')],
             ['label' => __('Price List'), 'value' => $title('price_list_id')],
             ['label' => __('Sales Person'), 'value' => $title('sales_person_id')],
             ($base = Currency::query()->find(DB::table('companies')->where('id', $document->getAttribute('company_id'))->value('default_currency_id')))

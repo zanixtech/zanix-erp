@@ -1012,6 +1012,8 @@ final class UiStrings
             'Nothing' => __('Nothing'),
             'More options' => __('More options'),
             'Goods leave from' => __('Goods leave from'),
+            'Who delivers?' => __('Who delivers?'),
+            'Customer collects' => __('Customer collects'),
             'Territory, from the customer' => __('Territory, from the customer'),
             'Commission, %' => __('Commission, %'),
             'Note on the invoice' => __('Note on the invoice'),

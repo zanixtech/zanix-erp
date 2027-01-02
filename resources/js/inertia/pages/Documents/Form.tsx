@@ -747,7 +747,7 @@ export default function DocumentFormPage() {
     );
 
     return (
-        <Shell title={title} ownHeading={!!screen}>
+        <Shell title={title} ownHeading={!!screen} wide={!!screen}>
             <Head title={title} />
             <form
                 onSubmit={(e) => {
