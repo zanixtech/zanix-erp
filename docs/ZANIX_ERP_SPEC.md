@@ -82,7 +82,7 @@ Requirements:
   - Admins can also set defaults **per role or per company** (for example the default warehouse for all cashiers). The user's own default wins.
 - **Data model should map cleanly from ERPNext doctypes** (to support migration, §9.4).
 - Custom field values must be stored so they can be indexed, filtered and sorted at 500K+ rows.
-- **UI rule:** forms and lists are **generated from metadata at runtime** by one generic React form and list (§3). Do not hand-write a separate form per document type; module-specific behaviour hooks into the generic page. The one exception is the **Sales Invoice** (Aga, 2027-01-02, §6.3), whose own design lays out the same metadata fields.
+- **UI rule:** forms and lists are **generated from metadata at runtime** by one generic React form and list (§3). Do not hand-write a separate form per document type; module-specific behaviour hooks into the generic page. The one exception is the **Sales Invoice** (Aga, 2027-01-02, §6.3), whose own form and list lay out the same metadata fields.
 
 ### 4.3 Internationalisation (i18n) and RTL
 
@@ -201,6 +201,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
   - Not in it yet, because Zanix has nothing behind them: items below their reorder level, and quotations waiting for approval.
 - **Search box (Aga's design, 2027-01-01):** on top of every ERP screen: pages, customers, items, suppliers and everyday documents, only what the person may open.
 - **Sidebar (Aga, 2026-11-04; his design of 2027-01-01):** each module has an icon in its own colour. Home and All apps come first, then **Trade** (Selling, POS, Buying, Stock, Items), **Business** (Accounting, CRM, Reports) and **Settings and users** (setup, settings, users). Long modules have headings inside, and everyday documents come first. **Each user can put the modules of a part in their own order** (Customise home and menu, on Home).
+  - **One module open at a time (Aga, 2027-01-02):** opening a module closes the one before. A long module shows its everyday screens, then "8 more" with the rest under their headings. The module the open page belongs to is tinted while it is closed. The sidebar stays as the user left it (what is open, how far it is scrolled) when they go from page to page, and a list stays marked while one of its documents is open.
 - **All apps (Aga, 2026-11-04 as "Desktop"; his design of 2027-01-01):** a page of its own, separate from Home. It shows the user's **quick actions** (buttons such as "New Sales Invoice"), their **shortcuts** (tiles for the lists, reports and screens they open most) and **every module as a card** with its main screens; a card opens to show all of them. Each user chooses and orders their quick actions and shortcuts ("Edit shortcuts"); only what their roles allow can be chosen.
 - **Branding:** light mode, dark mode, company logo, themes.
 - **Fully responsive UI:** phones, tablets/iPads, laptops, PCs and big monitors.
@@ -357,6 +358,12 @@ Also:
   - **Payment:** all now, part now, or later. The rest is due by the customer's terms, in 7 days, in 30 days, on a date, or **in parts**: payments each with a date and an amount, which must add up to what is left.
   - **Manager approval** is for the invoice as the manager saw it: changing the customer, items, prices, discounts or the payment asks again.
   - **My sales invoice form:** each user switches parts on or off and chooses what new invoices start with, for themselves only.
+- **Sales invoice list (Aga, 2027-01-02):** the list has its own design too. Permissions, filters and the address work as on every list.
+  - **Tabs** with how many invoices each holds: All, To collect, Late, Drafts, Needs review, Paid, Cancelled. The counts follow the search and the filters. An invoice can be in two (a late one is also to collect).
+  - **Search** by invoice number or customer (name, code or phone). Filters start with from, to and currency.
+  - **Each row** has the invoice with its date, the customer, when the next payment is due ("3 days late"; a sale in parts is late once one part is), the total, what is left, the status, and its next step: **Continue** a draft, **Receive** a payment (opens the invoice with Add Payment), **Review** a till sale, or **Print**. A step the user may not take isn't shown.
+  - Under the table: how many invoices were found and what is left to pay on all of them, per currency.
+  - **More:** export to Excel (everything found), **Choose columns** (for the user only), My form and, for administrators, Customize form. Territory shows from the start in a company that uses territories.
 - **Item page (Aga, 2026-12-30):** in tabs: Details (picture, the item, its other units right under the stock unit, variants, description), Barcodes, Defaults and Taxes. A tab that holds a table shows how many rows it has.
 - **Layout updates:** a form a company never arranged itself follows the layout of the version it is on; one it arranged under Customize Form keeps the company's order.
 - **Customer page (Aga, 2026-12-30):** in tabs: Basic Info, Contact, Payment & Credit, Address, Default Accounts, Status. A saved customer opens on **Connections**: in the user's company, what they were sold, owe, paid, are owed and returned, then their latest invoices, payments and adjustments, each with "See all". Only documents the user may see are counted and listed; the balance is the customer statement's, shown to those who may see invoices or payments.

@@ -112,6 +112,17 @@ export default function DocumentFormPage() {
     }, []);
     const tabs = [...(extras.overview ? [{ at: -1, label: t('Connections') }] : []), ...layout.map((tb, at) => ({ at, label: tb.label || t('Details') })), ...(extras.notes ? [{ at: NOTES_TAB, label: t('Notes') }] : [])];
     const [asking, setAsking] = useState<{ step: keyof Props['steps'] } | { action: Action } | null>(null);
+    // "?do=addPayment" (Receive, in the invoice list): the questions of that button, asked at once. Only this time, so it leaves the address.
+    useEffect(() => {
+        const address = new URL(window.location.href);
+        const wanted = address.searchParams.get('do');
+        if (!wanted) return;
+        const action = actions.find((a) => a.name === wanted && !a.hidden && a.fields.length > 0);
+        if (action) setAsking({ action });
+        address.searchParams.delete('do');
+        router.replace({ url: address.pathname + address.search, preserveState: true, preserveScroll: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [stepping, setStepping] = useState(false);
     const base = `/next/d/${docType.name}`;
     const title = document ? document.title : t('New :doctype', { doctype: docType.label });

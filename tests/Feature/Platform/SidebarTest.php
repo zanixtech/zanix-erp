@@ -59,6 +59,26 @@ class SidebarTest extends MetadataTestCase
         $this->assertSame(['Customer'], $active);
     }
 
+    public function test_a_list_stays_marked_while_one_of_its_documents_is_open(): void
+    {
+        $active = collect($this->sidebar('/next/d/customer/new'))->pluck('items')->flatten(1)->where('active', true)->pluck('label')->all();
+
+        $this->assertSame(['Customer'], $active, 'Not Customer Group or Customer Visit');
+    }
+
+    public function test_a_long_module_shows_its_everyday_screens_first(): void
+    {
+        $short = fn (string $module) => collect(collect($this->sidebar())->firstWhere('key', $module)['items'])->whereNotNull('short')->sortBy('short')->pluck('label')->values()->all();
+
+        $this->assertSame(['Sales Invoice', 'Quotation', 'Sales Order', 'Delivery Note', 'Sales Return', 'Customer'], $short('selling'));
+        $this->assertSame(['Payment', 'Journal Entry', 'Cheque', 'Bank Statement', 'General Ledger', 'Chart of Accounts'], $short('accounting'));
+        $this->assertSame(['Company', 'Users', 'Roles', 'Print Formats'], $short('settings'));
+        $this->assertCount(6, $short('reports'));
+        $this->assertCount(5, $short('items'));
+        $buying = collect($this->sidebar())->firstWhere('key', 'buying')['items'];
+        $this->assertCount(count($buying), $short('buying'), 'A short module shows everything');
+    }
+
     public function test_each_user_drags_the_modules_into_their_own_order(): void
     {
         $this->post(self::APP.'/next/dashboard', ['widgets' => [], 'modules' => ['reports', 'stock', 'made_up']])->assertRedirect();

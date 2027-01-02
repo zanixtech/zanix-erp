@@ -36,6 +36,19 @@ For a currency other than the company's, the **exchange rate** is your rate for 
 
 When you submit, the customer owes what is left to pay, the sale goes to the sales account (the item's for this company, or the company's), taxes go to their accounts, and the stock and its cost leave the warehouse. Cancelling reverses everything.
 
+### Find an invoice and see what is late
+
+**Selling → Sales Invoice** lists your invoices. The tabs on top say how many there are **To collect**, **Late**, in **Drafts** and so on. Search by invoice number or customer; **Filters** has dates, currency and more.
+
+Each row ends with its next step:
+
+- **Continue** opens a draft to finish it.
+- **Receive** opens the invoice and asks how much they pay and how.
+- **Review** opens a till sale a manager should look at.
+- **Print** opens the printed invoice.
+
+Under the table you see what is left to pay on every invoice found, not only those on the page. Under **More** you can **Export to Excel** or **Choose columns**, for example to add the sales person.
+
 ### Choose what your invoice shows
 
 Press **Change this form** at the top of an invoice. Switch off what you don't use and choose what new invoices start with, for example your warehouse or *Cash*. It changes the form for you only. **Use the simple form** keeps just the essentials.

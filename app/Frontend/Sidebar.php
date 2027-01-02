@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 final class Sidebar
 {
     /**
-     * @return list<array{key: string, label: string, section: string, icon: ?string, items: list<array{label: string, url: string, icon: ?string, group: ?string, active: bool}>}>
+     * @return list<array{key: string, label: string, section: string, icon: ?string, items: list<array{label: string, url: string, icon: ?string, group: ?string, short: ?int, active: bool}>}>
      */
     public static function for(User $user, string $currentUrl): array
     {
@@ -37,6 +37,7 @@ final class Sidebar
                     'url' => self::link($screen->url, $currentUrl),
                     'icon' => self::icon($screen->icon),
                     'group' => SidebarLayout::groupLabel($screen->group),
+                    'short' => SidebarLayout::shortSort($module, Str::after($screen->key, 'doctype:')),
                     'active' => self::isCurrent($screen->url, $currentUrl),
                 ], $screens),
             ])
@@ -81,7 +82,13 @@ final class Sidebar
     private static function isCurrent(string $url, string $currentUrl): bool
     {
         return parse_url($url, PHP_URL_HOST) === parse_url($currentUrl, PHP_URL_HOST)
-            && rtrim((string) parse_url($url, PHP_URL_PATH), '/') === rtrim((string) parse_url($currentUrl, PHP_URL_PATH), '/');
+            && self::covers(rtrim((string) parse_url($url, PHP_URL_PATH), '/'), rtrim((string) parse_url($currentUrl, PHP_URL_PATH), '/'));
+    }
+
+    /** A document belongs to its list: "Sales Invoice" stays marked while one of them is open. */
+    private static function covers(string $path, string $current): bool
+    {
+        return $path === $current || (str_starts_with($path, '/next/d/') && str_starts_with($current, $path.'/'));
     }
 
     /** "heroicon-o-shopping-bag" → "shopping-bag"; the React side has the same outline icons. */

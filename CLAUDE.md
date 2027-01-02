@@ -16,7 +16,7 @@ Laravel 13, PostgreSQL 16 (one database per tenant), stancl/tenancy 3, Redis (ca
 
 ## Metadata core (read before adding a doc type)
 - Every document type is declared in code with `DocTypeDefinition` (see `app/Metadata/DocTypes/CoreDocTypes.php`) and registered in `MetadataServiceProvider`. Its table comes from a normal tenant migration. `zanix:metadata:sync` writes definitions into each tenant and fails if a column or a required index is missing.
-- Never hand-write a form or list per doc type: the generic React pages (`/next/d/{doctype}`) build them from metadata. The one exception is the sales invoice (Aga, 2027-01-02): `DocumentController::screen()` names its design, `components/SalesInvoice.tsx`, which lays out the same metadata fields. Don't add others without asking Aga.
+- Never hand-write a form or list per doc type: the generic React pages (`/next/d/{doctype}`) build them from metadata. The one exception is the sales invoice (Aga, 2027-01-02): `DocumentController::screen()` names its design, `components/SalesInvoice.tsx`, which lays out the same metadata fields, and its list, `pages/Documents/SalesInvoices.tsx` (`App\Selling\SalesInvoiceList`). Don't add others without asking Aga.
 - Child rows: a `child()` doc type (columns `parent_type`, `parent_id`, `parent_field`, `idx`) used through `FieldDefinition::table()`.
 - Lifecycle: `submittable()` doc types need `name`, `docstatus`, `amended_from`. Business rules go in a `DocumentController` subclass (`prepare`, `beforeSubmit`, `onSubmit`, `beforeCancel`, `onCancel`), named with `->controller()`. Posting happens in `onSubmit`, reversal in `onCancel`; never delete.
 - All writes go through `App\Metadata\DocumentService`, so the UI, imports and API share validation and messages.
