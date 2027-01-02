@@ -316,6 +316,8 @@ final class SellingDocTypes
                         ->description($kind === 'sales' ? 'On: this invoice also takes the goods out of stock (no separate delivery).' : 'On: this invoice also adds the goods to stock (no separate receipt).'),
                     Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_transit' => false, 'company_id' => '$company_id'])
                         ->description('For rows that leave it empty.'),
+                    $kind === 'sales' ? Field::link('delivery_van_id', 'warehouse', 'Delivery Van')->inFilter()->linkFilters(['is_van' => true, 'is_group' => false, 'company_id' => '$company_id'])
+                        ->description('The van that takes the goods to the customer. Empty: the customer collects. It doesn\'t move stock.') : null,
                     Field::section('items_section', 'Items'),
                     Field::table('items', "{$kind}_invoice_item", 'Items')->required(),
                     Field::make('total', FieldType::Currency, 'Total')->readOnly(),
@@ -1014,7 +1016,7 @@ final class SellingDocTypes
             Field::section('remarks_section', 'Remarks'), 'remarks',
             'approval_section', 'approval_pin', Field::column('column_break_10'), 'approved_by', 'approved_by_id', 'approved_for',
             Field::tab('more_tab', 'More'),
-            'currency_id', 'conversion_rate', 'tax_template_id', Field::column('column_break_7'), 'payment_terms_template_id', 'cost_center_id', 'free_goods_account_id',
+            'currency_id', 'conversion_rate', 'tax_template_id', Field::column('column_break_7'), 'payment_terms_template_id', 'cost_center_id', 'free_goods_account_id', 'delivery_van_id',
             Field::column('column_break_8'), 'status', 'base_grand_total', 'total_qty', 'print_item_images',
             'taxes_section', 'taxes', 'pos_review_section', 'pos_review', Field::column('column_break_11'), 'pos_reviewed_by',
             'commission_section', 'commission_rate', Field::column('column_break_12'), 'total_commission',

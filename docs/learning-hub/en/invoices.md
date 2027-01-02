@@ -25,6 +25,7 @@ More about the lines:
 Under **More options**:
 
 - **Goods leave from:** the warehouse. Left empty, it is the customer's territory's, or the item's default for the company.
+- **Who delivers?** shows when your company has sales vans. Choose the van that takes the goods, or leave **Customer collects**. It doesn't move stock: the goods still leave from the warehouse above. In the invoice list, filter by **Delivery Van** to see what a van has to deliver. A user restricted to some warehouses can only choose, and only sees invoices of, the vans they have access to.
 - **Price list**, **sales person** and a **note** printed on the invoice.
 - **Update Stock** (on by default): the invoice also takes the goods out of the warehouse and posts what they cost. A **product bundle** takes its component items out of stock. Services just appear on the invoice.
 - **Taxes:** when the company has taxes switched on, the default sales tax template is filled in. Items with their own tax rates (for example recharge cards at 20%) are taxed at those rates. You can change the rates on one invoice without changing the template.
