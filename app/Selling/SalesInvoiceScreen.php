@@ -81,45 +81,67 @@ final class SalesInvoiceScreen
     /** What follows the values on the form, as SalesInvoiceController::prepare left them. */
     public function info(array $data, User $user, ?Document $document): array
     {
-        $company = filled($data['company_id'] ?? null) ? Company::query()->find($data['company_id']) : null;
-        if (! $company) {
+        $shared = $this->shared('sales_invoice', $data, $user, $document);
+        if ($shared === []) {
             return [];
         }
+        $company = Company::query()->findOrFail($data['company_id']);
+        $rows = collect($data['items'] ?? [])->map(fn ($row) => (object) $row)->values();
+        $submitted = $document !== null && $document->docstatus !== DocStatus::Draft;
+        $rate = Decimal::is($data['conversion_rate'] ?? null) ? (string) $data['conversion_rate'] : '1';
+        [$paid, $left] = SalesInvoiceController::paidNow($data);
+
+        return array_replace($shared, [
+            'terms' => self::name('payment_terms_templates', 'template_name', $data['payment_terms_template_id'] ?? null),
+            'dueDate' => filled($data['due_date'] ?? null) ? Carbon::parse($data['due_date'])->toDateString() : null,
+            'totals' => $shared['totals'] + ['paid' => $paid, 'left' => $left, 'leftBase' => bcadd(bcmul($left, $rate, 9), '0.0005', 3)],
+            'method' => $this->usualMethod($company, $data),
+            'schedule' => collect($data['payment_schedule'] ?? [])->map(fn ($p) => ['due_date' => Carbon::parse($p['due_date'])->toDateString(), 'amount' => self::plain((string) $p['payment_amount']),
+                'outstanding' => self::plain((string) $p['outstanding'])])->values()->all(),
+            'points' => $this->points($data, $rate),
+            'entries' => $this->entries($company, $data, $rows, $user, $submitted ? $document : null),
+        ]);
+    }
+
+    /**
+     * What every sale's design shows, whichever document it is: the customer, the lines, the totals and the approval.
+     *
+     * @param  bool  $everywhere  stock counts in all the company's warehouses (an offer doesn't say where the goods leave from)
+     * @return array<string, mixed> empty when the company isn't chosen, or isn't theirs to see
+     */
+    public function shared(string $docType, array $data, User $user, ?Document $document, bool $everywhere = false): array
+    {
+        $company = filled($data['company_id'] ?? null) ? Company::query()->find($data['company_id']) : null;
         $allowed = $this->allowed($user, 'company');
-        if ($allowed !== null && ! in_array($company->id, array_map('intval', $allowed), true)) {
+        if (! $company || ($allowed !== null && ! in_array($company->id, array_map('intval', $allowed), true))) {
             return []; // another branch's customers and stock aren't theirs to see
         }
         $rows = collect($data['items'] ?? [])->map(fn ($row) => (object) $row)->values();
         $typed = $rows->filter(fn ($row) => empty($row->is_given_free) && ! $this->fromRule($row))->values();
         $submitted = $document !== null && $document->docstatus !== DocStatus::Draft;
         $rate = Decimal::is($data['conversion_rate'] ?? null) ? (string) $data['conversion_rate'] : '1';
-        [$paid, $left] = SalesInvoiceController::paidNow($data);
-        $name = fn (string $table, string $column, mixed $id) => filled($id) ? DB::table($table)->where('id', $id)->value($column) : null;
 
         return [
             'currency' => (int) ($data['currency_id'] ?? $company->default_currency_id),
             'baseCurrency' => (int) $company->default_currency_id,
             'rate' => self::plain($rate),
-            'priceList' => $name('price_lists', 'price_list_name', $data['price_list_id'] ?? null),
-            'warehouse' => $name('warehouses', 'warehouse_name', $data['set_warehouse_id'] ?? null),
-            'costCenter' => $name('cost_centers', 'cost_center_name', $data['cost_center_id'] ?? null),
-            'terms' => $name('payment_terms_templates', 'template_name', $data['payment_terms_template_id'] ?? null),
-            'dueDate' => filled($data['due_date'] ?? null) ? Carbon::parse($data['due_date'])->toDateString() : null,
+            'priceList' => self::name('price_lists', 'price_list_name', $data['price_list_id'] ?? null),
+            'warehouse' => self::name('warehouses', 'warehouse_name', $data['set_warehouse_id'] ?? null),
+            'costCenter' => self::name('cost_centers', 'cost_center_name', $data['cost_center_id'] ?? null),
             'customer' => $this->customer($company, filled($data['customer_id'] ?? null) ? (int) $data['customer_id'] : null, $user),
-            'rows' => $this->rows($company, $typed, $rows, $data),
+            'rows' => $this->rows($company, $typed, $rows, $data, $everywhere),
             // Lines a promotion adds by itself.
             'free' => $rows->filter(fn ($row) => $this->fromRule($row))->map(fn ($row) => ['name' => $row->item_name ?? '', 'qty' => self::plain((string) $row->qty),
-                'unit' => $name('uoms', 'uom_name', $row->uom_id ?? null)])->values()->all(),
-            'totals' => $this->totals($typed, $data) + ['base' => bcadd(bcmul((string) ($data['grand_total'] ?? '0'), $rate, 9), '0.0005', 3), 'paid' => $paid, 'left' => $left,
-                'leftBase' => bcadd(bcmul($left, $rate, 9), '0.0005', 3)],
-            'method' => $this->usualMethod($company, $data),
-            'schedule' => collect($data['payment_schedule'] ?? [])->map(fn ($p) => ['due_date' => Carbon::parse($p['due_date'])->toDateString(), 'amount' => self::plain((string) $p['payment_amount']),
-                'outstanding' => self::plain((string) $p['outstanding'])])->values()->all(),
-            'points' => $this->points($data, $rate),
-            'referralError' => $submitted ? null : $this->referralError($data, $document),
-            'approval' => $submitted ? null : $this->approval($data, $rows, $user),
-            'entries' => $this->entries($company, $data, $rows, $user, $submitted ? $document : null),
+                'unit' => self::name('uoms', 'uom_name', $row->uom_id ?? null)])->values()->all(),
+            'totals' => $this->totals($typed, $data) + ['base' => bcadd(bcmul((string) ($data['grand_total'] ?? '0'), $rate, 9), '0.0005', 3)],
+            'referralError' => $submitted ? null : $this->referralError($data, $docType === 'sales_invoice' ? $document : null),
+            'approval' => $submitted ? null : $this->approval($docType, $data, $rows, $user),
         ];
+    }
+
+    private static function name(string $table, string $column, mixed $id): ?string
+    {
+        return filled($id) ? DB::table($table)->where('id', $id)->value($column) : null;
     }
 
     /** A free line a pricing rule added (or one kept from an order), not one typed here. */
@@ -148,29 +170,31 @@ final class SalesInvoiceScreen
      *
      * @return list<array<string, mixed>>
      */
-    private function rows(Company $company, Collection $typed, Collection $all, array $data): array
+    private function rows(Company $company, Collection $typed, Collection $all, array $data, bool $everywhere): array
     {
         $facts = $this->items($typed->pluck('item_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all());
-        $inStock = $this->stock($company, $typed->map(fn ($row) => [(int) ($row->item_id ?? 0), (int) ($row->warehouse_id ?? 0)])->all());
+        $inStock = $everywhere ? $this->stockEverywhere($company, $typed->map(fn ($row) => (int) ($row->item_id ?? 0))->all())
+            : $this->stock($company, $typed->map(fn ($row) => [(int) ($row->item_id ?? 0), (int) ($row->warehouse_id ?? 0)])->all());
+        $keyOf = fn (object $row) => ($row->item_id ?? 0).'-'.($everywhere ? 0 : ($row->warehouse_id ?? 0));
         $wanted = [];
         foreach ($all as $row) {
-            $key = ($row->item_id ?? 0).'-'.($row->warehouse_id ?? 0);
+            $key = $keyOf($row);
             $wanted[$key] = bcadd($wanted[$key] ?? '0', (string) ($row->stock_qty ?? '0') ?: '0', 6);
         }
         $warehouses = DB::table('warehouses')->whereIn('id', $typed->pluck('warehouse_id')->filter()->unique())->pluck('warehouse_name', 'id');
         $expiry = DB::table('batches')->whereIn('id', $typed->pluck('batch_id')->filter()->unique())->pluck('expiry_date', 'id');
 
-        return $typed->map(function (object $row) use ($facts, $inStock, $wanted, $warehouses, $expiry, $data) {
+        return $typed->map(function (object $row) use ($facts, $inStock, $wanted, $warehouses, $expiry, $data, $everywhere, $keyOf) {
             $item = $facts[(int) ($row->item_id ?? 0)] ?? null;
             if (! $item) {
                 return [];
             }
-            $key = $row->item_id.'-'.($row->warehouse_id ?? 0);
-            $stock = $item['stocked'] && filled($row->warehouse_id ?? null) ? ($inStock[$key] ?? '0') : null;
+            $key = $keyOf($row);
+            $stock = $item['stocked'] && ($everywhere || filled($row->warehouse_id ?? null)) ? ($inStock[$key] ?? '0') : null;
             $free = Approvals::freeStockQty($row);
 
-            return ['item' => $item, 'stock' => $stock === null ? null : self::plain($stock), 'warehouse' => $warehouses[$row->warehouse_id ?? 0] ?? null,
-                'short' => $stock !== null && ! empty($data['update_stock']) && bccomp($wanted[$key] ?? '0', $stock, 6) > 0,
+            return ['item' => $item, 'stock' => $stock === null ? null : self::plain($stock), 'warehouse' => $everywhere ? null : ($warehouses[$row->warehouse_id ?? 0] ?? null),
+                'short' => $stock !== null && ($everywhere || ! empty($data['update_stock'])) && bccomp($wanted[$key] ?? '0', $stock, 6) > 0,
                 'out' => bccomp($free, '0', 6) > 0 ? ['all' => self::plain(bcadd((string) ($row->stock_qty ?? '0') ?: '0', $free, 6)), 'free' => self::plain($free)] : null,
                 'expiry' => filled($row->batch_id ?? null) && ($expiry[$row->batch_id] ?? null) ? Carbon::parse($expiry[$row->batch_id])->toDateString() : null];
         })->all();
@@ -211,6 +235,21 @@ final class SalesInvoiceScreen
             ? collect($bundles[$w[0]])->map(fn (string $qty, int $part) => bccomp($qty, '0', 6) > 0 ? bcdiv($bins["{$part}-{$w[1]}"] ?? '0', $qty, 0) : '0')
                 ->reduce(fn (?string $least, string $n) => $least === null || bccomp($n, $least, 6) < 0 ? $n : $least) ?? '0'
             : ($bins["{$w[0]}-{$w[1]}"] ?? '0')])->all();
+    }
+
+    /**
+     * What the company has of each item in all its warehouses that sell, damaged goods left out.
+     *
+     * @param  list<int>  $items
+     * @return array<string, string> "item-0" => quantity in the stock unit
+     */
+    private function stockEverywhere(Company $company, array $items): array
+    {
+        $warehouses = DB::table('warehouses')->where(['company_id' => $company->id, 'is_group' => false, 'is_damaged' => false, 'is_enabled' => true])->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $items = array_values(array_unique($items));
+        $each = $this->stock($company, collect($items)->crossJoin($warehouses)->all());
+
+        return collect($items)->mapWithKeys(fn (int $item) => ["{$item}-0" => collect($warehouses)->reduce(fn (string $sum, int $at) => bcadd($sum, $each["{$item}-{$at}"] ?? '0', 6), '0')])->all();
     }
 
     /** The discounts added up: on the lines, on the whole invoice and from a referral code. */
@@ -270,13 +309,13 @@ final class SalesInvoiceScreen
     }
 
     /** Why a manager must approve, and what an approval given now would be for. A manager approves their own. */
-    private function approval(array $data, Collection $rows, User $user): ?array
+    private function approval(string $docType, array $data, Collection $rows, User $user): ?array
     {
         $approvals = app(Approvals::class);
-        if (blank($data['customer_id'] ?? null) || $rows->isEmpty() || $approvals->canApprove($user)) {
+        if ((blank($data['customer_id'] ?? null) && blank($data['new_customer_name'] ?? null)) || $rows->isEmpty() || $approvals->canApprove($user)) {
             return null;
         }
-        $reasons = $approvals->needed($this->draft($data), $user, $rows);
+        $reasons = $approvals->needed($this->draft($data, $docType), $user, $rows);
 
         return $reasons ? ['reasons' => $reasons, 'key' => SalesInvoiceController::approvalKey($data)] : null;
     }
@@ -355,10 +394,10 @@ final class SalesInvoiceScreen
             'debit' => bccomp($v, '0', 3) > 0 ? self::plain($v) : '', 'credit' => bccomp($v, '0', 3) < 0 ? self::plain(ltrim($v, '-')) : ''])->values()->all();
     }
 
-    /** The values as an invoice, for the rules that read one. It is never saved. */
-    private function draft(array $data): Document
+    /** The values as the document they make, for the rules that read one. It is never saved. */
+    private function draft(array $data, string $type = 'sales_invoice'): Document
     {
-        $docType = DocType::byName('sales_invoice');
+        $docType = DocType::byName($type);
 
         return Document::for($docType)->forceFill(collect($data)->only($docType->dataFields()->pluck('fieldname'))->except('approval_pin')->all());
     }
@@ -367,9 +406,10 @@ final class SalesInvoiceScreen
      * Items for the search box: by name, code or exact barcode, with what is in stock and the price on this invoice.
      *
      * @param  array<string, mixed>  $context  company_id, set_warehouse_id, price_list_id, currency_id, conversion_rate, posting_date, customer_id
+     * @param  bool  $everywhere  stock counts in all the company's warehouses, as in shared()
      * @return list<array<string, mixed>>
      */
-    public function find(string $search, array $context, User $user): array
+    public function find(string $search, array $context, User $user, bool $everywhere = false): array
     {
         $search = trim($search);
         if ($search === '') {
@@ -393,15 +433,16 @@ final class SalesInvoiceScreen
         $warehouse = (int) (($context['set_warehouse_id'] ?? null) ?: ($territory?->warehouse_id ?? 0));
         $defaults = $warehouse ? collect() : DB::table('item_defaults')->where(['parent_type' => 'item', 'company_id' => $company->id])->whereIn('parent_id', $ids)->pluck('default_warehouse_id', 'parent_id');
         $at = fn (int $id) => $warehouse ?: (int) ($defaults[$id] ?? 0);
-        $stock = $this->stock($company, array_map(fn (int $id) => [$id, $at($id)], $ids));
+        $ids = array_map('intval', $ids);
+        $stock = $everywhere ? $this->stockEverywhere($company, $ids) : $this->stock($company, array_map(fn (int $id) => [$id, $at($id)], $ids));
 
-        return array_map(function (int $id) use ($facts, $barcode, $scanned, $list, $date, $change, $stock, $at) {
+        return array_map(function (int $id) use ($facts, $barcode, $scanned, $list, $date, $change, $stock, $at, $everywhere) {
             $uom = $scanned === $id && $barcode->uom_id ? (int) $barcode->uom_id : $facts[$id]['units'][0]['id'];
             $price = $list && $change ? $this->prices->rate($id, (int) $list->id, $uom, $date) : null;
 
             return $facts[$id] + ['uom' => $uom, 'scanned' => $scanned === $id, 'price' => $price ? self::plain(TaxCalculator::round(bcmul($price['rate'], $change, 9))) : null,
-                'inStock' => $facts[$id]['stocked'] && $at($id) ? self::plain($stock["{$id}-{$at($id)}"] ?? '0') : null];
-        }, array_map('intval', $ids));
+                'inStock' => $facts[$id]['stocked'] && ($everywhere || $at($id)) ? self::plain($stock[$everywhere ? "{$id}-0" : "{$id}-{$at($id)}"] ?? '0') : null];
+        }, $ids);
     }
 
     private function change(Company $company, int $from, int $to, string $date): ?string

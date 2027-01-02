@@ -160,10 +160,11 @@ class DocumentSummary
         $date = fn ($value) => $value ? Carbon::parse($value)->toDateString() : null;
 
         $details = array_filter([
-            ['label' => __('Customer'), 'value' => $title('customer_id')],
+            ['label' => __('Customer'), 'value' => $title('customer_id') ?? $document->getAttribute('new_customer_name')],
             ['label' => __('Supplier'), 'value' => $title('supplier_id')],
             ['label' => __('Date'), 'value' => $date($document->getAttribute('posting_date'))],
             ['label' => __('Due Date'), 'value' => $date($document->getAttribute('due_date'))],
+            ['label' => __('Good until'), 'value' => $date($document->getAttribute('valid_till'))],
             ['label' => __('Lines'), 'value' => trans_choice(':count line, :qty in all|:count lines, :qty in all', $this->lineCount($document), ['qty' => self::plain($this->quantity($document))])],
             ['label' => __('Warehouse'), 'value' => $title('set_warehouse_id')],
             ['label' => __('Delivery Van'), 'value' => $title('delivery_van_id')],

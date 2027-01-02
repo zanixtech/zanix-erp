@@ -733,6 +733,11 @@ final class SellingDocTypes
                     Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->inListView()->description('An amount off the row\'s total. Use this or the percentage.'),
                     Field::make('rate', FieldType::Currency, 'Rate')->inListView(),
                     Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
+                    ...($name === 'quotation' ? [
+                        Field::make('free_qty', FieldType::Float, 'Free Quantity')->description('Given free on top of the quantity sold: it isn\'t charged.'),
+                        Field::link('free_uom_id', 'uom', 'Unit of the Free Quantity')->description('Empty: the line\'s unit.'),
+                        Field::make('is_given_free', FieldType::Check, 'Made From a Free Quantity')->readOnly()->hidden(),
+                    ] : []),
                     $name !== 'quotation' ? Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_damaged' => false, 'company_id' => '$company_id']) : null,
                     $name === 'delivery_note' ? Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']) : null,
                     $name === 'delivery_note' ? Field::make('serial_nos', FieldType::Text, 'Serial Numbers') : null,
@@ -757,9 +762,18 @@ final class SellingDocTypes
                 ->dateField('posting_date')->totalField('grand_total')->companyScoped()->submittable()
                 ->controller($controller)
                 ->fields(array_values(array_filter([
-                    Field::link('customer_id', 'customer', 'Customer')->required()->inListView()->inFilter(),
+                    // An offer can go to someone who isn't a customer yet: they become one when they say yes.
+                    $name === 'quotation' ? Field::link('customer_id', 'customer', 'Customer')->inListView()->inFilter()
+                        : Field::link('customer_id', 'customer', 'Customer')->required()->inListView()->inFilter(),
+                    ...($name === 'quotation' ? [
+                        Field::data('new_customer_name', 'New Customer')->inSearch()->description('Someone who isn\'t a customer yet. Zanix adds them as a customer when they say yes.'),
+                        Field::make('new_customer_phone', FieldType::Phone, 'New Customer\'s Phone')->length(40)->inSearch(),
+                    ] : []),
                     Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
-                    $name === 'quotation' ? Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView() : null,
+                    ...($name === 'quotation' ? [
+                        Field::select('valid_for', QuotationController::VALID_FOR, 'Good For')->length(20)->description('How long the offer is good for, from its date.'),
+                        Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView(),
+                    ] : []),
                     $name === 'sales_order' ? Field::make('delivery_date', FieldType::Date, 'Delivery Date')->inListView()->inFilter() : null,
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
                     Field::link('territory_id', 'territory', 'Territory')->inFilter()->fetchFrom('customer_id.territory_id')->readOnly()->description('The customer\'s territory.'),
@@ -774,6 +788,11 @@ final class SellingDocTypes
                     Field::make('total', FieldType::Currency, 'Total')->readOnly(),
                     Field::make('additional_discount_percentage', FieldType::Float, 'Discount (%)')->description('Off the whole document, before taxes. Empty: the territory\'s usual discount.'),
                     Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->description('Instead of a %: an amount off the whole document.'),
+                    ...($name === 'quotation' ? [
+                        Field::data('referral_code', 'Referral Code')->description('A code the customer gave (from a person, partner or campaign). Its discount comes off the whole quotation.'),
+                        Field::link('referral_code_id', 'referral_code', 'Referral')->readOnly()->hidden(),
+                        Field::make('referral_discount', FieldType::Currency, 'Referral Discount')->readOnly(),
+                    ] : []),
                     Field::section('taxes_section', 'Taxes'),
                     Field::table('taxes', 'invoice_tax', 'Taxes'),
                     Field::section('totals_section', 'Totals'),
@@ -782,6 +801,10 @@ final class SellingDocTypes
                     Field::make('grand_total', FieldType::Currency, 'Grand Total')->readOnly()->inListView(),
                     Field::column('column_break_2'),
                     Field::data('status')->length(30)->readOnly()->inListView()->inFilter(),
+                    ...($name === 'quotation' ? [
+                        Field::select('refused_reason', QuotationController::REASONS, 'Why They Refused')->length(60)->readOnly()->inFilter(),
+                        Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->description('Empty: the customer\'s usual salesperson.'),
+                    ] : []),
                     $name === 'sales_order' ? Field::make('per_delivered', FieldType::Float, 'Delivered (%)')->readOnly()->inListView() : null,
                     $name !== 'quotation' ? Field::make('per_billed', FieldType::Float, 'Billed (%)')->readOnly()->inListView() : null,
                     Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
@@ -799,6 +822,7 @@ final class SellingDocTypes
                                 : 'When a discount is above your limit, a manager types their approval PIN here.'),
                         Field::data('approved_by', 'Approved By')->readOnly(),
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                        $name === 'quotation' ? Field::data('approved_for', 'Approved For')->length(64)->readOnly()->hidden() : null,
                     ] : []),
                 ]))));
         }

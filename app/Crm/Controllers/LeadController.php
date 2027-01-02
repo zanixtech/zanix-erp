@@ -13,6 +13,7 @@ use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
+use App\Selling\NewCustomers;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -123,14 +124,8 @@ class LeadController extends DocumentController
     {
         return DB::transaction(function () use ($lead, $user) {
             $company = filled($lead->organisation);
-            $group = DB::table('customer_groups')->where('is_group', false)->where('customer_group_name', $company ? 'Commercial' : 'Individual')->value('id')
-                ?? DB::table('customer_groups')->where('is_group', false)->orderBy('id')->value('id');
-            $hasSeries = DB::table('naming_series')->where('doc_type_id', DocType::named('customer')->id)->exists();
-            $customer = $this->documents->create(DocType::named('customer'), array_filter([
-                'name' => $hasSeries ? null : 'C-'.str_pad((string) $lead->getKey(), 5, '0', STR_PAD_LEFT),
-                'customer_name' => $company ? $lead->organisation : $lead->lead_name, 'party_type' => $company ? 'Company' : 'Individual',
-                'customer_group_id' => $group, 'territory_id' => $lead->territory_id, 'phone' => $lead->phone, 'email' => $lead->email,
-            ]), $user);
+            $customer = app(NewCustomers::class)->create($company ? $lead->organisation : $lead->lead_name, $lead->phone, $company,
+                'C-'.str_pad((string) $lead->getKey(), 5, '0', STR_PAD_LEFT), $user, ['territory_id' => $lead->territory_id, 'email' => $lead->email]);
             DB::table('leads')->where('id', $lead->getKey())->update(['customer_id' => $customer->getKey(), 'converted_at' => now(), 'stage' => 'Won', 'next_follow_up' => null]);
 
             return $lead->refresh();

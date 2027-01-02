@@ -37,6 +37,7 @@ export default function MyForm() {
     const [message, setMessage] = useState('');
     const [busy, setBusy] = useState(false);
     const base = `/next/d/${docType.name}`;
+    const invoice = docType.name === 'sales_invoice';
 
     const search = useCallback(
         (field: DocFieldDef) => async (q: string): Promise<Found> => {
@@ -62,7 +63,7 @@ export default function MyForm() {
                 preserveState: true,
                 onStart: () => setBusy(true),
                 onFinish: () => setBusy(false),
-                onSuccess: () => setMessage(t('Saved. Your next invoice opens this way.')),
+                onSuccess: () => setMessage(t('Saved. Your next one opens this way.')),
                 onError: () => setMessage(''),
             },
         );
@@ -149,8 +150,8 @@ export default function MyForm() {
 
                 <aside aria-label={t('Your form')} className="sticky top-4 flex flex-[1_1_280px] flex-col gap-4 rounded-[14px] bg-zanix-wine p-6 text-white">
                     <h2 className="text-lg font-semibold">{t(':shown of :all options shown', { shown: options.filter((o) => on[o.key]).length, all: options.length })}</h2>
-                    <Said title={t('Always shown')}>{t('Customer, date, currency, items, totals, paid now and left to pay')}</Said>
-                    <Said title={t('Zanix fills these in')}>{t('Status, total quantity, commission amount, points earned, approved by, reviewed by')}</Said>
+                    <Said title={t('Always shown')}>{invoice ? t('Customer, date, currency, items, totals, paid now and left to pay') : t('Customer, date, currency, items and totals')}</Said>
+                    <Said title={t('Zanix fills these in')}>{invoice ? t('Status, total quantity, commission amount, points earned, approved by, reviewed by') : t('Status, total quantity, approved by')}</Said>
                     {taxesOff && <Said title={t('Off for the whole company')}>{t('Tax')}</Said>}
                     <div className="flex flex-col gap-2.5">
                         <button type="button" disabled={busy} onClick={save} className="min-h-[52px] rounded-[10px] bg-white text-base font-semibold text-zanix-wine hover:bg-zanix-paper disabled:opacity-60">
@@ -167,7 +168,7 @@ export default function MyForm() {
                             {t('Use the simple form')}
                         </button>
                         <Link href={`${base}/new`} className="flex min-h-11 items-center justify-center font-medium underline underline-offset-[3px]">
-                            {t('Back to the invoice')}
+                            {t('Back to the form')}
                         </Link>
                     </div>
                     <div role="status" className="text-sm text-[#f0d3d8]">

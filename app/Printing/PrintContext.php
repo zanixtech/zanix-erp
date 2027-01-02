@@ -218,6 +218,12 @@ class PrintContext
                 'balance_currency' => $currency->code ?? null, // balances are in the company currency, whatever the document's
             ];
         }
+        // An offer to someone who isn't a customer yet (spec §6.3).
+        if (filled($document->getAttribute('new_customer_name'))) {
+            return ['type' => 'customer', 'label' => $docType->field('customer_id')->displayLabel(), 'name' => $document->getAttribute('new_customer_name'),
+                'phone' => $document->getAttribute('new_customer_phone'), 'code' => null, 'tax_id' => null, 'address' => null,
+                'balance_before' => null, 'balance_before_raw' => null, 'balance_after' => null, 'balance_after_raw' => null, 'balance_currency' => null];
+        }
 
         return null;
     }

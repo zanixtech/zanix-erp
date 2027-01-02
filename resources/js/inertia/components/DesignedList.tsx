@@ -49,13 +49,15 @@ type Design<R extends ListRow> = {
     steps: Record<string, string>;
     /** The design's own columns between the customer and the status, by the field "Choose columns" turns on and off. */
     columns: { key: string; label: string; end?: boolean; sorts?: boolean; cell: (row: R) => ReactNode; look?: (row: R) => string; title?: (row: R) => string | undefined }[];
+    /** A few words beside the status: what it became, or why not. */
+    about?: (row: R) => string | null;
     sum: [label: string, amounts: Sum];
     /** Shown instead of the list while there is nothing at all. */
     empty?: ReactNode;
 };
 
 /** A document list in its own design (App\Selling\DesignedList): tabs with counts, a total, and the next step on each row. */
-export default function DesignedList<R extends ListRow>({ base, words, tabs, status, steps, columns, sum, empty }: Design<R>) {
+export default function DesignedList<R extends ListRow>({ base, words, tabs, status, steps, columns, about, sum, empty }: Design<R>) {
     const t = useT();
     const { tab, list, filters, search, sort, pageSizes, choices, createUrl, customizeUrl } = usePage<DesignedListProps<R>>().props;
     const [busy, setBusy] = useState(false);
@@ -218,6 +220,7 @@ export default function DesignedList<R extends ListRow>({ base, words, tabs, sta
                                             {has('status') && (
                                                 <td className={`${CELL} ps-[18px]`}>
                                                     <span className={`inline-block rounded-full px-2.5 py-[3px] text-[13px] font-medium whitespace-nowrap ${status[row.status][1]}`}>{status[row.status][0]}</span>
+                                                    {about?.(row) && <span className="block pt-0.5 text-[13px] text-zanix-graphite">{about(row)}</span>}
                                                 </td>
                                             )}
                                             <td className={`${CELL} pe-4 text-end`} onClick={(e) => e.stopPropagation()}>

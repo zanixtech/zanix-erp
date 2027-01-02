@@ -1,7 +1,7 @@
 ---
 title: Sales and purchase invoices
 module: selling
-screens: [d/sales_invoice, d/sales_return, d/purchase_invoice, d/payment_terms_template]
+screens: [d/quotation, d/sales_invoice, d/sales_return, d/purchase_invoice, d/payment_terms_template]
 ---
 
 # Sales and purchase invoices
@@ -95,7 +95,7 @@ Add your salespeople under **Selling → Sales Person**, each with their **Commi
 
 ### Discount on the whole invoice
 
-Quotations, orders and delivery notes have **Discount (%)** and **Discount Amount** under the items, and sales invoices have **Discount on the whole invoice**: a discount off the whole document, before taxes, spread over the lines. Leave both empty to take the territory's usual discount. An invoice made from an order keeps the order's discount (an amount in proportion to what is billed). It counts against a role's maximum discount like a line discount. When the territory has a discount account, the invoice shows it as **Discount Account** and books the sale at its full amount with the discount apart; a return takes back its share the same way.
+Orders and delivery notes have **Discount (%)** and **Discount Amount** under the items. Quotations and sales invoices have **Discount on the whole quotation** or **invoice**: a discount off the whole document, before taxes, spread over the lines. Leave both empty to take the territory's usual discount. An invoice made from an order keeps the order's discount (an amount in proportion to what is billed). It counts against a role's maximum discount like a line discount. When the territory has a discount account, the invoice shows it as **Discount Account** and books the sale at its full amount with the discount apart; a return takes back its share the same way.
 
 ### Territories
 
@@ -103,17 +103,35 @@ Quotations, sales orders, delivery notes, sales invoices and sales returns have 
 
 **Reports → Sales by Territory** shows, per territory and period, what was quoted, ordered, invoiced and returned, and the net sales, before taxes and in the company's currency. Choose a territory to see only it and the zones inside it, for example *Erbil* with all its zones. Sales with no territory appear under *No territory*.
 
+## Quotation
+
+**Selling → Quotation → New quotation.** Give a customer a price before they buy. A quotation changes no stock and no money.
+
+1. **Customer.** Type a name or phone number. For someone who isn't a customer yet, type their name and choose *"…", not a customer yet*. Zanix adds them as a customer when they say yes.
+2. **How long is the offer good for?** 7, 15 or 30 days from its date, or until a date you choose.
+3. **Items**, as on a sales invoice. Under each item you see what you have in all your warehouses.
+4. **1. Save**, then **2. Submit**. Submitting locks the prices. Then press **Print**, or **Send** it by email or WhatsApp.
+
+When the customer answers, open the quotation:
+
+- **Yes, they agree**: press **Make the invoice**, or **Make a sales order** when the goods still have to come. Everything is copied. If Zanix doesn't know where the goods are, choose the warehouse first.
+- **No, they refused**: choose why, if they said it, and press **Close the quotation**. If they come back, press **They changed their mind**.
+
+An offer nobody answered by its last day is **Expired**. Press **Give 7 more days**, or **Use today's prices** to make it again from today. To change a submitted offer, press **Change the offer**: you get a new draft, and the old offer is kept as cancelled.
+
+The list shows each quotation under its tab: **Waiting**, **Said yes**, **Expired**, **Said no** and **Done**. **Waiting for an answer** at the bottom is the total of the offers still open.
+
 ## From quotation to invoice
 
 You can sell in one step (an invoice), or in the steps your business uses:
 
 **Quotation → Sales Order → Delivery Note → Sales Invoice**
 
-Each document is made from the one before with one click: **Make Sales Order** or **Make Invoice** on a quotation, **Make Delivery Note** or **Make Invoice** on a sales order, **Make Invoice** on a delivery note. The new document opens as a draft with everything copied (customer, prices, taxes) and only what is still left: a second delivery from an order offers what wasn't delivered yet. Change quantities for a partial delivery or invoice, but keep each line's item and unit.
+Each document is made from the one before with one click: **Make a sales order** or **Make the invoice** on a quotation the customer said yes to, **Make Delivery Note** or **Make Invoice** on a sales order, **Make Invoice** on a delivery note. The new document opens as a draft with everything copied (customer, prices, taxes) and only what is still left: a second delivery from an order offers what wasn't delivered yet. Change quantities for a partial delivery or invoice, but keep each line's item and unit.
 
 - A **Sales Order** shows its progress: **Delivered (%)** and **Billed (%)**, and a status: *To Deliver and Bill*, *To Deliver*, *To Bill* or *Completed* (for example "half delivered, not yet invoiced").
 - A **Delivery Note** takes the goods out of stock and posts their cost. The invoice made from it posts the sale and doesn't touch stock again. Its status is *To Bill* until it is fully invoiced.
-- A **Quotation** becomes *Ordered* once an order or invoice is made from it (for example a contractor going straight from quotation to invoice).
+- A **Quotation** is done once an order or invoice is made from it (for example a contractor going straight from quotation to invoice).
 - You can't deliver or invoice more than was ordered, and an order or delivery that was already used can't be cancelled until the later documents are.
 
 **Uses Delivery Notes** (Setup → Company → Selling and Buying): switch it on when goods always leave stock with a delivery note (wholesalers). Then invoices made from orders don't move stock. Leave it off for shops, where the invoice takes the goods out of stock itself; an invoice that does so also counts as delivered on its order.
