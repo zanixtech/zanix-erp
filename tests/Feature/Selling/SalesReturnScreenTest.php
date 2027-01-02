@@ -35,6 +35,7 @@ class SalesReturnScreenTest extends MetadataTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
 
         $this->documents = app(DocumentService::class);
         $this->customer = $this->create('customer', ['name' => 'C-K', 'customer_name' => 'Karwan Market', 'phone' => '07501234567',
@@ -221,7 +222,6 @@ class SalesReturnScreenTest extends MetadataTestCase
     {
         $invoice = $this->sale([], ['free_qty' => '4']);
         $draft = app(SalesInvoiceController::class)->makeReturn($invoice, $this->admin);
-        $this->withoutVite();
         $page = $this->get(self::APP.'/'.$draft->id)->assertOk();
 
         $this->assertSame(['sales_return', $invoice->name], [$page->inertiaProps('screen.name'), $page->inertiaProps('screen.info.invoice.name')]);
