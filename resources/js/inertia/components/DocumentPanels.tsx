@@ -217,13 +217,13 @@ const tone: Record<string, string> = {
     gray: 'bg-zanix-paper text-zanix-graphite ring-zanix-orbit',
 };
 
-/** Beside a sales or purchase document: status, amounts with every discount, details, and when and by whom. */
-/** "wide": its parts side by side, under a document instead of beside it. */
-export function Summary({ summary, wide }: { summary: SummaryInfo; wide?: boolean }) {
+/** Beside a sales or purchase document: status, amounts with every discount, details, and when and by whom. "together": all in one card. */
+export function Summary({ summary, together }: { summary: SummaryInfo; together?: boolean }) {
     const t = useT();
+    const Part = together ? Joined : Panel;
     return (
-        <aside className={wide ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4' : 'space-y-4'}>
-            <Panel title={t('Status')}>
+        <aside className={together ? 'min-w-0 divide-y divide-zanix-line self-start rounded-[14px] border border-zanix-line bg-white px-5' : 'space-y-4'}>
+            <Part title={t('Status')}>
                 <div className="flex flex-wrap gap-1.5">
                     {summary.status.map((b) => (
                         <span key={b.label} className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${tone[b.color] ?? tone.gray}`}>
@@ -231,8 +231,8 @@ export function Summary({ summary, wide }: { summary: SummaryInfo; wide?: boolea
                         </span>
                     ))}
                 </div>
-            </Panel>
-            <Panel title={t('Amounts')}>
+            </Part>
+            <Part title={t('Amounts')}>
                 <dl className="space-y-1 text-sm">
                     {summary.amounts.map((line) => (
                         <div key={line.label} className={`flex justify-between gap-3 ${line.strong ? 'font-semibold' : ''}`}>
@@ -243,8 +243,8 @@ export function Summary({ summary, wide }: { summary: SummaryInfo; wide?: boolea
                         </div>
                     ))}
                 </dl>
-            </Panel>
-            <Panel title={t('Details')}>
+            </Part>
+            <Part title={t('Details')}>
                 <dl className="space-y-2 text-sm">
                     {summary.details.map((line) => (
                         <div key={line.label}>
@@ -262,8 +262,8 @@ export function Summary({ summary, wide }: { summary: SummaryInfo; wide?: boolea
                         </div>
                     ))}
                 </dl>
-            </Panel>
-            <Panel title={t('Timestamps')}>
+            </Part>
+            <Part title={t('Timestamps')}>
                 <ol className="space-y-2 text-sm">
                     {summary.timeline.map((step, i) => (
                         <li key={i}>
@@ -275,7 +275,17 @@ export function Summary({ summary, wide }: { summary: SummaryInfo; wide?: boolea
                         </li>
                     ))}
                 </ol>
-            </Panel>
+            </Part>
         </aside>
+    );
+}
+
+/** One part of a card that holds several. */
+function Joined({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="py-4">
+            <h2 className="mb-2.5 text-sm font-semibold">{title}</h2>
+            {children}
+        </section>
     );
 }
