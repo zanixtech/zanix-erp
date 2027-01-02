@@ -36,7 +36,8 @@ class UpdateLauncher
             throw new RuntimeException(__('The code of :version is no longer on the server, so nobody can move to it. Publish a newer release.', ['version' => $release->version]));
         }
 
-        $tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => $release->version, 'update_by' => $by]); // paused from now: the page says so at once
+        $tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => $release->version, 'update_by' => $by,
+            'update_step' => null, 'update_step_at' => null]); // paused from now: the page says so at once
         if ($wait) {
             $this->run($tenant->refresh());
         }

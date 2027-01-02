@@ -11,6 +11,7 @@ use App\Notices\NoticeDisplay;
 use App\Permissions\UserManager;
 use App\Updates\HealthCheck;
 use App\Updates\Releases;
+use App\Updates\UpdateProgress;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -85,7 +86,7 @@ class UpdatesTest extends MetadataTestCase
 
         $tenant = $this->tenant->fresh();
         $this->assertSame('1.1.0', $tenant->app_version);
-        $this->assertNull($tenant->updating_since);
+        $this->assertSame([null, null], [$tenant->updating_since, $tenant->update_step]);
         $backup = DB::connection('central')->table('tenant_backups')->where('tenant_id', $tenant->id)->sole();
         $this->assertSame(['update', $this->admin->email.' → 1.1.0'], [$backup->reason, $backup->made_by]);
         $this->assertSame('1.1.0', $tenant->run(fn () => Setting::get(Setting::APP_VERSION)));
@@ -101,6 +102,7 @@ class UpdatesTest extends MetadataTestCase
         {
             public function check(Tenant $tenant): void
             {
+                UpdatesTest::assertSame(UpdateProgress::CHECK, $tenant->fresh()->update_step);
                 $tenant->run(fn () => Setting::put('written_after_backup', true));
 
                 throw new RuntimeException('The sign-in page answered 500 after the update.');
@@ -122,6 +124,23 @@ class UpdatesTest extends MetadataTestCase
         $this->tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => '1.1.0']);
 
         $this->get(self::APP.'/next')->assertStatus(503)->assertSee('Zanix is being updated')->assertSee('1.1.0');
+
+        // The page's own question: how far it is, step by step.
+        $ask = fn () => $this->getJson(self::APP.'/'.HealthCheck::SIGN_IN)->assertStatus(503)->json('progress');
+        $states = fn (array $progress) => array_column($progress['steps'], 'state');
+        $this->assertSame(['waiting', 'now', 'next'], [$ask()['step'], $ask()['steps'][0]['state'], $ask()['steps'][1]['state']]);
+        UpdateProgress::at($this->tenant, UpdateProgress::DATA);
+        $this->assertSame([45, ['done', 'done', 'now', 'next', 'next'], 'Updating your data'], [$ask()['percent'], $states($ask()), $ask()['message']]);
+        $this->travel(20)->seconds();
+        $this->assertGreaterThan(55, $ask()['percent'], 'It moves on inside a step');
+        $this->travel(10)->minutes();
+        $this->assertLessThan(70, $ask()['percent'], 'And waits at its end');
+        $this->travelBack();
+        UpdateProgress::at($this->tenant, 'a-step-of-a-later-release');
+        $this->assertSame(UpdateProgress::SETUP, $ask()['step']);
+        $this->tenant->update(['update_target' => null]);
+        $this->assertStringContainsString('restoring your data', $ask()['message'], 'The update and putting the backup back both failed');
+        $this->tenant->update(['update_target' => '1.1.0', 'update_step' => null]);
 
         // The health check (signed out) gets through, to a page that answers 200: a redirect would fail it and undo every update.
         $this->app['auth']->forgetGuards();
