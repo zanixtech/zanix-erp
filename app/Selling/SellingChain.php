@@ -57,7 +57,8 @@ class SellingChain
                 'items' => $rows->map(fn ($r) => array_filter([
                     'item_id' => $r->item_id, 'qty' => $remaining($r), 'uom_id' => $r->uom_id,
                     'rate' => $r->getAttribute('rate') !== null ? (string) $r->rate : null, 'discount_percentage' => $r->getAttribute('discount_percentage'),
-                    'discount_amount' => $r->getAttribute('discount_amount'),
+                    // Off the whole row: an order billed in parts gives each its share.
+                    'discount_amount' => $r->getAttribute('discount_amount') === null ? null : self::part((string) $r->discount_amount, $remaining($r), (string) $r->qty),
                     'warehouse_id' => $r->getAttribute('warehouse_id'), 'cost_center_id' => $r->getAttribute('cost_center_id'),
                     'batch_id' => $r->getAttribute('batch_id'), 'serial_nos' => $r->getAttribute('serial_nos'),
                     // A delivery or receipt line passes its order line on, so the order counts the invoice as billed.
@@ -89,9 +90,15 @@ class SellingChain
         if (bccomp((string) $source->discount_amount, '0', 3) <= 0 || bccomp($total, '0', 3) <= 0) {
             return ['additional_discount_percentage' => null, 'discount_amount' => '0'];
         }
-        $left = $rows->reduce(fn (string $s, $r) => bcadd($s, bcmul($remaining($r), (string) ($r->rate ?? '0'), 9), 9), '0');
+        $left = $rows->reduce(fn (string $s, $r) => bcadd($s, bcdiv(bcmul((string) ($r->amount ?? '0'), $remaining($r), 12), (string) $r->qty, 9), 9), '0');
 
         return ['additional_discount_percentage' => null, 'discount_amount' => bcadd(bcdiv(bcmul((string) $source->discount_amount, $left, 12), $total, 12), '0.0005', 3)];
+    }
+
+    /** An amount on a row, for some of the row's quantity. */
+    private static function part(string $amount, string $qty, string $of): string
+    {
+        return bccomp($qty, $of, 9) === 0 ? $amount : bcadd(bcdiv(bcmul($amount, $qty, 12), $of, 12), '0.0005', 3);
     }
 
     /**

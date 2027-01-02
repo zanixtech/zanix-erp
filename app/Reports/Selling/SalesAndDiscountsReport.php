@@ -71,7 +71,7 @@ class SalesAndDiscountsReport extends AccountingReport
         $ids = $invoices->pluck('id')->all();
 
         $lineDiscounts = DB::table('sales_invoice_items')->where('parent_type', 'sales_invoice')->whereIn('parent_id', $ids)->where('is_free_item', false)
-            ->groupBy('parent_id')->selectRaw('parent_id, sum(greatest(coalesce(price_list_rate, 0) - rate, 0) * qty) as amount')->pluck('amount', 'parent_id');
+            ->groupBy('parent_id')->selectRaw('parent_id, sum(coalesce(discount_amount, greatest(coalesce(price_list_rate, 0) - rate, 0) * qty)) as amount')->pluck('amount', 'parent_id');
         $returns = DB::table('sales_returns')->where('docstatus', 1)->whereIn('return_against_id', $ids)->groupBy('return_against_id')
             ->selectRaw('return_against_id, sum(base_grand_total) as base, sum(applied_to_invoice) as applied')->get()->keyBy('return_against_id');
         $discounts = DB::table('invoice_discounts')->where('docstatus', 1)->whereIn('sales_invoice_id', $ids)->groupBy('sales_invoice_id')

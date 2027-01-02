@@ -741,7 +741,7 @@ export default function DocumentFormPage() {
             rowLabels={rowLabels}
             block={(f) => fieldBlock(f, false, false)}
             toolbar={toolbar}
-            summary={viewing && extras.summary ? <Summary summary={extras.summary} wide /> : null}
+            summary={viewing && extras.summary ? <Summary summary={extras.summary} together /> : null}
             inWords={extras.totals?.inWords ?? null}
         />
     );

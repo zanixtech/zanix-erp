@@ -351,6 +351,9 @@ export default function SalesInvoice(props: Props) {
             )}
             {!blank(value('pos_review')) && has.pos_review && <section className={CARD}>{block(has.pos_review)}</section>}
 
+            {/* A saved invoice has its status, amounts, details and times in one card at its side; below it where there is no room. */}
+            <div className={props.summary ? 'grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]' : undefined}>
+            <div className="flex min-w-0 flex-col gap-5">
             <section className={`${CARD} flex flex-col gap-3.5`}>
                 <div className="flex flex-wrap items-start gap-4">
                     {field('customer_id', { placeholder: t('Name or phone'), className: 'min-w-0 flex-[1_1_240px]' })}
@@ -710,7 +713,9 @@ export default function SalesInvoice(props: Props) {
                 </Fold>
             )}
 
+            </div>
             {props.summary}
+            </div>
 
             {askPin && has.approval_pin && (
                 <section aria-label={t('Manager approval')} className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl bg-[#fff4e2] px-5 py-4">
@@ -793,6 +798,7 @@ export default function SalesInvoice(props: Props) {
 function Items({ field, rows, cur, error, onRows, info, values, editable, errors, hint, search, rowLabels }: Props & { field: DocFieldDef; rows: Row[]; cur: Currency; error: (path: string) => string | undefined; onRows: (rows: Row[]) => void }) {
     const t = useT();
     const of = Object.fromEntries((field.rowFields ?? field.columns ?? []).map((f) => [f.name, f])) as Record<string, DocFieldDef | undefined>;
+    if (!editable && !rows.some((r) => figure(r.free_qty) > 0)) delete of.free_qty; // read only: no column of nothing
     const [openedRow, setOpenedRow] = useState<string | null>(null);
     // The latest lines, so two quick scans both count.
     const latest = useRef(rows);
@@ -847,7 +853,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                 <p className="py-3 text-[15px] text-zanix-graphite">{t('No items yet. Scan or type one above.')}</p>
             ) : (
                 <div className="relative overflow-x-auto pb-1">
-                    <table aria-label={t('Items')} className="w-full min-w-[920px] table-fixed text-[15px]">
+                    <table aria-label={t('Items')} className="w-full table-fixed text-[15px]" style={{ minWidth: editable ? 920 : 640 + (of.free_qty ? 66 : 0) + (batches ? 100 : 0) }}>
                         <thead>
                             <tr className="border-b border-zanix-bar">
                                 <Head>{t('Item')}</Head>
@@ -857,7 +863,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                                 <Head width="w-[11%]">{t('Unit')}</Head>
                                 <Head end width="w-[12%]">{t('Price, :currency', { currency: cur.code })}</Head>
                                 {of.discount_percentage && <Head end width="w-[84px]">{t('Discount, %')}</Head>}
-                                {of.discount_amount && <Head end width="w-[10%]">{t('Discount per unit, :currency', { currency: cur.code })}</Head>}
+                                {of.discount_amount && <Head end width="w-[10%]">{t('Discount, :currency', { currency: cur.code })}</Head>}
                                 <Head end width="w-[12%]">{t('Total, :currency', { currency: cur.code })}</Head>
                                 <th className={editable ? 'w-[84px]' : 'w-11'}>
                                     <span className="sr-only">{t('Change')}</span>
@@ -872,6 +878,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                                 const gift = yes(row.is_free_item);
                                 const list = figure(row.price_list_rate);
                                 const off = figure(row.discount_percentage) > 0 || figure(row.discount_amount) > 0;
+                                const whole = list * figure(row.qty); // a discount amount is off the row's total
                                 const price = off && list > 0 ? String(row.price_list_rate) : blank(row.rate) ? '' : String(row.rate);
                                 // The form isn't told a list price until the first answer is back.
                                 const noList = blank(row.price_list_rate) && !!told;
@@ -948,7 +955,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                                             </td>
                                             {discount && of.discount_percentage && (
                                                 <td className="py-2.5 pe-2">
-                                                    {number('discount_percentage', 'Discount percent on :item', figure(row.discount_amount) > 0 && list > 0 ? rounded((figure(row.discount_amount) / list) * 100, 2) : text('discount_percentage'), {
+                                                    {number('discount_percentage', 'Discount percent on :item', figure(row.discount_amount) > 0 && whole > 0 ? rounded((figure(row.discount_amount) / whole) * 100, 2) : text('discount_percentage'), {
                                                         placeholder: '0',
                                                         disabled: noList && blank(row.discount_percentage),
                                                         title: noList ? t('This item has no price in the price list. Type its price with the discount already taken off.') : undefined,
@@ -957,7 +964,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                                             )}
                                             {discount && of.discount_amount && (
                                                 <td className="py-2.5 pe-2">
-                                                    {number('discount_amount', 'Discount on one unit of :item', figure(row.discount_percentage) > 0 && list > 0 ? rounded((figure(row.discount_percentage) * list) / 100, 3) : text('discount_amount'), {
+                                                    {number('discount_amount', 'Discount amount on :item', figure(row.discount_percentage) > 0 && list > 0 ? rounded((figure(row.discount_percentage) * whole) / 100, 3) : text('discount_amount'), {
                                                         placeholder: '0',
                                                         disabled: noList && blank(row.discount_amount),
                                                         title: noList ? t('This item has no price in the price list. Type its price with the discount already taken off.') : undefined,

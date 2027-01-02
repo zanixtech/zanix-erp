@@ -158,6 +158,10 @@ class Approvals
     {
         $typed = Decimal::is($row->discount_percentage ?? null) ? (string) $row->discount_percentage : '0';
         $plr = (string) ($row->price_list_rate ?? '0');
+        $whole = bcmul(Decimal::is($row->qty ?? null) ? (string) $row->qty : '0', $plr ?: '0', 9);
+        if (Decimal::is($row->discount_amount ?? null) && bccomp((string) $row->discount_amount, '0', 3) > 0 && bccomp($whole, '0', 9) > 0) {
+            return bcdiv(bcmul((string) $row->discount_amount, '100', 9), $whole, 9); // off the row's total
+        }
         $implied = bccomp($plr, '0', 3) > 0 && $row->rate !== null && bccomp((string) $row->rate, $plr, 3) < 0
             ? bcdiv(bcmul(bcsub($plr, (string) $row->rate, 9), '100', 9), $plr, 9) : '0';
 

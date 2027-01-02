@@ -17,7 +17,7 @@ screens: [d/sales_invoice, d/purchase_invoice, d/payment_terms_template]
 More about the lines:
 
 - **Prices** come from the price list: the customer's, or *Standard Selling*. You can type another price. When there is none, the text under the box says why, for example that the item only has a price in *Standard Buying*. **Total** is the quantity times the price after discount.
-- **Discount:** type a percent, or an amount off the price of **one unit**; the other box follows. An item without a price in the price list can't take a discount: type its price with the discount already taken off.
+- **Discount:** type a percent, or an amount off the **row's total**; the other box follows. For example 10 bottles at 2,500 are 25,000; with a discount of 7,500 the row comes to 17,500. An item without a price in the price list can't take a discount: type its price with the discount already taken off.
 - **Free:** how many you give free on top of the quantity sold. They leave stock and aren't charged. For an item with several units you can choose the unit of the free ones. Free goods count as a discount against your limit. For items with serial numbers, add the free one on a line of its own with a 100% discount.
 - **Unit:** any of the item's units, for example 2 cartons.
 - The **pencil** opens the line's other details (warehouse, accounts, serial numbers). Most sales don't need it.

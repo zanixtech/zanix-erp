@@ -123,23 +123,57 @@ class InvoiceRowsTest extends MetadataTestCase
             $this->refused(fn () => $this->documents->submit($draft->refresh(), $this->admin), 'items.0.rate'));
     }
 
-    public function test_a_discount_amount_comes_off_each_unit(): void
+    public function test_a_discount_amount_comes_off_the_rows_total(): void
     {
         $this->price($this->selling, '1200');
 
-        $invoice = $this->documents->submit($this->create('sales_invoice', [['item_id' => $this->item, 'qty' => '3', 'discount_amount' => '200']]), $this->admin);
+        $invoice = $this->documents->submit($this->create('sales_invoice', [['item_id' => $this->item, 'qty' => '3', 'discount_amount' => '600']]), $this->admin);
         $row = $this->line($invoice);
-        $this->assertSame(['200.000', '1000.000', '3000.000', null], [$row->discount_amount, $row->rate, $row->amount, $row->discount_percentage]);
+        $this->assertSame(['600.000', '1000.000', '3000.000', null], [$row->discount_amount, $row->rate, $row->amount, $row->discount_percentage]);
         $this->assertSame('3000.000', $invoice->refresh()->grand_total);
 
         $html = app(PrintRenderer::class)->html($invoice, null, 'en');
-        foreach (['Price List Rate', 'Discount per Unit', '1,200', '200', '1,000', '3,000'] as $text) {
+        foreach (['Price List Rate', 'Discount Amount', '1,200', '600', '1,000', '3,000'] as $text) {
             $this->assertStringContainsString($text, $html, "Prints {$text}");
         }
 
         $box = $this->line($this->create('sales_invoice', [['item_id' => $this->item, 'qty' => '1', 'uom_id' => $this->box, 'discount_amount' => '200']]));
-        $this->assertSame('11800.000', $box->rate, 'Off one of the unit sold');
+        $this->assertSame('11800.000', $box->rate, 'Off the row');
         $this->assertNull($this->line($this->create('sales_invoice', [['item_id' => $this->item, 'qty' => '1', 'discount_amount' => '0']]))->discount_amount, 'Nothing off is no discount');
+    }
+
+    public function test_a_row_is_exactly_its_total_less_the_discount_and_so_is_its_return(): void
+    {
+        $this->price($this->selling, '2500');
+        $row = $this->line($this->create('sales_invoice', [['item_id' => $this->item, 'qty' => '10', 'discount_amount' => '7500']]));
+        $this->assertSame(['17500.000', '1750.000'], [$row->amount, $row->rate]);
+
+        // 7,500 less 500 in three is 2,333.333 each: the row is still 7,000.
+        $invoice = $this->documents->submit($this->create('sales_invoice', [['item_id' => $this->item, 'qty' => '3', 'discount_amount' => '500']]), $this->admin)->refresh();
+        $this->assertSame(['7000.000', '2333.333', '7000.000'], [$this->line($invoice)->amount, $this->line($invoice)->rate, $invoice->grand_total]);
+
+        $back = fn (string $qty) => $this->create('sales_return', [['item_id' => $this->item, 'qty' => $qty, 'invoice_detail_id' => $this->line($invoice)->id]], ['return_against_id' => $invoice->id])->grand_total;
+        $this->assertSame(['7000.000', '2333.333', '4666.667'], [$back('3'), $back('1'), $back('2')]);
+
+        // Returned one by one, nothing is left owed.
+        $amounts = [];
+        foreach ([1, 2, 3] as $n) {
+            $return = $this->documents->submit($this->create('sales_return', [['item_id' => $this->item, 'qty' => '1', 'invoice_detail_id' => $this->line($invoice)->id]], ['return_against_id' => $invoice->id]), $this->admin);
+            $amounts[] = $return->refresh()->grand_total;
+        }
+        $this->assertSame(['2333.333', '2333.334', '2333.333'], $amounts);
+        $this->assertSame('0.000', $invoice->refresh()->outstanding_amount);
+    }
+
+    public function test_amounts_saved_per_unit_become_the_same_discount_off_the_row(): void
+    {
+        $this->price($this->selling, '1200');
+        $invoice = $this->create('sales_invoice', [['item_id' => $this->item, 'qty' => '3', 'discount_amount' => '600']]);
+        DB::table('sales_invoice_items')->where('parent_id', $invoice->id)->update(['discount_amount' => '200']); // as it was saved before
+
+        (require database_path('migrations/tenant/2027_01_08_000001_take_line_discount_amounts_off_the_row_total.php'))->up();
+
+        $this->assertSame(['600.000', '3000.000'], [$this->line($invoice)->discount_amount, $this->line($this->documents->update($invoice, ['remarks' => 'x'], $this->admin))->amount]);
     }
 
     public function test_a_discount_amount_works_on_every_selling_and_buying_document(): void
@@ -162,7 +196,7 @@ class InvoiceRowsTest extends MetadataTestCase
 
         $this->assertStringContainsString('has no price in the price list to take the discount off', $refuse(['discount_amount' => '100', 'rate' => '900']), 'Never ignored without a word');
         $this->price($this->selling, '1200');
-        $this->assertSame('Row 1: the discount is more than the price of one unit (1,200).', $refuse(['discount_amount' => '1300']));
+        $this->assertSame('Row 1: the discount is more than the row\'s total (2,400).', $refuse(['qty' => '2', 'discount_amount' => '2500']));
         $this->assertSame('Row 1: the discount can\'t be negative.', $refuse(['discount_amount' => '-5']));
         $this->assertSame('Row 1: give the discount as a percentage or as an amount, not both.', $refuse(['discount_amount' => '100', 'discount_percentage' => '5']));
     }
@@ -198,11 +232,13 @@ class InvoiceRowsTest extends MetadataTestCase
     public function test_a_discount_amount_is_carried_to_the_next_document_once(): void
     {
         $this->price($this->selling, '1200');
-        $order = $this->documents->submit($this->create('sales_order', [['item_id' => $this->item, 'qty' => '2', 'discount_amount' => '200']]), $this->admin);
-        $make = fn () => $this->line(app(SellingChain::class)->make($order->refresh(), 'sales_invoice', $this->admin, fn ($r) => (string) $r->qty));
+        $order = $this->documents->submit($this->create('sales_order', [['item_id' => $this->item, 'qty' => '2', 'discount_amount' => '400']]), $this->admin);
+        $make = fn (?string $qty = null) => $this->line(app(SellingChain::class)->make($order->refresh(), 'sales_invoice', $this->admin, fn ($r) => $qty ?? (string) $r->qty));
 
         $row = $make();
-        $this->assertSame(['200.000', '1000.000', '2000.000'], [$row->discount_amount, $row->rate, $row->amount]);
+        $this->assertSame(['400.000', '1000.000', '2000.000'], [$row->discount_amount, $row->rate, $row->amount]);
+        $half = $make('1');
+        $this->assertSame(['200.000', '1000.000'], [$half->discount_amount, $half->amount], 'Half billed: half the discount');
 
         DB::table('item_prices')->delete();
         $row = $make();
@@ -214,7 +250,7 @@ class InvoiceRowsTest extends MetadataTestCase
         $items = collect($this->withoutVite()->get(self::URL.'sales_invoice/new')->assertOk()->inertiaProps('layout'))
             ->flatMap(fn (array $tab) => collect($tab['sections'])->flatMap(fn (array $section) => collect($section['columns'])->flatten(1)))->firstWhere('name', 'items');
 
-        $this->assertSame(['Item', 'Qty', 'Unit', 'Discount (%)', 'Discount per Unit', 'Rate', 'Amount', 'Batch'], array_column($items['columns'], 'label'));
+        $this->assertSame(['Item', 'Qty', 'Unit', 'Discount (%)', 'Discount Amount', 'Rate', 'Amount', 'Batch'], array_column($items['columns'], 'label'));
         $this->assertSame(['discount_amount' => null, 'rate' => 'price_list_rate'], $items['clears']['discount_percentage']);
         $this->assertSame(['discount_percentage' => null, 'discount_amount' => null], $items['clears']['rate']);
     }
