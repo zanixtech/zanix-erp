@@ -9,6 +9,7 @@ use App\Forms\Input;
 use App\Inventory\BatchSerial;
 use App\Inventory\Bundles;
 use App\Inventory\Controllers\LandedCostController;
+use App\Inventory\DamagedGoods;
 use App\Inventory\StockLedger;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
@@ -99,6 +100,8 @@ abstract class InvoiceController extends TransactionController
             $warehouse = DB::table('warehouses')->find($row['warehouse_id'] ?? null);
             if (! $warehouse || (int) $warehouse->company_id !== $company->id || $warehouse->is_group || $warehouse->is_transit) {
                 $errors["items.{$i}.warehouse_id"] = __('Row :n: choose the warehouse (or one above the table).', ['n' => $n]);
+            } elseif ($this->kind() === 'sales' && $warehouse->is_damaged) {
+                $errors["items.{$i}.warehouse_id"] = DamagedGoods::notForSale($n, $warehouse);
             } elseif (! isset($errors["items.{$i}.qty"]) && ! $this->isBundle($item->id)) {
                 $errors += app(BatchSerial::class)->rowErrors("items.{$i}", $n, $item, $row + [
                     'qty_in_stock_unit' => $row['stock_qty'] ?? '0', 'from_warehouse_id' => $this->kind() === 'sales' ? $warehouse->id : null,

@@ -12,6 +12,7 @@ use App\Models\Company;
 use App\Models\Document;
 use App\Selling\Credits;
 use App\Selling\PartyAccounts;
+use App\Selling\ReturnSettlement;
 use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -85,14 +86,20 @@ abstract class ReturnController extends TransactionController
             foreach ($data['items'] ?? [] as $i => $row) {
                 $line = filled($row['invoice_detail_id'] ?? null) ? DB::table($this->invoiceType().'_items')->find($row['invoice_detail_id']) : null;
                 if ($line) {
+                    if ($this->kind() === 'sales' && ! empty($row['is_kept'])) {
+                        $data['items'][$i] = $this->keptRow($row, $line, $kept);
+
+                        continue;
+                    }
                     // A discount off the row can leave a rate that doesn't multiply back to the row's amount: its part is given back instead.
                     $part = fn (string $of): ?string => Decimal::is($line->discount_amount ?? null) && bccomp((string) $line->discount_amount, '0', 3) > 0 && Decimal::is($row['qty'] ?? null)
                         ? self::part($line, (string) $row['qty'], $of) : null;
                     $data['items'][$i] = array_merge($row, ['_row_amount' => $part($kept)], [
                         'item_id' => $line->item_id, 'uom_id' => $line->uom_id, '_sold_factor' => $line->conversion_factor === null ? null : (string) $line->conversion_factor, 'rate' => TaxCalculator::round(bcmul((string) $line->rate, $kept, 12)), 'discount_percentage' => null,
-                        'account_id' => $line->{$this->invoiceAccountField()}, 'cost_center_id' => $line->cost_center_id,
+                        'account_id' => $line->{$this->invoiceAccountField()}, 'cost_center_id' => $line->cost_center_id, 'is_free_item' => (bool) ($line->is_free_item ?? false),
                         ...($this->kind() === 'sales' ? ['expense_account_id' => $line->expense_account_id, '_invoice_amount' => $part('1') ?? TaxCalculator::round(bcmul(Decimal::is($row['qty'] ?? null) ? (string) $row['qty'] : '0', (string) $line->rate, 9))] : []),
-                        'warehouse_id' => ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $line->warehouse_id),
+                        'warehouse_id' => ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: ($line->warehouse_id ?? $this->leftFrom($line))),
+                        'batch_id' => ($row['batch_id'] ?? null) ?: $line->batch_id,
                     ]);
                 }
             }
@@ -116,6 +123,20 @@ abstract class ReturnController extends TransactionController
         }
 
         return $data;
+    }
+
+    /** The warehouse of the delivery note goods left on, when the invoice itself took nothing out of stock. */
+    private function leftFrom(object $line): ?int
+    {
+        $id = ($line->dn_detail_id ?? null) ? DB::table('delivery_note_items')->where('id', $line->dn_detail_id)->value('warehouse_id') : null;
+
+        return $id ? (int) $id : null;
+    }
+
+    /** Free goods the customer keeps and pays for (sales returns only): a row that takes its price off the return. */
+    protected function keptRow(array $row, object $line, string $kept): array
+    {
+        return $row;
     }
 
     /**
@@ -166,6 +187,7 @@ abstract class ReturnController extends TransactionController
         }
 
         $errors = [];
+        $taken = []; // by the rows above: free goods can come back on one row and be paid for on another
         foreach ($data['items'] ?? [] as $i => $row) {
             $line = DB::table($this->invoiceType().'_items')->find($row['invoice_detail_id'] ?? null);
             if (! $line || (int) $line->parent_id !== (int) $invoice->id) {
@@ -173,7 +195,8 @@ abstract class ReturnController extends TransactionController
 
                 continue;
             }
-            $left = bcsub((string) $line->qty, (string) $line->returned_qty, 6);
+            $left = bcsub(bcsub((string) $line->qty, (string) $line->returned_qty, 6), $taken[$line->id] ?? '0', 6);
+            $taken[$line->id] = bcadd($taken[$line->id] ?? '0', Decimal::is($row['qty'] ?? null) ? (string) $row['qty'] : '0', 6);
             if (Decimal::is($row['qty'] ?? null) && bccomp((string) $row['qty'], $left, 6) > 0) {
                 $errors["items.{$i}.qty"] = __('Row :n: only :left can still be returned (:sold on the invoice).', ['n' => $i + 1, 'left' => rtrim(rtrim($left, '0'), '.') ?: '0', 'sold' => rtrim(rtrim((string) $line->qty, '0'), '.')]);
             }
@@ -227,14 +250,22 @@ abstract class ReturnController extends TransactionController
         if (empty($data['update_stock']) || (! $item->is_stock_item && ! $isBundle)) {
             return [];
         }
-        $warehouse = DB::table('warehouses')->find($row['warehouse_id'] ?? null);
-        if (! $warehouse || (int) $warehouse->company_id !== $company->id || $warehouse->is_group || $warehouse->is_transit) {
+        if ($this->allDamaged($row)) {
+            $warehouse = (object) ['id' => null]; // all of it goes to the damaged goods
+        } elseif (! ($warehouse = DB::table('warehouses')->find($row['warehouse_id'] ?? null)) || (int) $warehouse->company_id !== $company->id || $warehouse->is_group || $warehouse->is_transit) {
             return ["items.{$i}.warehouse_id" => __('Row :n: choose the warehouse (or one above the table).', ['n' => $n])];
         }
 
         return $isBundle ? [] : app(BatchSerial::class)->rowErrors("items.{$i}", $n, $item, $row + [
             'qty_in_stock_unit' => $row['stock_qty'] ?? '0', 'from_warehouse_id' => $this->kind() === 'sales' ? null : $warehouse->id,
         ], Carbon::parse($data['posting_date'])->toDateString());
+    }
+
+    /** Whether every one of the row came back damaged (sales returns). */
+    protected function allDamaged(array $row): bool
+    {
+        return $this->kind() === 'sales' && Decimal::is($row['damaged_qty'] ?? null) && Decimal::is($row['qty'] ?? null)
+            && bccomp((string) $row['damaged_qty'], '0', 6) > 0 && bccomp((string) $row['damaged_qty'], (string) $row['qty'], 6) >= 0;
     }
 
     public function onSubmit(Document $document): void
@@ -256,17 +287,14 @@ abstract class ReturnController extends TransactionController
         // Of a purchase, the tax withheld on the invoice: its share comes back too, and isn't owed by the supplier.
         $document->setAttribute('withheld_share', $this->withheldShare($document, $invoice));
         $comesBack = bcsub((string) $document->grand_total, (string) $document->withheld_share, 3);
-        $applied = '0.000';
-        if ($invoice && in_array($document->refund_mode, ['Credit on account', 'Refund'], true)) {
-            $applied = bccomp((string) $invoice->outstanding_amount, $comesBack, 3) < 0 ? (string) $invoice->outstanding_amount : $comesBack;
-            $applied = bccomp($applied, '0', 3) > 0 ? $applied : '0.000';
-        }
+        ['applied' => $applied, 'refunded' => $refunded] = ReturnSettlement::split($comesBack, $document->refund_mode, $this->kind() === 'sales' && $document->cash_first, $invoice, (int) $document->getKey());
         $document->setAttribute('applied_to_invoice', $applied);
+        $this->kind() === 'sales' && $document->setAttribute('refunded_amount', $refunded);
 
         $this->post($document, $company, $invoice);
         $invoice && $this->settleInvoice($invoice, $applied);
         DB::table($this->kind().'_returns')->where('id', $document->getKey())->update(['applied_to_invoice' => $applied, 'status' => 'Submitted']
-            + ($this->kind() === 'purchase' ? ['withheld_share' => $document->withheld_share] : []));
+            + ($this->kind() === 'purchase' ? ['withheld_share' => $document->withheld_share] : ['refunded_amount' => $refunded]));
     }
 
     public function onCancel(Document $document): void
@@ -326,6 +354,10 @@ abstract class ReturnController extends TransactionController
         if (bccomp($applied, '0', 3) > 0) {
             $comesBack = bcsub((string) $return->grand_total, (string) ($return->withheld_share ?? '0'), 3);
             $total = bcsub($total, bccomp($applied, $comesBack, 3) >= 0 ? $total : $this->base($applied, $return), 3);
+        }
+        // Less was paid than comes back: what is over stays as credit on the account.
+        if ($sales && bccomp(bcadd($applied, (string) $return->refunded_amount, 3), (string) $return->grand_total, 3) < 0) {
+            $total = $this->base((string) $return->refunded_amount, $return);
         }
         if (bccomp($total, '0', 3) <= 0) {
             return [];

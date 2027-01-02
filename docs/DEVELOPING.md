@@ -34,7 +34,7 @@ You don't need access to the servers. Releases deploy themselves (section 5).
 ## 4. Rules that are easy to break
 
 **Data model (read `CLAUDE.md` → Metadata core).**
-- Every document type is declared in code with `DocTypeDefinition`; its table comes from a normal tenant migration. Forms and lists are generated (`/next/d/{doctype}`): never hand-write a form per doc type. Only the sales invoice has its own design (form: `components/SalesInvoice.tsx`, list: `pages/Documents/SalesInvoices.tsx`), at Aga's request.
+- Every document type is declared in code with `DocTypeDefinition`; its table comes from a normal tenant migration. Forms and lists are generated (`/next/d/{doctype}`): never hand-write a form per doc type. Only the sales invoice and the sales return have their own design (forms: `components/SalesInvoice.tsx`, `components/SalesReturn.tsx`; lists: `pages/Documents/SalesInvoices.tsx`, `pages/Documents/SalesReturns.tsx`; what they share: `components/DesignParts.tsx`, `components/DesignedList.tsx`), at Aga's request.
 - **All writes go through `App\Metadata\DocumentService`**, so the screen, imports and the API share validation and messages.
 - Business rules live in a `DocumentController` subclass. Posting happens in `onSubmit`, reversal in `onCancel`. **Never delete posted data**; cancel and amend.
 - **Migrations are additive.** Add now, remove in a later release. Tenant migrations go in `database/migrations/tenant/`.

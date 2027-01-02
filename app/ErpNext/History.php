@@ -143,7 +143,7 @@ class History
                         'return_against_id' => $against, 'without_receipt' => ! $against,
                         'refund_mode' => ($r->is_pos ?? false) ? 'Refund' : 'Credit on account', // a till return paid the money back
                         'applied_to_invoice' => $r->return_against ? $applied : '0', 'status' => 'Submitted',
-                    ]);
+                    ] + ($kind === 'sales' && ($r->is_pos ?? false) ? ['refunded_amount' => bcsub($this->abs($grand), $r->return_against ? $applied : '0', 3)] : []));
                     $this->links->put($doctype.' Return', $r->name, $id);
                     $this->settle("{$kind}_invoices", $against, $r->return_against ? $applied : 0);
                 } else {

@@ -95,6 +95,8 @@ Warehouses belong to a company and can be arranged in groups, for example *All W
 
 An **In Transit** warehouse holds goods on the road between two warehouses until the receiving side confirms they arrived.
 
+A **Damaged Goods** warehouse keeps goods that customers brought back damaged. Zanix makes it the first time a sales return has damaged goods; you can also tick **Damaged Goods** on a warehouse of your own. Nothing can be sold from it, on an invoice, a delivery note or at the till. Its stock still counts in your stock value, so clear it from time to time: a **Material Issue** writes goods off, and a **Material Transfer** puts repaired ones back on sale.
+
 ## Company settings
 
 Under **Setup → Company → Stock**:

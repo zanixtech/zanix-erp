@@ -10,6 +10,7 @@ import { CustomerNotes, type NotesInfo } from '../../components/CustomerNotes';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
 import SalesInvoice, { opened, type InvoiceInfo, type InvoiceScreen } from '../../components/SalesInvoice';
+import SalesReturn, { type ReturnInfo, type ReturnScreen } from '../../components/SalesReturn';
 import { Choices, optionsOf, type ChoiceSearch } from '../../lib/choices';
 import { useT } from '../../lib/i18n';
 import { amount, blank } from '../../lib/numbers';
@@ -56,8 +57,8 @@ type Props = SharedProps & {
     steps: Partial<Record<'submit' | 'cancel' | 'amend' | 'delete', Step>>;
     actions: Action[];
     extras: Extras;
-    /** The doc type's own design (DocumentController::screen), for the sales invoice; else the generic form. */
-    screen: (InvoiceScreen & { name: string }) | null;
+    /** The doc type's own design (DocumentController::screen), for the sales invoice and the sales return; else the generic form. */
+    screen: (InvoiceScreen & { name: 'sales_invoice' }) | (ReturnScreen & { name: 'sales_return' }) | null;
     /** Tables a field empties when it changes (DocumentController::clearsOnChange): field => tables. */
     clears: Record<string, string[]>;
     urls: { list: string };
@@ -81,11 +82,11 @@ export default function DocumentFormPage() {
     const { docType, document, layout: fullLayout, values, labels, editable, steps, actions, extras, screen, clears, urls, errors: pageErrors } = usePage<Props>().props;
     // On the invoice's own design, free lines are made again from what is typed, so a draft's old ones aren't kept beside them.
     const form = useForm<{ values: Values; image: File | null }>(() => ({
-        values: keyed(screen && editable ? opened(values) : values),
+        values: keyed(screen?.name === 'sales_invoice' && editable ? opened(values) : values),
         image: null,
     }));
     // What the design shows beside the values (stock, what the customer owes …), and whether something was changed since saving.
-    const [info, setInfo] = useState<InvoiceInfo>((screen?.info ?? {}) as InvoiceInfo);
+    const [info, setInfo] = useState<InvoiceInfo | ReturnInfo>((screen?.info ?? {}) as InvoiceInfo | ReturnInfo);
     const [changed, setChanged] = useState(false);
     const [leaving, setLeaving] = useState(false);
     const [tool, setTool] = useState<Tool | null>(() => (new URLSearchParams(window.location.search).get('send') === 'whatsapp' ? 'whatsapp' : null)); // "Remind" on Home opens it ready
@@ -227,7 +228,7 @@ export default function DocumentFormPage() {
                 }),
             })
                 .then((response) => (response.ok ? response.json() : null))
-                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>>; hints?: Record<string, Record<number, Record<string, string>>>; info?: InvoiceInfo } | null) => {
+                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>>; hints?: Record<string, Record<number, Record<string, string>>>; info?: InvoiceInfo | ReturnInfo } | null) => {
                     if (!answer || ticket !== calculating.current) return;
                     if (answer.info) setInfo(answer.info);
                     // The rows sent and the rows answered are paired as below: paid lines in order (free ones have a price).
@@ -724,38 +725,35 @@ export default function DocumentFormPage() {
         </>
     );
     const allFields = fullLayout.flatMap((tb) => tb.sections.flatMap((s) => s.columns.flat()));
-    const invoice = screen && (
-        <SalesInvoice
-            screen={screen}
-            info={info}
-            docLabel={docType.label}
-            module={docType.module}
-            listUrl={urls.list}
-            document={document}
-            fields={allFields}
-            values={form.data.values}
-            approvedBy={(values.approved_by as string | null) ?? null}
-            editable={editable}
-            changed={changed}
-            busy={form.processing || stepping}
-            set={set}
-            change={change}
-            save={save}
-            submit={steps.submit ? () => run('submit') : null}
-            print={extras.print && document ? () => setTool('print') : null}
-            openMyForm={() => (changed ? setLeaving(true) : router.visit(screen.formUrl))}
-            errors={errors}
-            hint={(row, k) => hints[rowSlot('items', row, k)]}
-            filled={(row, k) => autoInRow('items', row, k)}
-            search={search}
-            linkLabel={linkLabel}
-            rowLabels={rowLabels}
-            block={(f) => fieldBlock(f, false, false)}
-            toolbar={toolbar}
-            summary={viewing && extras.summary ? <Summary summary={extras.summary} together /> : null}
-            inWords={extras.totals?.inWords ?? null}
-        />
-    );
+    const given = screen && {
+        docLabel: docType.label,
+        module: docType.module,
+        listUrl: urls.list,
+        document,
+        fields: allFields,
+        values: form.data.values,
+        approvedBy: (values.approved_by as string | null) ?? null,
+        editable,
+        changed,
+        busy: form.processing || stepping,
+        set,
+        change,
+        save,
+        submit: steps.submit ? () => run('submit') : null,
+        print: extras.print && document ? () => setTool('print') : null,
+        openMyForm: () => (changed ? setLeaving(true) : router.visit(screen.formUrl)),
+        errors,
+        hint: (row: Row, k: string) => hints[rowSlot('items', row, k)],
+        filled: (row: Row, k: string) => autoInRow('items', row, k),
+        search,
+        linkLabel,
+        rowLabels,
+        block: (f: DocFieldDef) => fieldBlock(f, false, false),
+        toolbar,
+        summary: viewing && extras.summary ? <Summary summary={extras.summary} together /> : null,
+        inWords: extras.totals?.inWords ?? null,
+    };
+    const design = screen?.name === 'sales_invoice' ? <SalesInvoice {...given!} screen={screen} info={info as InvoiceInfo} /> : screen?.name === 'sales_return' ? <SalesReturn {...given!} screen={screen} info={info as ReturnInfo} /> : null;
 
     return (
         <Shell title={title} ownHeading={!!screen} wide={!!screen}>
@@ -779,7 +777,7 @@ export default function DocumentFormPage() {
                     }
                 }}
             >
-                {invoice ?? (
+                {design ?? (
                 <>
                 {/* As on NLD: where it sits, its name, who it is for and when, and the buttons on the right. */}
                 <div className="mb-6 flex flex-wrap items-start justify-between gap-4">

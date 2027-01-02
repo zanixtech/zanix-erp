@@ -78,7 +78,7 @@ final class SellingDocTypes
                     ->description('The cost of what its invoices and delivery notes take out of stock.'),
                 Field::link('discount_account_id', 'account', 'Discount Account')->linkFilters(['is_group' => false])
                     ->description('An invoice discount is booked here, and the sale at its full amount. Empty: the discount is taken off the sale.'),
-                Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false])->description('For documents that don\'t choose one.'),
+                Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_damaged' => false])->description('For documents that don\'t choose one.'),
                 Field::link('payment_method_id', 'payment_method', 'Cash Payment Method')->linkFilters(['is_enabled' => true])
                     ->description('Where its customers\' money goes (e.g. Erbil Cash) when a payment, an amount paid now or a refund doesn\'t say how.'),
                 Field::make('discount_percentage', FieldType::Float, 'Usual Discount (%)')->description('Filled in on new documents for its customers.'),
@@ -267,7 +267,7 @@ final class SellingDocTypes
                     Field::link('pricing_rule_id', 'pricing_rule', 'Pricing Rule')->readOnly(),
                     Field::make('rule_discount', FieldType::Float, 'Rule Discount (%)')->readOnly()->hidden(),
                     Field::link($account, 'account', $accountLabel)->linkFilters(array_filter(['is_group' => false, 'company_id' => '$company_id', 'root_type' => $root])),
-                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_transit' => false, 'company_id' => '$company_id']),
+                    Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_transit' => false, 'company_id' => '$company_id'] + ($kind === 'sales' ? ['is_damaged' => false] : [])),
                     // A column on sales invoices, so the batch sold can be picked on the line.
                     Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id'])->inListView($kind === 'sales'),
                     Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
@@ -314,7 +314,7 @@ final class SellingDocTypes
                     Field::link('payment_terms_template_id', 'payment_terms_template', 'Payment Terms'),
                     Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
                         ->description($kind === 'sales' ? 'On: this invoice also takes the goods out of stock (no separate delivery).' : 'On: this invoice also adds the goods to stock (no separate receipt).'),
-                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_transit' => false, 'company_id' => '$company_id'])
+                    Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_transit' => false, 'company_id' => '$company_id'] + ($kind === 'sales' ? ['is_damaged' => false] : []))
                         ->description('For rows that leave it empty.'),
                     $kind === 'sales' ? Field::link('delivery_van_id', 'warehouse', 'Delivery Van')->inFilter()->linkFilters(['is_van' => true, 'is_group' => false, 'company_id' => '$company_id'])
                         ->description('The van that takes the goods to the customer. Empty: the customer collects. It doesn\'t move stock.') : null,
@@ -733,7 +733,7 @@ final class SellingDocTypes
                     Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->inListView()->description('An amount off the row\'s total. Use this or the percentage.'),
                     Field::make('rate', FieldType::Currency, 'Rate')->inListView(),
                     Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
-                    $name !== 'quotation' ? Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']) : null,
+                    $name !== 'quotation' ? Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_damaged' => false, 'company_id' => '$company_id']) : null,
                     $name === 'delivery_note' ? Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']) : null,
                     $name === 'delivery_note' ? Field::make('serial_nos', FieldType::Text, 'Serial Numbers') : null,
                     Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
@@ -768,7 +768,7 @@ final class SellingDocTypes
                     Field::make('conversion_rate', FieldType::Float, 'Exchange Rate'),
                     Field::link('price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true]),
                     Field::link('tax_template_id', 'tax_template', 'Taxes')->linkFilters(['tax_type' => 'Sales', 'company_id' => '$company_id']),
-                    $name !== 'quotation' ? Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id'])->description('For rows that leave it empty.') : null,
+                    $name !== 'quotation' ? Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_damaged' => false, 'company_id' => '$company_id'])->description('For rows that leave it empty.') : null,
                     Field::section('items_section', 'Items'),
                     Field::table('items', "{$name}_item", 'Items')->required(),
                     Field::make('total', FieldType::Currency, 'Total')->readOnly(),
@@ -909,6 +909,11 @@ final class SellingDocTypes
                     Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
                     Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']),
                     Field::make('serial_nos', FieldType::Text, 'Serial Numbers'),
+                    ...($kind === 'sales' ? [
+                        Field::make('damaged_qty', FieldType::Float, 'Damaged')->description('How many of them are damaged, when only some are.'),
+                        Field::make('is_kept', FieldType::Check, 'Free, Kept and Paid For')->default('0')
+                            ->description('Free goods of the invoice the customer keeps and pays for: their price is taken off the return.'),
+                    ] : []),
                     Field::make('discount_percentage', FieldType::Float, 'Discount (%)')->readOnly(),
                     Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
                     Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
@@ -946,9 +951,14 @@ final class SellingDocTypes
                             : 'Credit on account: lowers what you owe the supplier (the invoice first). Refund: the supplier pays the money back now.'),
                     Field::link('payment_method_id', 'payment_method', 'Refund By')->linkFilters(['company_id' => '$company_id'])
                         ->description($kind === 'sales' ? 'Empty, for a refund: the territory\'s cash payment method.' : 'How the supplier pays the money back.'),
+                    ...($kind === 'sales' ? [Field::make('cash_first', FieldType::Check, 'Cash First')->default('0')
+                        ->description('For a refund of an invoice that isn\'t fully paid. On: money is given back first, up to what was paid on it, and the rest lowers the debt. Off: the debt goes down first.')] : []),
                     Field::make('update_stock', FieldType::Check, 'Update Stock')->default('1')
                         ->description($kind === 'sales' ? 'On: the goods come back into stock.' : 'On: the goods leave stock, back to the supplier.'),
+                    ...($kind === 'sales' ? [Field::select('goods_condition', [SalesReturnController::GOOD, SalesReturnController::DAMAGED, SalesReturnController::MIXED], 'Goods Came Back')->required()->default(SalesReturnController::GOOD)
+                        ->description('Damaged goods are kept apart in the Damaged Goods warehouse, and are not sold.')] : []),
                     Field::link('set_warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    ...($kind === 'sales' ? [Field::select('return_reason', ['Damaged', 'Expired', 'Wrong item', 'Changed their mind'], 'Why It Came Back')->inFilter()] : []),
                     Field::section('items_section', 'Items'),
                     Field::table('items', "{$kind}_return_item", 'Items')->required(),
                     Field::section('taxes_section', 'Taxes'),
@@ -960,6 +970,7 @@ final class SellingDocTypes
                     Field::column('column_break_2'),
                     Field::data('status')->length(30)->readOnly()->inListView(),
                     Field::make('applied_to_invoice', FieldType::Currency, 'Applied to the Invoice')->readOnly(),
+                    ...($kind === 'sales' ? [Field::make('refunded_amount', FieldType::Currency, 'Given Back')->readOnly()] : []),
                     Field::make('credit_used', FieldType::Currency, 'Credit Used on Other Invoices')->readOnly(),
                     Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
                     Field::link('currency_id', 'currency', 'Currency')->readOnly(),
@@ -977,6 +988,7 @@ final class SellingDocTypes
                             ->description('When a discount is above your limit, the customer goes over their credit limit, or money is refunded, a manager types their approval PIN here.'),
                         Field::data('approved_by', 'Approved By')->readOnly(),
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
+                        Field::data('approved_for', 'Approved For')->length(64)->readOnly()->hidden(),
                     ] : []),
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                 ]));

@@ -1,7 +1,7 @@
 ---
 title: Sales and purchase invoices
 module: selling
-screens: [d/sales_invoice, d/purchase_invoice, d/payment_terms_template]
+screens: [d/sales_invoice, d/sales_return, d/purchase_invoice, d/payment_terms_template]
 ---
 
 # Sales and purchase invoices
@@ -143,14 +143,31 @@ Drafts can be saved without prices; every line needs a price when the document i
 
 ## Returns
 
-When a customer brings goods back, open their invoice and click **Make Return**. A draft **Sales Return** opens with everything that can still be returned, at the invoice's prices and taxes. Lower the quantities if only part comes back, choose the warehouse, and choose how to settle it:
+When a customer brings goods back, open **Selling → Sales Return → New return**, or open their invoice and click **Make Return**. The page asks four things, from top to bottom.
 
-- **Credit on account:** the return first lowers what the customer still owes on that invoice; anything beyond that stays as credit on their account (it appears as a negative amount in Accounts Receivable).
-- **Refund:** the money is paid back now, from the payment method you choose (for example Cash).
+**1. Which sale is it?** Type the invoice number or the customer's name or phone, and choose the invoice. You see what it came to, what they paid and what is left to pay.
 
-With **Update Stock**, the goods come back into the warehouse at the cost they left at, so the cost of the sale is reversed exactly. You can never return more than was invoiced (earlier returns count), and cancelling a return undoes everything.
+**2. What came back?** Type how many of each item came back, or click **Everything came back**. Prices and taxes are the invoice's. You can never return more than was sold (earlier returns count).
 
-**Without a receipt:** a customer who has no receipt can still return goods: create a **Sales Return**, tick **Without Receipt** and add the items; they're priced at today's price. A manager must type their PIN to approve it, always. Batch items need their receipt.
+If the goods were sold with free ones, Zanix works out how many free ones belong to what came back and asks **Do the free goods come back too?** For example, they got 36 free with 720, so for 100 that is 5. If the answer is No, they can keep them free, or keep them and pay: the price is taken off what you give back. Free goods that were paid for this way can't come back on that invoice later.
+
+**3. What happens to the money?**
+
+- **Take it off what they owe:** the return lowers what is left to pay on that invoice. Anything beyond that stays as credit on their account (a negative amount in Accounts Receivable).
+- **Give money back now:** the money is paid from the payment method you choose, for example Cash. A manager must approve it. If the invoice was only partly paid, you choose what goes first: **Money back first** gives back up to what they paid, and the rest lowers their debt; **Their debt first** lowers the debt, and gives cash only for what is over.
+
+**4. Where do the goods go?**
+
+- **Back to stock:** into the warehouse you choose, at the cost they left at.
+- **All damaged:** into the **Damaged Goods** warehouse. Zanix makes it the first time, and nothing can be sold from it (see *Stock basics*).
+- **Some of each:** type how many of each item are damaged.
+- **Not with us:** stock stays the same.
+
+The dark bar shows the total, what comes off their debt and what you give back. Click **1. Save**, then **2. Submit**. Cancelling a return undoes everything.
+
+**Without a receipt:** choose **No receipt** and add the items; they're priced at today's price. A manager must type their PIN to approve it, always. If you don't choose a customer for a refund, it is recorded for the walk-in customer. Batch items need their receipt.
+
+**The list** of sales returns shows which invoice each one is for and whether the money came off their debt or was given back. Choose a tab, search by return, invoice or customer, or open **Filters** to see only those without a receipt.
 
 **Purchase returns** work the same way from a purchase invoice: the goods go back to the supplier and leave stock, and what you owe the supplier goes down (or the supplier refunds you). If the goods' current cost differs from what was paid, the difference goes to stock adjustment.
 

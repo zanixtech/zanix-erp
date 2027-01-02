@@ -120,11 +120,12 @@ abstract class AgingReport extends AccountingReport
                 'posting_date' => (string) $advance->posting_date, 'due_date' => __('Advance'), 'days' => '', 'outstanding' => $amount] + array_merge($buckets, ['not_due' => $amount]);
         }
 
-        // Return credit not used on its invoice stays on the account too.
+        // Return credit not used on its invoice, nor paid back, stays on the account too.
+        $used = $this->receivable() ? 'r.applied_to_invoice + r.refunded_amount + r.credit_used' : 'r.applied_to_invoice + r.credit_used';
         $returns = DB::table(($this->receivable() ? 'sales_returns' : 'purchase_returns').' as r')->join("{$parties} as p", 'p.id', '=', "r.{$party}")
-            ->where(['r.company_id' => $company->id, 'r.docstatus' => 1, 'r.refund_mode' => 'Credit on account'])->whereRaw('r.applied_to_invoice + r.credit_used < r.grand_total')
+            ->where(['r.company_id' => $company->id, 'r.docstatus' => 1])->when(! $this->receivable(), fn ($q) => $q->where('r.refund_mode', 'Credit on account'))->whereRaw("{$used} < r.grand_total")
             ->when(filled($filters['party_id'] ?? null), fn ($q) => $q->where("r.{$party}", $filters['party_id']))->tap($inTerritory)
-            ->get(['r.id', 'r.name', 'r.posting_date', 'r.grand_total', DB::raw('r.applied_to_invoice + r.credit_used as applied_to_invoice'), 'r.conversion_rate', "p.{$name} as party", 'p.name as code']);
+            ->get(['r.id', 'r.name', 'r.posting_date', 'r.grand_total', DB::raw("{$used} as applied_to_invoice"), 'r.conversion_rate', "p.{$name} as party", 'p.name as code']);
         foreach ($returns as $return) {
             $amount = bcmul(bcadd(bcmul(bcsub((string) $return->grand_total, (string) $return->applied_to_invoice, 3), (string) $return->conversion_rate, 9), '0.0005', 3), '-1', 3);
             $rows[] = ['party' => $return->code.' · '.$return->party, 'voucher' => $return->name, '_url' => DocumentUrls::edit($this->receivable() ? 'sales_return' : 'purchase_return', $return->id),

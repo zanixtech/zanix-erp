@@ -15,8 +15,8 @@ class PosProfileController extends DocumentController
         $company = (int) $data['company_id'];
         $errors = [];
         $warehouse = DB::table('warehouses')->find($data['warehouse_id'] ?? null);
-        if (! $warehouse || (int) $warehouse->company_id !== $company || $warehouse->is_group || $warehouse->is_transit) {
-            $errors['warehouse_id'] = __('Choose a warehouse of this company that holds stock (not a group or in transit).');
+        if (! $warehouse || (int) $warehouse->company_id !== $company || $warehouse->is_group || $warehouse->is_transit || $warehouse->is_damaged) {
+            $errors['warehouse_id'] = __('Choose a warehouse of this company that holds stock to sell (not a group, in transit or for damaged goods).');
         }
         $methods = DB::table('payment_methods')->where('company_id', $company)->pluck('id')->map(fn ($id) => (int) $id)->all();
         if (! in_array((int) ($data['cash_method_id'] ?? 0), $methods, true)) {

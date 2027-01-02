@@ -3,6 +3,7 @@
 namespace App\Selling\Controllers;
 
 use App\Accounting\AccountUse;
+use App\Inventory\DamagedGoods;
 use App\Inventory\TreeRules;
 use App\Metadata\DocumentController;
 use App\Models\Document;
@@ -39,6 +40,8 @@ class TerritoryController extends DocumentController
             $warehouse = filled($row['warehouse_id'] ?? null) ? DB::table('warehouses')->find($row['warehouse_id']) : null;
             if ($warehouse && ((int) $warehouse->company_id !== $company || $warehouse->is_group)) {
                 $errors["accounts.{$i}.warehouse_id"] = __('Row :n: choose a warehouse of that company that isn\'t a group.', ['n' => $n]);
+            } elseif ($warehouse?->is_damaged) {
+                $errors["accounts.{$i}.warehouse_id"] = DamagedGoods::notForSale($n, $warehouse);
             }
             $method = filled($row['payment_method_id'] ?? null) ? DB::table('payment_methods')->find($row['payment_method_id']) : null;
             if ($method && (int) $method->company_id !== $company) {

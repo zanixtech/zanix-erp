@@ -67,6 +67,8 @@ final class InventoryDocTypes
                     ->description('Groups hold other warehouses; stock is kept in warehouses that are not groups.'),
                 Field::make('is_transit', FieldType::Check, 'In Transit')->inListView()->inFilter()
                     ->description('Goods on the road between warehouses wait here until the receiving side confirms.'),
+                Field::make('is_damaged', FieldType::Check, 'Damaged Goods')->inFilter()
+                    ->description('Keeps goods that came back damaged apart: nothing is sold from it. A sales return makes one by itself.'),
                 Field::link('branch_id', 'branch', 'Branch')->inFilter()->linkFilters(['company_id' => '$company_id']),
                 Field::link('account_id', 'account', 'Stock Account')->linkFilters(['company_id' => '$company_id', 'is_group' => false, 'account_type' => 'Stock'])
                     ->description('Where the value of its stock is posted, e.g. a stock account per shop. Empty: its parent warehouse\'s, else the company\'s.'),

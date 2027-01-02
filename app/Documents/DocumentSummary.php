@@ -78,20 +78,30 @@ class DocumentSummary
         // What the lines would cost at the price list, and what their own discounts took off.
         $rows = $document->docType()->tableFields()->contains('fieldname', 'items')
             ? DB::table($document->docType()->childDocType($document->docType()->tableFields()->firstWhere('fieldname', 'items'))->table_name)
-                ->where(['parent_type' => $document->docType()->name, 'parent_id' => $document->getKey(), 'parent_field' => 'items'])->get(['qty', 'price_list_rate', 'amount'])
+                ->where(['parent_type' => $document->docType()->name, 'parent_id' => $document->getKey(), 'parent_field' => 'items'])
+                ->get(['qty', 'price_list_rate', 'amount', ...($document->docType()->name === 'sales_return' ? ['is_kept'] : [])])
             : collect();
+        // Free goods a customer keeps and pays for come off a return, on rows of their own.
+        [$kept, $rows] = $rows->partition(fn ($r) => ! empty($r->is_kept));
+        $paidFor = $kept->reduce(fn (string $sum, $r) => bcsub($sum, (string) $r->amount, 3), '0');
         // A line sold above its list price counts as no discount, so it can't hide another line's discount.
         $discount = $rows->reduce(function (string $sum, $r) {
             $off = $r->price_list_rate !== null ? bcsub(bcmul((string) $r->qty, (string) $r->price_list_rate, 3), (string) $r->amount, 3) : '0';
 
             return bccomp($off, '0', 3) > 0 ? bcadd($sum, $off, 3) : $sum;
         }, '0');
-        $total = (string) ($get('total') ?? '0');
+        // A return keeps no total before taxes of its own: it is what its rows add up to.
+        $total = (string) ($get('total') ?? bcsub($rows->reduce(fn (string $sum, $r) => bcadd($sum, (string) $r->amount, 3), '0'), $paidFor, 3));
 
         $lines = [];
+        $before = bcadd($total, $paidFor, 3);
         if (bccomp($discount, '0', 3) > 0) {
-            $lines[] = ['label' => __('At price list'), 'value' => $money(bcadd($total, $discount, 3))];
+            $lines[] = ['label' => __('At price list'), 'value' => $money(bcadd($before, $discount, 3))];
             $lines[] = ['label' => __('Line discounts'), 'value' => '−'.$money($discount), 'color' => 'success'];
+        }
+        if ($has($paidFor)) {
+            $lines[] = ['label' => __('Goods that came back'), 'value' => $money($before)];
+            $lines[] = ['label' => __('Free ones they keep'), 'value' => '−'.$money($paidFor)];
         }
         $lines[] = ['label' => __('Total'), 'value' => $money($total)];
         $has($get('referral_discount')) && $lines[] = ['label' => __('Referral discount'), 'value' => '−'.$money($get('referral_discount')), 'color' => 'success'];
@@ -126,6 +136,9 @@ class DocumentSummary
         if ($has($get('applied_to_invoice'))) {
             $lines[] = ['label' => __('Taken off the invoice'), 'value' => $money($get('applied_to_invoice'))];
         }
+        if ($has($get('refunded_amount'))) {
+            $lines[] = ['label' => __('Given back'), 'value' => $money($get('refunded_amount'))];
+        }
 
         return $lines;
     }
@@ -151,7 +164,7 @@ class DocumentSummary
             ['label' => __('Supplier'), 'value' => $title('supplier_id')],
             ['label' => __('Date'), 'value' => $date($document->getAttribute('posting_date'))],
             ['label' => __('Due Date'), 'value' => $date($document->getAttribute('due_date'))],
-            ['label' => __('Lines'), 'value' => trans_choice(':count line, :qty in all|:count lines, :qty in all', $this->lineCount($document), ['qty' => self::plain((string) $document->getAttribute('total_qty'))])],
+            ['label' => __('Lines'), 'value' => trans_choice(':count line, :qty in all|:count lines, :qty in all', $this->lineCount($document), ['qty' => self::plain($this->quantity($document))])],
             ['label' => __('Warehouse'), 'value' => $title('set_warehouse_id')],
             ['label' => __('Delivery Van'), 'value' => $title('delivery_van_id')],
             ['label' => __('Price List'), 'value' => $title('price_list_id')],
@@ -213,6 +226,18 @@ class DocumentSummary
     private static function plain(string $number): string
     {
         return str_contains($number, '.') ? (rtrim(rtrim($number, '0'), '.') ?: '0') : ($number === '' ? '0' : $number);
+    }
+
+    /** All its lines' quantities; a return adds up what came back, without the free goods they keep. */
+    private function quantity(Document $document): string
+    {
+        $table = $document->docType()->name;
+        if (! in_array($table, ['sales_return', 'purchase_return'], true)) {
+            return (string) $document->getAttribute('total_qty');
+        }
+
+        return (string) DB::table($table.'_items')->where(['parent_type' => $table, 'parent_id' => $document->getKey()])
+            ->when($table === 'sales_return', fn ($q) => $q->where('is_kept', false))->sum('qty');
     }
 
     private function lineCount(Document $document): int

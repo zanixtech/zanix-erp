@@ -27,7 +27,7 @@ final class PosDocTypes
             ->fields([
                 Field::data('profile_name', 'Profile')->required()->inListView()->inSearch()->description('A till or a shop, e.g. "Erbil shop till 1".'),
                 Field::link('company_id', 'company', 'Company')->required()->inFilter(),
-                Field::link('warehouse_id', 'warehouse', 'Sells From')->required()->inListView()->linkFilters(['company_id' => '$company_id', 'is_group' => false]),
+                Field::link('warehouse_id', 'warehouse', 'Sells From')->required()->inListView()->linkFilters(['company_id' => '$company_id', 'is_group' => false, 'is_damaged' => false]),
                 Field::link('branch_id', 'branch', 'Branch')->inFilter(),
                 Field::column('column_break_1'),
                 Field::link('price_list_id', 'price_list', 'Price List')->linkFilters(['selling' => true])->description('Empty: the customer\'s, else the standard selling list.'),
