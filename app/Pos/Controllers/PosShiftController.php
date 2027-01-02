@@ -102,7 +102,7 @@ class PosShiftController extends DocumentController
             ->where(['p.pos_shift_id' => $shiftId, 'p.docstatus' => 1])->groupBy('l.payment_method_id')
             ->selectRaw("l.payment_method_id, sum(case when p.payment_type = 'Receive' then l.amount else -l.amount end) as net")->pluck('net', 'payment_method_id') : collect();
         $refunds = $shiftId ? DB::table('sales_returns')->where(['pos_shift_id' => $shiftId, 'docstatus' => 1, 'refund_mode' => 'Refund'])->groupBy('payment_method_id')
-            ->selectRaw('payment_method_id, sum(grand_total) as total')->pluck('total', 'payment_method_id') : collect();
+            ->selectRaw('payment_method_id, sum(refunded_amount) as total')->pluck('total', 'payment_method_id') : collect();
 
         $difference = '0';
         foreach ($data['counts'] as $i => $row) {

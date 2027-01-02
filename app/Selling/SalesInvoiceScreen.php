@@ -57,7 +57,7 @@ final class SalesInvoiceScreen
             'vans' => $this->vans($user, $companies->modelKeys()),
             'uses' => [
                 'companies' => $companies->count() > 1,
-                'warehouses' => DB::table('warehouses')->where(['is_group' => false, 'is_enabled' => true])->count() > 1,
+                'warehouses' => DB::table('warehouses')->where(['is_group' => false, 'is_damaged' => false, 'is_enabled' => true])->count() > 1,
                 'loyalty' => DB::table('loyalty_programs')->where('is_enabled', true)->exists(),
                 'referral' => DB::table('referral_codes')->where('is_enabled', true)->exists(),
                 'territories' => DB::table('customers')->whereNotNull('territory_id')->exists(),
@@ -180,7 +180,7 @@ final class SalesInvoiceScreen
      * @param  list<int>  $ids
      * @return array<int, array<string, mixed>> item id => its name, units, and whether it keeps stock, batches or serial numbers
      */
-    private function items(array $ids): array
+    public function items(array $ids): array
     {
         $units = DB::table('uoms')->pluck('uom_name', 'id');
         $others = DB::table('item_uoms')->where('parent_type', 'item')->whereIn('parent_id', $ids)->orderBy('idx')->get(['parent_id', 'uom_id', 'conversion_factor'])->groupBy('parent_id');
@@ -296,7 +296,7 @@ final class SalesInvoiceScreen
         if ($posted) {
             $lines = DB::table('gl_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $posted->getKey(), 'is_cancelled' => false])->orderBy('id')->get(['account_id', 'debit', 'credit'])->map(fn ($l) => (array) $l)->all();
 
-            return ['rows' => $this->byAccount($lines), 'posted' => true];
+            return ['rows' => self::byAccount($lines), 'posted' => true];
         }
         if (bccomp((string) ($data['grand_total'] ?? '0') ?: '0', '0', 3) <= 0 && $rows->isEmpty()) {
             return ['rows' => [], 'posted' => false];
@@ -319,7 +319,7 @@ final class SalesInvoiceScreen
             }
         }
 
-        return ['rows' => $this->byAccount([...$lines, ...(empty($data['update_stock']) ? [] : $this->costLines($company, $rows))]), 'posted' => false];
+        return ['rows' => self::byAccount([...$lines, ...(empty($data['update_stock']) ? [] : $this->costLines($company, $rows))]), 'posted' => false];
     }
 
     /** What the goods cost, at their cost in stock today (StockOut posts it exactly on submit). */
@@ -343,7 +343,7 @@ final class SalesInvoiceScreen
     }
 
     /** One line per account, each on the side it ends on. */
-    private function byAccount(array $lines): array
+    public static function byAccount(array $lines): array
     {
         $net = [];
         foreach ($lines as $line) {
@@ -419,7 +419,7 @@ final class SalesInvoiceScreen
         return $this->permissions->allowedIds($user, DocType::byName($docType));
     }
 
-    private static function plain(string $value): string
+    public static function plain(string $value): string
     {
         return str_contains($value, '.') ? rtrim(rtrim($value, '0'), '.') : $value;
     }

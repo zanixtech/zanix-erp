@@ -31,6 +31,9 @@ class WarehouseController extends DocumentController
         if (! empty($data['is_group']) && ! empty($data['is_transit'])) {
             throw ValidationException::withMessages(['is_transit' => __('An in-transit warehouse holds goods, so it can\'t be a group.')]);
         }
+        if (! empty($data['is_damaged']) && (! empty($data['is_group']) || ! empty($data['is_transit']) || ! empty($data['is_van']))) {
+            throw ValidationException::withMessages(['is_damaged' => __('A warehouse for damaged goods only keeps them apart, so it can\'t be a group, in transit or a sales van.')]);
+        }
 
         if ($existing && DB::table('stock_ledger_entries')->where('warehouse_id', $existing->getKey())->exists()) {
             if (! empty($data['is_group'])) {

@@ -45,6 +45,8 @@ use App\Http\Controllers\Next\PosHoldsController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\Next\SalesInvoiceItemsController;
 use App\Http\Controllers\Next\SalesInvoiceListController;
+use App\Http\Controllers\Next\SalesReturnInvoicesController;
+use App\Http\Controllers\Next\SalesReturnListController;
 use App\Http\Controllers\Next\Settings\ChooseUsersController;
 use App\Http\Controllers\Next\Settings\DataExportController;
 use App\Http\Controllers\Next\Settings\EmailSettingsController;
@@ -435,17 +437,21 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/reports/{report}/options/{field}', [ReportScreenController::class, 'options'])->name('zanix.next.reports.options');
         Route::get('/reports/{report}/export/{format}', [ReportScreenController::class, 'export'])->name('zanix.next.reports.export');
 
-        // The sales invoice's list has its own design too (spec §6.3).
-        Route::controller(SalesInvoiceListController::class)->prefix('/d/sales_invoice')->name('zanix.next.sales-invoice.')->group(function () {
-            Route::get('/', 'index')->name('list');
-            Route::get('/export', 'export')->name('export');
-            Route::post('/columns', 'columns')->name('columns');
-        });
+        // The sales invoice's and the sales return's lists have their own design too (spec §6.3).
+        foreach (['sales_invoice' => SalesInvoiceListController::class, 'sales_return' => SalesReturnListController::class] as $type => $controller) {
+            Route::controller($controller)->prefix('/d/'.$type)->name('zanix.next.'.str_replace('_', '-', $type).'.')->group(function () {
+                Route::get('/', 'index')->name('list');
+                Route::get('/export', 'export')->name('export');
+                Route::post('/columns', 'columns')->name('columns');
+            });
+        }
         Route::get('/d/{doctype}', [DocumentListController::class, 'index'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.list');
         Route::get('/d/{doctype}/options/{field}', [DocumentListController::class, 'options'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.options');
 
-        // The sales invoice's search box: items with their stock and price.
+        // The search boxes of those two forms: items with their stock and price, and the invoices a return can be for.
         Route::get('/d/sales_invoice/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-invoice.items');
+        Route::get('/d/sales_return/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-return.items');
+        Route::get('/d/sales_return/invoices', SalesReturnInvoicesController::class)->name('zanix.next.sales-return.invoices');
         // One form for every doc type (spec §4.2); every write goes through DocumentService.
         Route::controller(DocumentFormController::class)->where(['doctype' => '[a-z0-9_]+', 'id' => '[0-9]+'])->group(function () {
             Route::get('/d/{doctype}/new', 'create')->name('zanix.next.documents.create');

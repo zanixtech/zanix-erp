@@ -5,6 +5,7 @@ namespace App\Selling\Controllers;
 use App\Accounting\GeneralLedger;
 use App\Inventory\BatchSerial;
 use App\Inventory\Bundles;
+use App\Inventory\DamagedGoods;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentService;
@@ -73,6 +74,9 @@ class DeliveryNoteController extends TransactionController
         $warehouse = DB::table('warehouses')->find($row['warehouse_id'] ?? null);
         if (! $warehouse || (int) $warehouse->company_id !== $company->id || $warehouse->is_group || $warehouse->is_transit) {
             return ["items.{$i}.warehouse_id" => __('Row :n: choose the warehouse the goods leave from (or one above the table).', ['n' => $n])];
+        }
+        if ($warehouse->is_damaged) {
+            return ["items.{$i}.warehouse_id" => DamagedGoods::notForSale($n, $warehouse)];
         }
 
         return $isBundle ? [] : app(BatchSerial::class)->rowErrors("items.{$i}", $n, $item, $row + ['qty_in_stock_unit' => $row['stock_qty'] ?? '0', 'from_warehouse_id' => $warehouse->id],

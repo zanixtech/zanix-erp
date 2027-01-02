@@ -51,7 +51,7 @@ class ReferralRewardController extends DocumentController
                 fn (Document $d, User $u, array $data) => app(Referrals::class)->give($d, (int) $data['warehouse_id'], Carbon::parse($data['date'])->toDateString(), $u),
                 __('The product left stock as a free issue, charged to the reward expense.'),
                 form: fn (Document $d) => [
-                    Input::select('warehouse_id', __('From warehouse'), DB::table('warehouses')->where(['company_id' => $d->company_id, 'is_group' => false, 'is_transit' => false])
+                    Input::select('warehouse_id', __('From warehouse'), DB::table('warehouses')->where(['company_id' => $d->company_id, 'is_group' => false, 'is_transit' => false, 'is_damaged' => false])
                         ->orderBy('warehouse_name')->pluck('warehouse_name', 'id')->all())->required()->searchable(),
                     $date,
                 ]),

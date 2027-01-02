@@ -144,13 +144,12 @@ class Approvals
         return bcmul((string) $row->free_qty, $factor ?: '1', 6);
     }
 
-    /** Cash a refund pays back: what the invoice still owes is lowered first (ReturnController::onSubmit). */
+    /** Cash a refund pays back now, as submitting works it out. */
     private function refund(Document $return): string
     {
-        $owed = $return->return_against_id ? (string) (DB::table('sales_invoices')->where('id', $return->return_against_id)->value('outstanding_amount') ?? '0') : '0';
-        $left = bcsub((string) $return->grand_total, bccomp($owed, '0', 3) > 0 ? $owed : '0', 3);
+        $invoice = $return->return_against_id ? DB::table('sales_invoices')->find($return->return_against_id) : null;
 
-        return bccomp($left, '0', 3) > 0 ? $left : '0';
+        return ReturnSettlement::split((string) $return->grand_total, $return->refund_mode, (bool) $return->cash_first, $invoice, $return->getKey() ? (int) $return->getKey() : null)['refunded'];
     }
 
     /** The line's discount in %: the one typed, or what a lower rate than the price list gives. */
