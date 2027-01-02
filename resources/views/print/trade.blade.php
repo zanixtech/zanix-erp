@@ -50,7 +50,7 @@
         <th class="zx-amount">{{ $labels['items.qty'] ?? __('Quantity') }}</th>
         @if ($withDiscount || $withAmountOff)
             <th class="zx-amount">{{ $labels['items.price_list_rate'] ?? __('Price List Rate') }}</th>
-            <th class="zx-amount">{{ $withAmountOff ? ($withDiscount ? __('Discount') : ($labels['items.discount_amount'] ?? __('Discount per Unit'))) : ($labels['items.discount_percentage'] ?? __('Discount (%)')) }}</th>
+            <th class="zx-amount">{{ $withAmountOff ? ($withDiscount ? __('Discount') : ($labels['items.discount_amount'] ?? __('Discount Amount'))) : ($labels['items.discount_percentage'] ?? __('Discount (%)')) }}</th>
         @endif
         <th class="zx-amount">{{ $labels['items.rate'] ?? __('Rate') }}</th>
         <th class="zx-amount">{{ $labels['items.amount'] ?? __('Amount') }}</th>

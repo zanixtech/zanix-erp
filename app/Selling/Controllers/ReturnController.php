@@ -85,10 +85,13 @@ abstract class ReturnController extends TransactionController
             foreach ($data['items'] ?? [] as $i => $row) {
                 $line = filled($row['invoice_detail_id'] ?? null) ? DB::table($this->invoiceType().'_items')->find($row['invoice_detail_id']) : null;
                 if ($line) {
-                    $data['items'][$i] = array_merge($row, [
+                    // A discount off the row can leave a rate that doesn't multiply back to the row's amount: its part is given back instead.
+                    $part = fn (string $of): ?string => Decimal::is($line->discount_amount ?? null) && bccomp((string) $line->discount_amount, '0', 3) > 0 && Decimal::is($row['qty'] ?? null)
+                        ? self::part($line, (string) $row['qty'], $of) : null;
+                    $data['items'][$i] = array_merge($row, ['_row_amount' => $part($kept)], [
                         'item_id' => $line->item_id, 'uom_id' => $line->uom_id, '_sold_factor' => $line->conversion_factor === null ? null : (string) $line->conversion_factor, 'rate' => TaxCalculator::round(bcmul((string) $line->rate, $kept, 12)), 'discount_percentage' => null,
                         'account_id' => $line->{$this->invoiceAccountField()}, 'cost_center_id' => $line->cost_center_id,
-                        ...($this->kind() === 'sales' ? ['expense_account_id' => $line->expense_account_id, '_invoice_rate' => (string) $line->rate] : []),
+                        ...($this->kind() === 'sales' ? ['expense_account_id' => $line->expense_account_id, '_invoice_amount' => $part('1') ?? TaxCalculator::round(bcmul(Decimal::is($row['qty'] ?? null) ? (string) $row['qty'] : '0', (string) $line->rate, 9))] : []),
                         'warehouse_id' => ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $line->warehouse_id),
                     ]);
                 }
@@ -104,15 +107,28 @@ abstract class ReturnController extends TransactionController
 
         // Each line's share of the invoice discount: what it was sold for before the discount, less what comes back.
         foreach ($data['items'] ?? [] as $i => $row) {
-            $rate = $row['_invoice_rate'] ?? null;
-            unset($data['items'][$i]['_invoice_rate']);
+            $before = $row['_invoice_amount'] ?? null;
+            unset($data['items'][$i]['_invoice_amount']);
             if ($this->kind() === 'sales') {
-                $data['items'][$i]['distributed_discount_amount'] = $rate !== null && filled($data['discount_account_id'] ?? null)
-                    ? bcsub(TaxCalculator::round(bcmul((string) ($row['qty'] ?? '0'), $rate, 9)), (string) ($row['amount'] ?? '0'), 3) : null;
+                $data['items'][$i]['distributed_discount_amount'] = $before !== null && filled($data['discount_account_id'] ?? null)
+                    ? bcsub($before, (string) ($row['amount'] ?? '0'), 3) : null;
             }
         }
 
         return $data;
+    }
+
+    /**
+     * What a quantity of an invoice line gives back of its amount ($kept: what the invoice's own discount left of it).
+     * Counted on from what was returned before, so returning it piece by piece gives back exactly the whole.
+     */
+    private static function part(object $line, string $qty, string $kept): string
+    {
+        $sold = (string) $line->qty;
+        $before = (string) ($line->returned_qty ?? '0');
+        $upTo = fn (string $n) => bccomp($sold, '0', 9) > 0 ? TaxCalculator::round(bcdiv(bcmul(bcmul((string) $line->amount, $kept, 12), $n, 12), $sold, 12)) : '0.000';
+
+        return bcsub($upTo(bcadd($before, $qty, 9)), $upTo($before), 3);
     }
 
     /** A return gives back the tax its invoice charged, and only that, whatever the company's switch says today. */

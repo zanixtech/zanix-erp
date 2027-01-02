@@ -857,7 +857,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                                 <Head width="w-[11%]">{t('Unit')}</Head>
                                 <Head end width="w-[12%]">{t('Price, :currency', { currency: cur.code })}</Head>
                                 {of.discount_percentage && <Head end width="w-[84px]">{t('Discount, %')}</Head>}
-                                {of.discount_amount && <Head end width="w-[10%]">{t('Discount per unit, :currency', { currency: cur.code })}</Head>}
+                                {of.discount_amount && <Head end width="w-[10%]">{t('Discount, :currency', { currency: cur.code })}</Head>}
                                 <Head end width="w-[12%]">{t('Total, :currency', { currency: cur.code })}</Head>
                                 <th className={editable ? 'w-[84px]' : 'w-11'}>
                                     <span className="sr-only">{t('Change')}</span>
@@ -872,6 +872,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                                 const gift = yes(row.is_free_item);
                                 const list = figure(row.price_list_rate);
                                 const off = figure(row.discount_percentage) > 0 || figure(row.discount_amount) > 0;
+                                const whole = list * figure(row.qty); // a discount amount is off the row's total
                                 const price = off && list > 0 ? String(row.price_list_rate) : blank(row.rate) ? '' : String(row.rate);
                                 // The form isn't told a list price until the first answer is back.
                                 const noList = blank(row.price_list_rate) && !!told;
@@ -948,7 +949,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                                             </td>
                                             {discount && of.discount_percentage && (
                                                 <td className="py-2.5 pe-2">
-                                                    {number('discount_percentage', 'Discount percent on :item', figure(row.discount_amount) > 0 && list > 0 ? rounded((figure(row.discount_amount) / list) * 100, 2) : text('discount_percentage'), {
+                                                    {number('discount_percentage', 'Discount percent on :item', figure(row.discount_amount) > 0 && whole > 0 ? rounded((figure(row.discount_amount) / whole) * 100, 2) : text('discount_percentage'), {
                                                         placeholder: '0',
                                                         disabled: noList && blank(row.discount_percentage),
                                                         title: noList ? t('This item has no price in the price list. Type its price with the discount already taken off.') : undefined,
@@ -957,7 +958,7 @@ function Items({ field, rows, cur, error, onRows, info, values, editable, errors
                                             )}
                                             {discount && of.discount_amount && (
                                                 <td className="py-2.5 pe-2">
-                                                    {number('discount_amount', 'Discount on one unit of :item', figure(row.discount_percentage) > 0 && list > 0 ? rounded((figure(row.discount_percentage) * list) / 100, 3) : text('discount_amount'), {
+                                                    {number('discount_amount', 'Discount amount on :item', figure(row.discount_percentage) > 0 && list > 0 ? rounded((figure(row.discount_percentage) * whole) / 100, 3) : text('discount_amount'), {
                                                         placeholder: '0',
                                                         disabled: noList && blank(row.discount_amount),
                                                         title: noList ? t('This item has no price in the price list. Type its price with the discount already taken off.') : undefined,

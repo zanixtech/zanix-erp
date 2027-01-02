@@ -222,7 +222,7 @@ abstract class TransactionController extends DocumentController
     }
 
     /**
-     * The line's discount as an amount off one unit's price: nothing when it is 0, and it takes the place of a
+     * The line's discount as an amount off the row's total: nothing when it is 0, and it takes the place of a
      * percentage a pricing rule gave. A line copied from an earlier document whose price is gone keeps its rate.
      */
     private static function amountOff(array $row): array
@@ -240,6 +240,12 @@ abstract class TransactionController extends DocumentController
         }
 
         return $row;
+    }
+
+    /** To three decimals, halves away from zero; a discount above the row's total gives a negative rate (refused later). */
+    private static function roundEitherWay(string $value): string
+    {
+        return bccomp($value, '0', 9) < 0 ? bcsub($value, '0.0005', 3) : TaxCalculator::round($value);
     }
 
     /** The unit, the price and a pricing rule's discount show on the line as soon as its item is chosen. */
@@ -394,6 +400,10 @@ abstract class TransactionController extends DocumentController
             $qty = Decimal::is($row['qty'] ?? null) ? (string) $row['qty'] : '0';
             $row['stock_qty'] = bcmul($qty, $row['conversion_factor'], 6);
 
+            // A returned line of a discounted row gives back its part of the row, not a rounded rate times the quantity.
+            $rowAmount = $row['_row_amount'] ?? null;
+            unset($row['_row_amount']);
+
             $price = $data['price_list_id'] ? app(PriceLookup::class)->rate($item->id, (int) $data['price_list_id'], (int) $row['uom_id'], $date) : null;
             $row['price_list_rate'] = $price && $listToInvoice ? TaxCalculator::round(bcmul($price['rate'], $listToInvoice, 9)) : null;
             $row = self::amountOff($row);
@@ -403,11 +413,13 @@ abstract class TransactionController extends DocumentController
             if (Decimal::is($row['discount_percentage'] ?? null) && $row['price_list_rate'] !== null) {
                 $row['rate'] = TaxCalculator::round(bcdiv(bcmul($row['price_list_rate'], bcsub('100', (string) $row['discount_percentage'], 9), 9), '100', 9));
             } elseif (Decimal::is($row['discount_amount'] ?? null) && $row['price_list_rate'] !== null) {
-                $row['rate'] = bcsub($row['price_list_rate'], (string) $row['discount_amount'], 3);
+                // Off the row's total; the rate is what one unit comes to, which rounding can leave a little off.
+                $rowAmount = bcsub(TaxCalculator::round(bcmul($qty, $row['price_list_rate'], 9)), (string) $row['discount_amount'], 3);
+                $row['rate'] = bccomp($qty, '0', 9) > 0 ? self::roundEitherWay(bcdiv($rowAmount, $qty, 9)) : $row['price_list_rate'];
             } elseif (blank($row['rate'] ?? null)) {
                 $row['rate'] = $row['price_list_rate'];
             }
-            $row['amount'] = Decimal::is($row['rate'] ?? null) ? TaxCalculator::round(bcmul($qty, (string) $row['rate'], 9)) : '0.000';
+            $row['amount'] = $rowAmount ?? (Decimal::is($row['rate'] ?? null) ? TaxCalculator::round(bcmul($qty, (string) $row['rate'], 9)) : '0.000');
 
             $row['warehouse_id'] = ($row['warehouse_id'] ?? null) ?: (($data['set_warehouse_id'] ?? null) ?: $defaults?->default_warehouse_id);
             $row['cost_center_id'] = ($row['cost_center_id'] ?? null) ?: $data['cost_center_id'];
@@ -493,11 +505,12 @@ abstract class TransactionController extends DocumentController
             }
             if (Decimal::is($row['discount_amount'] ?? null)) {
                 $listPrice = $row['price_list_rate'] ?? null;
+                $rowTotal = Decimal::is($listPrice) ? TaxCalculator::round(bcmul(Decimal::is($row['qty'] ?? null) ? $qty : '0', (string) $listPrice, 9)) : '0';
                 $wrong = match (true) {
                     bccomp((string) $row['discount_amount'], '0', 3) < 0 => __('Row :n: the discount can\'t be negative.', ['n' => $n]),
                     Decimal::is($row['discount_percentage'] ?? null) => __('Row :n: give the discount as a percentage or as an amount, not both.', ['n' => $n]),
                     $listPrice === null => __('Row :n: :item has no price in the price list to take the discount off. Leave the discount empty and type the rate after it.', ['n' => $n, 'item' => $item->item_name]),
-                    bccomp((string) $row['discount_amount'], (string) $listPrice, 3) > 0 => __('Row :n: the discount is more than the price of one unit (:price).', ['n' => $n, 'price' => Money::format((string) $listPrice, (int) (DB::table('currencies')->where('id', $data['currency_id'])->value('fraction_digits') ?? 0))]),
+                    bccomp((string) $row['discount_amount'], $rowTotal, 3) > 0 && bccomp($rowTotal, '0', 3) > 0 => __('Row :n: the discount is more than the row\'s total (:total).', ['n' => $n, 'total' => Money::format($rowTotal, (int) (DB::table('currencies')->where('id', $data['currency_id'])->value('fraction_digits') ?? 0))]),
                     default => null,
                 };
                 if ($wrong) {
