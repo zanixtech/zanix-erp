@@ -17,6 +17,8 @@ use App\Http\Controllers\Next\Auth\SignInController;
 use App\Http\Controllers\Next\ChartOfAccountsController;
 use App\Http\Controllers\Next\CustomerNotesController;
 use App\Http\Controllers\Next\CustomizeFormController;
+use App\Http\Controllers\Next\DeliveryNoteListController;
+use App\Http\Controllers\Next\DeliveryNoteOrdersController;
 use App\Http\Controllers\Next\DocumentFormController;
 use App\Http\Controllers\Next\DocumentListController;
 use App\Http\Controllers\Next\DocumentToolsController;
@@ -440,7 +442,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/reports/{report}/export/{format}', [ReportScreenController::class, 'export'])->name('zanix.next.reports.export');
 
         // The lists of the sales documents with a design of their own (spec §6.3).
-        foreach (['quotation' => QuotationListController::class, 'sales_order' => SalesOrderListController::class, 'sales_invoice' => SalesInvoiceListController::class, 'sales_return' => SalesReturnListController::class] as $type => $controller) {
+        foreach (['quotation' => QuotationListController::class, 'sales_order' => SalesOrderListController::class, 'delivery_note' => DeliveryNoteListController::class, 'sales_invoice' => SalesInvoiceListController::class, 'sales_return' => SalesReturnListController::class] as $type => $controller) {
             Route::controller($controller)->prefix('/d/'.$type)->name('zanix.next.'.str_replace('_', '-', $type).'.')->group(function () {
                 Route::get('/', 'index')->name('list');
                 Route::get('/export', 'export')->name('export');
@@ -450,9 +452,12 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/d/{doctype}', [DocumentListController::class, 'index'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.list');
         Route::get('/d/{doctype}/options/{field}', [DocumentListController::class, 'options'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.options');
 
-        // The search boxes of those forms: items with their stock and price, and the invoices a return can be for.
+        // The search boxes of those forms: items with their stock and price, the orders to deliver, and the invoices a return can be for.
         Route::get('/d/quotation/items', SalesInvoiceItemsController::class)->name('zanix.next.quotation.items');
         Route::get('/d/sales_order/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-order.items');
+        Route::get('/d/delivery_note/items', SalesInvoiceItemsController::class)->name('zanix.next.delivery-note.items');
+        Route::get('/d/delivery_note/orders', [DeliveryNoteOrdersController::class, 'index'])->name('zanix.next.delivery-note.orders');
+        Route::get('/d/delivery_note/orders/{order}', [DeliveryNoteOrdersController::class, 'show'])->whereNumber('order')->name('zanix.next.delivery-note.order');
         Route::get('/d/sales_invoice/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-invoice.items');
         Route::get('/d/sales_return/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-return.items');
         Route::get('/d/sales_return/invoices', SalesReturnInvoicesController::class)->name('zanix.next.sales-return.invoices');

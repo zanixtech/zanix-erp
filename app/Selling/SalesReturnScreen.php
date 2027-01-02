@@ -8,7 +8,6 @@ use App\Inventory\BatchSerial;
 use App\Inventory\Bundles;
 use App\Inventory\DamagedGoods;
 use App\Inventory\StockAccounts;
-use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Models\Company;
 use App\Models\Currency;
@@ -18,7 +17,6 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Printing\Money;
-use App\Reports\ReportRegistry;
 use App\Selling\Controllers\SalesReturnController;
 use App\Support\Decimal;
 use Illuminate\Support\Carbon;
@@ -39,17 +37,7 @@ final class SalesReturnScreen
     /** What stays the same while the return is typed: the payment methods and warehouses there are. */
     public function props(User $user, ?Document $document): array
     {
-        $names = DataTranslations::map('warehouse', 'warehouse_name');
-        $companies = $this->allowed($user, 'company');
-
-        return [
-            'methods' => $this->sales->props($user, null)['methods'],
-            'warehouses' => DB::table('warehouses')->where(['is_group' => false, 'is_transit' => false, 'is_damaged' => false, 'is_enabled' => true])
-                ->when($companies !== null, fn ($q) => $q->whereIn('company_id', $companies))
-                ->when($this->allowed($user, 'warehouse') !== null, fn ($q) => $q->whereIn('id', $this->allowed($user, 'warehouse')))
-                ->orderBy('id')->get(['id', 'warehouse_name', 'company_id'])
-                ->map(fn ($w) => ['id' => (int) $w->id, 'name' => $names[(int) $w->id] ?? $w->warehouse_name, 'company' => (int) $w->company_id])->all(),
-        ];
+        return ['methods' => $this->sales->props($user, null)['methods'], 'warehouses' => $this->sales->warehouses($user)];
     }
 
     /** What follows the values on the form, as SalesReturnController::prepare left them. */
@@ -199,14 +187,11 @@ final class SalesReturnScreen
      */
     private function entries(Company $company, array $data, Collection $rows, User $user, ?object $invoice, ?Document $posted): ?array
     {
-        $ledger = ReportRegistry::find('general-ledger');
-        if (! $ledger || ! ReportRegistry::canOpen($user, $ledger)) {
+        if (! SalesInvoiceScreen::seesBooks($user)) {
             return null;
         }
         if ($posted) {
-            $lines = DB::table('gl_entries')->where(['voucher_type' => 'sales_return', 'voucher_id' => $posted->getKey(), 'is_cancelled' => false])->orderBy('id')->get(['account_id', 'debit', 'credit'])->map(fn ($l) => (array) $l)->all();
-
-            return ['rows' => SalesInvoiceScreen::byAccount($lines), 'posted' => true];
+            return SalesInvoiceScreen::posted('sales_return', (int) $posted->getKey());
         }
         $rows = $rows->filter(fn ($row) => filled($row->item_id ?? null) && Decimal::is($row->qty ?? null) && filled($row->net_amount ?? null))->values();
         if ($rows->isEmpty()) {

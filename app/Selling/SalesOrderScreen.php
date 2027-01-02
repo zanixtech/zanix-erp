@@ -128,16 +128,15 @@ final class SalesOrderScreen
     private function made(array $lines, User $user): array
     {
         return collect(['delivery_note' => 'delivery_notes', 'sales_invoice' => 'sales_invoices'])->flatMap(fn (string $table, string $type) => DB::table($table)->where('docstatus', '<', 2)
-            ->whereIn('id', DB::table($type.'_items')->select('parent_id')->where('parent_type', $type)->whereIn('so_detail_id', $lines))->orderBy('posting_date')->orderBy('id')->get(['id', 'name', 'docstatus', 'status', 'posting_date', 'grand_total'])
-            ->map(fn ($d) => ['type' => $type, 'name' => $d->name, 'draft' => (int) $d->docstatus === 0, 'date' => Carbon::parse($d->posting_date)->toDateString(), 'total' => SalesInvoiceScreen::plain((string) $d->grand_total),
-                'status' => self::madeStatus($type, (int) $d->docstatus === 0 ? 'Draft' : (string) $d->status), 'url' => $this->url($user, $type, (int) $d->id)]))->values()->all();
+            ->whereIn('id', DB::table($type.'_items')->select('parent_id')->where('parent_type', $type)->whereIn('so_detail_id', $lines))->orderBy('posting_date')->orderBy('id')->get(['id', 'name', 'docstatus', 'status', 'posting_date', 'grand_total', ...($type === 'delivery_note' ? ['received_on', 'delivery_van_id'] : [])])
+            ->map(fn ($d) => ['type' => $type, 'name' => $d->name, 'draft' => (int) $d->docstatus === 0, 'date' => Carbon::parse($d->posting_date)->toDateString(), 'total' => SalesInvoiceScreen::plain($type === 'delivery_note' ? DeliveryNoteScreen::taken((int) $d->id, (string) $d->grand_total) : (string) $d->grand_total),
+                'status' => $type === 'delivery_note' ? DeliveryNoteScreen::stateLabel(DeliveryNoteScreen::state($d)) : self::madeStatus((int) $d->docstatus === 0 ? 'Draft' : (string) $d->status), 'url' => $this->url($user, $type, (int) $d->id)]))->values()->all();
     }
 
-    private static function madeStatus(string $type, string $status): string
+    private static function madeStatus(string $status): string
     {
         return match (true) {
             $status === 'Draft' => __('Draft'),
-            $type === 'delivery_note' => $status === 'Completed' ? __('Invoiced') : __('To invoice'),
             $status === 'Paid' => __('Paid'),
             $status === 'Overdue' => __('Late'),
             $status === 'Partly Paid' => __('Part paid'),

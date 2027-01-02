@@ -8,6 +8,7 @@ use App\Inventory\StockAccounts;
 use App\Inventory\StockLedger;
 use App\Models\Company;
 use App\Models\Document;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -56,6 +57,47 @@ class StockOut
         return $lines;
     }
 
+    /**
+     * Goods of this voucher the customer didn't take: back to the warehouse they left, at the cost they left at.
+     *
+     * @param  array<int, array{share: string, serials: list<string>}>  $back  row id => the part of it that came back (0 to 1)
+     * @return list<array<string, mixed>> the ledger lines that take their cost back
+     */
+    public function bringBack(Document $voucher, Company $company, array $back, string $date): array
+    {
+        $moves = [];
+        foreach ($this->entries($voucher)->where('actual_qty', '<', 0)->whereIn('voucher_detail_id', array_keys($back)) as $left) {
+            $out = ltrim((string) $left->actual_qty, '-');
+            $moves[] = ['item_id' => (int) $left->item_id, 'warehouse_id' => (int) $left->warehouse_id, 'qty' => bcadd(bcmul($out, $back[$left->voucher_detail_id]['share'], 12), '0.0000005', 6), 'batch_id' => $left->batch_id,
+                'incoming_rate' => bcdiv(ltrim((string) $left->stock_value_difference, '-'), $out, 9), 'voucher_detail_id' => (int) $left->voucher_detail_id,
+                'expense_account_id' => (int) $left->expense_account_id, 'cost_center_id' => $left->cost_center_id];
+        }
+        if (! $moves) {
+            return [];
+        }
+        $values = $this->stock->post($voucher, $company->id, $date, $moves);
+        foreach ($this->entries($voucher)->where('actual_qty', '>', 0) as $entry) {
+            if ($serials = $back[$entry->voucher_detail_id]['serials'] ?? []) {
+                app(BatchSerial::class)->move($entry, $serials, (int) $entry->item_id, $entry->batch_id ? (int) $entry->batch_id : null);
+            }
+        }
+
+        $lines = [];
+        foreach ($moves as $i => $move) {
+            if (bccomp($values[$i], '0', 3) !== 0) {
+                $lines[] = ['account_id' => (int) StockAccounts::of($company, $move['warehouse_id']), 'debit' => $values[$i], 'credit' => '0', 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
+                $lines[] = ['account_id' => $move['expense_account_id'], 'debit' => '0', 'credit' => $values[$i], 'cost_center_id' => $move['cost_center_id'], 'voucher_detail_id' => $move['voucher_detail_id']];
+            }
+        }
+
+        return $lines;
+    }
+
+    private function entries(Document $voucher): Collection
+    {
+        return DB::table('stock_ledger_entries')->where(['voucher_type' => $voucher->docType()->name, 'voucher_id' => $voucher->getKey(), 'is_cancelled' => false])->orderBy('id')->get();
+    }
+
     public function cancel(Document $voucher): void
     {
         $this->stock->cancel($voucher);
@@ -64,7 +106,7 @@ class StockOut
 
     private function serialsAndBatches(Document $voucher, $rows): void
     {
-        $sles = DB::table('stock_ledger_entries')->where(['voucher_type' => $voucher->docType()->name, 'voucher_id' => $voucher->getKey(), 'is_cancelled' => false])->orderBy('id')->get();
+        $sles = $this->entries($voucher);
         foreach ($rows as $row) {
             if ($serials = BatchSerial::parse($row->serial_nos ?? null)) {
                 foreach ($sles->where('voucher_detail_id', $row->getKey()) as $sle) {

@@ -6,6 +6,7 @@ use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
+use DateTimeInterface;
 
 /** Search and labels for Link fields, always bounded (spec §3: no unbounded lists). */
 class LinkOptions
@@ -101,7 +102,7 @@ class LinkOptions
             : $document->title();
 
         if ($docType->subtitle_field && filled($subtitle = $document->getAttribute($docType->subtitle_field))) {
-            $title .= " · {$subtitle}";
+            $title .= ' · '.($subtitle instanceof DateTimeInterface ? $subtitle->format('Y-m-d') : $subtitle);
         }
 
         return $docType->hasNameColumn() && $docType->title_field && $document->name !== $title

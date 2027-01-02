@@ -11,6 +11,7 @@ use App\Models\Document;
 use App\Models\DocumentActivity;
 use App\Printing\Money;
 use App\Printing\PrintContext;
+use App\Selling\DeliveryNoteScreen;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -54,7 +55,7 @@ class DocumentSummary
 
         $status = (string) $document->getAttribute('status');
         if ($state === DocStatus::Submitted && $status !== '' && $status !== 'Submitted') {
-            $badges[] = ['label' => __($status), 'color' => match ($status) {
+            $badges[] = ['label' => $document->docType()->name === 'delivery_note' ? DeliveryNoteScreen::stateLabel(DeliveryNoteScreen::state($document)) : __($status), 'color' => match ($status) {
                 'Paid' => 'success', 'Partly Paid' => 'warning', 'Unpaid' => 'danger', default => 'gray'
             }];
         }

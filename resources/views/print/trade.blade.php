@@ -32,6 +32,16 @@
             @foreach ($dates as $field)
                 <tr><td class="zx-muted">{{ $labels[$field] ?? $field }}</td><td>{{ $doc[$field] }}</td></tr>
             @endforeach
+            {{-- A delivery: its order, who takes it there, and who received it. --}}
+            @if (array_key_exists('delivery_van_id', $raw) && array_key_exists('received_by', $raw))
+                @if (($doc['sales_order_id'] ?? '') !== '')
+                    <tr><td class="zx-muted">{{ __('Order') }}</td><td>{{ $doc['sales_order_id'] }}</td></tr>
+                @endif
+                <tr><td class="zx-muted">{{ __('Who delivers') }}</td><td>{{ ($doc['delivery_van_id'] ?? '') !== '' ? $doc['delivery_van_id'] : __('Customer collects') }}</td></tr>
+                @if (($doc['received_by'] ?? '') !== '' && ! ($doc['is_draft'] ?? false))
+                    <tr><td class="zx-muted">{{ __('Received by') }}</td><td>{{ $doc['received_by'] }}, {{ $doc['received_on'] }}</td></tr>
+                @endif
+            @endif
             @if ($foreign)
                 <tr><td class="zx-muted">{{ $labels['currency_id'] ?? __('Currency') }}</td><td>{{ $currency['code'] }}</td></tr>
                 @if (($doc['conversion_rate'] ?? '') !== '')
@@ -69,6 +79,9 @@
                     ]))
                     @if ($details)<div class="zx-muted">{{ implode(' · ', $details) }}</div>@endif
                     @if (($row['is_free_item'] ?? '') === __('Yes'))<div class="zx-free">{{ __('Free') }}</div>@endif
+                    @if (! ($doc['is_draft'] ?? false) && (float) str_replace(',', '', $row['came_back_qty'] ?? '0') > 0)
+                        <div>{{ __('Came back') }}: {{ $row['came_back_qty'] }} {{ $row['uom_id'] ?? '' }}{{ ($row['came_back_serials'] ?? '') !== '' ? ' ('.str_replace("\n", ', ', trim($row['came_back_serials'])).')' : '' }}</div>
+                    @endif
                 </td>
                 <td class="zx-amount">{{ $row['qty'] ?? '' }} {{ $row['uom_id'] ?? '' }}</td>
                 @if ($withDiscount || $withAmountOff)
@@ -118,6 +131,9 @@
             @if ($second)
                 <tr class="zx-second"><td colspan="2">{{ isset($second['error']) ? $second['error'] : __('About :amount (:rate), for reference', ['amount' => $second['code'].' '.$second['amount'], 'rate' => $second['rate']]) }}</td></tr>
             @endif
+            @isset($doc['taken_total'])
+                <tr class="zx-due"><td>{{ __('Total without what came back') }}</td><td class="zx-amount">{{ $currency['code'] }} {{ $doc['taken_total'] }}</td></tr>
+            @endisset
             @if ($nonZero('withholding_amount'))
                 <tr><td>{{ $labels['withholding_amount'] }}</td><td class="zx-amount">−{{ $doc['withholding_amount'] }}</td></tr>
             @endif

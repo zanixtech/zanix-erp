@@ -743,6 +743,10 @@ final class SellingDocTypes
                     $name !== 'quotation' ? Field::link('warehouse_id', 'warehouse', 'Warehouse')->linkFilters(['is_group' => false, 'is_damaged' => false, 'company_id' => '$company_id']) : null,
                     $name === 'delivery_note' ? Field::link('batch_id', 'batch', 'Batch')->linkFilters(['item_id' => '$item_id']) : null,
                     $name === 'delivery_note' ? Field::make('serial_nos', FieldType::Text, 'Serial Numbers') : null,
+                    ...($name === 'delivery_note' ? [
+                        Field::make('came_back_qty', FieldType::Float, 'Came Back')->readOnly()->description('What the customer didn\'t take. It went back to stock and isn\'t invoiced.'),
+                        Field::make('came_back_serials', FieldType::Text, 'Serial Numbers That Came Back')->readOnly()->hidden(),
+                    ] : []),
                     Field::make('price_list_rate', FieldType::Currency, 'Price List Rate')->readOnly(),
                     Field::make('conversion_factor', FieldType::Float, 'Conversion Factor')->readOnly(),
                     Field::make('stock_qty', FieldType::Float, 'Quantity in Stock Unit')->readOnly(),
@@ -772,6 +776,13 @@ final class SellingDocTypes
                         Field::make('new_customer_phone', FieldType::Phone, 'New Customer\'s Phone')->length(40)->inSearch(),
                     ] : []),
                     Field::make('posting_date', FieldType::Date, 'Date')->required()->default('Today')->inListView()->inFilter(),
+                    ...($name === 'delivery_note' ? [
+                        Field::link('sales_order_id', 'sales_order', 'For Order')->linkFilters(['customer_id' => '$customer_id'])->description('The order these goods are for. Empty: no order.'),
+                        Field::link('delivery_van_id', 'warehouse', 'Who Delivers?')->linkFilters(['is_van' => true, 'is_group' => false, 'company_id' => '$company_id'])
+                            ->description('The sales van that takes the goods to the customer. Empty: the customer collects.'),
+                        Field::data('received_by', 'Received By')->readOnly(),
+                        Field::make('received_on', FieldType::Date, 'Received On')->readOnly(),
+                    ] : []),
                     ...($name === 'quotation' ? [
                         Field::select('valid_for', QuotationController::VALID_FOR, 'Good For')->length(20)->description('How long the offer is good for, from its date.'),
                         Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView(),

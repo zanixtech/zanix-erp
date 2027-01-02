@@ -2,6 +2,7 @@
 
 namespace App\Selling;
 
+use App\Inventory\BatchSerial;
 use App\Metadata\DocumentService;
 use App\Models\Company;
 use App\Models\DocType;
@@ -72,7 +73,7 @@ class SellingChain
         };
         foreach ($notes as $note) {
             foreach ($this->documents->rows($note, 'items') as $row) {
-                isset($left[(int) $row->so_detail_id]) && $add($row, (int) $row->so_detail_id, self::left($row, 'billed_qty'));
+                isset($left[(int) $row->so_detail_id]) && $add($row, (int) $row->so_detail_id, self::toInvoice($row));
             }
         }
         $delivered = $rows->count();
@@ -102,7 +103,8 @@ class SellingChain
                 ...($source->getAttribute('territory_id') && DocType::named($target)->field('territory_id') ? ['territory_id' => $source->getAttribute('territory_id')] : []),
                 ...collect(['sales_person_id', ...($code ? ['referral_code'] : [])])->filter(fn ($f) => filled($source->getAttribute($f)) && DocType::named($target)->field($f))->mapWithKeys(fn ($f) => [$f => $source->getAttribute($f)])->all(),
                 ...$this->discount($source, $target, $rows, $remaining, $code),
-                'remarks' => __('From :name', ['name' => $source->name]),
+                // A delivery note says which order it is for, and its note is printed for the driver and the customer.
+                'remarks' => $target === 'delivery_note' ? null : __('From :name', ['name' => $source->name]),
                 'taxes' => $source->docType()->tableFields()->contains('fieldname', 'taxes')
                     ? $this->documents->rows($source, 'taxes')->map(fn ($t) => $t->only(['account_id', 'rate', 'description', 'included_in_price']))->all() : [],
                 'items' => $rows->map(fn ($r) => array_filter([
@@ -112,7 +114,7 @@ class SellingChain
                     'discount_amount' => $r->getAttribute('discount_amount') === null ? null : self::part((string) $r->discount_amount, $remaining($r), (string) $r->qty),
                     'warehouse_id' => $r->getAttribute('warehouse_id'), 'cost_center_id' => $r->getAttribute('cost_center_id'),
                     ...($givesFree ? ['free_qty' => $r->getAttribute('free_qty'), 'free_uom_id' => $r->getAttribute('free_uom_id')] : []),
-                    'batch_id' => $r->getAttribute('batch_id'), 'serial_nos' => $r->getAttribute('serial_nos'),
+                    'batch_id' => $r->getAttribute('batch_id'), 'serial_nos' => self::serialsKept($r),
                     // A delivery or receipt line passes its order line on, so the order counts the invoice as billed.
                     ...collect(self::CARRY)->mapWithKeys(fn ($c) => [$c => $r->getAttribute($c)])->all(),
                     (is_string($link) ? $link : $link($r)) => $r->getKey(),
@@ -129,7 +131,7 @@ class SellingChain
      *
      * @return array<string, string|null>
      */
-    private function discount(Document $source, string $target, $rows, callable $remaining, bool $carriesCode): array
+    public function discount(Document $source, string $target, $rows, callable $remaining, bool $carriesCode): array
     {
         if (! DocType::named($target)->field('discount_amount') || $source->getAttribute('discount_amount') === null) {
             return [];
@@ -171,7 +173,7 @@ class SellingChain
     }
 
     /** An amount on a row, for some of the row's quantity. */
-    private static function part(string $amount, string $qty, string $of): string
+    public static function part(string $amount, string $qty, string $of): string
     {
         return bccomp($qty, $of, 9) === 0 ? $amount : bcadd(bcdiv(bcmul($amount, $qty, 12), $of, 12), '0.0005', 3);
     }
@@ -209,7 +211,36 @@ class SellingChain
     /** What is left on a source row for the next step (in the row's unit). */
     public static function left(object $row, string $doneColumn): string
     {
-        return bcsub((string) $row->qty, (string) ($row->{$doneColumn} ?? '0'), 6);
+        return bcsub(self::net($row), (string) ($row->{$doneColumn} ?? '0'), 6);
+    }
+
+    /** What a line stands for: its quantity, less what came back of a delivery the customer didn't take all of. */
+    public static function net(object $row): string
+    {
+        return bcsub((string) $row->qty, (string) ($row->came_back_qty ?? '0') ?: '0', 6);
+    }
+
+    /**
+     * What is left to invoice of a delivered line. An order invoiced before its delivery was invoiced without the
+     * note, so the note never has more left than its order line does.
+     */
+    public static function toInvoice(object $row): string
+    {
+        $left = self::left($row, 'billed_qty');
+        $order = filled($row->so_detail_id ?? null) ? DB::table('sales_order_items')->where('id', $row->so_detail_id)->first(['delivered_qty', 'billed_qty']) : null;
+        if ($order && bccomp($ordered = bcsub((string) $order->delivered_qty, (string) $order->billed_qty, 6), $left, 6) < 0) {
+            $left = $ordered;
+        }
+
+        return bccomp($left, '0', 6) > 0 ? $left : '0';
+    }
+
+    /** A line's serial numbers, without those that came back. */
+    private static function serialsKept(object $row): ?string
+    {
+        $back = BatchSerial::parse($row->getAttribute('came_back_serials'));
+
+        return $back === [] ? $row->getAttribute('serial_nos') : implode("\n", array_diff(BatchSerial::parse($row->getAttribute('serial_nos')), $back));
     }
 
     /**
@@ -231,10 +262,11 @@ class SellingChain
                 if (! $source) {
                     continue;
                 }
-                $done = bcadd((string) $source->{$doneColumn}, bcmul((string) $row->qty, (string) $sign, 6), 6);
-                if ($sign > 0 && bccomp($done, (string) $source->qty, 6) > 0) {
+                $done = bcadd((string) $source->{$doneColumn}, bcmul(self::net($row), (string) $sign, 6), 6);
+                $most = self::net($source);
+                if ($sign > 0 && bccomp($done, $most, 6) > 0) {
                     throw ValidationException::withMessages(['items' => __('Row :n: :item would be more than the :qty on the order or delivery (:done already done).', [
-                        'n' => $row->idx, 'item' => $row->item_name, 'qty' => rtrim(rtrim((string) $source->qty, '0'), '.'), 'done' => rtrim(rtrim((string) $source->{$doneColumn}, '0'), '.') ?: '0',
+                        'n' => $row->idx, 'item' => $row->item_name, 'qty' => rtrim(rtrim($most, '0'), '.') ?: '0', 'done' => rtrim(rtrim((string) $source->{$doneColumn}, '0'), '.') ?: '0',
                     ])]);
                 }
                 // A closed order keeps only the invoicing of what was delivered.
@@ -304,13 +336,16 @@ class SellingChain
             return;
         }
 
-        $billed = $percent('billed_qty', false);
         if ($type === 'delivery_note') {
-            DB::table('delivery_notes')->where('id', $id)->update(['per_billed' => $billed, 'status' => bccomp($billed, '100', 3) >= 0 ? 'Completed' : 'To Bill']);
+            $sum = fn (callable $of) => $rows->reduce(fn (string $s, $r) => bcadd($s, $of($r), 6), '0');
+            [$taken, $left] = [$sum(self::net(...)), $sum(self::toInvoice(...))];
+            $billed = bccomp($left, '0', 6) <= 0 ? '100' : bcdiv(bcmul(bcsub($taken, $left, 6), '100', 6), $taken, 3);
+            DB::table('delivery_notes')->where(['id' => $id, 'docstatus' => 1])->update(['per_billed' => $billed, 'status' => bccomp($left, '0', 6) <= 0 ? 'Completed' : 'To Bill']);
 
             return;
         }
 
+        $billed = $percent('billed_qty', false);
         $delivered = $percent('delivered_qty', true);
         $status = match (true) {
             bccomp($delivered, '100', 3) >= 0 && bccomp($billed, '100', 3) >= 0 => 'Completed',
@@ -321,6 +356,9 @@ class SellingChain
         // A closed order stays closed until someone opens it again.
         $closed = DB::table('sales_orders')->where('id', $id)->value('status') === 'Closed';
         DB::table('sales_orders')->where('id', $id)->update(['per_delivered' => $delivered, 'per_billed' => $billed] + ($closed ? [] : ['status' => $status]));
+        // What is invoiced on the order itself is no longer left on its deliveries.
+        DB::table('delivery_note_items')->join('delivery_notes', 'delivery_notes.id', '=', 'delivery_note_items.parent_id')->where('delivery_notes.docstatus', 1)
+            ->whereIn('so_detail_id', $rows->pluck('id'))->distinct()->pluck('delivery_notes.id')->each(fn ($note) => $this->refresh('delivery_note', (int) $note));
     }
 
     public static function company(Document $document): Company

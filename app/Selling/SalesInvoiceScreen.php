@@ -78,6 +78,33 @@ final class SalesInvoiceScreen
             ->map(fn ($v) => ['id' => (int) $v->id, 'name' => $names[(int) $v->id] ?? $v->warehouse_name, 'rep' => $v->sales_rep, 'company' => (int) $v->company_id])->all();
     }
 
+    /**
+     * The warehouses this user can take goods from or put them in.
+     *
+     * @return list<array{id: int, name: string, company: int}>
+     */
+    public function warehouses(User $user): array
+    {
+        $names = DataTranslations::map('warehouse', 'warehouse_name');
+
+        return DB::table('warehouses')->where(['is_group' => false, 'is_transit' => false, 'is_damaged' => false, 'is_enabled' => true])
+            ->when($this->allowed($user, 'company') !== null, fn ($q) => $q->whereIn('company_id', $this->allowed($user, 'company')))
+            ->when($this->allowed($user, 'warehouse') !== null, fn ($q) => $q->whereIn('id', $this->allowed($user, 'warehouse')))
+            ->orderBy('id')->get(['id', 'warehouse_name', 'company_id'])
+            ->map(fn ($w) => ['id' => (int) $w->id, 'name' => $names[(int) $w->id] ?? $w->warehouse_name, 'company' => (int) $w->company_id])->all();
+    }
+
+    /**
+     * What each item has in a warehouse, in its stock unit.
+     *
+     * @param  list<array{0: int, 1: int}>  $wanted  item and warehouse
+     * @return array<string, string> "item-warehouse" => quantity
+     */
+    public function inStock(Company $company, array $wanted): array
+    {
+        return $this->stock($company, $wanted);
+    }
+
     /** What follows the values on the form, as SalesInvoiceController::prepare left them. */
     public function info(array $data, User $user, ?Document $document): array
     {
@@ -355,14 +382,11 @@ final class SalesInvoiceScreen
      */
     private function entries(Company $company, array $data, Collection $rows, User $user, ?Document $posted): ?array
     {
-        $ledger = ReportRegistry::find('general-ledger');
-        if (! $ledger || ! ReportRegistry::canOpen($user, $ledger)) {
+        if (! self::seesBooks($user)) {
             return null;
         }
         if ($posted) {
-            $lines = DB::table('gl_entries')->where(['voucher_type' => 'sales_invoice', 'voucher_id' => $posted->getKey(), 'is_cancelled' => false])->orderBy('id')->get(['account_id', 'debit', 'credit'])->map(fn ($l) => (array) $l)->all();
-
-            return ['rows' => self::byAccount($lines), 'posted' => true];
+            return self::posted('sales_invoice', (int) $posted->getKey());
         }
         if (bccomp((string) ($data['grand_total'] ?? '0') ?: '0', '0', 3) <= 0 && $rows->isEmpty()) {
             return ['rows' => [], 'posted' => false];
@@ -388,8 +412,23 @@ final class SalesInvoiceScreen
         return ['rows' => self::byAccount([...$lines, ...(empty($data['update_stock']) ? [] : $this->costLines($company, $rows))]), 'posted' => false];
     }
 
+    /** Entries show what goods cost, so they are for those who may open the General Ledger. */
+    public static function seesBooks(User $user): bool
+    {
+        $ledger = ReportRegistry::find('general-ledger');
+
+        return $ledger && ReportRegistry::canOpen($user, $ledger);
+    }
+
+    /** @return array{rows: list<array{account: string, debit: string, credit: string}>, posted: bool} what a document posted */
+    public static function posted(string $type, int $id): array
+    {
+        return ['rows' => self::byAccount(DB::table('gl_entries')->where(['voucher_type' => $type, 'voucher_id' => $id, 'is_cancelled' => false])->orderBy('id')->get(['account_id', 'debit', 'credit'])
+            ->map(fn ($l) => (array) $l)->all()), 'posted' => true];
+    }
+
     /** What the goods cost, at their cost in stock today (StockOut posts it exactly on submit). */
-    private function costLines(Company $company, Collection $rows): array
+    public function costLines(Company $company, Collection $rows): array
     {
         $moves = $rows->filter(fn ($row) => filled($row->item_id ?? null) && filled($row->warehouse_id ?? null))->flatMap(function (object $row) {
             $parts = Bundles::parts((int) $row->item_id);
