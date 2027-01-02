@@ -24,6 +24,9 @@ use Throwable;
  */
 class TenantUpdater
 {
+    /** Not paused, nothing to move to. */
+    private const DONE = ['updating_since' => null, 'update_target' => null, 'update_by' => null, 'update_step' => null, 'update_step_at' => null];
+
     public function __construct(private readonly Backups $backups, private readonly Releases $releases, private readonly HealthCheck $health) {}
 
     public function update(Tenant $tenant, Release $release, ?string $by = null): bool
@@ -34,7 +37,7 @@ class TenantUpdater
         }
 
         $from = $tenant->app_version;
-        $tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => $release->version]);
+        $tenant->update(['updating_since' => now()->toIso8601String(), 'update_target' => $release->version, 'update_step' => UpdateProgress::BACKUP, 'update_step_at' => now()->toIso8601String()]);
 
         try {
             try {
@@ -49,9 +52,11 @@ class TenantUpdater
                 $this->migrate($tenant);
                 $tenant->update(['app_version' => $release->version, 'app_version_at' => now()->toIso8601String()]);
                 $this->releases->writeMap();
+                UpdateProgress::at($tenant, UpdateProgress::CHECK);
                 $this->health->check($tenant);
             } catch (Throwable $e) {
                 try {
+                    UpdateProgress::at($tenant, UpdateProgress::RESTORING);
                     $this->backups->restore($tenant, $backup);
                 } catch (Throwable $restore) {
                     report($restore); // the tenant stays paused (without a target, so it isn't retried): the team restores it by hand
@@ -68,7 +73,7 @@ class TenantUpdater
                 return false;
             }
 
-            $tenant->update(['updating_since' => null, 'update_target' => null, 'update_by' => null]);
+            $tenant->update(self::DONE);
             $this->tell($tenant, Notice::success(__('Zanix was updated to :version.', ['version' => $release->version]))
                 ->body(__('See what is new in the release notes.')));
 
@@ -80,8 +85,9 @@ class TenantUpdater
 
     private function migrate(Tenant $tenant): void
     {
-        foreach ([['tenants:migrate', ['--tenants' => [$tenant->id], '--force' => true]], ['zanix:metadata:sync', ['--tenant' => [$tenant->id]]],
-            ['zanix:accounting:setup', ['--tenant' => [$tenant->id]]]] as [$command, $options]) {
+        foreach ([['tenants:migrate', ['--tenants' => [$tenant->id], '--force' => true], UpdateProgress::DATA], ['zanix:metadata:sync', ['--tenant' => [$tenant->id]], UpdateProgress::SETUP],
+            ['zanix:accounting:setup', ['--tenant' => [$tenant->id]], null]] as [$command, $options, $step]) {
+            $step && UpdateProgress::at($tenant, $step);
             if (Artisan::call($command, $options) !== 0) {
                 throw new RuntimeException($command.' failed: '.trim(Artisan::output()));
             }
@@ -95,7 +101,7 @@ class TenantUpdater
         $reference = ErrorReference::current();
         Log::error('Tenant update failed', ['reference' => $reference, 'tenant' => $tenant->id, 'release' => $release->version, 'restored' => $restored, 'exception' => $e]);
         $stuck = ! $restored && $from !== null;
-        $tenant->update($stuck ? ['update_target' => null, 'update_by' => null] : ['updating_since' => null, 'update_target' => null, 'update_by' => null]);
+        $tenant->update($stuck ? ['update_target' => null, 'update_by' => null] : self::DONE);
 
         $this->tell($tenant, Notice::danger(__('The update to :version did not finish.', ['version' => $release->version]))->persistent()
             ->body($stuck ? __('Zanix\'s team has been told and is restoring your data now. Reference: :ref.', ['ref' => $reference])

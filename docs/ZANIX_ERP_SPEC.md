@@ -144,6 +144,7 @@ Channels: **in-app notifications, email, Telegram, WhatsApp (manual, see below).
 4. The tenant is briefly paused, its **migrations run**, and it switches to the new version. Other tenants are not affected.
 5. A **health check** runs. If anything fails, it **auto-restores the backup and rolls back** to the old version.
 6. **Mandatory updates auto-apply after a deadline** Aga sets.
+7. While it runs, everyone in the company sees a **progress bar** with the steps (getting ready, backup, data, what is new, the check); the page opens Zanix by itself when it is done (Aga, 2027-01-02).
 
 **Migration safety rule:** migrations are **additive and safe**. A release never deletes or renames existing columns/tables/data in the same step as introducing the replacement (expand, then contract in a later release).
 
