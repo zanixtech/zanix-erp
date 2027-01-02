@@ -96,6 +96,7 @@ final class SalesInvoiceScreen
             'dueDate' => filled($data['due_date'] ?? null) ? Carbon::parse($data['due_date'])->toDateString() : null,
             'totals' => $shared['totals'] + ['paid' => $paid, 'left' => $left, 'leftBase' => bcadd(bcmul($left, $rate, 9), '0.0005', 3)],
             'method' => $this->usualMethod($company, $data),
+            'deposit' => $this->deposit($data, $rows, $submitted),
             'schedule' => collect($data['payment_schedule'] ?? [])->map(fn ($p) => ['due_date' => Carbon::parse($p['due_date'])->toDateString(), 'amount' => self::plain((string) $p['payment_amount']),
                 'outstanding' => self::plain((string) $p['outstanding'])])->values()->all(),
             'points' => $this->points($data, $rate),
@@ -124,7 +125,8 @@ final class SalesInvoiceScreen
         return [
             'currency' => (int) ($data['currency_id'] ?? $company->default_currency_id),
             'baseCurrency' => (int) $company->default_currency_id,
-            'rate' => self::plain($rate),
+            // 0 while there is none yet: the amounts typed wait for it.
+            'rate' => Decimal::is($data['conversion_rate'] ?? null) ? self::plain($rate) : '0',
             'priceList' => self::name('price_lists', 'price_list_name', $data['price_list_id'] ?? null),
             'warehouse' => self::name('warehouses', 'warehouse_name', $data['set_warehouse_id'] ?? null),
             'costCenter' => self::name('cost_centers', 'cost_center_name', $data['cost_center_id'] ?? null),
@@ -278,8 +280,33 @@ final class SalesInvoiceScreen
         return $off && Decimal::is($row->price_list_rate ?? null) ? (string) $row->price_list_rate : (string) $row->rate;
     }
 
+    /** The deposit paid on the orders it is for: what comes off, or that it can't because the exchange rate is another. */
+    private function deposit(array $data, Collection $rows, bool $submitted): ?array
+    {
+        $amount = (string) ($data['deposit_amount'] ?? '0') ?: '0';
+        $deposits = $submitted ? ['list' => [], 'otherRate' => null] : app(Deposits::class)->forInvoice($data, $rows);
+
+        return bccomp($amount, '0', 3) > 0 || $deposits['otherRate'] ? ['amount' => self::plain($amount), 'orders' => array_column($deposits['list'], 'order'), 'otherRate' => $deposits['otherRate']] : null;
+    }
+
+    /**
+     * The first thing that is lacking, or null: in its warehouse, or in all of them where none is chosen yet.
+     *
+     * @param  Collection<int, object>  $wanted  item_id, item_name, warehouse_id and stock_qty, what is needed of it
+     */
+    public function shortOf(Company $company, Collection $wanted): ?string
+    {
+        $wanted = $wanted->filter(fn ($w) => bccomp((string) $w->stock_qty, '0', 6) > 0);
+        [$placed, $open] = $wanted->partition(fn ($w) => filled($w->warehouse_id));
+        $stock = $this->stock($company, $placed->map(fn ($w) => [(int) $w->item_id, (int) $w->warehouse_id])->values()->all())
+            + $this->stockEverywhere($company, $open->map(fn ($w) => (int) $w->item_id)->values()->all());
+
+        return $wanted->groupBy(fn ($w) => $w->item_id.'-'.(int) $w->warehouse_id)
+            ->first(fn (Collection $of, string $key) => bccomp($of->reduce(fn (string $s, $w) => bcadd($s, (string) $w->stock_qty, 6), '0'), $stock[$key] ?? '0', 6) > 0)?->first()->item_name;
+    }
+
     /** The payment method to start with in the invoice's currency: the territory's, when it has one. */
-    private function usualMethod(Company $company, array $data): ?int
+    public function usualMethod(Company $company, array $data): ?int
     {
         $territory = filled($data['territory_id'] ?? null) ? PartyAccounts::territory($company->id, (int) $data['territory_id']) : null;
 

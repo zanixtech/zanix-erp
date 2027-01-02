@@ -124,6 +124,14 @@
             @if ($nonZero('loyalty_amount'))
                 <tr><td>{{ $labels['loyalty_amount'] }}</td><td class="zx-amount">−{{ $doc['loyalty_amount'] }}</td></tr>
             @endif
+            @if ($nonZero('deposit_amount'))
+                <tr><td>{{ __('Deposit paid') }}</td><td class="zx-amount">−{{ $doc['deposit_amount'] }}</td></tr>
+            @endif
+            {{-- An order's deposit: the customer's receipt for it, and what the rest will be. --}}
+            @if (isset($raw['deliver_in']) && $nonZero('paid_now_amount') && ! ($doc['is_draft'] ?? false) && ! ($doc['is_cancelled'] ?? false))
+                <tr><td>{{ __('Deposit paid') }}</td><td class="zx-amount">−{{ $doc['paid_now_amount'] }}</td></tr>
+                <tr class="zx-due"><td>{{ __('Left to pay') }}</td><td class="zx-amount">{{ $currency['code'] }} {{ \App\Printing\Money::exact(bcsub((string) $raw['grand_total'], (string) $raw['paid_now_amount'], 3), (int) ($currency['digits'] ?? 0)) }}</td></tr>
+            @endif
             @if (isset($raw['outstanding_amount']) && ! ($doc['is_draft'] ?? false) && ! ($doc['is_cancelled'] ?? false))
                 @if ($nonZero('outstanding_amount'))
                     @if ($raw['outstanding_amount'] !== $raw['grand_total'])

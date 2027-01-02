@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Notices\Notice;
 use App\Printing\Money;
 use App\Selling\Approvals;
+use App\Selling\Deposits;
 use App\Selling\Loyalty;
 use App\Selling\Referrals;
 use App\Selling\SalesInvoiceScreen;
@@ -45,8 +46,11 @@ class SalesInvoiceController extends InvoiceController
         }
         $approving = filled($data['approval_pin'] ?? null);
         $data = parent::prepare($this->whenTheRestIsDue($data));
+        // Goods given free on the order, invoiced with it.
+        $ordered = array_filter(array_column($data['items'] ?? [], 'so_detail_id'));
+        $givenFree = $ordered ? DB::table('sales_order_items')->whereIn('id', $ordered)->where('is_given_free', true)->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
         foreach ($data['items'] ?? [] as $i => $row) {
-            if (! empty($row['is_given_free']) && filled($data['free_goods_account_id'] ?? null)) {
+            if ((! empty($row['is_given_free']) || in_array((int) ($row['so_detail_id'] ?? 0), $givenFree, true)) && filled($data['free_goods_account_id'] ?? null)) {
                 $data['items'][$i]['expense_account_id'] = (int) $data['free_goods_account_id'];
             }
         }
@@ -66,6 +70,10 @@ class SalesInvoiceController extends InvoiceController
         $program = $loyalty->program(filled($data['customer_id'] ?? null) ? (int) $data['customer_id'] : null);
         $data['loyalty_balance'] = $program ? $loyalty->balance((int) $data['customer_id'], Carbon::parse($data['posting_date'] ?? now())->toDateString()) : null;
         $data['loyalty_amount'] = $program && (int) ($data['redeem_points'] ?? 0) > 0 ? bcmul((string) (int) $data['redeem_points'], (string) $program->point_value, 3) : '0.000';
+
+        // A deposit paid on the order comes off its invoice (Aga, 2027-01-02).
+        $asked = bcsub(bcsub((string) ($data['grand_total'] ?? '0') ?: '0', (string) $data['loyalty_amount'], 3), (string) ($data['withholding_amount'] ?? '0') ?: '0', 3);
+        $data['deposit_amount'] = Deposits::amount(app(Deposits::class)->forInvoice($data, $data['items'] ?? []), $asked);
 
         $data['total_commission'] = $person && Decimal::is($data['commission_rate'] ?? null)
             ? bcadd(bcdiv(bcmul(bcmul((string) ($data['net_total'] ?? '0'), (string) ($data['conversion_rate'] ?: '1'), 9), (string) $data['commission_rate'], 9), '100', 9), '0.0005', 3)
@@ -132,6 +140,10 @@ class SalesInvoiceController extends InvoiceController
             $errors['commission_rate'] = __('The commission is a percentage from 0 to 100.');
         }
 
+        if (bccomp((string) ($data['deposit_amount'] ?? '0'), '0', 3) > 0 && filled($data['paid_now_amount'] ?? null) && bccomp($left = self::paidNow($data)[1], '0', 3) < 0) {
+            $errors['paid_now_amount'] = __('The deposit already pays part of this invoice, so :more is too much. Lower the amount paid now.', ['more' => ltrim($left, '-')]);
+        }
+
         return $errors + $this->referralErrors($data, $existing?->getKey()) + parent::documentErrors($data, $existing) + $this->plannedErrors($data) + SellingChain::linkErrors($data, [
             'so_detail_id' => ['sales_order_items', 'sales_orders'], 'dn_detail_id' => ['delivery_note_items', 'delivery_notes'], 'quotation_detail_id' => ['quotation_items', 'quotations'],
         ]);
@@ -141,7 +153,7 @@ class SalesInvoiceController extends InvoiceController
     public static function paidNow(array $data): array
     {
         $number = fn (string $name) => Decimal::is($data[$name] ?? null) ? (string) $data[$name] : '0';
-        $owed = bcsub($number('grand_total'), $number('loyalty_amount'), 3);
+        $owed = bcsub(bcsub($number('grand_total'), $number('loyalty_amount'), 3), $number('deposit_amount'), 3);
         $paid = match (true) {
             blank($data['paid_now_method_id'] ?? null) => '0.000',
             filled($data['paid_now_amount'] ?? null) => bcadd($number('paid_now_amount'), '0', 3),
@@ -259,6 +271,7 @@ class SalesInvoiceController extends InvoiceController
     protected function afterPosting(Document $invoice): void
     {
         app(Loyalty::class)->onInvoiceSubmit($invoice);
+        app(Deposits::class)->useOn($invoice);
     }
 
     public function beforeCancel(Document $document): void

@@ -217,7 +217,7 @@ class SalesInvoiceScreenTest extends MetadataTestCase
         $this->assertSame('sales_invoice', $screen['name']);
         $this->assertContains($this->cash, array_column($screen['methods'], 'id'));
         $this->assertSame((int) $this->company->default_currency_id, $screen['currencies'][0]['id'], 'The company\'s currency first');
-        $this->assertNull($this->get('http://acme.zanix.test/next/d/sales_order/new')->assertOk()->inertiaProps('screen'));
+        $this->assertNull($this->get('http://acme.zanix.test/next/d/purchase_order/new')->assertOk()->inertiaProps('screen'));
     }
 
     public function test_my_form_hides_columns_and_sets_what_an_invoice_starts_with(): void
@@ -236,7 +236,7 @@ class SalesInvoiceScreenTest extends MetadataTestCase
         $this->assertSame(['In 30 days', (string) $this->cash], [$page->inertiaProps('values.pay_rest'), (string) $page->inertiaProps('values.paid_now_method_id')]);
         $this->assertContains('items.free_qty', app(UserFormPreferences::class)->hiddenFields($this->admin, DocType::named('sales_invoice')));
 
-        $this->get('http://acme.zanix.test/next/d/sales_order/my-form')->assertNotFound();
+        $this->get('http://acme.zanix.test/next/d/purchase_order/my-form')->assertNotFound();
     }
 
     public function test_an_invoice_says_which_van_delivers_without_moving_its_stock(): void

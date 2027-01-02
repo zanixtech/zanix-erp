@@ -2,8 +2,19 @@
 
 namespace App\Selling\Controllers;
 
+use App\Audit\Activity;
+use App\Audit\AuditTrail;
+use App\Inventory\Bundles;
+use App\Metadata\DataTranslations;
+use App\Metadata\DocumentService;
+use App\Metadata\FieldDefaults;
+use App\Models\DocType;
 use App\Models\Document;
+use App\Models\User;
+use App\Permissions\Permissions;
+use App\Selling\PartyAccounts;
 use App\Selling\Referrals;
+use App\Selling\SellingChain;
 use App\Support\Decimal;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -134,6 +145,75 @@ trait SellsGoods
         $data['referral_discount'] = app(Referrals::class)->discount($referral, bcsub($gross, $discount, 3), (string) ($data['conversion_rate'] ?? '1'));
 
         return [$data, bcadd($discount, $data['referral_discount'], 3)];
+    }
+
+    /**
+     * The warehouse for the next document, asked only when nothing else says it.
+     *
+     * @return array<string, int> its set_warehouse_id, or nothing
+     */
+    protected function leavesFrom(Document $document, User $user, mixed $warehouse): array
+    {
+        $ids = array_column($this->warehousesToAsk($document, $user), 'id');
+        if ($ids === []) {
+            return [];
+        }
+        if (! in_array((int) $warehouse, $ids, true)) {
+            if (count($ids) > 1) {
+                throw ValidationException::withMessages(['data.warehouse' => __('Choose the warehouse the goods leave from.')]);
+            }
+            $warehouse = $ids[0];
+        }
+
+        return ['set_warehouse_id' => (int) $warehouse];
+    }
+
+    /**
+     * The warehouses the next step of this document can take the goods from, this user's usual one first; none when it isn't
+     * asked: its own warehouse, the territory or every item says where they are.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function warehousesToAsk(Document $document, User $user): array
+    {
+        $company = SellingChain::company($document);
+        if (PartyAccounts::territory((int) $company->id, $document->territory_id ? (int) $document->territory_id : null)?->warehouse_id) {
+            return [];
+        }
+        $items = app(DocumentService::class)->rows($document, 'items')->filter(fn ($r) => blank($r->getAttribute('warehouse_id')))->pluck('item_id')->unique();
+        $known = DB::table('item_defaults')->where(['parent_type' => 'item', 'company_id' => $company->id])->whereIn('parent_id', $items)->whereNotNull('default_warehouse_id')->pluck('parent_id')->all();
+        $stocked = DB::table('items')->whereIn('id', $items)->pluck('is_stock_item', 'id');
+        if ($items->every(fn ($id) => in_array($id, $known) || (! $stocked[$id] && ! Bundles::is((int) $id)))) {
+            return [];
+        }
+        $type = DocType::named('warehouse');
+        $allowed = app(Permissions::class)->allowedIds($user, $type);
+        $usual = (int) (app(FieldDefaults::class)->for(DocType::named('sales_invoice'), $user, $company)['set_warehouse_id'] ?? 0);
+        $names = DataTranslations::map('warehouse', 'warehouse_name');
+
+        return DB::table('warehouses')->where(['company_id' => $company->id, 'is_group' => false, 'is_damaged' => false, 'is_transit' => false, 'is_enabled' => true])
+            ->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('warehouse_name')->get(['id', 'warehouse_name'])
+            ->map(fn ($w) => ['id' => (int) $w->id, 'name' => $names[(int) $w->id] ?? $w->warehouse_name])->sortBy(fn (array $w) => $w['id'] === $usual ? 0 : 1)->values()->all();
+    }
+
+    /** Changes what may still change on a submitted document, and its history says who changed it. */
+    protected function writeSubmitted(Document $document, User $user, array $values, string $changedMeanwhile): Document
+    {
+        $table = DB::table($document->getTable());
+        // Two people answering at once: the second one finds it answered.
+        $now = (clone $table)->where('id', $document->getKey())->lockForUpdate()->first(['status', 'docstatus']);
+        if ((int) $now->docstatus !== 1 || $now->status !== $document->status) {
+            throw ValidationException::withMessages(['status' => $changedMeanwhile]);
+        }
+        $before = $document->attributesToArray();
+        (clone $table)->where('id', $document->getKey())->update($values + ['updated_at' => now()]);
+        $document->refresh();
+        $audit = app(AuditTrail::class);
+        if ($changes = $audit->diff($document->docType(), $before, $document->attributesToArray())) {
+            $audit->record($document, Activity::Updated, $user, $changes);
+        }
+
+        return $document;
     }
 
     /** @param  int|null  $invoiceId  the invoice itself, whose own use of the code doesn't count */

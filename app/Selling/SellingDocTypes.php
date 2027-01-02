@@ -385,6 +385,7 @@ final class SellingDocTypes
                     Field::make('paid_now_amount', FieldType::Currency, 'Amount Paid Now')->description($kind === 'sales'
                         ? 'Empty: the whole invoice. Less: the rest stays owed. An amount with "Paid With" empty: paid to the territory\'s cash payment method.'
                         : 'Empty: the whole invoice. Less: the rest stays owed.'),
+                    $kind === 'sales' ? Field::make('deposit_amount', FieldType::Currency, 'Deposit Taken Off')->readOnly()->description('From the deposit the customer paid on the order this invoice is for.') : null,
                     Field::section('schedule_section', 'Payment Schedule'),
                     ...($kind === 'sales' ? [
                         Field::select('pay_rest', SalesInvoiceController::PAY_REST, 'When the Rest Is Due')
@@ -715,7 +716,8 @@ final class SellingDocTypes
                     ->description('Stays as the customer\'s (or supplier\'s) credit. Use it on invoices later with "Allocate credit to invoices".'),
                 Field::make('exchange_difference', FieldType::Currency, 'Exchange Difference')->readOnly(),
                 Field::make('total_fees', FieldType::Currency, 'Transfer Fees')->readOnly(),
-                Field::data('paid_with', 'Made From Invoice')->readOnly()->description('Made by "Paid Now" on this invoice; cancelling the invoice cancels it.'),
+                Field::data('paid_with', 'Made From')->readOnly()->description('Made by "Paid Now" on this invoice, or by the deposit of this order; cancelling that cancels this.'),
+                Field::make('refund_of_id', FieldType::Int, 'Gives Back Payment')->hidden(),
                 Field::make('remarks', FieldType::Text, 'Remarks'),
             ]));
 
@@ -733,7 +735,7 @@ final class SellingDocTypes
                     Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->inListView()->description('An amount off the row\'s total. Use this or the percentage.'),
                     Field::make('rate', FieldType::Currency, 'Rate')->inListView(),
                     Field::make('amount', FieldType::Currency, 'Amount')->readOnly()->inListView(),
-                    ...($name === 'quotation' ? [
+                    ...($name !== 'delivery_note' ? [
                         Field::make('free_qty', FieldType::Float, 'Free Quantity')->description('Given free on top of the quantity sold: it isn\'t charged.'),
                         Field::link('free_uom_id', 'uom', 'Unit of the Free Quantity')->description('Empty: the line\'s unit.'),
                         Field::make('is_given_free', FieldType::Check, 'Made From a Free Quantity')->readOnly()->hidden(),
@@ -774,7 +776,10 @@ final class SellingDocTypes
                         Field::select('valid_for', QuotationController::VALID_FOR, 'Good For')->length(20)->description('How long the offer is good for, from its date.'),
                         Field::make('valid_till', FieldType::Date, 'Valid Till')->inListView(),
                     ] : []),
-                    $name === 'sales_order' ? Field::make('delivery_date', FieldType::Date, 'Delivery Date')->inListView()->inFilter() : null,
+                    ...($name === 'sales_order' ? [
+                        Field::select('deliver_in', SalesOrderController::DELIVER_IN, 'Deliver In')->length(20)->description('When the customer wants the goods, from the order\'s date.'),
+                        Field::make('delivery_date', FieldType::Date, 'Delivery Date')->inListView()->inFilter(),
+                    ] : []),
                     Field::link('company_id', 'company', 'Company')->required()->inFilter(),
                     Field::link('territory_id', 'territory', 'Territory')->inFilter()->fetchFrom('customer_id.territory_id')->readOnly()->description('The customer\'s territory.'),
                     Field::column('column_break_1'),
@@ -788,8 +793,9 @@ final class SellingDocTypes
                     Field::make('total', FieldType::Currency, 'Total')->readOnly(),
                     Field::make('additional_discount_percentage', FieldType::Float, 'Discount (%)')->description('Off the whole document, before taxes. Empty: the territory\'s usual discount.'),
                     Field::make('discount_amount', FieldType::Currency, 'Discount Amount')->description('Instead of a %: an amount off the whole document.'),
-                    ...($name === 'quotation' ? [
-                        Field::data('referral_code', 'Referral Code')->description('A code the customer gave (from a person, partner or campaign). Its discount comes off the whole quotation.'),
+                    ...($name !== 'delivery_note' ? [
+                        Field::data('referral_code', 'Referral Code')->description($name === 'quotation' ? 'A code the customer gave (from a person, partner or campaign). Its discount comes off the whole quotation.'
+                            : 'A code the customer gave (from a person, partner or campaign). Its discount comes off the whole order.'),
                         Field::link('referral_code_id', 'referral_code', 'Referral')->readOnly()->hidden(),
                         Field::make('referral_discount', FieldType::Currency, 'Referral Discount')->readOnly(),
                     ] : []),
@@ -803,8 +809,8 @@ final class SellingDocTypes
                     Field::data('status')->length(30)->readOnly()->inListView()->inFilter(),
                     ...($name === 'quotation' ? [
                         Field::select('refused_reason', QuotationController::REASONS, 'Why They Refused')->length(60)->readOnly()->inFilter(),
-                        Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->description('Empty: the customer\'s usual salesperson.'),
                     ] : []),
+                    $name !== 'delivery_note' ? Field::link('sales_person_id', 'sales_person', 'Sales Person')->inFilter()->description('Empty: the customer\'s usual salesperson.') : null,
                     $name === 'sales_order' ? Field::make('per_delivered', FieldType::Float, 'Delivered (%)')->readOnly()->inListView() : null,
                     $name !== 'quotation' ? Field::make('per_billed', FieldType::Float, 'Billed (%)')->readOnly()->inListView() : null,
                     Field::make('base_grand_total', FieldType::Currency, 'Grand Total (Company Currency)')->readOnly(),
@@ -813,6 +819,14 @@ final class SellingDocTypes
                         ->description('Set from the Print dialog. When ticked, each line gets a small picture of its item on the print.'),
                     Field::make('remarks', FieldType::Text, 'Remarks'),
                     Field::link('cost_center_id', 'cost_center', 'Cost Center')->linkFilters(['is_group' => false, 'company_id' => '$company_id']),
+                    ...($name === 'sales_order' ? [
+                        Field::section('deposit_section', 'Order Deposit'),
+                        Field::link('paid_now_method_id', 'payment_method', 'Deposit Paid With')->linkFilters(['company_id' => '$company_id', 'is_enabled' => true])
+                            ->description('How the customer paid the deposit. It is recorded when you submit the order.'),
+                        Field::make('paid_now_amount', FieldType::Currency, 'Deposit Amount')->description('Part of the price, paid before the goods arrive. It stays as the customer\'s credit and comes off the order\'s invoice.'),
+                        Field::select('closed_reason', SalesOrderController::REASONS, 'Why It Was Closed')->length(60)->readOnly()->inFilter(),
+                        Field::data('closed_deposit', 'Deposit When Closed')->length(20)->readOnly()->hidden(),
+                    ] : []),
                     // A discount over the role's limit (and, on an order, a sale over the credit limit) needs a manager (spec §6.3).
                     ...($name !== 'delivery_note' ? [
                         Field::section('approval_section', 'Manager Approval'),
@@ -822,7 +836,7 @@ final class SellingDocTypes
                                 : 'When a discount is above your limit, a manager types their approval PIN here.'),
                         Field::data('approved_by', 'Approved By')->readOnly(),
                         Field::make('approved_by_id', FieldType::Int, 'Approved By (User)')->readOnly()->hidden(),
-                        $name === 'quotation' ? Field::data('approved_for', 'Approved For')->length(64)->readOnly()->hidden() : null,
+                        Field::data('approved_for', 'Approved For')->length(64)->readOnly()->hidden(),
                     ] : []),
                 ]))));
         }
@@ -1045,7 +1059,7 @@ final class SellingDocTypes
             Field::section('details_section', 'Invoice Details'),
             'company_id', 'posting_date', 'column_break_1', 'customer_id', 'due_date', Field::column('column_break_3'),
             'territory_id', 'set_warehouse_id', Field::column('column_break_4'), 'sales_person_id', 'price_list_id',
-            Field::section('stock_payment_section', ''), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_account_id', Field::column('column_break_22'), 'paid_now_amount',
+            Field::section('stock_payment_section', ''), 'update_stock', Field::column('column_break_5'), 'paid_now_method_id', Field::column('column_break_6'), 'paid_now_account_id', Field::column('column_break_22'), 'paid_now_amount', 'deposit_amount',
             'items_section', 'items',
             'totals_section', 'total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id',
             'column_break_2', 'net_total', 'total_taxes', 'grand_total', Field::column('column_break_9'), 'outstanding_amount',

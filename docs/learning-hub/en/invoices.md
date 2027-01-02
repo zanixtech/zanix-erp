@@ -127,9 +127,9 @@ You can sell in one step (an invoice), or in the steps your business uses:
 
 **Quotation → Sales Order → Delivery Note → Sales Invoice**
 
-Each document is made from the one before with one click: **Make a sales order** or **Make the invoice** on a quotation the customer said yes to, **Make Delivery Note** or **Make Invoice** on a sales order, **Make Invoice** on a delivery note. The new document opens as a draft with everything copied (customer, prices, taxes) and only what is still left: a second delivery from an order offers what wasn't delivered yet. Change quantities for a partial delivery or invoice, but keep each line's item and unit.
+Each document is made from the one before with one click: **Make a sales order** or **Make the invoice** on a quotation the customer said yes to, **Deliver it** or **Make the invoice** on a sales order, **Make Invoice** on a delivery note. The new document opens as a draft with everything copied (customer, prices, taxes) and only what is still left: a second delivery from an order offers what wasn't delivered yet. Change quantities for a partial delivery or invoice, but keep each line's item and unit.
 
-- A **Sales Order** shows its progress: **Delivered (%)** and **Billed (%)**, and a status: *To Deliver and Bill*, *To Deliver*, *To Bill* or *Completed* (for example "half delivered, not yet invoiced").
+- A **Sales Order** shows how much is delivered and invoiced, and what is still to deliver. See *Sales orders* below.
 - A **Delivery Note** takes the goods out of stock and posts their cost. The invoice made from it posts the sale and doesn't touch stock again. Its status is *To Bill* until it is fully invoiced.
 - A **Quotation** is done once an order or invoice is made from it (for example a contractor going straight from quotation to invoice).
 - You can't deliver or invoice more than was ordered, and an order or delivery that was already used can't be cancelled until the later documents are.
@@ -137,6 +137,33 @@ Each document is made from the one before with one click: **Make a sales order**
 **Uses Delivery Notes** (Setup → Company → Selling and Buying): switch it on when goods always leave stock with a delivery note (wholesalers). Then invoices made from orders don't move stock. Leave it off for shops, where the invoice takes the goods out of stock itself; an invoice that does so also counts as delivered on its order.
 
 Stock and accounting are always posted exactly once, whichever path you use.
+
+## Sales orders
+
+Write down what a customer wants before it leaves your stock: **Selling → Sales Orders → New order**.
+
+1. Choose the customer and **when they want it**: tomorrow, in 3 days, in 7 days, or on a date.
+2. Add the items. Each line says how much is in stock.
+3. **Are they paying a deposit?** Press **Yes**, type the amount and choose how they paid. It is recorded when you submit, and stays on the customer's account as credit. The order's invoice takes it off by itself.
+4. **Save**, then **Submit**. An order doesn't change stock.
+
+Open the order any time to see how far it is:
+
+- **Deliver it** makes a delivery note with what is still left. Lower the quantities to deliver a part now; **Deliver the rest** does the others later.
+- **Invoice what was delivered** makes one invoice for everything that left and isn't invoiced yet. **Make the invoice** invoices goods before they are delivered. If you don't use delivery notes, the invoice takes the goods out of stock.
+- **Change the order** makes a new draft to change, while nothing is delivered or invoiced. The old order is kept as cancelled.
+
+**The customer doesn't want the rest?** Press **Close the order**. What was delivered stays and can still be invoiced. If they paid a deposit, say what happens to what is left of it:
+
+- **Use it on the invoice** for the goods they already have;
+- **Keep it as credit** for their next order;
+- **Give it back**: a manager must approve it, and the payment to the customer is recorded.
+
+**Open it again** undoes the closing. A deposit that was given back stays given back.
+
+An invoice in another currency takes the deposit off only if it keeps the order's exchange rate. Otherwise the invoice tells you.
+
+The list shows which orders are **late**, and how much is still to deliver.
 
 ## Purchase Invoice
 

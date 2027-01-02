@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { CheckIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { Fragment, useEffect, useState } from 'react';
-import { type FormDesignProps, type Method, type Entries, newKey, CARD, TALL, CELL, WRONG, LINK, PLAIN, NumberBox, Labelled, Choices, Card, Fold, Fact, Figure, BarButton, IconButton, Money, Wrong, EntriesTable, ManagerApproval } from './DesignParts';
+import { type FormDesignProps, type Method, type Entries, newKey, CARD, TALL, CELL, WRONG, LINK, PLAIN, NumberBox, Labelled, Choices, Card, Fold, Fact, Figure, BarButton, IconButton, Money, Wrong, EntriesTable, ManagerApproval, methodsIn, sameMethod } from './DesignParts';
 import { CurrencyFields, DesignHead, ItemsCard, Owes, useSelling, useUnsaved, withoutFreeLines, type SellingInfo, type SellingScreen } from './SellingParts';
 import type { DocValue } from './DocInput';
 import type { Row, Values } from '../pages/Documents/Form';
@@ -28,6 +28,8 @@ export type InvoiceInfo = SellingInfo & {
     schedule?: { due_date: string; amount: string; outstanding: string }[];
     points?: { balance: number; worth: string; value: string; earns: number } | null;
     entries?: Entries | null;
+    /** From the order it is for; otherRate: an order whose deposit came in at another exchange rate. */
+    deposit?: { amount: string; orders: string[]; otherRate: string | null } | null;
 };
 
 /** A draft as this design edits it: without the free lines made again, and with older instalments as planned payments. */
@@ -49,7 +51,7 @@ export function opened(values: Values): Values {
 const PLACED = new Set(
     (
         'name customer_id posting_date due_date currency_id conversion_rate items total additional_discount_percentage discount_amount discount_account_id receivable_account_id net_total total_taxes grand_total ' +
-        'outstanding_amount status base_grand_total total_qty approval_pin approved_by pos_review pos_reviewed_by sales_person_id commission_rate total_commission loyalty_balance redeem_points loyalty_amount ' +
+        'outstanding_amount deposit_amount status base_grand_total total_qty approval_pin approved_by pos_review pos_reviewed_by sales_person_id commission_rate total_commission loyalty_balance redeem_points loyalty_amount ' +
         'loyalty_points referral_code referral_discount instalment_count down_payment instalment_start remind_customer paid_now_method_id paid_now_account_id paid_now_amount pay_rest planned_payments ' +
         'free_goods_account_id payment_schedule advances remarks cost_center_id territory_id set_warehouse_id delivery_van_id price_list_id'
     ).split(' '),
@@ -63,7 +65,7 @@ export default function SalesInvoice(props: Props) {
     const totals = info.totals;
     const planned = (values.planned_payments ?? []) as Row[];
     const s = useSelling(props, {
-        onCurrency: (to) => pays !== 'later' && s.set('paid_now_method_id', sameMethod(to)),
+        onCurrency: (to) => pays !== 'later' && s.set('paid_now_method_id', sameMethod(screen.methods, to, company, figure(value('paid_now_method_id')))),
         onRate: (into) => {
             if (!blank(value('paid_now_amount'))) set('paid_now_amount', into(value('paid_now_amount')));
             if (planned.length > 0) set('planned_payments', planned.map((p) => ({ ...p, payment_amount: into(p.payment_amount) })));
@@ -77,12 +79,7 @@ export default function SalesInvoice(props: Props) {
 
     // ---- Payment
     const company = figure(value('company_id'));
-    const methods = screen.methods.filter((m) => m.currency === currency && (!company || m.company === company));
-    const sameMethod = (to: number) => {
-        const there = screen.methods.filter((m) => m.currency === to && (!company || m.company === company));
-        const now = screen.methods.find((m) => m.id === figure(value('paid_now_method_id')));
-        return (there.find((m) => m.name === now?.name) ?? there[0])?.id ?? null;
-    };
+    const methods = methodsIn(screen.methods, currency, company);
     const pays = blank(value('paid_now_method_id')) && blank(value('paid_now_amount')) ? 'later' : blank(value('paid_now_amount')) ? 'all' : 'part';
     const noMethod = t('No payment method takes :currency. Add one under Accounting, Payment Methods.', { currency: cur.code });
     const usualMethod = () => figure(value('paid_now_method_id')) || (methods.find((m) => m.id === info.method) ?? methods[0])?.id || null;
@@ -235,6 +232,13 @@ export default function SalesInvoice(props: Props) {
                     </div>
                 )}
 
+                {info.deposit && editable && (
+                    <div className="rounded-[10px] bg-[#f6f5f4] px-4 py-2.5 text-[15px]">
+                        {info.deposit.otherRate
+                            ? t('The deposit of order :name was paid at another exchange rate. Use the rate of the order to take it off, or use it from the payment afterwards.', { name: info.deposit.otherRate })
+                            : t('The deposit paid on order :names takes :amount off.', { names: info.deposit.orders.join(', '), amount: `${cur.code} ${money(info.deposit.amount)}` })}
+                    </div>
+                )}
                 {editable ? (
                     <>
                         <Choices label={t('Are they paying now?')}>
@@ -260,7 +264,7 @@ export default function SalesInvoice(props: Props) {
                                 </div>
                             </div>
                         )}
-                        {pays !== 'all' && !(pays === 'part' && totals && left <= 0) && (
+                        {pays !== 'all' && !((pays === 'part' || figure(info.deposit?.amount) > 0) && totals && left <= 0) && (
                             <div className="flex flex-col gap-3">
                                 <Choices label={t(pays === 'part' ? 'When will they pay the rest?' : 'When will they pay?')}>
                                     {usualTerms && <Card on={rest === 'terms'} onClick={() => due('terms')} title={t('By their terms')} detail={usualTerms} />}
@@ -341,6 +345,11 @@ export default function SalesInvoice(props: Props) {
                 ) : (
                     <>
                         <div className="grid gap-4 sm:grid-cols-3">
+                            {figure(value('deposit_amount')) > 0 && (
+                                <Fact label={t('Deposit paid')}>
+                                    <Money code={cur.code} value={text('deposit_amount')} />
+                                </Fact>
+                            )}
                             <Fact label={t('Paid now')}>{figure(totals?.paid) > 0 ? <Money code={cur.code} value={totals!.paid} /> : t('Nothing')}</Fact>
                             {!blank(value('paid_now_method_id')) && <Fact label={t('Payment method')}>{props.linkLabel('paid_now_method_id', value('paid_now_method_id')) ?? text('paid_now_method_id')}</Fact>}
                             <Fact label={t('Due date')}>{info.dueDate ?? '—'}</Fact>
@@ -425,6 +434,7 @@ export default function SalesInvoice(props: Props) {
                 <span className="contents max-sm:hidden">
                     <Figure label={t('Discounts')}>{discounts > 0 ? `−${money(totals?.discounts)}` : '0'}</Figure>
                     {figure(info.points?.value) > 0 && <Figure label={t('Points')}>{money(info.points!.value)}</Figure>}
+                    {draft && figure(info.deposit?.amount) > 0 && <Figure label={t('Deposit paid')}>{money(info.deposit!.amount)}</Figure>}
                 </span>
                 <Figure label={draft ? t('Paid now') : t('Paid')}>{money(draft ? totals?.paid : rounded(Math.max(figure(total) - figure(value('outstanding_amount')), 0), 3))}</Figure>
                 <Figure label={t('Left to pay')}>{money(draft ? rounded(Math.max(left, 0), 3) : value('outstanding_amount'))}</Figure>

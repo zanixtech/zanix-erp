@@ -167,7 +167,7 @@ class Credits
     public function releaseInvoice(string $invoiceType, int $invoiceId): void
     {
         foreach (DB::table('credit_allocations')->where(['parent_type' => $invoiceType, 'parent_id' => $invoiceId])->get() as $allocation) {
-            DB::table($this->table($allocation->source_type))->where('id', $allocation->source_id)->decrement($this->usedColumn($allocation->source_type), $allocation->amount);
+            DB::table($this->table($allocation->source_type))->where('id', $allocation->source_id)->decrement($this->usedColumn($allocation->source_type), $allocation->source_amount ?? $allocation->amount);
             DB::table('credit_allocations')->where('id', $allocation->id)->delete();
         }
     }
