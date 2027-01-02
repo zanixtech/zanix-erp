@@ -36,8 +36,11 @@ final class SalesInvoiceList
 
     private const OWES = 'sales_invoices.docstatus = 1 and sales_invoices.outstanding_amount > 0';
 
-    /** The oldest payment not made yet; a sale in parts is late as soon as one part is. */
-    private const NEXT_DUE = "(select coalesce(min(s.due_date), sales_invoices.due_date) from payment_schedules s where s.parent_type = 'sales_invoice' and s.parent_id = sales_invoices.id and s.outstanding > 0)";
+    /**
+     * The oldest payment not made yet; a sale in parts is late as soon as one part is. Parts that don't add up to what
+     * is owed (imported invoices) are not used, and without a due date it is owed from its date: as on Home (HomeFigures).
+     */
+    private const NEXT_DUE = "coalesce((select min(s.due_date) from payment_schedules s where s.parent_type = 'sales_invoice' and s.parent_id = sales_invoices.id and s.outstanding > 0 having sum(s.outstanding) = sales_invoices.outstanding_amount), sales_invoices.due_date, sales_invoices.posting_date)";
 
     private const REVIEW = 'sales_invoices.docstatus = 1 and sales_invoices.pos_review is not null and sales_invoices.pos_reviewed_at is null';
 
@@ -190,11 +193,17 @@ final class SalesInvoiceList
     private function detailed(Builder $query): Builder
     {
         return (clone $query)->leftJoin('currencies as cur', 'cur.id', '=', 'sales_invoices.currency_id')->addSelect('cur.code as currency_code', 'cur.fraction_digits as currency_digits')
-            ->selectRaw('case when '.self::OWES.' then '.self::NEXT_DUE.' end as next_due');
+            ->selectRaw('case when '.self::OWES.' then '.self::NEXT_DUE.' when sales_invoices.docstatus = 0 then sales_invoices.due_date end as next_due');
     }
 
     private function sorted(Builder $query, ?string $sort, string $direction): Builder
     {
+        // By the due date on screen; those with none (paid, cancelled) come last.
+        if ($sort === 'due_date') {
+            $query->orderByRaw('next_due '.($direction === 'desc' ? 'desc' : 'asc').' nulls last');
+            $sort = null;
+        }
+
         return $this->list->sorted($query, $sort, $direction);
     }
 
@@ -253,9 +262,7 @@ final class SalesInvoiceList
     /** When the next payment is due; nothing once it is paid or cancelled. */
     private function due(Document $invoice): ?string
     {
-        $date = $this->owes($invoice) ? $invoice->next_due : ($invoice->docstatus === DocStatus::Draft ? $invoice->due_date : null);
-
-        return $date ? Carbon::parse($date)->toDateString() : null;
+        return $invoice->next_due ? Carbon::parse($invoice->next_due)->toDateString() : null;
     }
 
     private function status(Document $invoice): string

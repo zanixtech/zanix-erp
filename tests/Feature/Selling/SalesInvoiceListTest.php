@@ -89,6 +89,12 @@ class SalesInvoiceListTest extends MetadataTestCase
 
         $row = collect($this->props('?tab=late')['list']['rows'])->firstWhere('id', $invoice->id);
         $this->assertSame(['late', 2], [$row['status'], $row['lateDays']]);
+
+        // An imported invoice can have parts that don't add up to what is owed: its own due date counts, as on Home.
+        DB::table('sales_invoices')->where('id', $invoice->id)->update(['outstanding_amount' => '5000', 'due_date' => now()->addDays(20)->toDateString()]);
+        $this->assertNotContains($invoice->id, array_column($this->props('?tab=late')['list']['rows'], 'id'));
+        $row = collect($this->props()['list']['rows'])->firstWhere('id', $invoice->id);
+        $this->assertSame([0, now()->addDays(20)->toDateString()], [$row['lateDays'], $row['due']]);
     }
 
     public function test_searching_filtering_and_sorting(): void
@@ -101,7 +107,8 @@ class SalesInvoiceListTest extends MetadataTestCase
         $this->assertSame(['all' => 2, 'late' => 1], array_intersect_key($this->props('?q=soran')['list']['tabs'], ['all' => 1, 'late' => 1]), 'The tabs count what was found');
         $this->assertSame($of('late'), $ids('?posting_date__until='.now()->subDay()->toDateString()));
         $this->assertSame($of('late', 'part'), $ids('?customer_id='.$this->soran), 'As the customer page links here');
-        $this->assertSame($of('late'), array_slice($ids('?sort=due_date'), 0, 1));
+        $this->assertSame($of('late', 'draft', 'part', 'unpaid', 'cancelled', 'review', 'paid'), $ids('?sort=due_date'), 'Those with nothing due come last');
+        $this->assertSame($of('part', 'unpaid', 'draft', 'late', 'cancelled', 'review', 'paid'), $ids('?sort=due_date&dir=desc'));
         $this->assertSame([], $ids('?tab=cancelled&q=soran'));
         $filters = fn (string $query) => array_column($this->props($query)['filters'], 'name');
         $this->assertSame(['posting_date__from', 'posting_date__until'], array_slice($filters(''), 0, 2));
