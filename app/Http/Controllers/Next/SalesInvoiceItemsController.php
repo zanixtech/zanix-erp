@@ -11,7 +11,7 @@ use App\Support\Digits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Items for the search box of a sales invoice, a quotation and a return without a receipt, by name, code or barcode (App\Selling\SalesInvoiceScreen::find). */
+/** Items for the search box of a sales invoice, a quotation, a sales order and a return without a receipt, by name, code or barcode (App\Selling\SalesInvoiceScreen::find). */
 final class SalesInvoiceItemsController
 {
     public function __invoke(Request $request, SalesInvoiceScreen $screen, Permissions $permissions): JsonResponse

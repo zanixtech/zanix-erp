@@ -57,6 +57,14 @@ export type FormDesignProps<Screen, Info> = {
 
 export const yes = (value: unknown) => value === true || value === 1 || value === '1';
 
+/** The payment methods that take a currency. */
+export const methodsIn = (methods: Method[], currency: number | undefined, company: number) => methods.filter((m) => m.currency === currency && (!company || m.company === company));
+/** The method of the same name in another currency, else the first there. */
+export const sameMethod = (methods: Method[], to: number, company: number, now: number) => {
+    const there = methodsIn(methods, to, company);
+    return (there.find((m) => m.name === methods.find((x) => x.id === now)?.name) ?? there[0])?.id ?? null;
+};
+
 let made = 0;
 export const newKey = () => `typed-${++made}`;
 
@@ -70,7 +78,7 @@ export const LINK = 'inline-flex min-h-11 items-center text-[15px] font-medium t
 export const PLAIN = 'min-h-11 rounded-[10px] border border-zanix-orbit bg-white px-4 text-[15px] font-medium hover:border-zanix-red disabled:opacity-50';
 
 /** Scan or type: a barcode adds its item at once, a name offers what was found. */
-export function Finder({ doctype, values, onPick, code }: { doctype: 'sales_invoice' | 'sales_return' | 'quotation'; values: Values; onPick: (hit: Hit) => void; code: string }) {
+export function Finder({ doctype, values, onPick, code }: { doctype: 'sales_invoice' | 'sales_return' | 'quotation' | 'sales_order'; values: Values; onPick: (hit: Hit) => void; code: string }) {
     const t = useT();
     const [typed, setTyped] = useState('');
     const [hits, setHits] = useState<Hit[] | null>(null);

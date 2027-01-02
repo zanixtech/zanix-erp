@@ -2,12 +2,13 @@
 
 namespace App\Selling;
 
-use App\Inventory\Bundles;
 use App\Metadata\DocumentService;
 use App\Models\Company;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -37,13 +38,60 @@ class SellingChain
         $sourceType = $source->docType()->name;
         $link = self::LINK[$sourceType];
         // A quantity given free goes along on its line where the next document has one too; else its own line does.
-        $givesFree = DocType::named($target)->childDocType(DocType::named($target)->field('items'))->field('free_qty') !== null;
+        // What is made from an order keeps the order's own free lines: each part delivered or invoiced counts on them.
+        $givesFree = $sourceType !== 'sales_order' && DocType::named($target)->childDocType(DocType::named($target)->field('items'))->field('free_qty') !== null;
         $rows = $this->documents->rows($source, 'items')->filter(fn ($r) => bccomp($remaining($r), '0', 6) > 0 && ! ($givesFree && $r->getAttribute('is_given_free')))->values();
         if ($rows->isEmpty()) {
             throw ValidationException::withMessages(['items' => __('Everything on :name has already been done for this step.', ['name' => $source->name])]);
         }
 
+        return $this->draft($source, $target, $user, $remaining, $header, $rows, $link, $givesFree);
+    }
+
+    /**
+     * An invoice for what was delivered of an order and not invoiced yet. Its lines come from the delivery notes, so
+     * they count as invoiced too, with what isn't goods ($services) from the order itself.
+     */
+    public function invoiceDelivered(Document $order, User $user, bool $services): Document
+    {
+        $left = [];
+        foreach (OrderProgress::of((int) $order->getKey())->rows as $row) {
+            $left[(int) $row->id] = $row->stocked ? OrderProgress::toInvoice($row) : ($services ? OrderProgress::ahead($row) : '0');
+        }
+        $notes = Document::for(DocType::named('delivery_note'))->newQuery()->where('docstatus', 1)->whereIn('id', DB::table('delivery_note_items')->select('parent_id')
+            ->where('parent_type', 'delivery_note')->whereIn('so_detail_id', array_keys($left)))->orderBy('posting_date')->orderBy('id')->get();
+        $rows = collect();
+        $take = [];
+        $add = function (Document $row, int $line, string $most) use (&$left, &$take, $rows) {
+            $qty = bccomp($most, $left[$line], 6) < 0 ? $most : $left[$line];
+            if (bccomp($qty, '0', 6) > 0) {
+                $left[$line] = bcsub($left[$line], $qty, 6);
+                $take[spl_object_id($row)] = $qty;
+                $rows->push($row);
+            }
+        };
+        foreach ($notes as $note) {
+            foreach ($this->documents->rows($note, 'items') as $row) {
+                isset($left[(int) $row->so_detail_id]) && $add($row, (int) $row->so_detail_id, self::left($row, 'billed_qty'));
+            }
+        }
+        $delivered = $rows->count();
+        foreach ($services ? $this->documents->rows($order, 'items') : [] as $row) {
+            OrderProgress::isGoods((int) $row->item_id) || $add($row, (int) $row->getKey(), (string) $row->qty);
+        }
+        if ($delivered === 0) {
+            throw ValidationException::withMessages(['items' => __('Everything that was delivered is invoiced already.')]);
+        }
+
+        return $this->draft($order, 'sales_invoice', $user, fn ($r) => $take[spl_object_id($r)], ['update_stock' => false], $rows,
+            fn ($r) => $r->docType()->name === 'delivery_note_item' ? 'dn_detail_id' : 'so_detail_id', false);
+    }
+
+    /** @param  string|callable(Document): string  $link  the column that ties a new line to the one it comes from */
+    private function draft(Document $source, string $target, User $user, callable $remaining, array $header, Collection $rows, string|callable $link, bool $givesFree): Document
+    {
         return DB::transaction(function () use ($source, $target, $user, $remaining, $header, $link, $rows, $givesFree) {
+            $code = $this->carriesCode($source, $target);
             $party = array_filter(['customer_id' => $source->getAttribute('customer_id'), 'supplier_id' => $source->getAttribute('supplier_id')]);
             $draft = $this->documents->create(DocType::named($target), $header + $party + [
                 'company_id' => $source->company_id, 'posting_date' => now()->toDateString(),
@@ -52,8 +100,8 @@ class SellingChain
                 'set_warehouse_id' => $source->getAttribute('set_warehouse_id'),
                 ...($source->getAttribute('print_item_images') && DocType::named($target)->field('print_item_images') ? ['print_item_images' => true] : []),
                 ...($source->getAttribute('territory_id') && DocType::named($target)->field('territory_id') ? ['territory_id' => $source->getAttribute('territory_id')] : []),
-                ...collect(['sales_person_id', 'referral_code'])->filter(fn ($f) => filled($source->getAttribute($f)) && DocType::named($target)->field($f))->mapWithKeys(fn ($f) => [$f => $source->getAttribute($f)])->all(),
-                ...$this->discount($source, $target, $rows, $remaining),
+                ...collect(['sales_person_id', ...($code ? ['referral_code'] : [])])->filter(fn ($f) => filled($source->getAttribute($f)) && DocType::named($target)->field($f))->mapWithKeys(fn ($f) => [$f => $source->getAttribute($f)])->all(),
+                ...$this->discount($source, $target, $rows, $remaining, $code),
                 'remarks' => __('From :name', ['name' => $source->name]),
                 'taxes' => $source->docType()->tableFields()->contains('fieldname', 'taxes')
                     ? $this->documents->rows($source, 'taxes')->map(fn ($t) => $t->only(['account_id', 'rate', 'description', 'included_in_price']))->all() : [],
@@ -67,7 +115,7 @@ class SellingChain
                     'batch_id' => $r->getAttribute('batch_id'), 'serial_nos' => $r->getAttribute('serial_nos'),
                     // A delivery or receipt line passes its order line on, so the order counts the invoice as billed.
                     ...collect(self::CARRY)->mapWithKeys(fn ($c) => [$c => $r->getAttribute($c)])->all(),
-                    $link => $r->getKey(),
+                    (is_string($link) ? $link : $link($r)) => $r->getKey(),
                 ], fn ($v) => $v !== null))->all(),
             ], $user);
 
@@ -81,25 +129,45 @@ class SellingChain
      *
      * @return array<string, string|null>
      */
-    private function discount(Document $source, string $target, $rows, callable $remaining): array
+    private function discount(Document $source, string $target, $rows, callable $remaining, bool $carriesCode): array
     {
         if (! DocType::named($target)->field('discount_amount') || $source->getAttribute('discount_amount') === null) {
             return [];
         }
         // A referral code's discount goes along with its code; a document without codes takes it as an amount.
-        $referral = DocType::named($target)->field('referral_code') ? '0' : ((string) ($source->getAttribute('referral_discount') ?? '0') ?: '0');
+        $referral = $carriesCode ? '0' : ((string) ($source->getAttribute('referral_discount') ?? '0') ?: '0');
         $percent = (string) ($source->getAttribute('additional_discount_percentage') ?? '0');
         if (bccomp($percent, '0', 9) > 0 && bccomp($referral, '0', 3) === 0) {
             return ['additional_discount_percentage' => $percent, 'discount_amount' => null];
         }
+        // An order invoiced in parts: the first invoice used the code, the next take what it left.
+        $rest = '0';
+        if (! $carriesCode && $target === 'sales_invoice' && $source->docType()->name === 'sales_order') {
+            $rest = bcsub($referral, (string) $this->invoicesWithCode($source)->sum('referral_discount'), 3);
+            [$rest, $referral] = [bccomp($rest, '0', 3) > 0 ? $rest : '0', '0'];
+        }
         $off = bcadd((string) $source->discount_amount, $referral, 3);
         $total = (string) ($source->getAttribute('total') ?? '0');
         if (bccomp($off, '0', 3) <= 0 || bccomp($total, '0', 3) <= 0) {
-            return ['additional_discount_percentage' => null, 'discount_amount' => '0'];
+            return ['additional_discount_percentage' => null, 'discount_amount' => $rest];
         }
         $left = $rows->reduce(fn (string $s, $r) => bcadd($s, bcdiv(bcmul((string) ($r->amount ?? '0'), $remaining($r), 12), (string) $r->qty, 9), 9), '0');
 
-        return ['additional_discount_percentage' => null, 'discount_amount' => bcadd(bcdiv(bcmul($off, $left, 12), $total, 12), '0.0005', 3)];
+        return ['additional_discount_percentage' => null, 'discount_amount' => bcadd(bcadd(bcdiv(bcmul($off, $left, 12), $total, 12), '0.0005', 3), $rest, 3)];
+    }
+
+    /** Whether the next document takes the referral code itself: an order's code counts once, on its first invoice. */
+    private function carriesCode(Document $source, string $target): bool
+    {
+        return DocType::named($target)->field('referral_code') !== null
+            && ! ($target === 'sales_invoice' && $source->docType()->name === 'sales_order' && $source->getAttribute('referral_code_id') && $this->invoicesWithCode($source)->exists());
+    }
+
+    /** The submitted invoices of an order that used its referral code. */
+    private function invoicesWithCode(Document $order): Builder
+    {
+        return DB::table('sales_invoices')->where(['docstatus' => 1, 'referral_code_id' => $order->getAttribute('referral_code_id')])->whereIn('id', DB::table('sales_invoice_items')->select('parent_id')
+            ->where('parent_type', 'sales_invoice')->whereIn('so_detail_id', DB::table('sales_order_items')->select('id')->where(['parent_type' => 'sales_order', 'parent_id' => $order->getKey()])));
     }
 
     /** An amount on a row, for some of the row's quantity. */
@@ -169,6 +237,11 @@ class SellingChain
                         'n' => $row->idx, 'item' => $row->item_name, 'qty' => rtrim(rtrim((string) $source->qty, '0'), '.'), 'done' => rtrim(rtrim((string) $source->{$doneColumn}, '0'), '.') ?: '0',
                     ])]);
                 }
+                // A closed order keeps only the invoicing of what was delivered.
+                if ($sign > 0 && $sourceType === 'sales_order' && ($doneColumn === 'delivered_qty' || (OrderProgress::isGoods((int) $source->item_id) && bccomp($done, (string) $source->delivered_qty, 6) > 0))
+                    && ($closed = DB::table('sales_orders')->where(['id' => $source->parent_id, 'status' => 'Closed'])->value('name'))) {
+                    throw ValidationException::withMessages(['items' => __('Row :n: :order is closed, so nothing more of it is delivered. Open the order again first.', ['n' => $row->idx, 'order' => $closed])]);
+                }
                 DB::table($sourceRows)->where('id', $source->id)->update([$doneColumn => $done]);
                 $touched[$sourceType][$source->parent_id] = true;
             }
@@ -187,7 +260,7 @@ class SellingChain
         $rows = DB::table($type.'_items')->where(['parent_type' => $type, 'parent_id' => $id])->get();
         // A bundle keeps no stock, but its items are delivered; buying one receives nothing.
         $percent = function (string $column, bool $stockOnly) use ($rows, $type) {
-            $counted = $stockOnly ? $rows->filter(fn ($r) => DB::table('items')->where('id', $r->item_id)->value('is_stock_item') || ($type === 'sales_order' && Bundles::is((int) $r->item_id))) : $rows;
+            $counted = $stockOnly ? $rows->filter(fn ($r) => $type === 'sales_order' ? OrderProgress::isGoods((int) $r->item_id) : DB::table('items')->where('id', $r->item_id)->value('is_stock_item')) : $rows;
             $total = $counted->reduce(fn (string $s, $r) => bcadd($s, (string) $r->qty, 6), '0');
 
             return bccomp($total, '0', 6) === 0 ? '100' : bcdiv(bcmul($counted->reduce(fn (string $s, $r) => bcadd($s, (string) $r->{$column}, 6), '0'), '100', 6), $total, 3);
@@ -245,7 +318,9 @@ class SellingChain
             bccomp($billed, '100', 3) >= 0 => 'To Deliver',
             default => 'To Deliver and Bill',
         };
-        DB::table('sales_orders')->where('id', $id)->update(['per_delivered' => $delivered, 'per_billed' => $billed, 'status' => $status]);
+        // A closed order stays closed until someone opens it again.
+        $closed = DB::table('sales_orders')->where('id', $id)->value('status') === 'Closed';
+        DB::table('sales_orders')->where('id', $id)->update(['per_delivered' => $delivered, 'per_billed' => $billed] + ($closed ? [] : ['status' => $status]));
     }
 
     public static function company(Document $document): Company

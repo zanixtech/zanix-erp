@@ -2,22 +2,16 @@
 
 namespace App\Selling\Controllers;
 
-use App\Audit\Activity;
-use App\Audit\AuditTrail;
 use App\Forms\Input;
-use App\Inventory\Bundles;
-use App\Metadata\DataTranslations;
 use App\Metadata\DocStatus;
 use App\Metadata\DocumentAction;
 use App\Metadata\DocumentService;
-use App\Metadata\FieldDefaults;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\User;
 use App\Permissions\Permissions;
 use App\Permissions\PermissionType;
 use App\Selling\NewCustomers;
-use App\Selling\PartyAccounts;
 use App\Selling\PriceLookup;
 use App\Selling\PricingRules;
 use App\Selling\QuotationScreen;
@@ -154,7 +148,7 @@ class QuotationController extends TransactionController
                 __('The offer starts today, at today\'s prices. Check it, then submit it.')),
             $action('makeSalesOrder', __('Make a sales order'), 'heroicon-o-clipboard-document-check',
                 fn (Document $d, User $u) => $agreed($d) && $may($u, PermissionType::Create, 'sales_order'),
-                fn (Document $d, User $u) => app(SellingChain::class)->make($this->agree($d, $u), 'sales_order', $u, fn ($r) => (string) $r->qty),
+                fn (Document $d, User $u) => app(SellingChain::class)->make($this->agree($d, $u), 'sales_order', $u, fn ($r) => (string) $r->qty, ['deliver_in' => SalesOrderController::USUAL]),
                 __('Sales order created as a draft.')),
             $action('makeInvoice', __('Make the invoice'), 'heroicon-o-document-currency-dollar',
                 fn (Document $d, User $u) => $agreed($d) && $may($u, PermissionType::Create, 'sales_invoice'),
@@ -166,45 +160,10 @@ class QuotationController extends TransactionController
     /** The invoice for all of it. No order or delivery note will take the goods from stock, so the invoice does, and must know where from. */
     private function invoice(Document $quotation, User $user, mixed $warehouse): Document
     {
-        $choices = $this->warehousesToAsk($quotation, $user);
-        $ids = array_column($choices, 'id');
-        if ($choices !== [] && ! in_array((int) $warehouse, $ids, true)) {
-            if (count($ids) > 1) {
-                throw ValidationException::withMessages(['data.warehouse' => __('Choose the warehouse the goods leave from.')]);
-            }
-            $warehouse = $ids[0];
-        }
+        $from = $this->leavesFrom($quotation, $user, $warehouse);
 
         return app(SellingChain::class)->make($this->agree($quotation, $user), 'sales_invoice', $user, fn ($r) => (string) $r->qty,
-            ['update_stock' => true] + ($choices === [] ? [] : ['set_warehouse_id' => (int) $warehouse]));
-    }
-
-    /**
-     * The warehouses an invoice of this offer can take the goods from, this user's usual one first; none when it isn't
-     * asked: the territory or every item says where they are.
-     *
-     * @return list<array{id: int, name: string}>
-     */
-    public function warehousesToAsk(Document $quotation, User $user): array
-    {
-        $company = SellingChain::company($quotation);
-        if (PartyAccounts::territory((int) $company->id, $quotation->territory_id ? (int) $quotation->territory_id : null)?->warehouse_id) {
-            return [];
-        }
-        $items = DB::table('quotation_items')->where(['parent_type' => 'quotation', 'parent_id' => $quotation->getKey()])->pluck('item_id')->unique();
-        $known = DB::table('item_defaults')->where(['parent_type' => 'item', 'company_id' => $company->id])->whereIn('parent_id', $items)->whereNotNull('default_warehouse_id')->pluck('parent_id')->all();
-        $stocked = DB::table('items')->whereIn('id', $items)->pluck('is_stock_item', 'id');
-        if ($items->every(fn ($id) => in_array($id, $known) || (! $stocked[$id] && ! Bundles::is((int) $id)))) {
-            return [];
-        }
-        $type = DocType::named('warehouse');
-        $allowed = app(Permissions::class)->allowedIds($user, $type);
-        $usual = (int) (app(FieldDefaults::class)->for(DocType::named('sales_invoice'), $user, $company)['set_warehouse_id'] ?? 0);
-        $names = DataTranslations::map('warehouse', 'warehouse_name');
-
-        return DB::table('warehouses')->where(['company_id' => $company->id, 'is_group' => false, 'is_damaged' => false, 'is_transit' => false, 'is_enabled' => true])
-            ->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('warehouse_name')->get(['id', 'warehouse_name'])
-            ->map(fn ($w) => ['id' => (int) $w->id, 'name' => $names[(int) $w->id] ?? $w->warehouse_name])->sortBy(fn (array $w) => $w['id'] === $usual ? 0 : 1)->values()->all();
+            ['update_stock' => true] + $from);
     }
 
     /** They say yes: someone new becomes a customer now. */
@@ -232,23 +191,10 @@ class QuotationController extends TransactionController
         return $this->write($quotation, $user, ['status' => $status, 'refused_reason' => $reason] + $more);
     }
 
-    /** A submitted offer's items and prices never change; its answer and last day do, and its history says who changed them. */
+    /** A submitted offer's items and prices never change; its answer and last day do. */
     private function write(Document $quotation, User $user, array $values): Document
     {
-        // Two people answering at once: the second one finds it answered.
-        $now = DB::table('quotations')->where('id', $quotation->getKey())->lockForUpdate()->first(['status', 'docstatus']);
-        if ((int) $now->docstatus !== 1 || $now->status !== $quotation->status) {
-            throw ValidationException::withMessages(['status' => __('Someone else has just changed this quotation. Open it again to see it as it is now.')]);
-        }
-        $before = $quotation->attributesToArray();
-        DB::table('quotations')->where('id', $quotation->getKey())->update($values + ['updated_at' => now()]);
-        $quotation->refresh();
-        $audit = app(AuditTrail::class);
-        if ($changes = $audit->diff($quotation->docType(), $before, $quotation->attributesToArray())) {
-            $audit->record($quotation, Activity::Updated, $user, $changes);
-        }
-
-        return $quotation;
+        return $this->writeSubmitted($quotation, $user, $values, __('Someone else has just changed this quotation. Open it again to see it as it is now.'));
     }
 
     private function reason(mixed $reason): ?string

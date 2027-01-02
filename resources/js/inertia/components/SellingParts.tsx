@@ -8,7 +8,7 @@ import { useT } from '../lib/i18n';
 import { amount, blank, figure, rounded } from '../lib/numbers';
 import type { DocFieldDef } from '../lib/types';
 
-/** What the designs that sell goods (the sales invoice, the quotation) share: the currency, the items, the discounts and the totals. */
+/** What the designs that sell goods (the sales invoice, the quotation, the sales order) share: the currency, the items, the discounts and the totals. */
 
 type RowInfo = { item?: ItemFacts; stock?: string | null; warehouse?: string | null; short?: boolean; out?: { all: string; free: string } | null; expiry?: string | null };
 
@@ -87,8 +87,16 @@ export function useSelling(props: Props, { onCurrency, onRate }: { onCurrency?: 
         patch({ currency_id: to, conversion_rate: null });
         onCurrency?.(to);
     };
+    const [left, setLeft] = useState(0);
     useEffect(() => {
         if (!changing || info.currency !== changing.to || figure(info.rate) <= 0) return;
+        // A rate still being typed ("1" of "1500") isn't the rate yet.
+        const typing = window.document.activeElement;
+        if (typing?.id === 'f-conversion_rate') {
+            const done = () => setLeft((n) => n + 1);
+            typing.addEventListener('blur', done, { once: true });
+            return () => typing.removeEventListener('blur', done);
+        }
         const factor = changing.from / figure(info.rate);
         const into = (v: DocValue) => (blank(v) ? v : rounded(figure(v) * factor, cur.digits));
         setChanging(null);
@@ -99,7 +107,7 @@ export function useSelling(props: Props, { onCurrency, onRate }: { onCurrency?: 
         if (blank(value('additional_discount_percentage')) && !blank(value('discount_amount'))) set('discount_amount', into(value('discount_amount')));
         onRate?.(into);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [changing, info]);
+    }, [changing, info, left]);
 
     const money = (v: unknown) => amount(String(blank(v) ? '0' : v));
     const approved = !!props.approvedBy && !blank(value('approved_by_id')) && (blank(value('approved_for')) || !info.approval || value('approved_for') === info.approval.key);
@@ -248,7 +256,7 @@ export function Owes({ props, s }: { props: Props; s: Selling }) {
 }
 
 /** The items, the free goods, the discounts and the total. The words for the discount on all of it are the document's own. */
-export function ItemsCard({ props, s, doctype, words }: { props: Props; s: Selling; doctype: 'sales_invoice' | 'quotation'; words: { whole: string; percent: string; amount: string; part: (amount: string) => string } }) {
+export function ItemsCard({ props, s, doctype, words }: { props: Props; s: Selling; doctype: 'sales_invoice' | 'quotation' | 'sales_order'; words: { whole: string; percent: string; amount: string; part: (amount: string) => string } }) {
     const t = useT();
     const { screen, info, editable } = props;
     const { set, patch, has, value, text, error, rows, cur, base, foreign, changing, money, total, totals } = s;
@@ -354,7 +362,7 @@ export function ItemsCard({ props, s, doctype, words }: { props: Props; s: Selli
 }
 
 /** The search box and the lines under it. */
-function Items({ doctype, field, rows, cur, error, onRows, info, values, editable, errors, hint, search, rowLabels }: Props & { doctype: 'sales_invoice' | 'quotation'; field: DocFieldDef; rows: Row[]; cur: Currency; error: (path: string) => string | undefined; onRows: (rows: Row[]) => void }) {
+function Items({ doctype, field, rows, cur, error, onRows, info, values, editable, errors, hint, search, rowLabels }: Props & { doctype: 'sales_invoice' | 'quotation' | 'sales_order'; field: DocFieldDef; rows: Row[]; cur: Currency; error: (path: string) => string | undefined; onRows: (rows: Row[]) => void }) {
     const t = useT();
     const of = Object.fromEntries((field.rowFields ?? field.columns ?? []).map((f) => [f.name, f])) as Record<string, DocFieldDef | undefined>;
     if (!editable && !rows.some((r) => figure(r.free_qty) > 0)) delete of.free_qty; // read only: no column of nothing

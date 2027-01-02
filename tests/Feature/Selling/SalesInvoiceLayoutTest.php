@@ -16,7 +16,7 @@ class SalesInvoiceLayoutTest extends MetadataTestCase
 
         $main = array_map(fn (array $section) => [$section['label'], $this->names($section)], $layout[0]['sections']);
         $this->assertSame(['Invoice Details', [['company_id', 'posting_date'], ['customer_id', 'due_date'], ['territory_id', 'set_warehouse_id'], ['sales_person_id', 'price_list_id']]], $main[0]);
-        $this->assertSame(['', [['update_stock'], ['paid_now_method_id'], ['paid_now_account_id'], ['paid_now_amount']]], $main[1], 'The stock switch and the payment carry on the details, with no heading of their own');
+        $this->assertSame(['', [['update_stock'], ['paid_now_method_id'], ['paid_now_account_id'], ['paid_now_amount', 'deposit_amount']]], $main[1], 'The stock switch and the payment carry on the details, with no heading of their own');
         $this->assertSame(['Items', [['items']]], $main[2]);
         $this->assertSame(['Totals', [['total', 'additional_discount_percentage', 'discount_amount', 'discount_account_id', 'receivable_account_id'],
             ['net_total', 'total_taxes', 'grand_total'], ['outstanding_amount']]], $main[3], 'The totals box under the items, the discount in it');

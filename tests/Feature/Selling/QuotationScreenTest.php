@@ -186,9 +186,8 @@ class QuotationScreenTest extends MetadataTestCase
         $this->assertSame(['friend2', '400.000', '19600.000'], [$invoice->referral_code, (string) $invoice->referral_discount, (string) $invoice->grand_total]);
         $this->assertSame([['10.000000000', false], ['2.000000000', true]], $this->documents->rows($invoice, 'items')->map(fn ($r) => [(string) $r->qty, (bool) $r->is_given_free])->all());
 
-        // An order has no code or free quantity of its own yet: the same total, and the free goods on their own line.
         $order = $this->act($offer->refresh(), 'makeSalesOrder');
-        $this->assertSame(['5400.000', '19600.000'], [(string) $order->discount_amount, (string) $order->grand_total]);
+        $this->assertSame(['friend2', '5000.000', '400.000', '19600.000'], [$order->referral_code, (string) $order->discount_amount, (string) $order->referral_discount, (string) $order->grand_total]);
         $this->assertSame([['10.000000000', false], ['2.000000000', true]], $this->documents->rows($order, 'items')->map(fn ($r) => [(string) $r->qty, (bool) $r->is_free_item])->all());
 
         $this->assertErrors(['referral_code' => 'There is no referral code "NOPE" in this company. Check the spelling.'], fn () => $this->draft(['referral_code' => 'NOPE']));

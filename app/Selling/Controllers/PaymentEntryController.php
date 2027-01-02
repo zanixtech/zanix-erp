@@ -51,7 +51,18 @@ class PaymentEntryController extends DocumentController
             return $data;
         }
         $receive = ($data['payment_type'] ?? 'Receive') === 'Receive';
-        $receive ? $data['supplier_id'] = null : $data['customer_id'] = null;
+        $refund = self::isRefund($data);
+        if ($receive || $refund) {
+            $data['supplier_id'] = null;
+        } else {
+            $data['customer_id'] = null;
+        }
+        if ($receive) {
+            $data['refund_of_id'] = null;
+        }
+        if ($refund) {
+            $data['references'] = []; // it gives a payment back, so it settles no invoice
+        }
         if (! $receive) {
             $data['withholding_amount'] = '0.000';
         }
@@ -145,6 +156,9 @@ class PaymentEntryController extends DocumentController
         $data['total_allocated'] = $applied;
         $data['exchange_difference'] = bcsub($applied, $cleared, 3);
         $data['unallocated_amount'] = bcsub($available, $applied, 3);
+        if ($refund) {
+            [$data['total_allocated'], $data['unallocated_amount']] = [$paid, '0.000']; // all of it gives back the customer's credit
+        }
 
         // What the party still owes on its invoices, before this payment (spec §6.3: payment on account).
         $party = self::id($data[$receive ? 'customer_id' : 'supplier_id'] ?? null);
@@ -288,9 +302,10 @@ class PaymentEntryController extends DocumentController
     {
         $company = Company::query()->findOrFail($data['company_id']);
         $receive = $data['payment_type'] === 'Receive';
-        $partyField = $receive ? 'customer_id' : 'supplier_id';
-        $party = DB::table($receive ? 'customers' : 'suppliers')->find($data[$partyField] ?? null);
-        $errors = [];
+        $refund = self::isRefund($data);
+        $partyField = $receive || $refund ? 'customer_id' : 'supplier_id';
+        $party = DB::table($receive || $refund ? 'customers' : 'suppliers')->find($data[$partyField] ?? null);
+        $errors = $refund ? $this->refundErrors($data) : [];
 
         if (! $party || ! $party->is_enabled) {
             $errors[$partyField] = $receive ? __('Choose the customer who is paying.') : __('Choose the supplier being paid.');
@@ -356,8 +371,39 @@ class PaymentEntryController extends DocumentController
         }
     }
 
+    /** Money paid back to a customer, out of an earlier payment of theirs (an order's deposit). */
+    private static function isRefund(array $data): bool
+    {
+        return ($data['payment_type'] ?? null) === 'Pay' && filled($data['refund_of_id'] ?? null);
+    }
+
+    /** It gives back no more than is left of that payment. */
+    private function refundErrors(array $data): array
+    {
+        $source = DB::table('payment_entries')->where(['id' => self::id($data['refund_of_id']) ?? 0, 'payment_type' => 'Receive', 'docstatus' => 1,
+            'customer_id' => $data['customer_id'] ?? 0, 'company_id' => $data['company_id']])->first();
+        $left = $source ? bcsub((string) $source->unallocated_amount, (string) $source->advance_used, 3) : '0';
+
+        return match (true) {
+            ! $source => ['customer_id' => __('The payment this gives back isn\'t a submitted one of this customer.')],
+            bccomp((string) $data['total_paid'], $left, 3) > 0 => ['lines' => __('Only :left is left of :name to give back.', ['left' => $left, 'name' => $source->name])],
+            collect($data['lines'] ?? [])->contains(fn ($l) => filled($l['cheque_no'] ?? null)) => ['lines' => __('Give the money back in cash or through the bank, not by cheque.')],
+            default => [],
+        };
+    }
+
     public function beforeSubmit(Document $document): void
     {
+        if (self::isRefund($document->getAttributes())) {
+            // A manager agrees on the order itself.
+            if ($document->paid_with_type !== 'sales_order') {
+                throw ValidationException::withMessages(['docstatus' => __('A deposit is given back from its order: open the order and close it.')]);
+            }
+            DB::table('payment_entries')->where('id', $document->refund_of_id)->lockForUpdate()->value('id');
+            if ($errors = $this->refundErrors($document->getAttributes())) {
+                throw ValidationException::withMessages($errors);
+            }
+        }
         $document->payment_type === 'Receive' && Visits::requireCheckIn((int) $document->company_id, $document->customer_id ? (int) $document->customer_id : null);
         $company = Company::query()->findOrFail($document->company_id);
         foreach (['default_receivable_account_id' => __('receivable'), 'default_payable_account_id' => __('payable')] as $field => $label) {
@@ -387,7 +433,8 @@ class PaymentEntryController extends DocumentController
     {
         $company = Company::query()->findOrFail($document->company_id);
         $receive = $document->payment_type === 'Receive';
-        $party = $receive ? ['party_type' => 'customer', 'party_id' => (int) $document->customer_id] : ['party_type' => 'supplier', 'party_id' => (int) $document->supplier_id];
+        $refund = self::isRefund($document->getAttributes());
+        $party = $receive || $refund ? ['party_type' => 'customer', 'party_id' => (int) $document->customer_id] : ['party_type' => 'supplier', 'party_id' => (int) $document->supplier_id];
         $lines = [];
 
         foreach ($this->documents->rows($document, 'lines') as $line) {
@@ -414,9 +461,9 @@ class PaymentEntryController extends DocumentController
         }
 
         $cleared = $this->documents->rows($document, 'references')->reduce(fn (string $s, $r) => bcadd($s, (string) $r->base_allocated, 3), '0');
-        $partyAmount = bcadd($cleared, (string) $document->unallocated_amount, 3);
+        $partyAmount = $refund ? (string) $document->total_paid : bcadd($cleared, (string) $document->unallocated_amount, 3);
         // A customer's money comes off their own receivable account (spec §6.3), as their invoices were posted to it.
-        $lines[] = ['account_id' => (int) ($receive ? PartyAccounts::receivable($company, (int) $document->customer_id) : $company->default_payable_account_id),
+        $lines[] = ['account_id' => (int) ($receive || $refund ? PartyAccounts::receivable($company, (int) $document->customer_id) : $company->default_payable_account_id),
             'debit' => $receive ? '0' : $partyAmount, 'credit' => $receive ? $partyAmount : '0', 'cost_center_id' => $company->default_cost_center_id] + $party;
 
         // Receive: more company money than booked is a gain. Pay: paying more than booked is a loss.
@@ -430,11 +477,22 @@ class PaymentEntryController extends DocumentController
 
         $this->ledger->post($document, $company->id, $document->posting_date->toDateString(), $lines, auth()->user());
         $this->settle($document, 1);
+        $refund && DB::table('payment_entries')->where('id', $document->refund_of_id)->increment('advance_used', $partyAmount);
         ChequeController::createFor($document);
+    }
+
+    public function beforeCancel(Document $document): void
+    {
+        if ($refund = DB::table('payment_entries')->where(['refund_of_id' => $document->getKey(), 'docstatus' => 1])->value('name')) {
+            throw ValidationException::withMessages(['docstatus' => __('This money was given back to the customer with :name. Cancel that first.', ['name' => $refund])]);
+        }
     }
 
     public function onCancel(Document $document): void
     {
+        if (self::isRefund($document->getAttributes())) {
+            DB::table('payment_entries')->where('id', $document->refund_of_id)->decrement('advance_used', $document->total_paid);
+        }
         $this->ledger->reverse($document, auth()->user());
         $this->settle($document, -1);
         app(Credits::class)->releaseSource('payment_entry', (int) $document->getKey());

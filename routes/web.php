@@ -46,6 +46,7 @@ use App\Http\Controllers\Next\QuotationListController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\Next\SalesInvoiceItemsController;
 use App\Http\Controllers\Next\SalesInvoiceListController;
+use App\Http\Controllers\Next\SalesOrderListController;
 use App\Http\Controllers\Next\SalesReturnInvoicesController;
 use App\Http\Controllers\Next\SalesReturnListController;
 use App\Http\Controllers\Next\Settings\ChooseUsersController;
@@ -439,7 +440,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/reports/{report}/export/{format}', [ReportScreenController::class, 'export'])->name('zanix.next.reports.export');
 
         // The lists of the sales documents with a design of their own (spec §6.3).
-        foreach (['quotation' => QuotationListController::class, 'sales_invoice' => SalesInvoiceListController::class, 'sales_return' => SalesReturnListController::class] as $type => $controller) {
+        foreach (['quotation' => QuotationListController::class, 'sales_order' => SalesOrderListController::class, 'sales_invoice' => SalesInvoiceListController::class, 'sales_return' => SalesReturnListController::class] as $type => $controller) {
             Route::controller($controller)->prefix('/d/'.$type)->name('zanix.next.'.str_replace('_', '-', $type).'.')->group(function () {
                 Route::get('/', 'index')->name('list');
                 Route::get('/export', 'export')->name('export');
@@ -451,6 +452,7 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
 
         // The search boxes of those forms: items with their stock and price, and the invoices a return can be for.
         Route::get('/d/quotation/items', SalesInvoiceItemsController::class)->name('zanix.next.quotation.items');
+        Route::get('/d/sales_order/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-order.items');
         Route::get('/d/sales_invoice/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-invoice.items');
         Route::get('/d/sales_return/items', SalesInvoiceItemsController::class)->name('zanix.next.sales-return.items');
         Route::get('/d/sales_return/invoices', SalesReturnInvoicesController::class)->name('zanix.next.sales-return.invoices');

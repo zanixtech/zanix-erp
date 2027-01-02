@@ -124,12 +124,17 @@ abstract class DesignedList
         return $tab === 'all' ? $query : (clone $query)->whereRaw(...$this->condition($tab));
     }
 
-    /** @return list<array{code: string, amount: string}> a column's sum, one amount per currency */
+    /**
+     * @param  string  $column  a column, or an amount worked out from several, as SQL
+     * @return list<array{code: string, amount: string}> its sum, one amount per currency
+     */
     protected function sum(Builder $query, string $column, string $where): array
     {
+        $column = preg_match('/^\w+$/', $column) ? $this->table.'.'.$column : $column;
+
         return (clone $query)->toBase()->reorder()->whereRaw($where)->join('currencies as c', 'c.id', '=', $this->table.'.currency_id')
             ->groupBy('c.id', 'c.code', 'c.fraction_digits')->orderByDesc(DB::raw('count(*)'))->orderBy('c.code')
-            ->select([DB::raw("sum({$this->table}.{$column}) as amount"), 'c.code', 'c.fraction_digits'])->get()
+            ->select([DB::raw("sum({$column}) as amount"), 'c.code', 'c.fraction_digits'])->get()
             ->map(fn ($l) => ['code' => $l->code, 'amount' => Money::exact((string) $l->amount, (int) $l->fraction_digits)])->all();
     }
 

@@ -9,6 +9,7 @@ import { CustomerOverview, type OverviewInfo } from '../../components/CustomerOv
 import { CustomerNotes, type NotesInfo } from '../../components/CustomerNotes';
 import { ActivityLog, Attachments, ImageHeader, Summary, type ActivityInfo, type AttachmentInfo, type ImageInfo, type SummaryInfo } from '../../components/DocumentPanels';
 import { EmailDialog, MyFormDialog, PrintDialog, TranslateDialog, WhatsAppDialog, type LanguageInfo, type MyFormInfo, type PrintInfo, type SendInfo } from '../../components/DocumentTools';
+import SalesOrder, { type OrderInfo, type OrderScreen } from '../../components/SalesOrder';
 import Quotation, { type QuotationInfo, type QuotationScreen } from '../../components/Quotation';
 import SalesInvoice, { opened, type InvoiceInfo, type InvoiceScreen } from '../../components/SalesInvoice';
 import { withoutFreeLines } from '../../components/SellingParts';
@@ -59,8 +60,8 @@ type Props = SharedProps & {
     steps: Partial<Record<'submit' | 'cancel' | 'amend' | 'delete', Step>>;
     actions: Action[];
     extras: Extras;
-    /** The doc type's own design (DocumentController::screen), for the sales invoice, the sales return and the quotation; else the generic form. */
-    screen: (InvoiceScreen & { name: 'sales_invoice' }) | (ReturnScreen & { name: 'sales_return' }) | (QuotationScreen & { name: 'quotation' }) | null;
+    /** The doc type's own design (DocumentController::screen), for the sales invoice, the sales return, the quotation and the sales order; else the generic form. */
+    screen: (InvoiceScreen & { name: 'sales_invoice' }) | (ReturnScreen & { name: 'sales_return' }) | (QuotationScreen & { name: 'quotation' }) | (OrderScreen & { name: 'sales_order' }) | null;
     /** Tables a field empties when it changes (DocumentController::clearsOnChange): field => tables. */
     clears: Record<string, string[]>;
     urls: { list: string };
@@ -84,11 +85,11 @@ export default function DocumentFormPage() {
     const { docType, document, layout: fullLayout, values, labels, editable, steps, actions, extras, screen, clears, urls, errors: pageErrors } = usePage<Props>().props;
     // On the designs that sell goods, free lines are made again from what is typed, so a draft's old ones aren't kept beside them.
     const form = useForm<{ values: Values; image: File | null }>(() => ({
-        values: keyed(!editable ? values : screen?.name === 'sales_invoice' ? opened(values) : screen?.name === 'quotation' ? withoutFreeLines(values) : values),
+        values: keyed(!editable ? values : screen?.name === 'sales_invoice' ? opened(values) : screen?.name === 'quotation' || screen?.name === 'sales_order' ? withoutFreeLines(values) : values),
         image: null,
     }));
     // What the design shows beside the values (stock, what the customer owes …), and whether something was changed since saving.
-    const [info, setInfo] = useState<InvoiceInfo | ReturnInfo | QuotationInfo>((screen?.info ?? {}) as InvoiceInfo | ReturnInfo | QuotationInfo);
+    const [info, setInfo] = useState<InvoiceInfo | ReturnInfo | QuotationInfo | OrderInfo>((screen?.info ?? {}) as InvoiceInfo | ReturnInfo | QuotationInfo | OrderInfo);
     const [changed, setChanged] = useState(false);
     const [leaving, setLeaving] = useState(false);
     const [tool, setTool] = useState<Tool | null>(() => (new URLSearchParams(window.location.search).get('send') === 'whatsapp' ? 'whatsapp' : null)); // "Remind" on Home opens it ready
@@ -230,7 +231,7 @@ export default function DocumentFormPage() {
                 }),
             })
                 .then((response) => (response.ok ? response.json() : null))
-                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>>; hints?: Record<string, Record<number, Record<string, string>>>; info?: InvoiceInfo | ReturnInfo | QuotationInfo } | null) => {
+                .then((answer: { values: Record<string, DocValue | Record<string, DocValue>[]>; fills: Record<string, DocValue>; rowFills?: Record<string, string[]>; labels: Record<string, Record<string, string>>; hints?: Record<string, Record<number, Record<string, string>>>; info?: InvoiceInfo | ReturnInfo | QuotationInfo | OrderInfo } | null) => {
                     if (!answer || ticket !== calculating.current) return;
                     if (answer.info) setInfo(answer.info);
                     // The rows sent and the rows answered are paired as below: paid lines in order (free ones have a price).
@@ -757,7 +758,7 @@ export default function DocumentFormPage() {
         summary: viewing && extras.summary ? <Summary summary={extras.summary} together /> : null,
         inWords: extras.totals?.inWords ?? null,
     };
-    const design = screen?.name === 'sales_invoice' ? <SalesInvoice {...given!} screen={screen} info={info as InvoiceInfo} /> : screen?.name === 'sales_return' ? <SalesReturn {...given!} screen={screen} info={info as ReturnInfo} /> : screen?.name === 'quotation' ? <Quotation {...given!} screen={screen} info={info as QuotationInfo} /> : null;
+    const design = screen?.name === 'sales_invoice' ? <SalesInvoice {...given!} screen={screen} info={info as InvoiceInfo} /> : screen?.name === 'sales_return' ? <SalesReturn {...given!} screen={screen} info={info as ReturnInfo} /> : screen?.name === 'quotation' ? <Quotation {...given!} screen={screen} info={info as QuotationInfo} /> : screen?.name === 'sales_order' ? <SalesOrder {...given!} screen={screen} info={info as OrderInfo} /> : null;
 
     return (
         <Shell title={title} ownHeading={!!screen} wide={!!screen}>
