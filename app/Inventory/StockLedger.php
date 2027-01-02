@@ -225,9 +225,11 @@ class StockLedger
                 $other = DB::table('stock_ledger_entries')->where(['voucher_type' => $row->voucher_type, 'voucher_id' => $row->voucher_id, 'is_cancelled' => false])
                     ->when($row->voucher_detail_id, fn ($q) => $q->where('voucher_detail_id', $row->voucher_detail_id),
                         fn ($q) => $q->whereNull('voucher_detail_id')->where('item_id', $row->item_id)->where('actual_qty', bcmul($qty, '-1', 6)))
+                    // Goods of a delivery that came back: the same item (a set has several), and only a part of what left.
+                    ->when($row->expense_account_id, fn ($q) => $q->where('item_id', $row->item_id))
                     ->where('id', '<>', $row->id)->where('actual_qty', '>', 0)->orderBy('id')->first();
                 if ($other && bccomp($qty, '0', 6) < 0) {
-                    DB::table('stock_ledger_entries')->where('id', $other->id)->update(['incoming_rate' => bcdiv(bcmul($difference, '-1', 3), (string) $other->actual_qty, 9)]);
+                    DB::table('stock_ledger_entries')->where('id', $other->id)->update(['incoming_rate' => bcdiv(bcmul($difference, '-1', 3), $row->expense_account_id ? ltrim($qty, '-') : (string) $other->actual_qty, 9)]);
                     $cascade[] = [(int) $other->item_id, (int) $other->warehouse_id, (string) $other->posting_date];
                 }
             }

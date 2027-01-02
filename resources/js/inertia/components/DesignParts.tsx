@@ -78,7 +78,7 @@ export const LINK = 'inline-flex min-h-11 items-center text-[15px] font-medium t
 export const PLAIN = 'min-h-11 rounded-[10px] border border-zanix-orbit bg-white px-4 text-[15px] font-medium hover:border-zanix-red disabled:opacity-50';
 
 /** Scan or type: a barcode adds its item at once, a name offers what was found. */
-export function Finder({ doctype, values, onPick, code }: { doctype: 'sales_invoice' | 'sales_return' | 'quotation' | 'sales_order'; values: Values; onPick: (hit: Hit) => void; code: string }) {
+export function Finder({ doctype, values, onPick, code }: { doctype: 'sales_invoice' | 'sales_return' | 'quotation' | 'sales_order' | 'delivery_note'; values: Values; onPick: (hit: Hit) => void; code: string }) {
     const t = useT();
     const [typed, setTyped] = useState('');
     const [hits, setHits] = useState<Hit[] | null>(null);

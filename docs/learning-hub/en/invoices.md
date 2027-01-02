@@ -127,10 +127,10 @@ You can sell in one step (an invoice), or in the steps your business uses:
 
 **Quotation → Sales Order → Delivery Note → Sales Invoice**
 
-Each document is made from the one before with one click: **Make a sales order** or **Make the invoice** on a quotation the customer said yes to, **Deliver it** or **Make the invoice** on a sales order, **Make Invoice** on a delivery note. The new document opens as a draft with everything copied (customer, prices, taxes) and only what is still left: a second delivery from an order offers what wasn't delivered yet. Change quantities for a partial delivery or invoice, but keep each line's item and unit.
+Each document is made from the one before with one click: **Make a sales order** or **Make the invoice** on a quotation the customer said yes to, **Deliver it** or **Make the invoice** on a sales order, **Make the invoice** on a delivery note. The new document opens as a draft with everything copied (customer, prices, taxes) and only what is still left: a second delivery from an order offers what wasn't delivered yet. Change quantities for a partial delivery or invoice, but keep each line's item and unit.
 
 - A **Sales Order** shows how much is delivered and invoiced, and what is still to deliver. See *Sales orders* below.
-- A **Delivery Note** takes the goods out of stock and posts their cost. The invoice made from it posts the sale and doesn't touch stock again. Its status is *To Bill* until it is fully invoiced.
+- A **Delivery Note** takes the goods out of stock and posts their cost. The invoice made from it posts the sale and doesn't touch stock again. See *Delivery notes* below.
 - A **Quotation** is done once an order or invoice is made from it (for example a contractor going straight from quotation to invoice).
 - You can't deliver or invoice more than was ordered, and an order or delivery that was already used can't be cancelled until the later documents are.
 
@@ -164,6 +164,23 @@ Open the order any time to see how far it is:
 An invoice in another currency takes the deposit off only if it keeps the order's exchange rate. Otherwise the invoice tells you.
 
 The list shows which orders are **late**, and how much is still to deliver.
+
+## Delivery notes
+
+When goods leave for a customer: **Selling → Delivery Notes → New delivery**, or press **Deliver it** on the order.
+
+1. Find the **order** by its number or customer. Zanix fills in everything that is left to deliver. For goods nobody ordered first, choose **No order**, then the customer and the items.
+2. Lower **Goes now** to deliver a part. The free goods follow when their share is a whole number; otherwise type how many go.
+3. Choose who delivers: **Customer collects**, or one of your sales vans. Check the warehouse the goods leave from.
+4. **Save**, then **Submit**. The goods leave your stock now.
+
+Prices come from the order and can't be changed here. Press **Show prices** to see them.
+
+**When the customer has the goods**, open the delivery, type who received them and press **They received it**. If they didn't take everything, choose **Not all of it** and type what came back: it goes back to your stock, stays to be delivered on the order and isn't invoiced. If everything came back, cancel the delivery instead.
+
+**Make the invoice** is for what the customer took. You can press it before they confirm. Once it is invoiced, use a sales return for goods that come back.
+
+The list shows what is **On the way**, and **To invoice** what was received and has no invoice yet.
 
 ## Purchase Invoice
 

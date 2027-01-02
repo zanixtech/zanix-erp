@@ -15,6 +15,7 @@ use App\Models\DocField;
 use App\Models\DocType;
 use App\Models\Document;
 use App\Models\Language;
+use App\Selling\DeliveryNoteScreen;
 use App\Support\Decimal;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -82,9 +83,18 @@ class PrintContext
                 })->all();
         }
 
+        // A delivery of which something came back: the total of what the customer kept.
+        $total = $docType->total_field ? ($raw[$docType->total_field] ?? null) : null;
+        if ($docType->name === 'delivery_note' && filled($total)) {
+            $taken = DeliveryNoteScreen::taken((int) $document->getKey(), (string) $total);
+            if (bccomp($taken, (string) $total, 3) !== 0) {
+                $doc['taken_total'] = Money::exact($total = $taken, (int) ($currency?->fraction_digits ?? 0));
+            }
+        }
+
         // Total in words, in the print language (spec §4.6).
-        if ($docType->total_field && filled($raw[$docType->total_field] ?? null)) {
-            $doc['in_words'] = $this->words->spell((string) $raw[$docType->total_field], $locale, $currency);
+        if (filled($total)) {
+            $doc['in_words'] = $this->words->spell((string) $total, $locale, $currency);
         }
 
         if ($docType->is_submittable && $document->docstatus instanceof DocStatus) {
