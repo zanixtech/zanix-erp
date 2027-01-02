@@ -63,6 +63,15 @@ final class SidebarLayout
         'settings' => ['company', 'users', 'roles', 'print_formats'],
     ];
 
+    /** What a long module shows in the sidebar before "more" (Aga's design, 2027-01-02); other modules show everything. */
+    private const SHORT = [
+        'selling' => ['sales_invoice', 'quotation', 'sales_order', 'delivery_note', 'sales_return', 'customer'],
+        'items' => ['item', 'item_price', 'price_list', 'pricing_rule', 'product_bundle'],
+        'accounting' => ['payment_entry', 'journal_entry', 'cheque', 'bank_statement', 'report:general-ledger', 'chart_of_accounts'],
+        'reports' => ['report:income-statement', 'report:balance-sheet', 'report:accounts-receivable', 'report:accounts-payable', 'report:sales-and-discounts', 'report:stock-balance'],
+        'settings' => ['company', 'users', 'roles', 'print_formats'],
+    ];
+
     /**
      * Doc types shown in another module than their own (Aga, 2026-12-22): everything about
      * items in one place. Only the sidebar moves; their module still decides plans and permissions.
@@ -184,6 +193,14 @@ final class SidebarLayout
             'other' => __('Other'),
             default => null,
         };
+    }
+
+    /** A screen's place among those a long module shows first; null: under "more". */
+    public static function shortSort(string $module, string $name): ?int
+    {
+        $place = array_search($name, self::SHORT[$module] ?? [$name], true);
+
+        return $place === false ? null : $place;
     }
 
     public static function icon(string $module): string

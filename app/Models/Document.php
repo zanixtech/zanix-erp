@@ -48,7 +48,10 @@ class Document extends Model
         $model = new static;
         $model->exists = $exists;
         $model->setConnection($this->getConnectionName());
-        $this->docType ? $model->bindDocType($this->docType) : $model->setTable($this->getTable());
+        $model->docType = $this->docType;
+        $model->setTable($this->getTable());
+        // The same casts, not worked out again from the fields for every row of a list.
+        $model->casts = $this->casts;
         $model->fill((array) $attributes);
 
         return $model;

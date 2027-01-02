@@ -31,6 +31,7 @@ class User extends Authenticatable
             'dashboard' => 'array',
             'sidebar' => 'array',
             'desktop' => 'array',
+            'list_columns' => 'array',
         ];
     }
 

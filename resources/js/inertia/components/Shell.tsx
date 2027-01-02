@@ -8,13 +8,13 @@ import {
     UserCircleIcon,
     XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { IconTile } from "./Icon";
 import Bell from "./Bell";
 import GlobalSearch from "./GlobalSearch";
 import Notices from "./Notices";
 import { useT } from "../lib/i18n";
-import type { SharedProps, SidebarItem } from "../lib/types";
+import type { SharedProps, SidebarGroup, SidebarItem } from "../lib/types";
 
 /** A menu page starts loading while the mouse rests on it; not reports and the till, which take the server real work. */
 const loadsAhead = (path: string) =>
@@ -52,13 +52,59 @@ function NavLink({
     );
 }
 
-function Sidebar() {
+/**
+ * How the user left the sidebar: the module that is open, whether its "more" is, and how far it is scrolled.
+ * Every page draws its own sidebar, so this is kept here, and for a full page load in the tab's storage.
+ */
+type Kept = { /** Null: the user closed it. Left out: they never chose, so the open page's module shows. */ open?: string | null; more: boolean; top: number };
+const KEPT = "zanix-sidebar";
+let kept: Kept | null = null;
+const recall = (): Kept | null => {
+    if (kept) return kept;
+    try {
+        const k = JSON.parse(window.sessionStorage.getItem(KEPT) ?? "null");
+        return k && typeof k === "object" ? { open: typeof k.open === "string" || k.open === null ? k.open : undefined, more: k.more === true, top: Number(k.top) || 0 } : null;
+    } catch {
+        return null;
+    }
+};
+const keep = (next: Partial<Kept>) => {
+    kept = { ...(recall() ?? { more: false, top: 0 }), ...next };
+    try {
+        window.sessionStorage.setItem(KEPT, JSON.stringify(kept));
+    } catch {
+        // Private browsing: kept until the page is loaded again.
+    }
+};
+
+/** What a long module shows first, and what is under "more". */
+const split = (group: SidebarGroup) => {
+    const first = group.items.filter((i) => i.short != null).sort((a, b) => a.short! - b.short!);
+    const rest = group.items.filter((i) => i.short == null);
+    return first.length === 0 || rest.length < 2 ? { first: group.items, rest: [] } : { first, rest };
+};
+
+function Sidebar({ scroller }: { scroller: RefObject<HTMLElement | null> }) {
+    const t = useT();
     const { sidebar } = usePage<SharedProps>().props;
-    const [open, setOpen] = useState<Record<string, boolean>>(() =>
-        Object.fromEntries(
-            sidebar.map((g) => [g.key, g.items.some((i) => i.active)]),
-        ),
-    );
+    const here = sidebar.find((g) => g.label !== "" && g.items.some((i) => i.active));
+    const [{ open, more }, setState] = useState(() => {
+        const left = recall();
+        return left?.open !== undefined ? { open: left.open, more: left.more } : { open: here?.key ?? null, more: !!here && split(here).rest.some((i) => i.active) };
+    });
+    // The button just pressed stays under the mouse while another module closes above it.
+    const pressed = useRef<{ button: HTMLElement; at: number } | null>(null);
+    const change = (e: MouseEvent<HTMLButtonElement>, next: { open: string | null; more: boolean }) => {
+        pressed.current = { button: e.currentTarget, at: e.currentTarget.getBoundingClientRect().top };
+        setState(next);
+        keep(next);
+    };
+    useLayoutEffect(() => {
+        if (!pressed.current || !scroller.current) return;
+        scroller.current.scrollTop += pressed.current.button.getBoundingClientRect().top - pressed.current.at;
+        pressed.current = null;
+    }, [open, more, scroller]);
+
     const sections = [...new Set(sidebar.map((g) => g.section))].map((name) => ({
         name,
         general: sidebar.filter((g) => g.section === name && g.label === ""),
@@ -70,6 +116,21 @@ function Sidebar() {
         ...sections.filter((s) => s.name !== ""),
         ...sections.filter((s) => s.name === ""),
     ].filter((s) => s.modules.length > 0);
+    const links = (items: SidebarItem[], headed: boolean) => (
+        <ul>
+            {items.map((item, i) => (
+                <li key={item.url}>
+                    {headed && item.group && item.group !== items[i - 1]?.group && (
+                        <div className="px-2 pt-2.5 pb-0.5 text-[13px] text-zanix-graphite">{item.group}</div>
+                    )}
+                    <NavLink
+                        item={item}
+                        className={`flex min-h-10 items-center rounded-lg px-2 py-[7px] leading-[1.3] ${item.active ? "bg-[#fdecef] font-medium text-zanix-deep-red" : "hover:bg-[#f3f0ef]"}`}
+                    />
+                </li>
+            ))}
+        </ul>
+    );
 
     return (
         <nav className="flex flex-col gap-5 px-3 pt-4 pb-6 text-[15px] font-medium" aria-label="Zanix">
@@ -78,7 +139,7 @@ function Sidebar() {
                     <li key={item.url}>
                         <NavLink
                             item={item}
-                            className={`flex min-h-11 items-center gap-3 rounded-[10px] px-2 ${item.active ? "bg-zanix-blush/30 text-zanix-deep-red" : "hover:bg-zanix-paper"}`}
+                            className={`flex min-h-11 items-center gap-3 rounded-[10px] px-2 ${item.active ? "bg-[#fdecef] text-zanix-deep-red" : "hover:bg-[#f3f0ef]"}`}
                         >
                             <IconTile name={item.icon} module={i === 0 ? "home" : undefined} />
                             {item.label}
@@ -91,38 +152,41 @@ function Sidebar() {
                     {part.name !== "" && (
                         <h2 className="px-3 pb-1.5 text-[13px] text-zanix-graphite">{part.name}</h2>
                     )}
-                    {part.modules.map((group) => (
-                        <div key={group.key}>
-                            <button
-                                type="button"
-                                onClick={() => setOpen((o) => ({ ...o, [group.key]: !o[group.key] }))}
-                                className="flex min-h-11 w-full items-center gap-3 rounded-[10px] px-2 text-start hover:bg-zanix-paper"
-                                aria-expanded={!!open[group.key]}
-                            >
-                                <IconTile name={group.icon} module={group.key} />
-                                <span className="flex-1">{group.label}</span>
-                                <ChevronDownIcon
-                                    className={`size-4 text-zanix-graphite transition-transform ${open[group.key] ? "rotate-180" : ""}`}
-                                    aria-hidden="true"
-                                />
-                            </button>
-                            {open[group.key] && (
-                                <ul className="ps-[42px] pt-0.5 pb-2 text-sm font-normal">
-                                    {group.items.map((item, i) => (
-                                        <li key={item.url}>
-                                            {item.group && item.group !== group.items[i - 1]?.group && (
-                                                <div className="px-2 pt-2.5 pb-0.5 text-[13px] text-zanix-graphite">{item.group}</div>
-                                            )}
-                                            <NavLink
-                                                item={item}
-                                                className={`flex min-h-10 items-center rounded-lg px-2 py-1.5 leading-tight ${item.active ? "bg-zanix-blush/30 font-medium text-zanix-deep-red" : "hover:bg-zanix-paper"}`}
-                                            />
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-                    ))}
+                    {part.modules.map((group) => {
+                        const isOpen = open === group.key;
+                        const { first, rest } = split(group);
+                        return (
+                            <div key={group.key}>
+                                <button
+                                    type="button"
+                                    onClick={(e) => change(e, { open: isOpen ? null : group.key, more: false })}
+                                    className={`flex min-h-11 w-full items-center gap-3 rounded-[10px] px-2 text-start ${isOpen ? "font-semibold hover:bg-[#f3f0ef]" : group === here ? "bg-[#fdecef] text-zanix-deep-red" : "hover:bg-[#f3f0ef]"}`}
+                                    aria-expanded={isOpen}
+                                >
+                                    <IconTile name={group.icon} module={group.key} />
+                                    <span className="flex-1">{group.label}</span>
+                                    <ChevronDownIcon className={`size-4 text-zanix-graphite ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                                </button>
+                                {isOpen && (
+                                    <div className="ms-[22px] mt-0.5 mb-2.5 border-s border-[#dcd5d4] ps-3 text-sm font-normal">
+                                        {links(first, rest.length === 0)}
+                                        {rest.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => change(e, { open: group.key, more: !more })}
+                                                aria-expanded={more}
+                                                className="flex min-h-10 w-full items-center justify-between rounded-lg px-2 py-[7px] text-start text-zanix-graphite hover:bg-[#f3f0ef]"
+                                            >
+                                                {more ? t("Show fewer") : t(":count more", { count: rest.length })}
+                                                <ChevronDownIcon className={`size-4 ${more ? "rotate-180" : ""}`} aria-hidden="true" />
+                                            </button>
+                                        )}
+                                        {more && rest.length > 0 && links(rest, true)}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
                 </div>
             ))}
         </nav>
@@ -236,10 +300,18 @@ export default function Shell({
     const t = useT();
     const { app, area } = usePage<SharedProps>().props;
     const [menu, setMenu] = useState(false);
+    const side = useRef<HTMLElement>(null);
+    // Back to where the user left it, before the page is painted.
+    useLayoutEffect(() => {
+        const left = recall();
+        if (left && side.current) side.current.scrollTop = left.top;
+    }, []);
 
     return (
         <div className="min-h-screen bg-zanix-paper text-zanix-ink">
             <aside
+                ref={side}
+                onScroll={(e) => keep({ top: e.currentTarget.scrollTop })}
                 className={`fixed inset-y-0 start-0 z-30 w-64 overflow-y-auto border-e border-zanix-line bg-white transition-transform ${menu ? "translate-x-0" : "max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full"}`}
             >
                 <div className="flex items-center justify-between px-3 pt-4">
@@ -262,7 +334,7 @@ export default function Shell({
                         <XMarkIcon className="size-6" aria-hidden="true" />
                     </button>
                 </div>
-                <Sidebar />
+                <Sidebar scroller={side} />
             </aside>
             {menu && (
                 <div

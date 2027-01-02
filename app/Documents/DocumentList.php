@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Permissions\Permissions;
 use App\Printing\Money;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -28,23 +29,27 @@ final class DocumentList
     /** @var array<string, array{0: string, 1: string}|false> */
     private array $translatedTitles = [];
 
-    public function __construct(private readonly DocType $docType, private readonly User $user) {}
+    /** @var array<string, array<string, mixed>>|null */
+    private ?array $byKey = null;
+
+    /** @param  list<string>  $also  fields to show beside the listed ones */
+    public function __construct(private readonly DocType $docType, private readonly User $user, private readonly array $also = []) {}
 
     /** @return list<DocField> the fields shown as columns */
-    public static function listedFields(DocType $docType): array
+    private function listedFields(): array
     {
-        return $docType->dataFields()
-            ->filter(fn (DocField $f) => ($f->in_list_view || $f->fieldname === $docType->title_field) && ! $f->is_hidden)
+        return $this->docType->dataFields()
+            ->filter(fn (DocField $f) => ($f->in_list_view || $f->fieldname === $this->docType->title_field || in_array($f->fieldname, $this->also, true)) && ! $f->is_hidden)
             ->values()->all();
     }
 
     /** The records with each listed link's title as "{field}__title". */
-    public static function query(DocType $docType): Builder
+    private function query(): Builder
     {
-        $table = $docType->table_name;
-        $query = Document::for($docType)->newQuery()->select("{$table}.*");
+        $table = $this->docType->table_name;
+        $query = Document::for($this->docType)->newQuery()->select("{$table}.*");
 
-        foreach (self::listedFields($docType) as $field) {
+        foreach ($this->listedFields() as $field) {
             if ($field->fieldtype !== FieldType::Link || ! $target = DocType::byName($field->linkTarget())) {
                 continue;
             }
@@ -71,7 +76,7 @@ final class DocumentList
         if ($this->docType->is_submittable) {
             $columns[] = ['key' => 'docstatus', 'label' => __('Status'), 'kind' => 'status', 'sortable' => false, 'searchable' => false, 'field' => null];
         }
-        foreach (self::listedFields($this->docType) as $field) {
+        foreach ($this->listedFields() as $field) {
             $kind = match ($field->fieldtype) {
                 FieldType::Check => 'check',
                 FieldType::Link => 'link',
@@ -127,15 +132,7 @@ final class DocumentList
     public function page(?string $search, array $filters, ?string $sort, string $direction, int $page, int $perPage): array
     {
         $columns = $this->columns();
-        $table = $this->docType->table_name;
-        $query = app(Permissions::class)->scope(self::query($this->docType), $this->docType, $this->user);
-
-        $this->search($query, $columns, trim((string) $search));
-        $this->filter($query, $filters);
-
-        $sortable = collect($columns)->firstWhere(fn ($c) => $c['key'] === $sort && $c['sortable']);
-        $sortable ? $query->orderBy("{$table}.{$sortable['key']}", $direction === 'desc' ? 'desc' : 'asc')->orderByDesc("{$table}.id")
-            : $query->orderByDesc("{$table}.id");
+        $query = $this->sorted($this->matching($search, $filters), $sort, $direction);
 
         $perPage = in_array($perPage, self::PAGE_SIZES, true) ? $perPage : self::PAGE_SIZES[0];
         $paginator = $query->paginate($perPage, page: max(1, $page));
@@ -153,8 +150,42 @@ final class DocumentList
         ];
     }
 
+    /**
+     * What the user may see that fits the search and the filters, each listed link with its title.
+     *
+     * @param  array<string, mixed>  $filters  values by filter name
+     * @param  (Closure(Builder, string): mixed)|null  $also  finds more by the search (a pattern for ilike)
+     */
+    public function matching(?string $search, array $filters, ?Closure $also = null): Builder
+    {
+        $query = app(Permissions::class)->scope($this->query(), $this->docType, $this->user);
+        $this->search($query, $this->columns(), trim((string) $search), $also);
+        $this->filter($query, $filters);
+
+        return $query;
+    }
+
+    /** By one of the sortable columns, otherwise the newest first. */
+    public function sorted(Builder $query, ?string $sort, string $direction): Builder
+    {
+        $table = $this->docType->table_name;
+        if (collect($this->columns())->contains(fn ($c) => $c['key'] === $sort && $c['sortable'])) {
+            $query->orderBy("{$table}.{$sort}", $direction === 'desc' ? 'desc' : 'asc');
+        }
+
+        return $query->orderByDesc("{$table}.id");
+    }
+
+    /** One column of a record as the list shows it. */
+    public function value(Document $record, string $key): mixed
+    {
+        $this->byKey ??= array_column($this->columns(), null, 'key');
+
+        return isset($this->byKey[$key]) ? $this->cell($record, $this->byKey[$key]) : null;
+    }
+
     /** Search the searchable columns (and translated titles), as the list does. */
-    private function search(Builder $query, array $columns, string $search): void
+    private function search(Builder $query, array $columns, string $search, ?Closure $also = null): void
     {
         if ($search === '') {
             return;
@@ -162,7 +193,8 @@ final class DocumentList
         $table = $this->docType->table_name;
         $like = '%'.addcslashes($search, '%_\\').'%';
 
-        $query->where(function (Builder $q) use ($columns, $table, $like, $search) {
+        $query->where(function (Builder $q) use ($columns, $table, $like, $search, $also) {
+            $also && $also($q, $like);
             foreach ($columns as $c) {
                 if (! $c['searchable']) {
                     continue;

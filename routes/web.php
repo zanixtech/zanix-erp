@@ -44,6 +44,7 @@ use App\Http\Controllers\Next\PosController as NextPosController;
 use App\Http\Controllers\Next\PosHoldsController;
 use App\Http\Controllers\Next\ReportScreenController;
 use App\Http\Controllers\Next\SalesInvoiceItemsController;
+use App\Http\Controllers\Next\SalesInvoiceListController;
 use App\Http\Controllers\Next\Settings\ChooseUsersController;
 use App\Http\Controllers\Next\Settings\DataExportController;
 use App\Http\Controllers\Next\Settings\EmailSettingsController;
@@ -434,6 +435,12 @@ Route::domain('{subdomain}.'.config('zanix.domain'))
         Route::get('/reports/{report}/options/{field}', [ReportScreenController::class, 'options'])->name('zanix.next.reports.options');
         Route::get('/reports/{report}/export/{format}', [ReportScreenController::class, 'export'])->name('zanix.next.reports.export');
 
+        // The sales invoice's list has its own design too (spec §6.3).
+        Route::controller(SalesInvoiceListController::class)->prefix('/d/sales_invoice')->name('zanix.next.sales-invoice.')->group(function () {
+            Route::get('/', 'index')->name('list');
+            Route::get('/export', 'export')->name('export');
+            Route::post('/columns', 'columns')->name('columns');
+        });
         Route::get('/d/{doctype}', [DocumentListController::class, 'index'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.list');
         Route::get('/d/{doctype}/options/{field}', [DocumentListController::class, 'options'])->where('doctype', '[a-z0-9_]+')->name('zanix.next.documents.options');
 
