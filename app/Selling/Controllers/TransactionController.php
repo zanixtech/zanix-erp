@@ -44,6 +44,12 @@ abstract class TransactionController extends DocumentController
         return null;
     }
 
+    /** Why this document can't be for the party chosen (or for none), or null. */
+    protected function partyError(?object $party, array $data): ?string
+    {
+        return $party && $party->is_enabled ? null : __('Choose an enabled :party.', ['party' => __($this->partyType())]);
+    }
+
     /** Checks across the whole document that only this kind needs. */
     protected function documentErrors(array $data, ?Document $existing): array
     {
@@ -473,8 +479,8 @@ abstract class TransactionController extends DocumentController
         $party = DB::table($this->partyType().'s')->find($data[$this->partyField()]);
         $errors = [];
 
-        if (! $party || ! $party->is_enabled) {
-            $errors[$this->partyField()] = __('Choose an enabled :party.', ['party' => __($this->partyType())]);
+        if ($error = $this->partyError($party, $data)) {
+            $errors[$this->partyField()] = $error;
         }
         if (! Decimal::is($data['conversion_rate'] ?? null) || bccomp((string) $data['conversion_rate'], '0', 9) <= 0) {
             $errors['conversion_rate'] = __('There is no exchange rate from this currency for :date. Enter it here or under Accounting → Currency Exchange.', ['date' => Carbon::parse($data['posting_date'])->toDateString()]);

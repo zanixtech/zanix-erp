@@ -36,12 +36,14 @@ class SellingChain
     {
         $sourceType = $source->docType()->name;
         $link = self::LINK[$sourceType];
-        $rows = $this->documents->rows($source, 'items')->filter(fn ($r) => bccomp($remaining($r), '0', 6) > 0)->values();
+        // A quantity given free goes along on its line where the next document has one too; else its own line does.
+        $givesFree = DocType::named($target)->childDocType(DocType::named($target)->field('items'))->field('free_qty') !== null;
+        $rows = $this->documents->rows($source, 'items')->filter(fn ($r) => bccomp($remaining($r), '0', 6) > 0 && ! ($givesFree && $r->getAttribute('is_given_free')))->values();
         if ($rows->isEmpty()) {
             throw ValidationException::withMessages(['items' => __('Everything on :name has already been done for this step.', ['name' => $source->name])]);
         }
 
-        return DB::transaction(function () use ($source, $target, $user, $remaining, $header, $link, $rows) {
+        return DB::transaction(function () use ($source, $target, $user, $remaining, $header, $link, $rows, $givesFree) {
             $party = array_filter(['customer_id' => $source->getAttribute('customer_id'), 'supplier_id' => $source->getAttribute('supplier_id')]);
             $draft = $this->documents->create(DocType::named($target), $header + $party + [
                 'company_id' => $source->company_id, 'posting_date' => now()->toDateString(),
@@ -50,6 +52,7 @@ class SellingChain
                 'set_warehouse_id' => $source->getAttribute('set_warehouse_id'),
                 ...($source->getAttribute('print_item_images') && DocType::named($target)->field('print_item_images') ? ['print_item_images' => true] : []),
                 ...($source->getAttribute('territory_id') && DocType::named($target)->field('territory_id') ? ['territory_id' => $source->getAttribute('territory_id')] : []),
+                ...collect(['sales_person_id', 'referral_code'])->filter(fn ($f) => filled($source->getAttribute($f)) && DocType::named($target)->field($f))->mapWithKeys(fn ($f) => [$f => $source->getAttribute($f)])->all(),
                 ...$this->discount($source, $target, $rows, $remaining),
                 'remarks' => __('From :name', ['name' => $source->name]),
                 'taxes' => $source->docType()->tableFields()->contains('fieldname', 'taxes')
@@ -60,6 +63,7 @@ class SellingChain
                     // Off the whole row: an order billed in parts gives each its share.
                     'discount_amount' => $r->getAttribute('discount_amount') === null ? null : self::part((string) $r->discount_amount, $remaining($r), (string) $r->qty),
                     'warehouse_id' => $r->getAttribute('warehouse_id'), 'cost_center_id' => $r->getAttribute('cost_center_id'),
+                    ...($givesFree ? ['free_qty' => $r->getAttribute('free_qty'), 'free_uom_id' => $r->getAttribute('free_uom_id')] : []),
                     'batch_id' => $r->getAttribute('batch_id'), 'serial_nos' => $r->getAttribute('serial_nos'),
                     // A delivery or receipt line passes its order line on, so the order counts the invoice as billed.
                     ...collect(self::CARRY)->mapWithKeys(fn ($c) => [$c => $r->getAttribute($c)])->all(),
@@ -82,17 +86,20 @@ class SellingChain
         if (! DocType::named($target)->field('discount_amount') || $source->getAttribute('discount_amount') === null) {
             return [];
         }
+        // A referral code's discount goes along with its code; a document without codes takes it as an amount.
+        $referral = DocType::named($target)->field('referral_code') ? '0' : ((string) ($source->getAttribute('referral_discount') ?? '0') ?: '0');
         $percent = (string) ($source->getAttribute('additional_discount_percentage') ?? '0');
-        if (bccomp($percent, '0', 9) > 0) {
+        if (bccomp($percent, '0', 9) > 0 && bccomp($referral, '0', 3) === 0) {
             return ['additional_discount_percentage' => $percent, 'discount_amount' => null];
         }
+        $off = bcadd((string) $source->discount_amount, $referral, 3);
         $total = (string) ($source->getAttribute('total') ?? '0');
-        if (bccomp((string) $source->discount_amount, '0', 3) <= 0 || bccomp($total, '0', 3) <= 0) {
+        if (bccomp($off, '0', 3) <= 0 || bccomp($total, '0', 3) <= 0) {
             return ['additional_discount_percentage' => null, 'discount_amount' => '0'];
         }
         $left = $rows->reduce(fn (string $s, $r) => bcadd($s, bcdiv(bcmul((string) ($r->amount ?? '0'), $remaining($r), 12), (string) $r->qty, 9), 9), '0');
 
-        return ['additional_discount_percentage' => null, 'discount_amount' => bcadd(bcdiv(bcmul((string) $source->discount_amount, $left, 12), $total, 12), '0.0005', 3)];
+        return ['additional_discount_percentage' => null, 'discount_amount' => bcadd(bcdiv(bcmul($off, $left, 12), $total, 12), '0.0005', 3)];
     }
 
     /** An amount on a row, for some of the row's quantity. */
@@ -218,7 +225,8 @@ class SellingChain
                 ->whereIn('sales_order_items.quotation_detail_id', $rows->pluck('id'))->where('sales_orders.docstatus', 1)->exists()
                 || DB::table('sales_invoice_items')->join('sales_invoices', 'sales_invoices.id', '=', 'sales_invoice_items.parent_id')
                     ->whereIn('sales_invoice_items.quotation_detail_id', $rows->pluck('id'))->where('sales_invoices.docstatus', 1)->exists();
-            DB::table('quotations')->where('id', $id)->update(['status' => $ordered ? 'Ordered' : 'Open']);
+            // The customer agreed, even when what was made from it is cancelled again.
+            DB::table('quotations')->where(['id' => $id, 'docstatus' => 1])->when(! $ordered, fn ($q) => $q->where('status', 'Ordered'))->update(['status' => $ordered ? 'Ordered' : 'Said Yes']);
 
             return;
         }

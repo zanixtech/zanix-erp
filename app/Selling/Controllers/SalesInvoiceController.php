@@ -27,23 +27,10 @@ use Illuminate\Validation\ValidationException;
  */
 class SalesInvoiceController extends InvoiceController
 {
+    use SellsGoods;
+
     /** When what isn't paid now is due. */
     public const PAY_REST = ['In 7 days', 'In 30 days', 'On a date', 'In parts'];
-
-    protected function kind(): string
-    {
-        return 'sales';
-    }
-
-    protected function partyField(): string
-    {
-        return 'customer_id';
-    }
-
-    protected function partyType(): string
-    {
-        return 'customer';
-    }
 
     protected function accountField(): string
     {
@@ -69,9 +56,7 @@ class SalesInvoiceController extends InvoiceController
         }
 
         // Sales commission (spec §6.3): the customer's salesperson and their rate, unless the invoice says otherwise.
-        if (blank($data['sales_person_id'] ?? null) && filled($data['customer_id'] ?? null)) {
-            $data['sales_person_id'] = DB::table('customers')->where('id', $data['customer_id'])->value('sales_person_id');
-        }
+        $data = $this->withSalesPerson($data);
         $person = filled($data['sales_person_id'] ?? null) ? DB::table('sales_persons')->find($data['sales_person_id']) : null;
         if ($person && blank($data['commission_rate'] ?? null)) {
             $data['commission_rate'] = $person->commission_rate;
@@ -86,15 +71,7 @@ class SalesInvoiceController extends InvoiceController
             ? bcadd(bcdiv(bcmul(bcmul((string) ($data['net_total'] ?? '0'), (string) ($data['conversion_rate'] ?: '1'), 9), (string) $data['commission_rate'], 9), '100', 9), '0.0005', 3)
             : '0.000';
 
-        // An approval is for the invoice the manager saw: change what it was given for and it is asked again.
-        $seen = self::approvalKey($data);
-        if ($approving) {
-            $data['approved_for'] = $seen;
-        } elseif (filled($data['approved_by_id'] ?? null) && filled($data['approved_for'] ?? null) && $data['approved_for'] !== $seen) {
-            $data['approved_by_id'] = $data['approved_by'] = $data['approved_for'] = null;
-        }
-
-        return $data;
+        return $this->keepApproval($data, $approving);
     }
 
     /** "In 7 days" is a due date that follows the invoice's date; "In parts" takes it from the last payment planned. */
@@ -118,72 +95,13 @@ class SalesInvoiceController extends InvoiceController
         return $data;
     }
 
-    /** What a manager's approval was given for: who buys, what at which price, and what stays owed. */
-    public static function approvalKey(array $data): string
-    {
-        $number = fn (mixed $v) => Decimal::is($v) ? bcadd((string) $v, '0', 9) : '0.000000000';
-        $lines = collect($data['items'] ?? [])->where(fn ($row) => empty($row['is_free_item']))->map(fn ($row) => [
-            (int) ($row['item_id'] ?? 0), (int) ($row['uom_id'] ?? 0), $number($row['qty'] ?? null), $number($row['rate'] ?? null),
-            (int) (($row['free_uom_id'] ?? null) ?: ($row['uom_id'] ?? 0)), $number($row['free_qty'] ?? null),
-        ])->values()->all();
-        $now = filled($data['paid_now_method_id'] ?? null) ? (filled($data['paid_now_amount'] ?? null) ? $number($data['paid_now_amount']) : 'all') : 'none';
-
-        return hash('sha256', (string) json_encode([(int) ($data['customer_id'] ?? 0), (int) ($data['currency_id'] ?? 0), $lines,
-            $number($data['discount_amount'] ?? null), $number($data['referral_discount'] ?? null), $number($data['base_grand_total'] ?? null), $now]));
-    }
-
-    /** A line's free quantity leaves stock on a line of its own, made again on every save. */
-    protected function withGivenFree(array $rows): array
-    {
-        $rows = array_values(array_filter($rows, fn ($row) => empty($row['is_given_free'])));
-        $free = [];
-        foreach ($rows as $row) {
-            if (empty($row['is_free_item']) && filled($row['item_id'] ?? null) && Decimal::is($row['free_qty'] ?? null) && bccomp((string) $row['free_qty'], '0', 6) > 0) {
-                $free[] = ['item_id' => $row['item_id'], 'qty' => $row['free_qty'], 'uom_id' => ($row['free_uom_id'] ?? null) ?: ($row['uom_id'] ?? null), 'rate' => '0',
-                    'is_free_item' => true, 'is_given_free' => true, 'warehouse_id' => $row['warehouse_id'] ?? null, 'batch_id' => $row['batch_id'] ?? null, 'cost_center_id' => $row['cost_center_id'] ?? null];
-            }
-        }
-
-        return [...$rows, ...$free];
-    }
-
-    /** A mistake on a line made from a free quantity is shown on the line the quantity was typed on. */
     public function validate(array $data, ?Document $existing): void
     {
         if (filled($data['delivery_van_id'] ?? null)
             && ! DB::table('warehouses')->where(['id' => $data['delivery_van_id'], 'company_id' => $data['company_id'] ?? null, 'is_van' => true, 'is_group' => false])->exists()) {
             throw ValidationException::withMessages(['delivery_van_id' => __('Who delivers must be one of this company\'s sales vans. Choose a van from the list, or leave it empty when the customer collects.')]);
         }
-        try {
-            parent::validate($data, $existing);
-        } catch (ValidationException $e) {
-            $rows = array_values($data['items'] ?? []);
-            $typed = array_keys(array_filter($rows, fn ($row) => empty($row['is_free_item']) && Decimal::is($row['free_qty'] ?? null) && bccomp((string) $row['free_qty'], '0', 6) > 0));
-            $made = array_keys(array_filter($rows, fn ($row) => ! empty($row['is_given_free'])));
-            $from = count($typed) === count($made) ? array_combine($made, $typed) : [];
-            $errors = [];
-            foreach ($e->errors() as $key => $messages) {
-                if (preg_match('/^items\.(\d+)\.(.+)$/', $key, $m) && isset($from[(int) $m[1]])) {
-                    $line = $from[(int) $m[1]];
-                    $messages = array_map(fn ($text) => str_replace(__('Row :n', ['n' => (int) $m[1] + 1]).':', __('Row :n', ['n' => $line + 1]).':', $text), $messages);
-                    $key = "items.{$line}.".(in_array($m[2], ['qty', 'uom_id', 'serial_nos'], true) ? 'free_qty' : $m[2]);
-                }
-                $errors[$key] ??= $messages;
-            }
-            throw ValidationException::withMessages($errors);
-        }
-    }
-
-    /** A referral code's discount comes off the whole invoice, after every other discount (spec §6.3). */
-    protected function documentDiscount(array $data, string $gross): array
-    {
-        [$data, $discount] = parent::documentDiscount($data, $gross);
-        $referral = app(Referrals::class)->find($data['referral_code'] ?? null, (int) ($data['company_id'] ?? 0));
-        $data['referral_code'] = filled($data['referral_code'] ?? null) ? trim((string) $data['referral_code']) : null;
-        $data['referral_code_id'] = $referral?->id;
-        $data['referral_discount'] = app(Referrals::class)->discount($referral, bcsub($gross, $discount, 3), (string) ($data['conversion_rate'] ?? '1'));
-
-        return [$data, bcadd($discount, $data['referral_discount'], 3)];
+        $this->validateAsTyped($data, $existing);
     }
 
     protected function postsReceivable(): bool
@@ -213,12 +131,8 @@ class SalesInvoiceController extends InvoiceController
         if (filled($data['commission_rate'] ?? null) && (! Decimal::is($data['commission_rate']) || bccomp((string) $data['commission_rate'], '0', 9) < 0 || bccomp((string) $data['commission_rate'], '100', 9) > 0)) {
             $errors['commission_rate'] = __('The commission is a percentage from 0 to 100.');
         }
-        if (filled($data['referral_code'] ?? null) && ($error = app(Referrals::class)->error((string) $data['referral_code'],
-            app(Referrals::class)->find($data['referral_code'], (int) $data['company_id']), Carbon::parse($data['posting_date'])->toDateString(), $existing?->getKey()))) {
-            $errors['referral_code'] = $error;
-        }
 
-        return $errors + parent::documentErrors($data, $existing) + $this->plannedErrors($data) + SellingChain::linkErrors($data, [
+        return $errors + $this->referralErrors($data, $existing?->getKey()) + parent::documentErrors($data, $existing) + $this->plannedErrors($data) + SellingChain::linkErrors($data, [
             'so_detail_id' => ['sales_order_items', 'sales_orders'], 'dn_detail_id' => ['delivery_note_items', 'delivery_notes'], 'quotation_detail_id' => ['quotation_items', 'quotations'],
         ]);
     }
@@ -301,13 +215,8 @@ class SalesInvoiceController extends InvoiceController
     /** A line delivered with a Delivery Note doesn't move stock again (spec §6.3: posted exactly once). */
     protected function rowErrors(int $i, int $n, object $item, array $row, array $data, Company $company): array
     {
-        if (empty($row['is_given_free']) && filled($row['free_qty'] ?? null)) {
-            if (! Decimal::is($row['free_qty']) || bccomp((string) $row['free_qty'], '0', 6) < 0) {
-                return ["items.{$i}.free_qty" => __('Row :n: the free quantity can\'t be less than 0.', ['n' => $n])];
-            }
-            if ($item->has_serial_no && bccomp((string) $row['free_qty'], '0', 6) > 0) {
-                return ["items.{$i}.free_qty" => __('Row :n: :item is sold by serial number. To give one free, add it on a line of its own with a 100% discount, and its serial number.', ['n' => $n, 'item' => $item->item_name])];
-            }
+        if ($wrong = $this->freeQuantityErrors($i, $n, $item, $row)) {
+            return $wrong;
         }
         // An order line in a company that delivers with Delivery Notes: the delivery note moves the stock, before or after billing.
         $deliveredSeparately = filled($row['so_detail_id'] ?? null) && $company->uses_delivery_notes && empty($data['update_stock']);

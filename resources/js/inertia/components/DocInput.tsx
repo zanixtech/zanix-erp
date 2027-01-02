@@ -9,6 +9,8 @@ export type DocValue = string | number | boolean | null | undefined;
 export const control =
     'block w-full rounded-lg border border-zanix-orbit bg-white px-3 py-2 text-sm text-zanix-ink focus:border-zanix-red focus:outline-none focus:ring-2 focus:ring-zanix-red/20 disabled:bg-zanix-paper disabled:text-zanix-graphite';
 
+type SomeoneNew = { label: (typed: string) => string; pick: (typed: string) => void };
+
 type Props = {
     id: string;
     field: DocFieldDef;
@@ -25,6 +27,8 @@ type Props = {
     placeholder?: string;
     /** The box's own classes, for a screen with its own design. */
     look?: string;
+    /** For a link: what was typed can also be used as it is, as someone with no record yet. */
+    someoneNew?: SomeoneNew;
 };
 
 /**
@@ -32,7 +36,7 @@ type Props = {
  * metadata field type. The value is kept as typed; DocumentService checks
  * and converts it on save, with the same messages as everywhere else.
  */
-export default function DocInput({ id, field, value, onChange, disabled, invalid, search, linkLabel, compact, placeholder, look }: Props) {
+export default function DocInput({ id, field, value, onChange, disabled, invalid, search, linkLabel, compact, placeholder, look, someoneNew }: Props) {
     const t = useT();
     const text = value === null || value === undefined || typeof value === 'boolean' ? '' : String(value);
     const common = {
@@ -87,7 +91,7 @@ export default function DocInput({ id, field, value, onChange, disabled, invalid
             );
         case 'link':
             return search ? (
-                <LinkInput {...common} value={text} label={linkLabel} search={search} onChange={onChange} />
+                <LinkInput {...common} someoneNew={someoneNew} value={text} label={linkLabel} search={search} onChange={onChange} />
             ) : (
                 <input {...common} value={linkLabel ?? text} readOnly />
             );
@@ -107,6 +111,9 @@ export default function DocInput({ id, field, value, onChange, disabled, invalid
     }
 }
 
+/** The choice that uses what was typed. */
+const NEW = '_new';
+
 /** A record found by typing; shows the chosen record's title. */
 function LinkInput({
     id,
@@ -117,6 +124,7 @@ function LinkInput({
     disabled,
     className,
     placeholder,
+    someoneNew,
     ...aria
 }: {
     id: string;
@@ -127,6 +135,7 @@ function LinkInput({
     disabled: boolean;
     className: string;
     placeholder?: string;
+    someoneNew?: SomeoneNew;
     'aria-invalid'?: boolean;
     'aria-label'?: string;
 }) {
@@ -148,7 +157,7 @@ function LinkInput({
         if (!open) return;
         let live = true;
         // The first record found is highlighted, not "Clear" above it: Enter must never empty the field by surprise.
-        const first = (found: Option[]) => (found.length === 0 ? -1 : value ? 1 : 0);
+        const first = (found: Option[]) => (found.length === 0 && !(someoneNew && query.trim()) ? -1 : value ? 1 : 0);
         // What the page remembers is there at once; the server is asked when that may not be all.
         const known = searchRef.current.known?.(query);
         if (known) {
@@ -193,12 +202,15 @@ function LinkInput({
     };
     const choose = (option: Option | null) => {
         close();
+        if (option?.value === NEW) return someoneNew!.pick(query.trim());
         setChosen(option?.display ?? option?.label);
         onChange(option?.value ?? null, option?.display ?? option?.label);
     };
     const shown = value ? (chosen ?? value) : '';
+    // Only once the search is back, so Enter never adds someone who was about to be found.
+    const typedNew: Option | null = someoneNew && found && query.trim() ? { value: NEW, label: someoneNew.label(query.trim()) } : null;
     // "Clear" first when there is a value, then what was found; arrows move through all of them.
-    const entries: (Option | null)[] = [...(value ? [null] : []), ...(found ?? [])];
+    const entries: (Option | null)[] = [...(value ? [null] : []), ...(found ?? []), ...(typedNew ? [typedNew] : [])];
     showing.current = { active, entries };
     const listId = `${id}-list`;
     const optionId = (i: number) => `${id}-option-${i}`;
@@ -332,7 +344,7 @@ function LinkInput({
                         </li>
                     ))}
                     {found === null && <li className="px-3 py-2 text-zanix-graphite">{t('Loading')}</li>}
-                    {found?.length === 0 && <li className="px-3 py-2 text-zanix-graphite">{empty ?? t('No matches')}</li>}
+                    {found?.length === 0 && !typedNew && <li className="px-3 py-2 text-zanix-graphite">{empty ?? t('No matches')}</li>}
                 </ul>,
                 document.body,
             )}
